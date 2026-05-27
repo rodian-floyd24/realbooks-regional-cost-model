@@ -22,7 +22,8 @@ def basic_cleaning(df: pd.DataFrame) -> pd.DataFrame:
 
     for col in ["category", "subcategory", "vendor", "state", "county", "metro_area"]:
         if col in df.columns:
-            df[col] = df[col].astype(str).str.strip()
+            present = df[col].notna()
+            df.loc[present, col] = df.loc[present, col].astype(str).str.strip()
 
     if "category" in df.columns:
         df["category"] = df["category"].str.lower()
