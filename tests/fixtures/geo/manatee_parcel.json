@@ -1,0 +1,25 @@
+{
+ "features": [
+  {
+   "attributes": {
+    "PARCEL_ID": "3329300059",
+    "SUBDIVISION": "NOT IN SUBDIVISION 0/0",
+    "SUBDIVISION_LOT_BLOCK": "-",
+    "ACRES": "2.3518",
+    "ZONING": "BR_T5",
+    "FUTURE_LAND_USE": "CITY",
+    "FLOOD_ZONE": "AE,X",
+    "FLOOD_WAY": " ",
+    "FLOOD_MAP": "12081C0302F,12115C0050F",
+    "EVACUATION_ZONE": "A",
+    "YRBLT_RES": null,
+    "YRBLT_COM": "1978",
+    "BASIN_NAME": "MANATEE RIVER BL DAM",
+    "PARENT_PARID": null,
+    "CENSUS_BLOCK": "2007",
+    "CENSUS_BLOCK_GROUP": "Block Group 2",
+    "CENSUS_TRACT": "000101"
+   }
+  }
+ ]
+}

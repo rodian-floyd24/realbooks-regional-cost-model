@@ -1,0 +1,12 @@
+{
+ "features": [
+  {
+   "attributes": {
+    "FLD_ZONE": "X",
+    "ZONE_SUBTY": "0.2 PCT ANNUAL CHANCE FLOOD HAZARD",
+    "SFHA_TF": "F",
+    "DFIRM_ID": "12115C"
+   }
+  }
+ ]
+}

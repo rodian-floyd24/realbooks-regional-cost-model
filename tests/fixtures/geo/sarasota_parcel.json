@@ -1,0 +1,20 @@
+{
+ "features": [
+  {
+   "attributes": {
+    "loccity": "SARASOTA",
+    "subd": "0360",
+    "zoning": "RSF2",
+    "livunits": 1,
+    "yrbl": 1984,
+    "bedr": 2,
+    "city": "SARASOTA",
+    "bath": 1,
+    "SHAPE__Area": 9457.358703331582,
+    "grnd_area": 1413,
+    "living": 931,
+    "account": "0070100024"
+   }
+  }
+ ]
+}

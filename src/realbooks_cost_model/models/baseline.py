@@ -1,8 +1,19 @@
+"""Experimental, NON-CANONICAL black-box benchmark — not the MVP estimation path.
+
+This module trains a ``RandomForestRegressor`` purely as an offline accuracy
+benchmark to sanity-check the transparent estimators against. It is deliberately
+not exported from ``models/__init__.py`` and must not be used to produce quoted
+estimates: the project's canonical philosophy is transparent, auditable,
+credibility-weighted fallback (see ``pricing.resolve_price_for_location`` and
+``docs/archive/code-audit-and-refactor-plan.md``), not an opaque ensemble model. Keep
+this fenced off so a RandomForest output is never mistaken for the MVP estimate.
+"""
+
 import pandas as pd
 
 from sklearn.compose import ColumnTransformer
 from sklearn.ensemble import RandomForestRegressor
-from sklearn.metrics import mean_absolute_error, mean_squared_error, r2_score
+from sklearn.metrics import mean_absolute_error, r2_score, root_mean_squared_error
 from sklearn.model_selection import train_test_split
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import OneHotEncoder
@@ -69,7 +80,7 @@ def train_baseline_model(
         "n_train": len(X_train),
         "n_test": len(X_test),
         "mae": mean_absolute_error(y_test, preds),
-        "rmse": mean_squared_error(y_test, preds, squared=False),
+        "rmse": root_mean_squared_error(y_test, preds),
         "r2": r2_score(y_test, preds),
     }
 

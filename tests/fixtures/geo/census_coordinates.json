@@ -1,0 +1,38 @@
+{
+ "result": {
+  "geographies": {
+   "States": [
+    {
+     "GEOID": "12",
+     "BASENAME": "Florida",
+     "NAME": "Florida",
+     "STUSAB": "FL"
+    }
+   ],
+   "Counties": [
+    {
+     "GEOID": "12115",
+     "BASENAME": "Sarasota",
+     "NAME": "Sarasota County"
+    }
+   ],
+   "2020 Census Blocks": [
+    {
+     "GEOID": "121150001023004",
+     "BASENAME": "3004",
+     "NAME": "Block 3004",
+     "TRACT": "000102",
+     "BLKGRP": "3"
+    }
+   ],
+   "Census Tracts": [
+    {
+     "GEOID": "12115000102",
+     "BASENAME": "1.02",
+     "NAME": "Census Tract 1.02",
+     "TRACT": "000102"
+    }
+   ]
+  }
+ }
+}

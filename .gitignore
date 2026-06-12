@@ -1,38 +1,109 @@
-# Python cache
+# Python cache and build artifacts
 __pycache__/
 *.py[cod]
 *$py.class
+*.egg-info/
+build/
+dist/
 
 # Virtual environments
 .venv/
 venv/
 env/
 
-# Environment variables
+# Environment variables, credentials, and secrets
 .env
 .env.*
+*.pem
+*.key
+credentials*
+secrets*
+
+# Root-level private/client artifacts. Keep transaction workbooks, exported
+# CSVs, PDFs, and similar local handoff files out of git; place raw/private
+# data in the ignored data folders below.
+/*.xlsx
+/*.xls
+/*.xlsm
+/*.csv
+/*.pdf
+
+# Root-level generated lint/type reports
+/*_report.txt
 
 # Data folders: keep structure, ignore contents
 data/raw/*
 data/interim/*
 data/processed/*
 data/external/*
+data/reference/*
 !data/raw/.gitkeep
 !data/interim/.gitkeep
 !data/processed/.gitkeep
 !data/external/.gitkeep
+!data/reference/.gitkeep
+# Small, non-private reference/crosswalk files are tracked deliberately.
+!data/reference/*.csv
+!data/reference/*.json
+
+# Private local artifacts (meeting notes, personal exports): never tracked
+data/private/
+
+# Local archive of superseded docs and rendered HTML/PDF artifacts
+archive/
+
+# Template and small synthetic example data may be tracked intentionally.
+!data/templates/
+
+# Generated outputs: keep structure, ignore contents
+outputs/figures/*
+outputs/tables/*
+outputs/reports/*
+!outputs/figures/.gitkeep
+!outputs/tables/.gitkeep
+!outputs/reports/.gitkeep
+!outputs/tables/angies_list_manual_collection_template.csv
+
+# Generated reports: markdown evidence summaries are tracked; CSV/JSON/figure
+# outputs are regenerated via scripts/ (see docs/methodology/artifact_governance.md)
+reports/*
+!reports/.gitkeep
+!reports/*.md
+!reports/demo_readiness/
+reports/demo_readiness/*
+!reports/demo_readiness/*.md
+
+# Rendered documentation artifacts (markdown sources are the canonical docs)
+docs/*.html
+docs/*.pdf
+docs/*.log
+docs/**/*.html
+docs/**/*.pdf
+docs/**/*.log
 
 # Notebooks
 .ipynb_checkpoints/
 
 # OS files
 .DS_Store
+*.DS_Store
+
+# IDE / editor files
+.vscode/
+.idea/
 
 # Model artifacts
 models/
 artifacts/
 
-# Test and coverage outputs
+# Test, type-check, and coverage outputs
 .pytest_cache/
+.mypy_cache/
+.ruff_cache/
 .coverage
 htmlcov/
+
+# Geo provider response cache and raw API payloads (never commit)
+.cache/
+*.geojson
+shapefiles/

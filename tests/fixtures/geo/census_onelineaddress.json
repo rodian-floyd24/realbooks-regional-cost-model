@@ -1,0 +1,52 @@
+{
+ "result": {
+  "addressMatches": [
+   {
+    "matchedAddress": "1660 RINGLING BLVD, SARASOTA, FL, 34236",
+    "coordinates": {
+     "x": -82.537222250615,
+     "y": 27.334890682963
+    },
+    "addressComponents": {
+     "zip": "34236",
+     "city": "SARASOTA",
+     "state": "FL"
+    },
+    "geographies": {
+     "States": [
+      {
+       "GEOID": "12",
+       "BASENAME": "Florida",
+       "NAME": "Florida",
+       "STUSAB": "FL"
+      }
+     ],
+     "Counties": [
+      {
+       "GEOID": "12115",
+       "BASENAME": "Sarasota",
+       "NAME": "Sarasota County"
+      }
+     ],
+     "2020 Census Blocks": [
+      {
+       "GEOID": "121150001023014",
+       "BASENAME": "3014",
+       "NAME": "Block 3014",
+       "TRACT": "000102",
+       "BLKGRP": "3"
+      }
+     ],
+     "Census Tracts": [
+      {
+       "GEOID": "12115000102",
+       "BASENAME": "1.02",
+       "NAME": "Census Tract 1.02",
+       "TRACT": "000102"
+      }
+     ]
+    }
+   }
+  ]
+ }
+}

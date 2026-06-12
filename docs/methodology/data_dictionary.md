@@ -41,3 +41,24 @@ This dictionary describes the provisional schema for the prototype. It should be
 - No category taxonomy has been approved.
 - Date parsing and currency normalization are not yet defined.
 - Outlier handling is intentionally deferred until real distributions are available.
+
+## Optional Job-Scope Fields (additive, 2026-06)
+
+Optional fields for future accuracy; never required for existing rows and never
+read by the canonical resolver or demo. Controlled vocabularies are enforced by
+`CanonicalTransaction` when the field is present. See `docs/methodology/job_scope_fields.md`
+and `docs/methodology/service_taxonomy.md`.
+
+| Field | Controlled values |
+| --- | --- |
+| `service_subcategory` | controlled taxonomy labels (see `docs/methodology/service_taxonomy.md`) |
+| `scope_unit` | each, sqft, linear_ft, hour, room, unit, job, day |
+| `scope_quantity` | numeric, >= 0 |
+| `job_complexity` | low, medium, high, unknown |
+| `finish_level` | basic, standard, premium, unknown |
+| `urgency` | routine, urgent, emergency, unknown |
+| `repair_or_replace` | repair, replace, install, unknown |
+| `interior_or_exterior` | interior, exterior, both, unknown |
+| `occupied_status` | occupied, vacant, unknown |
+| `labor_hours`, `material_cost`, `labor_cost` | numeric, >= 0 |
+| `property_type`, `room_or_system` | free label, normalized lowercase |

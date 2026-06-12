@@ -1,0 +1,103 @@
+{
+ "elements": [
+  {
+   "type": "node",
+   "id": 12036829941,
+   "lat": 27.3183742,
+   "lon": -82.578049,
+   "tags": {
+    "name": "Cariloha Sarasota",
+    "shop": "doityourself"
+   }
+  },
+  {
+   "type": "node",
+   "id": 13290060870,
+   "lat": 27.2707438,
+   "lon": -82.5138266,
+   "tags": {
+    "name": "Ace Hardware",
+    "brand": "Ace Hardware",
+    "shop": "doityourself"
+   }
+  },
+  {
+   "type": "way",
+   "id": 244212687,
+   "center": {
+    "lat": 27.4633086,
+    "lon": -82.5848989
+   },
+   "tags": {
+    "name": "The Home Depot",
+    "brand": "The Home Depot",
+    "shop": "doityourself"
+   }
+  },
+  {
+   "type": "way",
+   "id": 307992979,
+   "center": {
+    "lat": 27.4654435,
+    "lon": -82.5772987
+   },
+   "tags": {
+    "name": "Lowe's",
+    "brand": "Lowe's",
+    "shop": "doityourself"
+   }
+  },
+  {
+   "type": "way",
+   "id": 332080482,
+   "center": {
+    "lat": 27.2242567,
+    "lon": -82.4883397
+   },
+   "tags": {
+    "name": "Lowe's",
+    "brand": "Lowe's",
+    "shop": "doityourself"
+   }
+  },
+  {
+   "type": "way",
+   "id": 516250019,
+   "center": {
+    "lat": 27.4451387,
+    "lon": -82.4615089
+   },
+   "tags": {
+    "name": "Lowe's",
+    "brand": "Lowe's",
+    "shop": "doityourself"
+   }
+  },
+  {
+   "type": "way",
+   "id": 528941231,
+   "center": {
+    "lat": 27.2939383,
+    "lon": -82.4501363
+   },
+   "tags": {
+    "name": "The Home Depot",
+    "brand": "The Home Depot",
+    "shop": "doityourself"
+   }
+  },
+  {
+   "type": "way",
+   "id": 865199875,
+   "center": {
+    "lat": 27.3359708,
+    "lon": -82.4543316
+   },
+   "tags": {
+    "name": "Lowe's",
+    "brand": "Lowe's",
+    "shop": "doityourself"
+   }
+  }
+ ]
+}

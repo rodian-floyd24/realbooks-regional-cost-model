@@ -1,28 +1,14 @@
-from pydantic import BaseModel, Field
+"""Backward-compatible re-export shim.
 
+The transaction schemas moved to ``realbooks_cost_model.data.transaction_schema``
+to remove the ``schema`` / ``schemas`` naming collision (transaction schemas vs
+reference/benchmark schemas). Import from ``transaction_schema`` in new code;
+this module re-exports the same classes so existing imports keep working.
+"""
 
-class RehabTransaction(BaseModel):
-    """
-    Canonical transaction record for rehab-cost modeling.
+from realbooks_cost_model.data.transaction_schema import (
+    CanonicalTransaction,
+    RehabTransaction,
+)
 
-    This schema is intentionally provisional. It should be revised after
-    inspecting actual RealBooks historical transaction fields.
-    """
-    transaction_id: str
-    amount: float = Field(..., ge=0)
-
-    category: str
-    state: str
-
-    property_id: str | None = None
-    investor_id: str | None = None
-    project_id: str | None = None
-
-    county: str | None = None
-    zip_code: str | None = None
-    metro_area: str | None = None
-
-    subcategory: str | None = None
-    vendor: str | None = None
-    transaction_date: str | None = None
-    property_type: str | None = None
+__all__ = ["CanonicalTransaction", "RehabTransaction"]

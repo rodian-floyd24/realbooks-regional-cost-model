@@ -1,0 +1,17 @@
+{
+  "metro_name": "Sarasota-Bradenton-Venice K5 working area",
+  "zips": [
+    "34202",
+    "34205",
+    "34207",
+    "34208",
+    "34211",
+    "34231",
+    "34232",
+    "34234",
+    "34237",
+    "34240",
+    "34285"
+  ],
+  "notes": "Working ZIP set for initial K5 provider geolocation validation."
+}

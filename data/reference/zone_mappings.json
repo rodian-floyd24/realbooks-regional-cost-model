@@ -1,0 +1,13 @@
+{
+  "source": "RealBooks provisional static ZIP/zone seed",
+  "source_version": "prototype",
+  "notes": "Candidate pricing geography only; validate against support counts and holdout error before treating as pricing truth.",
+  "mappings": {
+    "34232": "SRQ_CENTRAL_LWR_ADJACENT",
+    "34236": "SRQ_COASTAL_CORE",
+    "34238": "SRQ_CENTRAL_LWR_ADJACENT",
+    "34239": "SRQ_CENTRAL_CORE",
+    "34243": "MANATEE_SOUTH",
+    "34205": "BRADENTON_CORE"
+  }
+}
