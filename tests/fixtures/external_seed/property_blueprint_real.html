@@ -1,0 +1,1782 @@
+<!doctype html><html><head><meta charset="utf-8"><title>PropertyBlueprint Renovation Cost Calculator (real fixture)</title></head><body>
+<div id="calculator-root"></div>
+<script>
+
+/* ═══════════════════════════════════════════════════════════
+   DATA — 6 COUNTRIES × 5 ROOMS
+   ═══════════════════════════════════════════════════════════ */
+const C = {
+  au: {
+    name:'Australia', flag:'🇦🇺', cur:'AUD', sym:'$',
+    bench:'benchtop', tap:'tapware', splash:'splashback', tub:'trough',
+    mgr:'Builder / Project Manager', gc:'builder',
+    age: {
+      new: {l:'Built after 2000',         d:'Modern wiring and plumbing. Fewer surprises.', m:1},
+      mid: {l:'Built 1970–2000',           d:'May need switchboard upgrade and plumbing updates.', m:1.06},
+      old: {l:'Built before 1970',         d:'Likely needs rewiring, replumbing, and asbestos inspection.', m:1.12}
+    },
+    kitchen: {
+      base: 9000,
+      scope: {
+        refresh: {l:'Cosmetic Refresh',       d:'New doors, benchtop, splashback, handles. Same layout.',  m:1},
+        mid:     {l:'Mid-Range Renovation',   d:'New cabinetry, appliances, benchtop. Layout may change.', m:1.85},
+        high:    {l:'Full Premium Renovation',d:'Custom cabinetry, high-end appliances, complete redesign.',m:3.3}
+      },
+      size: {
+        small:  {l:'Small — under 8m²',  d:'Galley or single-wall kitchen.', m:1},
+        medium: {l:'Medium — 8 to 15m²', d:'L-shape or U-shape kitchen.',    m:1.4},
+        large:  {l:'Large — over 15m²',  d:'Island kitchen or open-plan.',    m:1.9}
+      },
+      layout: {
+        galley: {l:'Galley / Single wall', d:'One run of cabinetry. Simplest layout.',             m:0.88, b:'low'},
+        lshape: {l:'L-shape',             d:'Two runs forming an L. Most common layout.',           m:1},
+        ushape: {l:'U-shape',             d:'Three runs forming a U. More cabinetry, higher cost.', m:1.14, b:'high'},
+        island: {l:'Island / Open-plan',  d:'Island bench included. Most complex layout.',          m:1.28, b:'high'}
+      },
+      roomQ: {
+        h:'Plumbing & electrical changes',
+        sub:'Moving plumbing or electrical is one of the biggest cost variables. This affects your estimate significantly.',
+        opts: {
+          none:  {l:'No changes — keeping same layout',    d:'Sink, cooktop, and appliances stay put. No relocation needed.', m:1},
+          minor: {l:'Minor — moving one service',          d:'Relocating sink or cooktop to a nearby position.',              m:1.12, b:'high'},
+          major: {l:'Major — full layout redesign',        d:'Multiple plumbing and electrical relocations required.',        m:1.26, b:'high'}
+        }
+      },
+      quality: {
+        laminate: {l:'Laminate benchtop',      d:'Affordable, wide colour range. Practical for investment properties.', m:1},
+        stone:    {l:'Engineered stone',        d:'Caesarstone, Silestone. Durable and low maintenance.',               m:1.18},
+        natural:  {l:'Natural stone / Marble', d:'Premium look. Requires sealing. Higher maintenance.',                 m:1.35}
+      },
+      cats: [
+        {n:'Cabinetry',               p:0.30},
+        {n:'Appliances',              p:0.15},
+        {n:'Benchtop',                p:0.12},
+        {n:'Electrical',              p:0.08},
+        {n:'Plumbing',                p:0.07},
+        {n:'Splashback',              p:0.06},
+        {n:'Flooring',                p:0.06},
+        {n:'Tapware & Sink',          p:0.04},
+        {n:'Demolition & Removal',    p:0.06},
+        {n:'Painting & Finishing',    p:0.04},
+        {n:'Other (permits, skip)',   p:0.02}
+      ],
+      insight: 'The average Australian kitchen renovation costs $25,000–$45,000 for a mid-range result. The most common budget blowouts come from cabinetry upgrades, appliance creep, and unplanned layout changes requiring plumbing relocation.',
+      compliance: 'All electrical and plumbing work must be performed by licensed tradespersons. Compliance certificates are legally required on completion.',
+      cta: 'The Kitchen Renovation Blueprint',
+      ctaLink: 'https://propertyblueprintco.com/collections/kitchen-renovation-blueprint'
+    },
+    bathroom: {
+      base: 5000,
+      scope: {
+        refresh: {l:'Cosmetic Update',        d:'New vanity, tapware, mirror, accessories. No retiling.',      m:1},
+        mid:     {l:'Mid-Range Renovation',   d:'Full refit — new tiles, vanity, shower, toilet.',             m:2.1},
+        high:    {l:'Full Premium Renovation',d:'Freestanding bath, designer tiles, custom joinery.',          m:3.6}
+      },
+      size: {
+        small:  {l:'Ensuite / Small — under 4m²', d:'Compact shower, toilet, and vanity.', m:1},
+        medium: {l:'Main Bathroom — 4 to 8m²',    d:'Shower or bath, toilet, vanity.',     m:1.55},
+        large:  {l:'Generous — over 8m²',          d:'Dual vanity, freestanding bath, walk-in shower.', m:2.25}
+      },
+      layout: {
+        shower:      {l:'Shower only — no bath',  d:'Shower, toilet, vanity. No bathtub.',                       m:1,    b:'low'},
+        showerbath:  {l:'Shower and bath',         d:'Standard bath plus separate shower recess.',                m:1.22, b:'high'},
+        freestanding:{l:'Freestanding bath',       d:'Freestanding bath as centrepiece. Premium fixture cost.',  m:1.38, b:'high'}
+      },
+      roomQ: {
+        h:'Condition of existing bathroom',
+        sub:'The existing condition directly affects demolition costs and the likelihood of finding hidden damage once walls are opened.',
+        opts: {
+          good:    {l:'Good — cosmetic issues only',              d:'Waterproofing intact. No water damage signs. Mainly cosmetic.',          m:1},
+          average: {l:'Some wear — minor damage or dated fitout', d:'Minor staining or dated tiles. Some risk of hidden issues.',             m:1.08, b:'high'},
+          poor:    {l:'Poor — water damage or failure likely',    d:'Signs of water damage, mould, or failed waterproofing.',                 m:1.18, b:'high'}
+        }
+      },
+      quality: {
+        budget:  {l:'Budget tiles',       d:'Standard ceramic. Entry-level but durable. $30–$60/m².', m:1},
+        mid:     {l:'Mid-range tiles',    d:'Porcelain or natural-look. $60–$120/m².',                m:1.22},
+        premium: {l:'Premium tiles',      d:'Large-format, natural stone, or designer. $120+/m².',    m:1.5}
+      },
+      cats: [
+        {n:'Wall Tiling',             p:0.16},
+        {n:'Floor Tiling',            p:0.10},
+        {n:'Vanity & Basin',          p:0.12},
+        {n:'Plumbing',                p:0.12},
+        {n:'Waterproofing',           p:0.10},
+        {n:'Shower Screen',           p:0.08},
+        {n:'Tapware & Fixtures',      p:0.08},
+        {n:'Electrical',              p:0.07},
+        {n:'Demolition & Removal',    p:0.06},
+        {n:'Painting & Finishing',    p:0.05},
+        {n:'Other (permits, skip)',   p:0.06}
+      ],
+      insight: 'The average Australian bathroom renovation costs $15,000–$30,000 for a mid-range result. Waterproofing and tiling are the biggest cost drivers. Never cut corners on waterproofing — fixing a failure costs more than doing it correctly the first time.',
+      compliance: 'All waterproofing must comply with AS 3740. Electrical and plumbing requires licensed tradespersons. Waterproofing compliance certificates are legally required.',
+      cta: 'The Bathroom Renovation Blueprint',
+      ctaLink: 'https://propertyblueprintco.com/collections/bathroom-renovation-blueprint'
+    },
+    laundry: {
+      base: 4100,
+      scope: {
+        refresh: {l:'Cosmetic Update',        d:'New cabinetry fronts, tapware, trough.',              m:1},
+        mid:     {l:'Mid-Range Renovation',   d:'New cabinetry, appliances, benchtop, trough.',        m:1.85},
+        high:    {l:'Full Premium Renovation',d:'Custom cabinetry, premium appliances, full refit.',   m:3.1}
+      },
+      size: {
+        small:  {l:'Compact — under 4m²', d:'Single-wall or corner layout.',          m:1},
+        medium: {l:'Standard — 4 to 7m²', d:'L-shape or galley laundry.',             m:1.42},
+        large:  {l:'Walk-in — over 7m²',  d:'Large walk-in or dedicated laundry room.',m:1.85}
+      },
+      layout: {
+        singlewall: {l:'Single wall',          d:'All cabinetry and appliances on one wall.',             m:0.9, b:'low'},
+        lshape:     {l:'L-shape',              d:'Cabinetry on two walls. More storage.',                  m:1},
+        galley:     {l:'Galley',               d:'Opposing walls. Efficient use of a narrow space.',       m:1.05},
+        walkin:     {l:'Walk-in laundry room', d:'Dedicated room with full storage layout.',               m:1.2, b:'high'}
+      },
+      roomQ: {
+        h:'Floor waste & waterproofing',
+        sub:'Waterproofing requirements depend on whether your laundry has or needs a floor waste — a significant cost variable.',
+        opts: {
+          existing:       {l:'Already has a functioning floor waste', d:'Floor waste installed and working. No upgrade required.',                        m:1},
+          newwaste:       {l:'Needs a new floor waste installed',      d:'New installation required. Waterproofing to AS 3740 standard required.',         m:1.11, b:'high'},
+          fullwaterproof: {l:'Full waterproofing upgrade required',    d:'Existing waterproofing is failing or non-compliant. Full strip and redo.',        m:1.19, b:'high'}
+        }
+      },
+      quality: {
+        budget:  {l:'Budget appliances',    d:'Kogan, Haier, Simpson. Under $1,500 total.',        m:1},
+        mid:     {l:'Mid-range appliances', d:'Fisher & Paykel, Bosch, LG. $1,500–$3,500.',        m:1.3},
+        premium: {l:'Premium appliances',   d:'Miele, V-Zug, AEG. $4,000+.',                       m:1.72}
+      },
+      cats: [
+        {n:'Cabinetry',                   p:0.28},
+        {n:'Appliances (Washer & Dryer)', p:0.18},
+        {n:'Plumbing',                    p:0.10},
+        {n:'Benchtop',                    p:0.10},
+        {n:'Electrical',                  p:0.08},
+        {n:'Flooring',                    p:0.07},
+        {n:'Splashback',                  p:0.05},
+        {n:'Trough & Tapware',            p:0.04},
+        {n:'Demolition & Removal',        p:0.06},
+        {n:'Ventilation & Ducting',       p:0.02},
+        {n:'Painting & Finishing',        p:0.02}
+      ],
+      insight: 'The average Australian laundry renovation costs $10,000–$25,000 for a mid-range result. The most common budget blowouts come from waterproofing requirements when a floor waste is installed and appliance upgrades.',
+      compliance: 'All electrical and plumbing must be performed by licensed tradespersons. Waterproofing to AS 3740 is required where a floor waste is installed.',
+      cta: 'The Laundry Renovation Blueprint',
+      ctaLink: 'https://propertyblueprintco.com/collections/laundry-renovation-blueprint'
+    },
+    outdoor: {
+      base: 1,
+      components: {
+        driveway:  {l:'Driveway & Hard Surfaces',  d:'Concrete, exposed aggregate, or pavers. Includes paths.',                 b:4500},
+        fencing:   {l:'Fencing & Gates',           d:'Boundary fencing — timber, Colorbond, or aluminium.',                     b:4500},
+        deck:      {l:'Deck or Pergola',           d:'Timber or composite deck, pergola, or covered outdoor area.',             b:7500},
+        painting:  {l:'Exterior House Painting',   d:'Full exterior repaint — prep, primer, and two coats.',                    b:4500},
+        landscape: {l:'Landscaping & Turf',        d:'Garden beds, plants, mulch, turf, and edging.',                           b:3500},
+        irrigation:{l:'Irrigation & Drainage',     d:'Drip irrigation, sprinkler zones, AG drain, and stormwater.',              b:1750},
+        retaining: {l:'Retaining Walls',           d:'Timber sleeper, concrete block, or stone retaining walls.',               b:2000},
+        poolfence: {l:'Pool Fencing (Compliance)', d:'Glass, aluminium, or tubular steel pool fence to AS 1926.1.',             b:2500}
+      },
+      size: {
+        small:  {l:'Small Lot — under 400m²',  d:'Townhouse, villa, or compact block.',                  m:0.7},
+        medium: {l:'Medium Lot — 400 to 700m²',d:'Standard suburban block.',                             m:1},
+        large:  {l:'Large Lot — over 700m²',   d:'Acreage fringe, corner block, or large suburban.',     m:1.5}
+      },
+      layout: {
+        flat:   {l:'Flat block — easy access',       d:'Level site. Standard equipment access. No earthworks.',           m:1},
+        gentle: {l:'Gentle slope or minor access',   d:'Some earthworks required. 10–15% access premium.',                m:1.12, b:'high'},
+        steep:  {l:'Steep slope or difficult access', d:'Significant earthworks, retaining, or crane/pump required.',     m:1.32, b:'high'}
+      },
+      roomQ: {
+        h:'Council & planning approvals',
+        sub:'Not knowing what approvals are needed is one of the most common causes of outdoor renovation delays and unexpected costs.',
+        opts: {
+          none:      {l:'No approvals needed',        d:'Project falls within exemptions. No permits or council applications.', m:1},
+          possible:  {l:'Possibly needed — unsure',   d:'Haven\'t confirmed. Likely for decks over 800mm, retaining walls, or pool fencing.', m:1.04},
+          confirmed: {l:'Approval confirmed required',d:'Council permit or planning application required. Adds to timeline and has fees.', m:1.09, b:'high'}
+        }
+      },
+      quality: {
+        budget:  {l:'Budget materials',    d:'Standard concrete, treated pine, basic plants.',             m:1},
+        mid:     {l:'Mid-range materials', d:'Exposed aggregate, hardwood accents, quality plants.',        m:1.52},
+        premium: {l:'Premium materials',   d:'Bluestone, composite decking, designer landscaping.',         m:2.25}
+      },
+      insight: 'The average Australian outdoor renovation costs $20,000–$40,000 for a mid-range front-and-rear result. Driveways and decks are the two biggest single items. Sloping blocks can add 20–50% to earthwork and access costs.',
+      compliance: 'Retaining walls above 600mm typically require engineering. Decks above 800mm need a building permit. Pool fencing must comply with AS 1926.1.',
+      cta: 'The Outdoor Renovation Blueprint',
+      ctaLink: 'https://propertyblueprintco.com/collections/outdoor-renovation-blueprint'
+    }
+  },
+
+  nz: {
+    name:'New Zealand', flag:'🇳🇿', cur:'NZD', sym:'$',
+    bench:'benchtop', tap:'tapware', splash:'splashback', tub:'tub',
+    mgr:'Builder / Project Manager', gc:'builder',
+    age: {
+      new: {l:'Built after 2000',  d:'Modern wiring and plumbing. Fewer surprises.', m:1},
+      mid: {l:'Built 1970–2000',   d:'May need switchboard upgrade and plumbing updates.', m:1.06},
+      old: {l:'Built before 1970', d:'Likely needs rewiring, replumbing, and possible asbestos.', m:1.12}
+    },
+    kitchen: {
+      base: 11500,
+      scope: {
+        refresh:{l:'Cosmetic Refresh',       d:'New doors, benchtop, splashback, handles.',          m:1},
+        mid:    {l:'Mid-Range Renovation',   d:'New cabinetry, appliances, benchtop.',               m:1.85},
+        high:   {l:'Full Premium Renovation',d:'Custom cabinetry, high-end appliances.',             m:3.1}
+      },
+      size: {
+        small: {l:'Small — under 8m²', d:'Galley or single-wall kitchen.', m:1},
+        medium:{l:'Medium — 8 to 15m²',d:'L-shape or U-shape kitchen.',    m:1.4},
+        large: {l:'Large — over 15m²', d:'Island kitchen or open-plan.',   m:1.9}
+      },
+      layout: {
+        galley:{l:'Galley / Single wall',d:'One run of cabinetry.',                    m:0.88, b:'low'},
+        lshape:{l:'L-shape',            d:'Two runs. Most common layout.',              m:1},
+        ushape:{l:'U-shape',            d:'Three runs. More cabinetry, higher cost.',   m:1.14, b:'high'},
+        island:{l:'Island / Open-plan', d:'Island bench included. Most complex layout.',m:1.28, b:'high'}
+      },
+      roomQ: {
+        h:'Plumbing & electrical changes',
+        sub:'Moving plumbing or electrical is one of the biggest cost variables in a kitchen renovation.',
+        opts: {
+          none: {l:'No changes — keeping same layout',d:'Services stay in current positions.',           m:1},
+          minor:{l:'Minor — moving one service',       d:'Relocating sink or cooktop to nearby position.',m:1.12, b:'high'},
+          major:{l:'Major — full layout redesign',     d:'Multiple plumbing and electrical relocations.', m:1.26, b:'high'}
+        }
+      },
+      quality: {
+        laminate:{l:'Laminate benchtop',     d:'Affordable, wide colour range.',      m:1},
+        stone:   {l:'Engineered stone',      d:'Caesarstone, Silestone. Durable.',    m:1.18},
+        natural: {l:'Natural stone / Marble',d:'Premium. Requires sealing.',          m:1.35}
+      },
+      cats:[{n:'Cabinetry',p:0.30},{n:'Appliances',p:0.15},{n:'Benchtop',p:0.12},{n:'Electrical',p:0.08},{n:'Plumbing',p:0.07},{n:'Splashback',p:0.06},{n:'Flooring',p:0.06},{n:'Tapware & Sink',p:0.04},{n:'Demolition & Removal',p:0.06},{n:'Painting & Finishing',p:0.04},{n:'Other',p:0.02}],
+      insight:'The average New Zealand kitchen renovation costs $30,000–$50,000 NZD for a mid-range result. Material costs are 10–15% higher than Australia due to import logistics.',
+      compliance:'Restricted building work must be carried out by a Licensed Building Practitioner (LBP). Electrical and plumbing requires licensed tradespeople.',
+      cta:'The Kitchen Renovation Blueprint', ctaLink:'https://propertyblueprintco.com/collections/kitchen-renovation-blueprint'
+    },
+    bathroom: {
+      base:5500,
+      scope:{refresh:{l:'Cosmetic Update',d:'New vanity, tapware, mirror, accessories.',m:1},mid:{l:'Mid-Range Renovation',d:'Full refit — new tiles, vanity, shower, toilet.',m:2.1},high:{l:'Full Premium Renovation',d:'Freestanding bath, designer tiles, custom joinery.',m:3.6}},
+      size:{small:{l:'Ensuite / Small — under 4m²',d:'Compact shower, toilet, vanity.',m:1},medium:{l:'Main Bathroom — 4 to 8m²',d:'Shower or bath, toilet, vanity.',m:1.55},large:{l:'Generous — over 8m²',d:'Dual vanity, freestanding bath, walk-in shower.',m:2.25}},
+      layout:{shower:{l:'Shower only — no bath',d:'Shower, toilet, vanity.',m:1,b:'low'},showerbath:{l:'Shower and bath',d:'Standard bath plus separate shower recess.',m:1.22,b:'high'},freestanding:{l:'Freestanding bath',d:'Freestanding bath as centrepiece.',m:1.38,b:'high'}},
+      roomQ:{h:'Condition of existing bathroom',sub:'The existing condition affects demolition costs and hidden damage risk.',opts:{good:{l:'Good — cosmetic issues only',d:'Waterproofing intact. No water damage signs.',m:1},average:{l:'Some wear — minor damage',d:'Minor staining. Some risk of hidden issues.',m:1.08,b:'high'},poor:{l:'Poor — water damage likely',d:'Signs of damage, mould, or failed waterproofing.',m:1.18,b:'high'}}},
+      quality:{budget:{l:'Budget tiles',d:'Standard ceramic. $35–$70/m².',m:1},mid:{l:'Mid-range tiles',d:'Porcelain or natural-look. $70–$130/m².',m:1.22},premium:{l:'Premium tiles',d:'Large-format or designer. $130+/m².',m:1.5}},
+      cats:[{n:'Wall Tiling',p:0.16},{n:'Floor Tiling',p:0.10},{n:'Vanity & Basin',p:0.12},{n:'Plumbing',p:0.12},{n:'Waterproofing',p:0.10},{n:'Shower Screen',p:0.08},{n:'Tapware & Fixtures',p:0.08},{n:'Electrical',p:0.07},{n:'Demolition & Removal',p:0.06},{n:'Painting & Finishing',p:0.05},{n:'Other',p:0.06}],
+      insight:'The average NZ bathroom renovation costs $18,000–$35,000 NZD. Material costs are 10–15% higher than Australia.',
+      compliance:'Restricted building work requires a Licensed Building Practitioner. All waterproofing, electrical, and plumbing requires licensed tradespeople.',
+      cta:'The Bathroom Renovation Blueprint', ctaLink:'https://propertyblueprintco.com/collections/bathroom-renovation-blueprint'
+    },
+    laundry:{
+      base:4500,
+      scope:{refresh:{l:'Cosmetic Update',d:'New cabinetry fronts, tapware, trough.',m:1},mid:{l:'Mid-Range Renovation',d:'New cabinetry, appliances, benchtop, trough.',m:1.85},high:{l:'Full Premium Renovation',d:'Custom cabinetry, premium appliances.',m:3.1}},
+      size:{small:{l:'Compact — under 4m²',d:'Single-wall or corner layout.',m:1},medium:{l:'Standard — 4 to 7m²',d:'L-shape or galley laundry.',m:1.42},large:{l:'Walk-in — over 7m²',d:'Large dedicated laundry room.',m:1.85}},
+      layout:{singlewall:{l:'Single wall',d:'All on one wall.',m:0.9,b:'low'},lshape:{l:'L-shape',d:'Two walls. More storage.',m:1},galley:{l:'Galley',d:'Opposing walls.',m:1.05},walkin:{l:'Walk-in laundry room',d:'Dedicated room with full storage.',m:1.2,b:'high'}},
+      roomQ:{h:'Floor waste & waterproofing',sub:'Waterproofing requirements depend on floor waste status.',opts:{existing:{l:'Already has a floor waste',d:'No upgrade required.',m:1},newwaste:{l:'Needs new floor waste',d:'New installation and waterproofing required.',m:1.11,b:'high'},fullwaterproof:{l:'Full waterproofing upgrade',d:'Full strip and redo required.',m:1.19,b:'high'}}},
+      quality:{budget:{l:'Budget appliances',d:'Haier, Simpson. Under $1,800 NZD.',m:1},mid:{l:'Mid-range appliances',d:'Fisher & Paykel, LG. $1,800–$4,000.',m:1.3},premium:{l:'Premium appliances',d:'Miele, AEG. $5,000+.',m:1.72}},
+      cats:[{n:'Cabinetry',p:0.28},{n:'Appliances (Washer & Dryer)',p:0.18},{n:'Plumbing',p:0.10},{n:'Benchtop',p:0.10},{n:'Electrical',p:0.08},{n:'Flooring',p:0.07},{n:'Splashback',p:0.05},{n:'Trough & Tapware',p:0.04},{n:'Demolition & Removal',p:0.06},{n:'Ventilation',p:0.02},{n:'Painting & Finishing',p:0.02}],
+      insight:'The average NZ laundry renovation costs $12,000–$28,000 NZD. Material costs are 10–15% higher than Australia.',
+      compliance:'Restricted building work requires an LBP. Electrical and plumbing requires licensed tradespeople.',
+      cta:'The Laundry Renovation Blueprint', ctaLink:'https://propertyblueprintco.com/collections/laundry-renovation-blueprint'
+    },
+    outdoor:{
+      base:1,
+      components:{driveway:{l:'Driveway & Hard Surfaces',d:'Concrete, pavers, or chip seal.',b:5000},fencing:{l:'Fencing & Gates',d:'Timber, aluminium, or steel.',b:5000},deck:{l:'Deck or Pergola',d:'Timber or composite deck.',b:8200},painting:{l:'Exterior House Painting',d:'Full exterior repaint.',b:5000},landscape:{l:'Landscaping & Turf',d:'Garden beds, plants, turf.',b:3800},irrigation:{l:'Irrigation & Drainage',d:'Drip irrigation, sprinkler zones.',b:1900},retaining:{l:'Retaining Walls',d:'Timber, concrete block, or gabion.',b:2200},poolfence:{l:'Pool Fencing (NZS 8500)',d:'Glass, aluminium, or tubular steel.',b:2800}},
+      size:{small:{l:'Small Lot — under 400m²',d:'Townhouse, unit, or compact section.',m:0.7},medium:{l:'Medium Lot — 400 to 700m²',d:'Standard suburban section.',m:1},large:{l:'Large Lot — over 700m²',d:'Lifestyle block or large suburban.',m:1.5}},
+      layout:{flat:{l:'Flat — easy access',d:'Level site. No earthworks.',m:1},gentle:{l:'Gentle slope or minor access',d:'Some earthworks overhead.',m:1.12,b:'high'},steep:{l:'Steep slope or difficult access',d:'Significant earthworks or crane required.',m:1.32,b:'high'}},
+      roomQ:{h:'Council & planning approvals',sub:'Confirm approval requirements before engaging any trades.',opts:{none:{l:'No approvals needed',d:'Falls within exemptions.',m:1},possible:{l:'Possibly needed — unsure',d:'Likely for decks over 1.5m, retaining walls.',m:1.04},confirmed:{l:'Approval confirmed required',d:'Building consent required. Adds to timeline and fees.',m:1.09,b:'high'}}},
+      quality:{budget:{l:'Budget materials',d:'Standard concrete, treated pine.',m:1},mid:{l:'Mid-range materials',d:'Exposed aggregate, hardwood accents.',m:1.52},premium:{l:'Premium materials',d:'Designer landscaping, composite decking.',m:2.25}},
+      insight:'The average NZ outdoor renovation costs $25,000–$50,000 NZD. Wellington and Auckland add a further premium.',
+      compliance:'Retaining walls over 1.5m require building consent. Decks over 1.5m above ground need consent. Pool fencing must comply with the Fencing of Swimming Pools Act.',
+      cta:'The Outdoor Renovation Blueprint', ctaLink:'https://propertyblueprintco.com/collections/outdoor-renovation-blueprint'
+    }
+  },
+
+  uk: {
+    name:'United Kingdom', flag:'🇬🇧', cur:'GBP', sym:'£',
+    bench:'worktop', tap:'taps', splash:'splashback', tub:'utility sink',
+    mgr:'Builder / Project Manager', gc:'builder',
+    age:{new:{l:'Built after 2000',d:'Modern wiring and plumbing. Fewer surprises.',m:1},mid:{l:'Built 1960–2000',d:'May need consumer unit upgrade and some replumbing.',m:1.06},old:{l:'Built before 1960',d:'Likely needs full rewire, replumbing, possible damp or asbestos.',m:1.12}},
+    kitchen:{base:5250,scope:{refresh:{l:'Cosmetic Refresh',d:'New doors, worktop, splashback, handles.',m:1},mid:{l:'Mid-Range Renovation',d:'New cabinetry, appliances, worktop.',m:1.85},high:{l:'Full Premium Renovation',d:'Bespoke cabinetry. Premium appliances.',m:3.3}},size:{small:{l:'Small — under 8m²',d:'Galley or single-wall kitchen.',m:1},medium:{l:'Medium — 8 to 15m²',d:'L-shape or U-shape kitchen.',m:1.4},large:{l:'Large — over 15m²',d:'Island kitchen or open-plan.',m:1.9}},layout:{galley:{l:'Galley / Single wall',d:'One run of cabinetry.',m:0.88,b:'low'},lshape:{l:'L-shape',d:'Two runs. Most common layout.',m:1},ushape:{l:'U-shape',d:'Three runs. More cabinetry.',m:1.14,b:'high'},island:{l:'Island / Open-plan',d:'Island included.',m:1.28,b:'high'}},roomQ:{h:'Plumbing & electrical changes',sub:'Moving services is one of the biggest cost variables in a kitchen renovation.',opts:{none:{l:'No changes — keeping same layout',d:'Services stay in current positions.',m:1},minor:{l:'Minor — moving one service',d:'Relocating sink or hob to nearby position.',m:1.12,b:'high'},major:{l:'Major — full layout redesign',d:'Multiple plumbing and electrical relocations.',m:1.26,b:'high'}}},quality:{laminate:{l:'Laminate worktop',d:'Affordable, wide range of finishes.',m:1},stone:{l:'Quartz composite',d:'Silestone, Caesarstone. Durable.',m:1.18},natural:{l:'Granite / Marble',d:'Premium natural stone. Requires sealing.',m:1.35}},cats:[{n:'Cabinetry',p:0.30},{n:'Appliances',p:0.15},{n:'Worktop',p:0.12},{n:'Electrical',p:0.08},{n:'Plumbing',p:0.07},{n:'Splashback',p:0.06},{n:'Flooring',p:0.06},{n:'Taps & Sink',p:0.04},{n:'Demolition & Removal',p:0.06},{n:'Painting & Finishing',p:0.04},{n:'Other',p:0.02}],insight:'The average UK kitchen renovation costs £10,000–£25,000 for a mid-range result. London and the South East typically add 20–30% to national averages.',compliance:'Electrical work must comply with Part P of the Building Regulations. Gas work must be carried out by a Gas Safe registered engineer.',cta:'The Kitchen Renovation Blueprint',ctaLink:'https://propertyblueprintco.com/collections/kitchen-renovation-blueprint'},
+    bathroom:{base:2800,scope:{refresh:{l:'Cosmetic Update',d:'New vanity, taps, mirror, accessories.',m:1},mid:{l:'Mid-Range Renovation',d:'Full refit — new tiles, suite, shower.',m:2.1},high:{l:'Full Premium Renovation',d:'Freestanding bath, designer tiles, custom joinery.',m:3.6}},size:{small:{l:'Shower Room / Small',d:'Compact shower, toilet, vanity.',m:1},medium:{l:'Main Bathroom',d:'Shower or bath, toilet, vanity.',m:1.55},large:{l:'Large Bathroom',d:'Dual vanity, freestanding bath, walk-in shower.',m:2.25}},layout:{shower:{l:'Shower only — no bath',d:'Shower, toilet, vanity.',m:1,b:'low'},showerbath:{l:'Shower and bath',d:'Standard bath plus separate shower.',m:1.22,b:'high'},freestanding:{l:'Freestanding bath',d:'Freestanding bath as centrepiece.',m:1.38,b:'high'}},roomQ:{h:'Condition of existing bathroom',sub:'Existing condition affects demolition costs and hidden damage risk.',opts:{good:{l:'Good — cosmetic issues only',d:'No water damage signs.',m:1},average:{l:'Some wear — minor damage',d:'Minor issues. Some risk of hidden damage.',m:1.08,b:'high'},poor:{l:'Poor — water damage likely',d:'Signs of damage, damp, or failed tanking.',m:1.18,b:'high'}}},quality:{budget:{l:'Budget tiles',d:'Standard ceramic. £20–£40/m².',m:1},mid:{l:'Mid-range tiles',d:'Porcelain or natural-look. £40–£80/m².',m:1.22},premium:{l:'Premium tiles',d:'Large-format or designer. £80+/m².',m:1.5}},cats:[{n:'Wall Tiling',p:0.16},{n:'Floor Tiling',p:0.10},{n:'Vanity & Basin',p:0.12},{n:'Plumbing',p:0.14},{n:'Tanking / Waterproofing',p:0.08},{n:'Shower Enclosure',p:0.08},{n:'Taps & Fixtures',p:0.08},{n:'Electrical',p:0.07},{n:'Demolition & Removal',p:0.06},{n:'Painting & Finishing',p:0.05},{n:'Other',p:0.06}],insight:'The average UK bathroom renovation costs £7,000–£15,000. London and the South East typically add 20–30%.',compliance:'Electrical work in bathrooms must comply with Part P. All plumbing must meet current Water Regulations.',cta:'The Bathroom Renovation Blueprint',ctaLink:'https://propertyblueprintco.com/collections/bathroom-renovation-blueprint'},
+    laundry:{base:2600,scope:{refresh:{l:'Cosmetic Update',d:'New cabinets, taps, utility sink.',m:1},mid:{l:'Mid-Range Renovation',d:'New cabinetry, appliances, worktop.',m:1.85},high:{l:'Full Premium Renovation',d:'Custom cabinetry, premium appliances.',m:3.1}},size:{small:{l:'Compact utility area',d:'Small alcove or corner.',m:1},medium:{l:'Standard utility room',d:'Dedicated utility room.',m:1.42},large:{l:'Large utility / boot room',d:'Large walk-in utility room.',m:1.85}},layout:{singlewall:{l:'Single wall',d:'All on one wall.',m:0.9,b:'low'},lshape:{l:'L-shape',d:'Two walls.',m:1},galley:{l:'Galley',d:'Opposing walls.',m:1.05},walkin:{l:'Walk-in utility room',d:'Dedicated room with full storage.',m:1.2,b:'high'}},roomQ:{h:'Floor drainage & waterproofing',sub:'Drainage and waterproofing requirements affect cost significantly.',opts:{existing:{l:'Has existing drainage',d:'No upgrade required.',m:1},newdrain:{l:'Needs new floor drain',d:'New installation and tanking required.',m:1.11,b:'high'},fulltank:{l:'Full tanking required',d:'Full strip and re-tank required.',m:1.19,b:'high'}}},quality:{budget:{l:'Budget appliances',d:'Beko, Hoover. Under £1,000.',m:1},mid:{l:'Mid-range appliances',d:'Bosch, AEG. £1,000–£2,500.',m:1.3},premium:{l:'Premium appliances',d:'Miele. £3,000+.',m:1.72}},cats:[{n:'Cabinetry',p:0.28},{n:'Appliances (Washer & Dryer)',p:0.18},{n:'Plumbing',p:0.10},{n:'Worktop',p:0.10},{n:'Electrical',p:0.08},{n:'Flooring',p:0.07},{n:'Splashback',p:0.05},{n:'Taps & Utility Sink',p:0.04},{n:'Demolition & Removal',p:0.06},{n:'Ventilation',p:0.02},{n:'Painting & Finishing',p:0.02}],insight:'The average UK utility room renovation costs £5,000–£15,000. London and the South East typically add 20–30%.',compliance:'Electrical work must comply with Part P. Plumbing should comply with Water Supply (Water Fittings) Regulations.',cta:'The Laundry Renovation Blueprint',ctaLink:'https://propertyblueprintco.com/collections/laundry-renovation-blueprint'},
+    outdoor:{base:1,components:{driveway:{l:'Driveway & Hard Surfaces',d:'Block paving, resin-bound, or tarmac.',b:2800},fencing:{l:'Fencing & Gates',d:'Close-board, panel, or post-and-rail.',b:2800},deck:{l:'Deck or Pergola',d:'Timber or composite decking.',b:4500},painting:{l:'Exterior House Painting',d:'Full exterior repaint.',b:2800},landscape:{l:'Landscaping & Turf',d:'Garden beds, planting, turf.',b:2200},irrigation:{l:'Irrigation & Drainage',d:'Garden irrigation and soakaways.',b:1100},retaining:{l:'Retaining Walls',d:'Brick, block, gabion, or sleeper walls.',b:1400},poolfence:{l:'Pool / Pond Fencing',d:'Safety fencing for pools or ponds.',b:1600}},size:{small:{l:'Small Garden — under 50m²',d:'Terraced or courtyard garden.',m:0.7},medium:{l:'Medium Garden — 50 to 200m²',d:'Standard semi-detached or detached.',m:1},large:{l:'Large Garden — over 200m²',d:'Large detached or rural.',m:1.5}},layout:{flat:{l:'Flat — easy access',d:'Level garden. Standard access.',m:1},gentle:{l:'Gentle slope or minor access',d:'Some additional overhead.',m:1.12,b:'high'},steep:{l:'Steep slope or difficult access',d:'Significant earthworks required.',m:1.32,b:'high'}},roomQ:{h:'Planning & permitted development',sub:'UK permitted development rules affect what requires planning permission.',opts:{none:{l:'No approval needed',d:'Falls within permitted development rights.',m:1},possible:{l:'Permitted development — unsure',d:'Haven\'t confirmed. Check for decks, fences, outbuildings.',m:1.04},confirmed:{l:'Full planning permission required',d:'Planning application required. Adds cost and timeline.',m:1.09,b:'high'}}},quality:{budget:{l:'Budget materials',d:'Standard block paving, treated timber.',m:1},mid:{l:'Mid-range materials',d:'Resin-bound, hardwood accents.',m:1.52},premium:{l:'Premium materials',d:'Natural stone, bespoke landscaping.',m:2.25}},insight:'The average UK garden and exterior renovation costs £15,000–£30,000. London and the South East add 20–30%.',compliance:'Front garden hard surfaces over 5m² must be permeable. Fences over 2m require planning permission. Party Wall Act applies to boundary walls.',cta:'The Outdoor Renovation Blueprint',ctaLink:'https://propertyblueprintco.com/collections/outdoor-renovation-blueprint'}
+  },
+
+  ie: {
+    name:'Ireland', flag:'🇮🇪', cur:'EUR', sym:'€',
+    bench:'worktop', tap:'taps', splash:'splashback', tub:'utility sink',
+    mgr:'Builder / Project Manager', gc:'builder',
+    age:{new:{l:'Built after 2000',d:'Modern wiring and insulation. Fewer surprises.',m:1},mid:{l:'Built 1970–2000',d:'May need electrical board upgrade and plumbing updates.',m:1.06},old:{l:'Built before 1970',d:'Likely needs rewiring, replumbing, and damp treatment.',m:1.12}},
+    kitchen:{base:6500,scope:{refresh:{l:'Cosmetic Refresh',d:'New doors, worktop, splashback, handles.',m:1},mid:{l:'Mid-Range Renovation',d:'New cabinetry, appliances, worktop.',m:1.85},high:{l:'Full Premium Renovation',d:'Bespoke cabinetry. Premium appliances.',m:3.3}},size:{small:{l:'Small — under 8m²',d:'Galley or single-wall kitchen.',m:1},medium:{l:'Medium — 8 to 15m²',d:'L-shape or U-shape kitchen.',m:1.4},large:{l:'Large — over 15m²',d:'Island kitchen or open-plan.',m:1.9}},layout:{galley:{l:'Galley / Single wall',d:'One run of cabinetry.',m:0.88,b:'low'},lshape:{l:'L-shape',d:'Two runs. Most common layout.',m:1},ushape:{l:'U-shape',d:'Three runs. More cabinetry.',m:1.14,b:'high'},island:{l:'Island / Open-plan',d:'Island included.',m:1.28,b:'high'}},roomQ:{h:'Plumbing & electrical changes',sub:'Moving services is one of the biggest cost variables in a kitchen renovation.',opts:{none:{l:'No changes — keeping same layout',d:'Services stay in current positions.',m:1},minor:{l:'Minor — moving one service',d:'Relocating sink or hob to nearby position.',m:1.12,b:'high'},major:{l:'Major — full layout redesign',d:'Multiple plumbing and electrical relocations.',m:1.26,b:'high'}}},quality:{laminate:{l:'Laminate worktop',d:'Affordable, wide range of finishes.',m:1},stone:{l:'Quartz composite',d:'Silestone, Caesarstone. Durable.',m:1.18},natural:{l:'Granite / Marble',d:'Premium natural stone. Requires sealing.',m:1.35}},cats:[{n:'Cabinetry',p:0.30},{n:'Appliances',p:0.15},{n:'Worktop',p:0.12},{n:'Electrical',p:0.08},{n:'Plumbing',p:0.07},{n:'Splashback',p:0.06},{n:'Flooring',p:0.06},{n:'Taps & Sink',p:0.04},{n:'Demolition & Removal',p:0.06},{n:'Painting & Finishing',p:0.04},{n:'Other',p:0.02}],insight:'The average Irish kitchen renovation costs €15,000–€30,000. Dublin and surrounding areas typically add 15–25% to national averages.',compliance:'Electrical work must be carried out by a Safe Electric registered contractor. Gas installations require a Registered Gas Installer (RGI).',cta:'The Kitchen Renovation Blueprint',ctaLink:'https://propertyblueprintco.com/collections/kitchen-renovation-blueprint'},
+    bathroom:{base:3500,scope:{refresh:{l:'Cosmetic Update',d:'New vanity, taps, mirror, accessories.',m:1},mid:{l:'Mid-Range Renovation',d:'Full refit — new tiles, suite, shower.',m:2.1},high:{l:'Full Premium Renovation',d:'Freestanding bath, designer tiles, custom joinery.',m:3.6}},size:{small:{l:'Shower Room / Small',d:'Compact shower, toilet, vanity.',m:1},medium:{l:'Main Bathroom',d:'Shower or bath, toilet, vanity.',m:1.55},large:{l:'Large Bathroom',d:'Dual vanity, freestanding bath.',m:2.25}},layout:{shower:{l:'Shower only — no bath',d:'Shower, toilet, vanity.',m:1,b:'low'},showerbath:{l:'Shower and bath',d:'Standard bath plus separate shower.',m:1.22,b:'high'},freestanding:{l:'Freestanding bath',d:'Freestanding bath as centrepiece.',m:1.38,b:'high'}},roomQ:{h:'Condition of existing bathroom',sub:'Existing condition affects demolition costs and hidden damage risk.',opts:{good:{l:'Good — cosmetic issues only',d:'No water damage signs.',m:1},average:{l:'Some wear — minor damage',d:'Minor issues. Some risk of hidden damage.',m:1.08,b:'high'},poor:{l:'Poor — water damage likely',d:'Signs of damage or failed waterproofing.',m:1.18,b:'high'}}},quality:{budget:{l:'Budget tiles',d:'Standard ceramic. €25–€50/m².',m:1},mid:{l:'Mid-range tiles',d:'Porcelain. €50–€100/m².',m:1.22},premium:{l:'Premium tiles',d:'Large-format or designer. €100+/m².',m:1.5}},cats:[{n:'Wall Tiling',p:0.16},{n:'Floor Tiling',p:0.10},{n:'Vanity & Basin',p:0.12},{n:'Plumbing',p:0.14},{n:'Waterproofing',p:0.08},{n:'Shower Enclosure',p:0.08},{n:'Taps & Fixtures',p:0.08},{n:'Electrical',p:0.07},{n:'Demolition & Removal',p:0.06},{n:'Painting & Finishing',p:0.05},{n:'Other',p:0.06}],insight:'The average Irish bathroom renovation costs €10,000–€20,000. Dublin and surrounding areas add 15–25%.',compliance:'Electrical work must be by a Safe Electric registered contractor. All plumbing must meet current Irish Water Regulations.',cta:'The Bathroom Renovation Blueprint',ctaLink:'https://propertyblueprintco.com/collections/bathroom-renovation-blueprint'},
+    laundry:{base:3500,scope:{refresh:{l:'Cosmetic Update',d:'New cabinets, taps, utility sink.',m:1},mid:{l:'Mid-Range Renovation',d:'New cabinetry, appliances, worktop.',m:1.85},high:{l:'Full Premium Renovation',d:'Custom cabinetry, premium appliances.',m:3.1}},size:{small:{l:'Compact utility area',d:'Small alcove or corner.',m:1},medium:{l:'Standard utility room',d:'Dedicated utility room.',m:1.42},large:{l:'Large utility room',d:'Large walk-in utility room.',m:1.85}},layout:{singlewall:{l:'Single wall',d:'All on one wall.',m:0.9,b:'low'},lshape:{l:'L-shape',d:'Two walls.',m:1},galley:{l:'Galley',d:'Opposing walls.',m:1.05},walkin:{l:'Walk-in utility room',d:'Dedicated room.',m:1.2,b:'high'}},roomQ:{h:'Floor drainage & waterproofing',sub:'Drainage requirements depend on floor waste status.',opts:{existing:{l:'Has existing drainage',d:'No upgrade required.',m:1},newdrain:{l:'Needs new floor drain',d:'New installation required.',m:1.11,b:'high'},fulltank:{l:'Full waterproofing upgrade',d:'Full strip and redo required.',m:1.19,b:'high'}}},quality:{budget:{l:'Budget appliances',d:'Beko. Under €1,200.',m:1},mid:{l:'Mid-range appliances',d:'Bosch, AEG. €1,200–€3,000.',m:1.3},premium:{l:'Premium appliances',d:'Miele. €4,000+.',m:1.72}},cats:[{n:'Cabinetry',p:0.28},{n:'Appliances (Washer & Dryer)',p:0.18},{n:'Plumbing',p:0.10},{n:'Worktop',p:0.10},{n:'Electrical',p:0.08},{n:'Flooring',p:0.07},{n:'Splashback',p:0.05},{n:'Taps & Utility Sink',p:0.04},{n:'Demolition & Removal',p:0.06},{n:'Ventilation',p:0.02},{n:'Painting & Finishing',p:0.02}],insight:'The average Irish utility room renovation costs €8,000–€18,000. Dublin and surrounding areas add 15–25%.',compliance:'Electrical must be by a Safe Electric contractor. Plumbing should comply with Irish Water regulations.',cta:'The Laundry Renovation Blueprint',ctaLink:'https://propertyblueprintco.com/collections/laundry-renovation-blueprint'},
+    outdoor:{base:1,components:{driveway:{l:'Driveway & Hard Surfaces',d:'Block paving, tarmac, or gravel.',b:3200},fencing:{l:'Fencing & Gates',d:'Post-and-rail, close-board, or block wall.',b:3200},deck:{l:'Deck or Pergola',d:'Timber or composite decking.',b:5200},painting:{l:'Exterior House Painting',d:'Full exterior repaint.',b:3200},landscape:{l:'Landscaping & Turf',d:'Garden beds, planting, turf.',b:2500},irrigation:{l:'Irrigation & Drainage',d:'Garden irrigation and drainage.',b:1250},retaining:{l:'Retaining Walls',d:'Block, stone, or sleeper walls.',b:1600},poolfence:{l:'Pool / Pond Fencing',d:'Safety fencing for pools.',b:1800}},size:{small:{l:'Small Garden — under 50m²',d:'Terraced or compact urban.',m:0.7},medium:{l:'Medium Garden — 50 to 200m²',d:'Standard semi or detached.',m:1},large:{l:'Large Garden — over 200m²',d:'Large detached or rural.',m:1.5}},layout:{flat:{l:'Flat — easy access',d:'Level site.',m:1},gentle:{l:'Gentle slope or minor access',d:'Some additional overhead.',m:1.12,b:'high'},steep:{l:'Steep slope or difficult access',d:'Significant earthworks required.',m:1.32,b:'high'}},roomQ:{h:'Planning permission requirements',sub:'Planning requirements affect what you can build and your timeline.',opts:{none:{l:'No approval needed',d:'Falls within exemption limits.',m:1},possible:{l:'Possibly needed — unsure',d:'Haven\'t confirmed requirements.',m:1.04},confirmed:{l:'Planning permission required',d:'Application needed. Adds to timeline and fees.',m:1.09,b:'high'}}},quality:{budget:{l:'Budget materials',d:'Standard paving, treated timber.',m:1},mid:{l:'Mid-range materials',d:'Quality hard landscaping.',m:1.52},premium:{l:'Premium materials',d:'Natural stone, bespoke design.',m:2.25}},insight:'The average Irish outdoor renovation costs €18,000–€35,000. Dublin and surrounding areas add 15–25%.',compliance:'Planning exemptions apply for most garden work. Boundary walls over 1.2m at front or 2m at side/rear require permission.',cta:'The Outdoor Renovation Blueprint',ctaLink:'https://propertyblueprintco.com/collections/outdoor-renovation-blueprint'}
+  },
+
+  us: {
+    name:'United States', flag:'🇺🇸', cur:'USD', sym:'$',
+    bench:'countertop', tap:'faucet', splash:'backsplash', tub:'utility sink',
+    mgr:'General Contractor', gc:'general contractor',
+    age:{new:{l:'Built after 2000',d:'Up to current code. Modern wiring and plumbing.',m:1},mid:{l:'Built 1970–2000',d:'May need electrical panel upgrade and plumbing updates.',m:1.06},old:{l:'Built before 1970',d:'Likely needs rewiring, replumbing, possible lead or asbestos.',m:1.12}},
+    kitchen:{base:10500,scope:{refresh:{l:'Cosmetic Refresh',d:'Reface cabinets, new countertop, backsplash, hardware.',m:1},mid:{l:'Mid-Range Remodel',d:'New cabinets, appliances, countertop. Layout may change.',m:1.95},high:{l:'Full Upscale Remodel',d:'Custom cabinetry, professional-grade appliances.',m:3.6}},size:{small:{l:'Small — under 80 sq ft',d:'Galley or single-wall kitchen.',m:1},medium:{l:'Medium — 80 to 150 sq ft',d:'L-shape or U-shape kitchen.',m:1.4},large:{l:'Large — over 150 sq ft',d:'Island kitchen or open-concept.',m:1.9}},layout:{galley:{l:'Galley / Single wall',d:'One run of cabinetry.',m:0.88,b:'low'},lshape:{l:'L-shape',d:'Two runs. Most common layout.',m:1},ushape:{l:'U-shape',d:'Three runs. More cabinetry.',m:1.14,b:'high'},island:{l:'Island / Open-concept',d:'Island included.',m:1.28,b:'high'}},roomQ:{h:'Plumbing & electrical changes',sub:'Moving plumbing or electrical is one of the biggest cost variables in a kitchen remodel.',opts:{none:{l:'No changes — keeping same layout',d:'Services stay in current positions.',m:1},minor:{l:'Minor — moving one service',d:'Relocating sink or cooktop.',m:1.12,b:'high'},major:{l:'Major — full layout redesign',d:'Multiple plumbing and electrical relocations.',m:1.26,b:'high'}}},quality:{laminate:{l:'Laminate countertop',d:'Affordable, wide range of styles.',m:1},stone:{l:'Quartz',d:'Caesarstone, Cambria. Durable.',m:1.18},natural:{l:'Granite / Marble',d:'Premium natural stone. Requires sealing.',m:1.35}},cats:[{n:'Cabinetry',p:0.30},{n:'Appliances',p:0.15},{n:'Countertop',p:0.12},{n:'Electrical',p:0.08},{n:'Plumbing',p:0.07},{n:'Backsplash',p:0.06},{n:'Flooring',p:0.07},{n:'Faucet & Sink',p:0.04},{n:'Demolition & Removal',p:0.05},{n:'Painting & Finishing',p:0.04},{n:'Other (permits, dumpster)',p:0.02}],insight:'The average US kitchen remodel costs $25,000–$50,000. Coastal metros (NYC, LA, SF) run 40–60% higher than national averages.',compliance:'Most jurisdictions require permits for electrical, plumbing, and structural changes. Work must be performed by licensed contractors where required by local code.',cta:'The Kitchen Renovation Blueprint',ctaLink:'https://propertyblueprintco.com/collections/kitchen-renovation-blueprint'},
+    bathroom:{base:6200,scope:{refresh:{l:'Cosmetic Update',d:'New vanity, faucets, mirror, accessories.',m:1},mid:{l:'Mid-Range Remodel',d:'Full remodel — new tiles, vanity, shower, toilet.',m:2.1},high:{l:'Full Upscale Remodel',d:'Freestanding tub, designer tiles, custom vanity.',m:3.6}},size:{small:{l:'Half Bath / Small',d:'Compact shower, toilet, vanity.',m:1},medium:{l:'Full Bathroom',d:'Shower or tub, toilet, vanity.',m:1.55},large:{l:'Primary Bathroom',d:'Dual vanity, soaking tub, walk-in shower.',m:2.25}},layout:{shower:{l:'Shower only — no tub',d:'Shower, toilet, vanity.',m:1,b:'low'},showerbath:{l:'Shower and tub',d:'Standard tub plus separate shower.',m:1.22,b:'high'},freestanding:{l:'Freestanding soaking tub',d:'Freestanding tub as centrepiece.',m:1.38,b:'high'}},roomQ:{h:'Condition of existing bathroom',sub:'Existing condition affects demo costs and risk of hidden damage.',opts:{good:{l:'Good — cosmetic issues only',d:'No water damage signs.',m:1},average:{l:'Some wear — minor damage',d:'Minor issues. Some risk of hidden damage.',m:1.08,b:'high'},poor:{l:'Poor — water damage likely',d:'Signs of damage or failed waterproofing.',m:1.18,b:'high'}}},quality:{budget:{l:'Budget tiles',d:'Standard ceramic. $3–$8/sq ft.',m:1},mid:{l:'Mid-range tiles',d:'Porcelain. $8–$15/sq ft.',m:1.22},premium:{l:'Premium tiles',d:'Large-format or designer. $15+/sq ft.',m:1.5}},cats:[{n:'Wall Tiling',p:0.16},{n:'Floor Tiling',p:0.10},{n:'Vanity & Basin',p:0.12},{n:'Plumbing',p:0.14},{n:'Waterproofing',p:0.08},{n:'Shower Door',p:0.08},{n:'Faucets & Fixtures',p:0.08},{n:'Electrical',p:0.07},{n:'Demolition & Removal',p:0.06},{n:'Painting & Finishing',p:0.05},{n:'Other',p:0.06}],insight:'The average US bathroom remodel costs $15,000–$35,000. Coastal metros (NYC, LA, SF) run 40–60% higher than national averages.',compliance:'Most jurisdictions require permits for bathroom electrical and plumbing changes. Work must be by licensed contractors where required by local code.',cta:'The Bathroom Renovation Blueprint',ctaLink:'https://propertyblueprintco.com/collections/bathroom-renovation-blueprint'},
+    laundry:{base:4000,scope:{refresh:{l:'Cosmetic Update',d:'New cabinets, faucets, utility sink.',m:1},mid:{l:'Mid-Range Remodel',d:'New cabinetry, appliances, countertop.',m:1.85},high:{l:'Full Premium Remodel',d:'Custom cabinetry, premium appliances.',m:3.1}},size:{small:{l:'Laundry closet',d:'Stacked or side-by-side in a closet.',m:1},medium:{l:'Standard laundry room',d:'Dedicated laundry room.',m:1.42},large:{l:'Large laundry room',d:'Large dedicated laundry with utility area.',m:1.85}},layout:{singlewall:{l:'Single wall',d:'All on one wall.',m:0.9,b:'low'},lshape:{l:'L-shape',d:'Two walls.',m:1},galley:{l:'Galley',d:'Opposing walls.',m:1.05},walkin:{l:'Walk-in laundry room',d:'Dedicated room with full storage.',m:1.2,b:'high'}},roomQ:{h:'Plumbing & drainage',sub:'Additional plumbing requirements affect cost significantly.',opts:{existing:{l:'Existing rough-in in place',d:'Washer connection and drainage already in place.',m:1},relocate:{l:'Relocating connections',d:'Moving washer/dryer connections to new position.',m:1.11,b:'high'},newinstall:{l:'New room — full rough-in',d:'No existing connections. Full rough-in required.',m:1.19,b:'high'}}},quality:{budget:{l:'Budget appliances',d:'Amana, Frigidaire. Under $1,500.',m:1},mid:{l:'Mid-range appliances',d:'Samsung, LG. $1,500–$3,500.',m:1.3},premium:{l:'Premium appliances',d:'Miele, Speed Queen. $4,000+.',m:1.72}},cats:[{n:'Cabinetry',p:0.28},{n:'Appliances (Washer & Dryer)',p:0.20},{n:'Plumbing',p:0.10},{n:'Countertop',p:0.10},{n:'Electrical',p:0.08},{n:'Flooring',p:0.07},{n:'Backsplash',p:0.04},{n:'Faucet & Utility Sink',p:0.04},{n:'Demolition & Removal',p:0.05},{n:'Ventilation',p:0.02},{n:'Painting & Finishing',p:0.02}],insight:'The average US laundry room remodel costs $8,000–$20,000. Coastal metros run 40–60% higher than national averages.',compliance:'Most jurisdictions require permits for electrical and plumbing changes. Work must be by licensed contractors where required by local code.',cta:'The Laundry Renovation Blueprint',ctaLink:'https://propertyblueprintco.com/collections/laundry-renovation-blueprint'},
+    outdoor:{base:1,components:{driveway:{l:'Driveway & Hard Surfaces',d:'Concrete, asphalt, pavers, or gravel.',b:4000},fencing:{l:'Fencing & Gates',d:'Wood, vinyl, aluminum, or chain-link.',b:3500},deck:{l:'Deck or Pergola',d:'Pressure-treated, composite, or hardwood deck.',b:7000},painting:{l:'Exterior House Painting',d:'Full exterior repaint.',b:4000},landscape:{l:'Landscaping & Lawn',d:'Garden beds, plants, mulch, sod, edging.',b:3000},irrigation:{l:'Irrigation & Drainage',d:'Sprinkler system and French drain.',b:2000},retaining:{l:'Retaining Walls',d:'Timber, concrete block, or stone.',b:2500},poolfence:{l:'Pool Fencing (Code Compliance)',d:'Safety fence around pool to local code.',b:3000}},size:{small:{l:'Small Yard — under 2,000 sq ft',d:'Townhouse or compact suburban.',m:0.7},medium:{l:'Medium Yard — 2,000 to 5,000 sq ft',d:'Standard suburban lot.',m:1},large:{l:'Large Yard — over 5,000 sq ft',d:'Large suburban or rural property.',m:1.5}},layout:{flat:{l:'Flat yard — easy access',d:'Level site. Standard access.',m:1},gentle:{l:'Gentle slope or minor access',d:'Some additional overhead.',m:1.12,b:'high'},steep:{l:'Steep slope or difficult access',d:'Significant grading required.',m:1.32,b:'high'}},roomQ:{h:'Permits & local jurisdiction',sub:'Permit requirements vary by municipality. Not knowing what\'s required causes costly delays.',opts:{none:{l:'No permits needed',d:'Project falls within local exemptions.',m:1},possible:{l:'Possibly needed — unsure',d:'Haven\'t confirmed. Likely for decks, fences, pools.',m:1.04},confirmed:{l:'Permits confirmed required',d:'Building permit required. Adds to timeline and fees.',m:1.09,b:'high'}}},quality:{budget:{l:'Budget materials',d:'Standard concrete, pressure-treated timber.',m:1},mid:{l:'Mid-range materials',d:'Composite decking, quality landscaping.',m:1.52},premium:{l:'Premium materials',d:'Natural stone, hardwood, designer landscaping.',m:2.25}},insight:'The average US outdoor renovation costs $20,000–$50,000. Coastal metros (NYC, LA, SF) run 40–60% higher than national averages.',compliance:'Permits required for decks, fences over certain height, and pools. Check with your local Authority Having Jurisdiction (AHJ) and any applicable HOA rules.',cta:'The Outdoor Renovation Blueprint',ctaLink:'https://propertyblueprintco.com/collections/outdoor-renovation-blueprint'}
+  },
+
+  ca: {
+    name:'Canada', flag:'🇨🇦', cur:'CAD', sym:'$',
+    bench:'countertop', tap:'faucet', splash:'backsplash', tub:'utility sink',
+    mgr:'General Contractor', gc:'general contractor',
+    age:{new:{l:'Built after 2000',d:'Up to current code. Modern wiring and plumbing.',m:1},mid:{l:'Built 1970–2000',d:'May need electrical panel upgrade and plumbing updates.',m:1.06},old:{l:'Built before 1970',d:'Likely needs rewiring, replumbing, possible asbestos.',m:1.12}},
+    kitchen:{base:11500,scope:{refresh:{l:'Cosmetic Refresh',d:'Reface cabinets, new countertop, backsplash, hardware.',m:1},mid:{l:'Mid-Range Renovation',d:'New cabinets, appliances, countertop. Layout may change.',m:1.9},high:{l:'Full Premium Renovation',d:'Custom cabinetry, premium appliances.',m:3.4}},size:{small:{l:'Small — under 80 sq ft',d:'Galley or single-wall kitchen.',m:1},medium:{l:'Medium — 80 to 150 sq ft',d:'L-shape or U-shape kitchen.',m:1.4},large:{l:'Large — over 150 sq ft',d:'Island kitchen or open-concept.',m:1.9}},layout:{galley:{l:'Galley / Single wall',d:'One run of cabinetry.',m:0.88,b:'low'},lshape:{l:'L-shape',d:'Two runs. Most common layout.',m:1},ushape:{l:'U-shape',d:'Three runs. More cabinetry.',m:1.14,b:'high'},island:{l:'Island / Open-concept',d:'Island included.',m:1.28,b:'high'}},roomQ:{h:'Plumbing & electrical changes',sub:'Moving plumbing or electrical is one of the biggest cost variables in a kitchen renovation.',opts:{none:{l:'No changes — keeping same layout',d:'Services stay in current positions.',m:1},minor:{l:'Minor — moving one service',d:'Relocating sink or cooktop.',m:1.12,b:'high'},major:{l:'Major — full layout redesign',d:'Multiple plumbing and electrical relocations.',m:1.26,b:'high'}}},quality:{laminate:{l:'Laminate countertop',d:'Affordable, wide range of styles.',m:1},stone:{l:'Quartz',d:'Caesarstone, Cambria. Durable.',m:1.18},natural:{l:'Granite / Marble',d:'Premium natural stone. Requires sealing.',m:1.35}},cats:[{n:'Cabinetry',p:0.30},{n:'Appliances',p:0.15},{n:'Countertop',p:0.12},{n:'Electrical',p:0.08},{n:'Plumbing',p:0.07},{n:'Backsplash',p:0.06},{n:'Flooring',p:0.07},{n:'Faucet & Sink',p:0.04},{n:'Demolition & Removal',p:0.05},{n:'Painting & Finishing',p:0.04},{n:'Other (permits, bin)',p:0.02}],insight:'The average Canadian kitchen renovation costs $25,000–$50,000 CAD. Vancouver and Toronto typically run 25–40% above national averages.',compliance:'Electrical and plumbing requires licensed tradespeople in all provinces. Building permits are required for most renovation work that changes the layout.',cta:'The Kitchen Renovation Blueprint',ctaLink:'https://propertyblueprintco.com/collections/kitchen-renovation-blueprint'},
+    bathroom:{base:5500,scope:{refresh:{l:'Cosmetic Update',d:'New vanity, faucets, mirror, accessories.',m:1},mid:{l:'Mid-Range Renovation',d:'Full refit — new tiles, vanity, shower, toilet.',m:2.1},high:{l:'Full Premium Renovation',d:'Freestanding tub, designer tiles, custom vanity.',m:3.6}},size:{small:{l:'Half Bath / Small',d:'Compact shower, toilet, vanity.',m:1},medium:{l:'Full Bathroom',d:'Shower or tub, toilet, vanity.',m:1.55},large:{l:'Primary Bathroom',d:'Dual vanity, soaking tub, walk-in shower.',m:2.25}},layout:{shower:{l:'Shower only — no tub',d:'Shower, toilet, vanity.',m:1,b:'low'},showerbath:{l:'Shower and tub',d:'Standard tub plus separate shower.',m:1.22,b:'high'},freestanding:{l:'Freestanding soaking tub',d:'Freestanding tub as centrepiece.',m:1.38,b:'high'}},roomQ:{h:'Condition of existing bathroom',sub:'Existing condition affects demo costs and risk of hidden damage.',opts:{good:{l:'Good — cosmetic issues only',d:'No water damage signs.',m:1},average:{l:'Some wear — minor damage',d:'Minor issues. Some risk of hidden damage.',m:1.08,b:'high'},poor:{l:'Poor — water damage likely',d:'Signs of damage or failed waterproofing.',m:1.18,b:'high'}}},quality:{budget:{l:'Budget tiles',d:'Standard ceramic. $4–$10/sq ft.',m:1},mid:{l:'Mid-range tiles',d:'Porcelain. $10–$20/sq ft.',m:1.22},premium:{l:'Premium tiles',d:'Large-format or designer. $20+/sq ft.',m:1.5}},cats:[{n:'Wall Tiling',p:0.16},{n:'Floor Tiling',p:0.10},{n:'Vanity & Basin',p:0.12},{n:'Plumbing',p:0.14},{n:'Waterproofing',p:0.08},{n:'Shower Door',p:0.08},{n:'Faucets & Fixtures',p:0.08},{n:'Electrical',p:0.07},{n:'Demolition & Removal',p:0.06},{n:'Painting & Finishing',p:0.05},{n:'Other',p:0.06}],insight:'The average Canadian bathroom renovation costs $15,000–$30,000 CAD. Vancouver and Toronto typically run 25–40% above national averages.',compliance:'Electrical and plumbing requires licensed tradespeople in all provinces. Building permits are required for most renovation work.',cta:'The Bathroom Renovation Blueprint',ctaLink:'https://propertyblueprintco.com/collections/bathroom-renovation-blueprint'},
+    laundry:{base:4700,scope:{refresh:{l:'Cosmetic Update',d:'New cabinets, faucets, utility sink.',m:1},mid:{l:'Mid-Range Renovation',d:'New cabinetry, appliances, countertop.',m:1.85},high:{l:'Full Premium Renovation',d:'Custom cabinetry, premium appliances.',m:3.1}},size:{small:{l:'Laundry closet',d:'Stacked or side-by-side in a closet.',m:1},medium:{l:'Standard laundry room',d:'Dedicated laundry room.',m:1.42},large:{l:'Large laundry room',d:'Large dedicated laundry.',m:1.85}},layout:{singlewall:{l:'Single wall',d:'All on one wall.',m:0.9,b:'low'},lshape:{l:'L-shape',d:'Two walls.',m:1},galley:{l:'Galley',d:'Opposing walls.',m:1.05},walkin:{l:'Walk-in laundry room',d:'Dedicated room with full storage.',m:1.2,b:'high'}},roomQ:{h:'Plumbing & drainage',sub:'Additional plumbing requirements affect cost significantly.',opts:{existing:{l:'Existing connections in place',d:'Washer connection and drainage already in place.',m:1},relocate:{l:'Relocating connections',d:'Moving washer/dryer connections.',m:1.11,b:'high'},newinstall:{l:'New room — full rough-in',d:'No existing connections. Full rough-in required.',m:1.19,b:'high'}}},quality:{budget:{l:'Budget appliances',d:'Amana, Frigidaire. Under $1,800 CAD.',m:1},mid:{l:'Mid-range appliances',d:'Samsung, LG. $1,800–$4,000.',m:1.3},premium:{l:'Premium appliances',d:'Miele. $5,000+.',m:1.72}},cats:[{n:'Cabinetry',p:0.28},{n:'Appliances (Washer & Dryer)',p:0.20},{n:'Plumbing',p:0.10},{n:'Countertop',p:0.10},{n:'Electrical',p:0.08},{n:'Flooring',p:0.07},{n:'Backsplash',p:0.04},{n:'Faucet & Utility Sink',p:0.04},{n:'Demolition & Removal',p:0.05},{n:'Ventilation',p:0.02},{n:'Painting & Finishing',p:0.02}],insight:'The average Canadian laundry renovation costs $10,000–$25,000 CAD. Vancouver and Toronto typically run 25–40% above national averages.',compliance:'Electrical and plumbing requires licensed tradespeople in all provinces. Permits may be required if changing the layout.',cta:'The Laundry Renovation Blueprint',ctaLink:'https://propertyblueprintco.com/collections/laundry-renovation-blueprint'},
+    outdoor:{base:1,components:{driveway:{l:'Driveway & Hard Surfaces',d:'Concrete, asphalt, or interlocking brick.',b:4500},fencing:{l:'Fencing & Gates',d:'Wood, vinyl, or aluminum.',b:4000},deck:{l:'Deck or Pergola',d:'Pressure-treated, composite, or hardwood deck.',b:8000},painting:{l:'Exterior House Painting',d:'Full exterior repaint.',b:4500},landscape:{l:'Landscaping & Lawn',d:'Garden beds, plants, mulch, sod.',b:3500},irrigation:{l:'Irrigation & Drainage',d:'Sprinkler system and drainage.',b:2200},retaining:{l:'Retaining Walls',d:'Timber, concrete block, or stone.',b:2800},poolfence:{l:'Pool Fencing (Code Compliance)',d:'Safety fence to provincial code.',b:3500}},size:{small:{l:'Small Yard — under 2,000 sq ft',d:'Townhouse or compact suburban.',m:0.7},medium:{l:'Medium Yard — 2,000 to 5,000 sq ft',d:'Standard suburban lot.',m:1},large:{l:'Large Yard — over 5,000 sq ft',d:'Large suburban or rural.',m:1.5}},layout:{flat:{l:'Flat yard — easy access',d:'Level site. Standard access.',m:1},gentle:{l:'Gentle slope or minor access',d:'Some additional overhead.',m:1.12,b:'high'},steep:{l:'Steep slope or difficult access',d:'Significant grading required.',m:1.32,b:'high'}},roomQ:{h:'Permits & municipal requirements',sub:'Permit requirements vary by province and municipality.',opts:{none:{l:'No permits needed',d:'Project falls within local exemptions.',m:1},possible:{l:'Possibly needed — unsure',d:'Haven\'t confirmed. Likely for decks, fences, pools.',m:1.04},confirmed:{l:'Permits confirmed required',d:'Building permit required. Adds to timeline and fees.',m:1.09,b:'high'}}},quality:{budget:{l:'Budget materials',d:'Standard concrete, pressure-treated timber.',m:1},mid:{l:'Mid-range materials',d:'Composite decking, quality landscaping.',m:1.52},premium:{l:'Premium materials',d:'Natural stone, hardwood, designer landscaping.',m:2.25}},insight:'The average Canadian outdoor renovation costs $25,000–$55,000 CAD. Vancouver and Toronto run 25–40% above national averages.',compliance:'Permits required for decks, fences over certain height, and pools. Check with your provincial authority and municipality.',cta:'The Outdoor Renovation Blueprint',ctaLink:'https://propertyblueprintco.com/collections/outdoor-renovation-blueprint'}
+  }
+};
+
+/* ── ADDITIONAL FEATURES DATA ───────────────────────────── */
+const FEATS = {
+  kitchen: [
+    {k:'island',    l:'Island bench',             d:'Freestanding island — extra cabinetry, plumbing, and electrical.',       base:8500},
+    {k:'butlers',   l:"Butler's pantry",           d:'Separate prep and storage room adjacent to kitchen.',                    base:12000},
+    {k:'integrated',l:'Fully integrated appliances',d:'Dishwasher, fridge, rangehood concealed behind cabinetry panels.',     base:3500},
+    {k:'underbench',l:'Under-bench appliances',    d:'Integrated microwave, wine fridge, or dishwasher drawer.',              base:2000},
+    {k:'heating',   l:'Underfloor heating',        d:'Hydronic or electric underfloor heating beneath tiles or timber.',      base:3500}
+  ],
+  bathroom: [
+    {k:'underfloor',l:'Underfloor heating',        d:'Electric mat underfloor heating beneath floor tiles.',                   base:2800},
+    {k:'doubleshwr',l:'Double shower — two heads', d:'Dual shower with two showerheads and separate controls.',                base:1800},
+    {k:'niche',     l:'Built-in shower niche',     d:'Recessed tiled shelf within the shower wall.',                           base:800},
+    {k:'towelrail', l:'Heated towel rail',         d:'Electric or hydronic heated towel rail.',                                base:900},
+    {k:'frameless', l:'Frameless shower screen',   d:'Frameless or semi-frameless glass screen — premium over framed.',       base:2200}
+  ],
+  laundry: [
+    {k:'drycab',    l:'Drying cabinet',            d:'Built-in drying cabinet with ventilation.',                              base:2500},
+    {k:'ironing',   l:'Built-in ironing board',    d:'Fold-out ironing board integrated into cabinetry.',                     base:800},
+    {k:'doublesink',l:'Double trough',d:'Two-basin trough for hand-washing, soaking, and pre-treatment.',                         base:1200},
+    {k:'heating',   l:'Underfloor heating',        d:'Electric underfloor heating — useful in cold climates.',                base:2200},
+    {k:'extvent',   l:'External dryer vent',       d:'Dedicated through-wall ventilation duct for dryer.',                    base:400}
+  ],
+  outdoor: [
+    {k:'lighting',  l:'Outdoor lighting',          d:'Pathway, garden, and feature lighting with wiring.',                    base:3500},
+    {k:'outdoorbbq',l:'Outdoor kitchen / BBQ area',d:'Built-in BBQ, sink, and bench with plumbing and electrical.',           base:18000},
+    {k:'firepit',   l:'Fire pit / outdoor fireplace',d:'Gas or wood fire pit, or built-in outdoor fireplace.',                base:4500},
+    {k:'water',     l:'Water feature or pond',     d:'Pond, water wall, or fountain with pump and wiring.',                   base:6000},
+    {k:'spa',       l:'Spa or plunge pool',        d:'Above-ground or in-ground spa or plunge pool.',                         base:22000}
+  ],
+  fullhome: [
+    {k:'solar',     l:'Solar panels',              d:'Rooftop solar system — often bundled with renovation works.',           base:8000},
+    {k:'hvac',      l:'Ducted air conditioning',   d:'Whole-home ducted reverse-cycle air conditioning.',                     base:12000},
+    {k:'smart',     l:'Smart home wiring',         d:'Structured cabling, smart switches, and home automation pre-wiring.',  base:4500},
+    {k:'storage',   l:'Built-in storage throughout',d:'Built-in wardrobes and joinery across multiple rooms.',                base:8000},
+    {k:'flooring',  l:'New flooring throughout',   d:'Timber, tile, or carpet replacement across the entire home.',           base:12000}
+  ]
+};
+const FEAT_MULT = {au:1, nz:1.1, uk:0.58, ie:0.68, us:0.62, ca:0.72};
+
+/* ── PRODUCT PRICING (locked 2026-05-30) — per region, local currency ──
+   Symbol comes from C[country].sym. Product URL derived from handle pattern:
+   /products/<room|full-home>-renovation-blueprint-<country>  */
+const PRICING = {
+  au: {kitchen:197, bathroom:197, laundry:127, outdoor:127, fullhome:497},
+  nz: {kitchen:197, bathroom:197, laundry:127, outdoor:127, fullhome:447},
+  uk: {kitchen:97,  bathroom:97,  laundry:67,  outdoor:67,  fullhome:247},
+  ie: {kitchen:117, bathroom:117, laundry:77,  outdoor:77,  fullhome:297},
+  us: {kitchen:147, bathroom:147, laundry:97,  outdoor:97,  fullhome:397},
+  ca: {kitchen:187, bathroom:187, laundry:127, outdoor:127, fullhome:447}
+};
+function productPriceFor(country, room) {
+  return (PRICING[country] && PRICING[country][room] != null) ? PRICING[country][room] : '';
+}
+function productUrlFor(country, room) {
+  var slug = (room === 'fullhome') ? 'full-home' : room;
+  return 'https://propertyblueprintco.com/products/' + slug + '-renovation-blueprint-' + country;
+}
+
+/* ── ESTIMATE CALIBRATION (2026-05-30) ──────────────────────────────
+   Lifts each region×room output to the finished-product Mid-spec totals
+   (Kitchen ~Mid 38K, Bathroom ~27.5K, Laundry ~18K, Outdoor component sums).
+   Applied to base only — multiplier chain, RESULT keys, and mechanics untouched. */
+const CAL = {
+  au:{kitchen:1.38, bathroom:1.39, laundry:1.29, outdoor:1.60},
+  nz:{kitchen:1.08, bathroom:1.26, laundry:1.17, outdoor:1.50},
+  uk:{kitchen:2.37, bathroom:2.47, laundry:2.03, outdoor:2.00},
+  ie:{kitchen:1.91, bathroom:1.98, laundry:1.51, outdoor:1.80},
+  us:{kitchen:1.12, bathroom:1.12, laundry:1.32, outdoor:1.60},
+  ca:{kitchen:1.05, bathroom:1.26, laundry:1.12, outdoor:1.60}
+};
+function calFor(c, r){ return (CAL[c] && CAL[c][r]) ? CAL[c][r] : 1; }
+
+/* Product-accurate hero band + regional metro note, built dynamically */
+const METRO_NOTE = {
+  au:'Sydney and Melbourne run roughly 10–20% above regional areas.',
+  nz:'Material costs run about 10–15% above Australia; Auckland adds a further premium.',
+  uk:'London and the South East typically add 20–30%.',
+  ie:'Dublin and surrounds typically add 15–25%.',
+  us:'Coastal metros (NYC, LA, SF) run 40–60% above the national average.',
+  ca:'Vancouver and Toronto run 25–40% above the national average.'
+};
+function heroBand(country, room, sym) {
+  if (room === 'kitchen') {
+    if (country === 'nz')                       return sym + '25K – ' + sym + '100K+';
+    if (country === 'uk' || country === 'ie')   return sym + '15K – ' + sym + '50K+';
+    return sym + '25K – ' + sym + '70K+';
+  }
+  if (room === 'bathroom') return sym + '15K – ' + sym + '35K+';
+  if (room === 'laundry')  return (country==='nz'||country==='uk'||country==='ie') ? sym+'10K – '+sym+'50K+' : sym+'8K – '+sym+'40K+';
+  if (room === 'outdoor')  return sym + '15K – ' + sym + '80K+';
+  return '';
+}
+function regionInsight(country, room, sym) {
+  return 'A ' + room + ' renovation here typically runs ' + heroBand(country, room, sym) +
+         ', depending on scope and finish. ' + (METRO_NOTE[country] || '');
+}
+
+/* Localise an AU-denominated budget-risk cost string to the region's currency.
+   Scales each $N token by RISK_MULT and swaps the symbol; leaves %/word ranges as-is. */
+const RISK_MULT = {au:1, nz:1.05, uk:0.5, ie:0.62, us:0.95, ca:0.92};
+function localiseCost(str, country, sym) {
+  var m = RISK_MULT[country] || 1;
+  return str.replace(/\$\s?([\d,]+)/g, function(_, n){
+    var v = Math.round((parseInt(n.replace(/,/g,''),10) * m) / 100) * 100;
+    return sym + v.toLocaleString('en');
+  });
+}
+
+/* ── REGIONAL TERMINOLOGY LOCALISER ──────────────────────────
+   The shared copy tables (RISKS, PHASES, FEATS, room teasers, step
+   questions) are authored in AU English. Once a customer selects their
+   country, LT() rewrites every region-variable token so a US/UK/CA/etc.
+   user never sees Australian terminology. Country-specific data in C is
+   already localised, so its terms are not keys here and pass through
+   untouched. Longer tokens are listed before their stems; \b guards
+   partial matches. Both lower-case and Title-case forms are handled. */
+const TERMS = {
+  au: null,
+  nz: { trough:'tub' },
+  uk: { benchtops:'worktops', benchtop:'worktop', tapware:'taps', trough:'utility sink', rangehood:'extractor hood' },
+  ie: { benchtops:'worktops', benchtop:'worktop', tapware:'taps', trough:'utility sink', rangehood:'extractor hood' },
+  us: { benchtops:'countertops', benchtop:'countertop', splashback:'backsplash', tapware:'faucet', trough:'utility sink', rangehood:'range hood', storeys:'stories', storey:'story', mobilisation:'mobilization', authorise:'authorize', programmes:'programs', programme:'program', postcode:'ZIP code' },
+  ca: { benchtops:'countertops', benchtop:'countertop', splashback:'backsplash', tapware:'faucet', trough:'utility sink', rangehood:'range hood', mobilisation:'mobilization', authorise:'authorize', programmes:'programs', programme:'program', postcode:'postal code' }
+};
+function LT(str) {
+  if (!str) return str;
+  var map = TERMS[S.country];
+  if (!map) return str;
+  for (var k in map) {
+    var v  = map[k];
+    str = str.replace(new RegExp('\\b' + k + '\\b', 'g'), v);
+    var kC = k.charAt(0).toUpperCase() + k.slice(1);
+    var vC = v.charAt(0).toUpperCase() + v.slice(1);
+    str = str.replace(new RegExp('\\b' + kC + '\\b', 'g'), vC);
+  }
+  return str;
+}
+
+/* ── TIMELINE & PROPERTY TYPE ───────────────────────────── */
+const TIMELINE = {
+  flexible: {l:'Flexible — no fixed deadline',    d:'Start when the best tradespeople are available. Best for cost and quality.',     m:1},
+  fixed:    {l:'Fixed date — 3 to 6 months away', d:'You have a target completion date but some start flexibility.',                  m:1.06, b:'high'},
+  urgent:   {l:'Urgent — within 3 months',        d:'Rush work. Trades charge a 10–20% premium for short-notice bookings.',          m:1.15, b:'high'}
+};
+const PROPTYPE = {
+  house:     {l:'Freestanding house',   d:'No shared-building rules. Full trade access. No restrictions on work hours.',                    m:1},
+  townhouse: {l:'Townhouse or terrace', d:'May have shared building management. Some shared-wall considerations.',                     m:1.06, b:'high'},
+  apartment: {l:'Apartment or unit',    d:'Building-management approval often required. Restricted trade hours. Higher compliance overhead.', m:1.14, b:'high'}
+};
+
+/* ── BUDGET RISKS BY ROOM ───────────────────────────────── */
+const RISKS = {
+  kitchen: [
+    {n:'Cabinetry upgrade creep',       cost:'$2,000–$8,000',  why:'Upgrading cabinet doors, hardware, or fittings mid-project after seeing showroom options.',        shield:'Phase 4 of the Blueprint covers the Budget Lock Date — locking all selections before any trade is booked.'},
+    {n:'Appliance blowout',             cost:'$1,500–$6,000',  why:'Buying above-budget appliances after becoming emotionally invested in the renovation.',              shield:'Phase 3 sets your appliance budget ceiling before you visit a single showroom.'},
+    {n:'Unplanned plumbing relocation', cost:'$3,000–$12,000', why:'Discovering you need to move plumbing after trades have started — mid-project variations cost more.', shield:'Phase 2 locks your layout decision before any quote is requested. Relocation costs are in the budget upfront.'},
+    {n:'Unapproved trade variations',   cost:'$500–$3,000',    why:'Trades submitting variation invoices for work you didn\'t authorise or fully understand.',            shield:'Phase 7 covers the variation approval process — what to accept, what to push back on, and what to refuse.'},
+    {n:'Missing hold points',           cost:'$1,000–$5,000',  why:'Paying progress invoices before checking work quality — mistakes become expensive once covered up.',   shield:'Phase 8 lists every hold point with sign-off criteria. You never pay before inspecting.'}
+  ],
+  bathroom: [
+    {n:'Waterproofing failure',         cost:'$8,000–$25,000+',why:'Skipped or inadequate waterproofing — the most expensive bathroom mistake. Fails within 2–5 years.',  shield:'Phase 5 covers the puddle test hold point. You never sign off until waterproofing passes inspection.'},
+    {n:'Tile selection blowout',        cost:'$2,000–$8,000',  why:'Choosing premium tiles without a ceiling — tiling is 26% of your total bathroom cost.',                shield:'Phase 3 sets your tile budget ceiling before you set foot in a tile showroom.'},
+    {n:'Hidden water damage',           cost:'$3,000–$12,000', why:'Existing water damage found after walls are opened — most common in homes with aged waterproofing.',    shield:'Phase 2 includes a pre-demolition condition audit to identify risk areas before work starts.'},
+    {n:'Plumber mobilisation waste',    cost:'$500–$2,000',    why:'Not grouping all plumbing work into a single visit — trades charge mobilisation fees per call.',        shield:'Phase 6 covers trade sequencing — all plumbing work scheduled in one mobilisation.'},
+    {n:'Shower screen upgrade',         cost:'$800–$2,500',    why:'Deciding to upgrade to frameless after seeing options — common and not in the original quote.',          shield:'Phase 4 locks all fixture selections including screen type before any trade is booked.'}
+  ],
+  laundry: [
+    {n:'Waterproofing surprise',        cost:'$1,500–$4,000',  why:'Not budgeting for the floor waste installation and waterproofing it legally requires.',                 shield:'Phase 2 of the Blueprint covers waterproofing requirements — you know the cost before the first quote arrives.'},
+    {n:'Appliance size mismatch',       cost:'$200–$1,500',    why:'Ordering appliances before confirming clearances — can require expensive cabinetry changes.',            shield:'Phase 3 covers appliance specification before any cabinetry is ordered.'},
+    {n:'Ventilation failure',           cost:'$400–$2,000',    why:'Inadequate dryer ducting causes condensation damage to cabinetry and walls — found months later.',       shield:'Phase 4 covers ventilation specifications and the trade responsible for correct installation.'},
+    {n:'Cabinetry lead time blowout',   cost:'$500–$3,000',    why:'Custom cabinetry lead times of 6–10 weeks not planned for — trades arrive before cabinets are ready.',   shield:'Phase 1 builds lead time into your procurement plan. Cabinetry is ordered in the correct sequence.'},
+    {n:'Electrical upgrade not quoted', cost:'$800–$2,500',    why:'Needing a new dedicated circuit for washer/dryer not included in the original electrical quote.',         shield:'Phase 5 covers electrical specifications — your electrician quotes the full scope before any work starts.'}
+  ],
+  outdoor: [
+    {n:'Permit & approval delays',      cost:'$1,000–$5,000',  why:'Not knowing what requires a permit or approval until trades are booked — causes timeline and cost blowout.', shield:'Phase 1 of the Blueprint covers all permit and approval requirements before any trade is engaged.'},
+    {n:'Sub-base failure',              cost:'$3,000–$15,000', why:'Paving or decking base not properly prepared — movement and cracking appear within years.',               shield:'Phase 6 covers the sub-base inspection hold point. You never proceed until the base passes inspection.'},
+    {n:'Soil & drainage surprises',     cost:'$2,000–$8,000',  why:'Poor drainage or reactive soil discovered after excavation — earthwork costs double mid-project.',        shield:'Phase 2 includes a site assessment checklist covering drainage and soil conditions before works begin.'},
+    {n:'Boundary disputes',             cost:'$1,000–$10,000+',why:'Fencing built on the wrong boundary — requires removal, survey, and adjoining-owner notification.',             shield:'Phase 3 covers boundary notification requirements and survey obligations before any fence is quoted.'},
+    {n:'Final payment trap',            cost:'$500–$3,000',    why:'Paying the final invoice before defects are fixed — contractors lose motivation once payment is made.',    shield:'Phase 12 covers the defects period. You hold a 5–10% retention until all defects are resolved.'}
+  ],
+  fullhome: [
+    {n:'Trade sequencing errors',       cost:'$5,000–$20,000', why:'Wrong trade order causes rework — the most common and expensive full-home renovation mistake.',           shield:'Phase 2 of the Blueprint provides the correct 15-step trade sequence for every room.'},
+    {n:'Variation explosion',           cost:'10–30% over budget',why:'Variations accumulating without approval management — each seems small but they compound rapidly.',    shield:'Phase 7 covers variation control across all trades — a system for reviewing, approving, and tracking every variation.'},
+    {n:'Timeline blowout',              cost:'Weeks to months', why:'No formal schedule or consequences for delays — trades have no accountability without a written programme.', shield:'Phase 8 covers timeline management — written programmes, milestone payments, and how to hold trades accountable.'},
+    {n:'Defects not caught before payment', cost:'$2,000–$15,000',why:'Paying final invoices before defects are resolved — you lose all leverage once payment is made.',     shield:'Phase 11 covers the defects inspection and retention process across all trades simultaneously.'},
+    {n:'Budget lock failure',           cost:'15–25% over budget',why:'Design decisions made after the budget is set — the renovation keeps growing while the budget stays fixed.', shield:'Phase 1 establishes the Budget Lock Date — the most important concept in renovation cost management.'}
+  ]
+};
+
+/* ── BLUEPRINT PHASES BY ROOM ───────────────────────────── */
+const PHASES = {
+  kitchen: [
+    {n:'Phases 1–3', h:'Planning, budgeting & design',        p:'Sets your renovation goal, establishes the Budget Lock Date, and locks every selection before any trade is contacted.', tool:'Budget Tracker + Materials & Selections Register'},
+    {n:'Phases 4–6', h:'Quoting, procurement & booking',      p:'Gets three comparable quotes, evaluates them correctly, and sequences trades in the right order.',                       tool:'Payment Tracker + Procurement Tracker'},
+    {n:'Phases 7–9', h:'Site management & quality control',   p:'Manages variations, runs daily site visits, and signs off each phase at the correct hold point.',                        tool:'Site Diary + Daily Inspection Checklist'},
+    {n:'Phases 10–12',h:'Completion, defects & handover',     p:'Manages the defects period, collects compliance certificates, and processes final payments correctly.',                   tool:'Compliance Certificate Tracker + Warranty Register'}
+  ],
+  bathroom: [
+    {n:'Phases 1–3', h:'Planning, waterproofing spec & design',p:'Locks the scope, specifies waterproofing requirements, and selects all fixtures before any trade is booked.',           tool:'Budget Tracker + Materials & Selections Register'},
+    {n:'Phases 4–6', h:'Quoting, sequencing & booking',        p:'Gets comparable quotes across tiler, plumber, waterproofer, and electrician — and sequences them correctly.',             tool:'Timeline Planner + Payment Tracker'},
+    {n:'Phases 7–9', h:'Hold points & quality control',        p:'Covers the three critical hold points: after waterproofing, after tiling, and before screen installation.',               tool:'Site Diary + Daily Inspection Checklist'},
+    {n:'Phases 10–12',h:'Compliance, defects & payment',       p:'Collects waterproofing compliance certificates, manages the defects period, and processes final payments correctly.',     tool:'Compliance Certificate Tracker + Warranty Register'}
+  ],
+  laundry: [
+    {n:'Phases 1–3', h:'Planning, compliance & procurement',   p:'Confirms waterproofing requirements, locks appliance selection, and builds lead times into the procurement plan.',       tool:'Budget Tracker + Procurement Tracker'},
+    {n:'Phases 4–6', h:'Quoting, ordering & sequencing',       p:'Gets quotes, orders long-lead items in the right sequence, and coordinates trades to avoid costly delays.',               tool:'Timeline Planner + Payment Tracker'},
+    {n:'Phases 7–9', h:'Installation & quality control',       p:'Manages installation sequence — cabinetry before appliances, electrical before benchtops, ventilation last.',             tool:'Site Diary + Daily Inspection Checklist'},
+    {n:'Phases 10–12',h:'Testing, compliance & handover',      p:'Tests all appliances, checks ventilation performance, and collects compliance certificates before final payment.',         tool:'Compliance Certificate Tracker + Warranty Register'}
+  ],
+  outdoor: [
+    {n:'Phases 1–3', h:'Permits, compliance & design lock',    p:'Confirms all permit and approval requirements before any trade is engaged. Locks scope, budget, and boundaries.',           tool:'Budget Tracker + Procurement Tracker'},
+    {n:'Phases 4–6', h:'Quoting, sequencing & booking',        p:'Sequences outdoor trades correctly: demolition → drainage → hard surfaces → structures → soft landscaping.',             tool:'Timeline Planner + Payment Tracker'},
+    {n:'Phases 7–9', h:'Hold points & quality control',        p:'Covers sub-base inspection, boundary verification, and drainage testing before surfaces are laid.',                       tool:'Site Diary + Daily Inspection Checklist'},
+    {n:'Phases 10–12',h:'Completion, defects & compliance',    p:'Manages the defects period, collects certificates for decks, fencing, and pool fencing, and retains payment until resolved.', tool:'Compliance Certificate Tracker + Warranty Register'}
+  ],
+  fullhome: [
+    {n:'Phases 1–3', h:'Whole-home planning & budget lock',    p:'Establishes the Budget Lock Date, sequences all rooms correctly, and locks scope before any trade is engaged.',          tool:'Budget Tracker + Timeline Planner'},
+    {n:'Phases 4–6', h:'Quoting across all trades & rooms',    p:'Coordinates quotes and procurement across all trades for all rooms — timing orders to avoid inter-trade delays.',         tool:'Procurement Tracker + Payment Tracker'},
+    {n:'Phases 7–9', h:'Multi-room site management',           p:'Manages the 15-step trade sequence across all rooms. Covers variation control, progress payments, and daily site management.', tool:'Site Diary + Variation Log + Timeline Planner'},
+    {n:'Phases 10–12',h:'Completion across all rooms',         p:'Manages defects across all rooms simultaneously, collects all compliance certificates, and processes final payments.', tool:'Compliance Certificate Tracker + Warranty Register'}
+  ]
+};
+
+/* ═══════════════════════════════════════════════════════════
+   STATE
+   ═══════════════════════════════════════════════════════════ */
+let S = {
+  country: null, room: null,
+  bathCount: 1,  bedrooms: 3,
+  fhRooms: {},   outdoorComps: {},
+  scope: null,   size: null,
+  layout: null,  roomQ: null,
+  quality: null, features: {},
+  site: null,    timeline: null,
+  age: null,     proptype: null,
+  mgmt: null,
+  metro: null,   structural: null
+};
+let RESULT = null;
+
+/* ═══════════════════════════════════════════════════════════
+   HELPERS
+   ═══════════════════════════════════════════════════════════ */
+const rnd  = (n, to)  => Math.round(n / to) * to;
+const fmtN = (n, sym) => sym + Math.round(n).toLocaleString('en');
+
+/* Animated count-up for the savings figure (the memorable "reveal"). */
+function countUp(el, end, prefix, sym) {
+  if (!el) return;
+  var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (reduce || !end) { el.textContent = prefix + sym + (end || 0).toLocaleString('en'); return; }
+  var dur = 950, t0 = performance.now(), s0 = Math.round(end * 0.45 / 100) * 100;
+  function step(now) {
+    var t = Math.min(1, (now - t0) / dur), e = 1 - Math.pow(1 - t, 3);
+    var v = Math.round((s0 + (end - s0) * e) / 100) * 100;
+    el.textContent = prefix + sym + v.toLocaleString('en');
+    if (t < 1) requestAnimationFrame(step);
+    else el.textContent = prefix + sym + end.toLocaleString('en');
+  }
+  requestAnimationFrame(step);
+}
+
+function setProgress(step) {
+  document.getElementById('pBar').style.width  = ((step / 14) * 100) + '%';
+  document.getElementById('pMeta').textContent = 'Step ' + step + ' of 14';
+}
+
+function showScreen(id) {
+  document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+  document.getElementById(id).classList.add('active');
+  window.scrollTo(0, 0);
+}
+
+/* go() defined below with transition support */
+
+function makeRadioOpts(container, items, stateKey, nextBtnId) {
+  const el = document.getElementById(container);
+  el.innerHTML = items.map(function(item) {
+    const badge = item.b ? '<span class="cost-badge badge-' + item.b + '">' + (item.b === 'high' ? 'higher cost' : 'lower cost') + '</span>' : '';
+    const sel   = S[stateKey] === item.k ? 'selected' : '';
+    return '<div class="opt ' + sel + '" onclick="pickOpt(\'' + stateKey + '\',\'' + item.k + '\',\'' + container + '\',\'' + nextBtnId + '\')">' +
+           '<div class="opt-dot"></div>' +
+           '<div class="opt-text"><h3>' + LT(item.l) + badge + '</h3><p>' + LT(item.d) + '</p></div>' +
+           '</div>';
+  }).join('');
+}
+
+function pickOpt(stateKey, val, container, btnId) {
+  S[stateKey] = val;
+  document.querySelectorAll('#' + container + ' .opt').forEach(function(el) { el.classList.remove('selected'); });
+  event.currentTarget.classList.add('selected');
+  var btn = document.getElementById(btnId);
+  if (btn) btn.disabled = false;
+}
+
+/* ═══════════════════════════════════════════════════════════
+   STEP BUILDERS
+   ═══════════════════════════════════════════════════════════ */
+
+/* — S1 — */
+function pickCountry(val) {
+  S.country = val;
+  document.getElementById('b1').disabled = false;
+  // Localise the persistent header + static room teasers to the chosen region.
+  var ct = C[val];
+  var hero = document.getElementById('heroSub');
+  if (hero) hero.textContent = LT('A trade-by-trade estimate built for your home, your finishes and your postcode — and exactly where builders add their margin.');
+  var tk = document.getElementById('teaseKitchen'); if (tk) tk.textContent = 'Cabinetry, appliances, ' + ct.bench;
+  var tl = document.getElementById('teaseLaundry'); if (tl) tl.textContent = 'Cabinetry, appliances, ' + ct.tub;
+}
+
+/* — S2 — */
+function pickRoom(room, el) {
+  S.room = room;
+  document.querySelectorAll('#roomGrid .opt').forEach(function(e) { e.classList.remove('selected'); });
+  el.classList.add('selected');
+  document.getElementById('b2').disabled = false;
+}
+
+/* — S3: scope / rooms / outdoor components — */
+function buildS3() {
+  const ct = C[S.country];
+  const body = document.getElementById('s3body');
+  const btn  = document.getElementById('b3');
+
+  if (S.room === 'kitchen' || S.room === 'laundry') {
+    const room = S.room;
+    document.getElementById('s3h').textContent = 'Renovation scope';
+    document.getElementById('s3sub').textContent = 'What level of renovation are you planning?';
+    const data = ct[room];
+    const items = Object.keys(data.scope).map(function(k) { return {k:k, l:data.scope[k].l, d:data.scope[k].d}; });
+    body.innerHTML = '<div class="opts" id="s3opts"></div>';
+    makeRadioOpts('s3opts', items, 'scope', 'b3');
+    btn.disabled = !S.scope;
+
+  } else if (S.room === 'bathroom') {
+    document.getElementById('s3h').textContent   = 'Renovation scope & bathroom count';
+    document.getElementById('s3sub').textContent = 'Select your renovation level and how many bathrooms you\'re renovating.';
+    const items = Object.keys(ct.bathroom.scope).map(function(k) { return {k:k, l:ct.bathroom.scope[k].l, d:ct.bathroom.scope[k].d}; });
+    body.innerHTML =
+      '<div class="counter-row">' +
+        '<span class="counter-label">Number of bathrooms being renovated</span>' +
+        '<button class="counter-btn" onclick="adjBath(-1);event.stopPropagation()">−</button>' +
+        '<span class="counter-val" id="bCnt">' + S.bathCount + '</span>' +
+        '<button class="counter-btn" onclick="adjBath(1);event.stopPropagation()">+</button>' +
+      '</div>' +
+      '<div class="opts" id="s3opts"></div>';
+    makeRadioOpts('s3opts', items, 'scope', 'b3');
+    btn.disabled = !S.scope;
+
+  } else if (S.room === 'outdoor') {
+    document.getElementById('s3h').textContent   = 'What are you including?';
+    document.getElementById('s3sub').textContent = 'Select all the outdoor works you\'re planning. We\'ll calculate your total across everything selected.';
+    const comps = ct.outdoor.components;
+    body.innerHTML = '<div class="chk-opts">' +
+      Object.keys(comps).map(function(k) {
+        const sel = S.outdoorComps[k] ? 'selected' : '';
+        return '<div class="chk-opt ' + sel + '" onclick="togOutdoor(\'' + k + '\',this)">' +
+               '<div class="chk-box"></div>' +
+               '<div class="chk-text"><h3>' + comps[k].l + '</h3><p>' + comps[k].d + '</p></div>' +
+               '</div>';
+      }).join('') + '</div>';
+    btn.disabled = Object.keys(S.outdoorComps).length === 0;
+
+  } else { // fullhome
+    document.getElementById('s3h').textContent   = 'Which rooms & how many bedrooms?';
+    document.getElementById('s3sub').textContent = 'Select all rooms you\'re renovating and tell us the number of bedrooms — this affects overall scale and trade coordination.';
+    body.innerHTML =
+      '<div class="counter-row" style="margin-bottom:14px">' +
+        '<span class="counter-label">Number of bedrooms in the home</span>' +
+        '<button class="counter-btn" onclick="adjBed(-1);event.stopPropagation()">−</button>' +
+        '<span class="counter-val" id="bedCnt">' + S.bedrooms + '</span>' +
+        '<button class="counter-btn" onclick="adjBed(1);event.stopPropagation()">+</button>' +
+      '</div>' +
+      '<div class="chk-opts">' +
+        '<div class="chk-opt ' + (S.fhRooms.kitchen?'selected':'') + '" onclick="togFH(\'kitchen\',this)"><div class="chk-box"></div><div class="chk-text"><h3>🍳 Kitchen</h3><p>Cabinetry, appliances, ' + ct.bench + '</p></div></div>' +
+        '<div class="chk-opt ' + (S.fhRooms.bathroom?'selected':'') + '" onclick="togFH(\'bathroom\',this)"><div class="chk-box"></div><div class="chk-text"><h3>🚿 Bathroom(s)</h3><p>Tiles, vanity, shower, waterproofing</p></div></div>' +
+        '<div id="bathCountRow" style="display:' + (S.fhRooms.bathroom?'flex':'none') + ';padding:11px 14px;background:var(--cream);border-radius:7px;align-items:center;gap:12px;margin-top:-4px">' +
+          '<span style="font-size:.82rem;color:var(--warm-grey);flex:1">Number of bathrooms:</span>' +
+          '<button class="counter-btn" onclick="adjBath(-1);event.stopPropagation()">−</button>' +
+          '<span class="counter-val" id="bCnt2">' + S.bathCount + '</span>' +
+          '<button class="counter-btn" onclick="adjBath(1);event.stopPropagation()">+</button>' +
+        '</div>' +
+        '<div class="chk-opt ' + (S.fhRooms.laundry?'selected':'') + '" onclick="togFH(\'laundry\',this)"><div class="chk-box"></div><div class="chk-text"><h3>🧺 Laundry / Utility Room</h3><p>Cabinetry, appliances, ' + ct.tub + '</p></div></div>' +
+        '<div class="chk-opt ' + (S.fhRooms.outdoor?'selected':'') + '" onclick="togFH(\'outdoor\',this)"><div class="chk-box"></div><div class="chk-text"><h3>🌿 Outdoor</h3><p>Driveway, deck, fencing, landscaping</p></div></div>' +
+      '</div>';
+    btn.disabled = Object.keys(S.fhRooms).length === 0;
+  }
+  showScreenAnimated('s3', 'right');
+  setProgress(3);
+}
+
+function adjBath(d) {
+  S.bathCount = Math.max(1, Math.min(6, S.bathCount + d));
+  ['bCnt','bCnt2'].forEach(function(id) { var el = document.getElementById(id); if (el) el.textContent = S.bathCount; });
+}
+function adjBed(d) {
+  S.bedrooms = Math.max(1, Math.min(8, S.bedrooms + d));
+  var el = document.getElementById('bedCnt'); if (el) el.textContent = S.bedrooms;
+}
+function togOutdoor(k, el) {
+  if (S.outdoorComps[k]) delete S.outdoorComps[k]; else S.outdoorComps[k] = true;
+  el.classList.toggle('selected');
+  document.getElementById('b3').disabled = Object.keys(S.outdoorComps).length === 0;
+}
+function togFH(k, el) {
+  if (S.fhRooms[k]) delete S.fhRooms[k]; else S.fhRooms[k] = true;
+  el.classList.toggle('selected');
+  if (k === 'bathroom') {
+    var row = document.getElementById('bathCountRow');
+    if (row) row.style.display = S.fhRooms.bathroom ? 'flex' : 'none';
+  }
+  document.getElementById('b3').disabled = Object.keys(S.fhRooms).length === 0;
+}
+
+/* — S4: size — */
+function buildS4() {
+  const ct = C[S.country];
+  var label, sub, data;
+  if (S.room === 'outdoor') {
+    label = 'Property size'; sub = 'How large is the property or lot you\'re working with?'; data = ct.outdoor.size;
+  } else if (S.room === 'fullhome') {
+    label = 'Overall home size'; sub = 'What best describes the size of your home?';
+    data = {small:{k:'small',l:'Small / Compact',d:'Apartment, townhouse, or villa. Under 150m² / 1,600 sq ft.',m:0.8},medium:{k:'medium',l:'Medium / Standard',d:'Standard 3–4 bedroom house. 150–250m² / 1,600–2,700 sq ft.',m:1},large:{k:'large',l:'Large / Spacious',d:'Large 4+ bedroom home. Over 250m² / 2,700 sq ft.',m:1.3}};
+  } else {
+    label = 'Size of the ' + S.room;
+    sub   = 'How large is the space you\'re renovating?';
+    data  = ct[S.room].size;
+  }
+  document.getElementById('s4h').textContent   = label;
+  document.getElementById('s4sub').textContent = sub;
+  const items = Object.keys(data).map(function(k) { var v = data[k]; return {k:k, l:v.l, d:v.d, b:v.b||null}; });
+  makeRadioOpts('s4opts', items, 'size', 'b4');
+  document.getElementById('b4').disabled = !S.size;
+}
+
+/* — S5: layout — */
+function buildS5() {
+  const ct = C[S.country];
+  var label, sub, data;
+  if (S.room === 'kitchen') {
+    label = 'Kitchen layout';       sub = 'Your kitchen layout directly affects cabinetry cost, plumbing complexity, and electrical requirements.'; data = ct.kitchen.layout;
+  } else if (S.room === 'bathroom') {
+    label = 'Bathroom configuration'; sub = 'Whether you include a bath makes a significant difference to your total cost and trade sequence.';      data = ct.bathroom.layout;
+  } else if (S.room === 'laundry') {
+    label = 'Laundry layout';         sub = 'Your laundry layout affects cabinetry runs, appliance placement, and overall cost.';                    data = ct.laundry.layout;
+  } else if (S.room === 'outdoor') {
+    label = 'Site slope & access';    sub = 'Your site\'s slope and access are major cost drivers for outdoor renovations — especially earthworks.'; data = ct.outdoor.layout;
+  } else { // fullhome
+    label = 'Home storeys';           sub = 'Single or multi-storey homes affect trade access, scaffolding requirements, and coordination complexity.';
+    data  = {single:{k:'single',l:'Single storey',d:'All rooms on one level. Standard trade access.',m:1}, double:{k:'double',l:'Double storey',d:'Two levels. Some overhead for stair access and scaffolding.',m:1.08,b:'high'}, split:{k:'split',l:'Split level or complex',d:'Split-level or unusual configuration. Additional access complexity.',m:1.14,b:'high'}};
+  }
+  document.getElementById('s5h').textContent   = LT(label);
+  document.getElementById('s5sub').textContent = LT(sub);
+  const items = Object.keys(data).map(function(k) { var v = data[k]; return {k:k, l:v.l, d:v.d, b:v.b||null}; });
+  makeRadioOpts('s5opts', items, 'layout', 'b5');
+  document.getElementById('b5').disabled = !S.layout;
+}
+
+/* — S6: room-specific secondary question — */
+function buildS6() {
+  const ct   = C[S.country];
+  const room = (S.room === 'fullhome') ? 'fullhome' : S.room;
+  var rq;
+  if (room === 'fullhome') {
+    rq = {h:'Renovation goal', sub:'Your primary goal affects which decisions matter most and how budget should be allocated across all rooms.',
+          opts:{enjoy:{k:'enjoy',l:'Personal enjoyment — improving how we live',d:'Decisions guided by how the space feels to live in every day.',m:1},sell:{k:'sell',l:'Add value before selling',d:'Decisions guided by market appeal and cost-effective improvements.',m:1},invest:{k:'invest',l:'Investment property — maximise rental yield',d:'Durability and cost efficiency are the priority. Premium finishes rarely improve yield.',m:0.94}}};
+  } else {
+    rq = ct[room].roomQ;
+  }
+  document.getElementById('s6h').textContent   = rq.h;
+  document.getElementById('s6sub').textContent = rq.sub;
+  const items = Object.keys(rq.opts).map(function(k) { var v = rq.opts[k]; return {k:k, l:v.l, d:v.d, b:v.b||null}; });
+  makeRadioOpts('s6opts', items, 'roomQ', 'b6');
+  document.getElementById('b6').disabled = !S.roomQ;
+}
+
+/* — S7: quality / materials — */
+function buildS7() {
+  const ct = C[S.country];
+  var label, sub, data;
+  if (S.room === 'kitchen') {
+    label = (ct.bench.charAt(0).toUpperCase() + ct.bench.slice(1)) + ' material';
+    sub   = 'Your ' + ct.bench + ' is typically 10–15% of total kitchen cost. This one decision significantly affects both cost and the finished look.';
+    data  = ct.kitchen.quality;
+  } else if (S.room === 'bathroom') {
+    label = 'Tile selection';
+    sub   = 'Tiling — walls and floor — is typically 26% of your total bathroom cost. Your tile choice is the single biggest materials variable.';
+    data  = ct.bathroom.quality;
+  } else if (S.room === 'laundry') {
+    label = 'Appliance selection';
+    sub   = 'Appliances are typically 18–20% of total laundry cost. Your choice here directly drives the largest materials cost variable.';
+    data  = ct.laundry.quality;
+  } else if (S.room === 'outdoor') {
+    label = 'Materials quality';
+    sub   = 'The quality of materials for hard surfaces, decking, and landscaping is the single biggest cost variable in outdoor renovations.';
+    data  = ct.outdoor.quality;
+  } else { // fullhome
+    label = 'Overall quality level';
+    sub   = 'What level of finishes are you planning across the whole renovation?';
+    data  = {budget:{k:'budget',l:'Budget — practical finishes',d:'Good quality without going premium. Value-driven decisions throughout.',m:1,b:'low'}, mid:{k:'mid',l:'Mid-range — quality throughout',d:'Good quality materials and appliances. A balance of value and style.',m:1.85}, premium:{k:'premium',l:'Premium — high-end throughout',d:'Premium, custom, and designer finishes throughout.',m:3.3,b:'high'}};
+  }
+  document.getElementById('s7h').textContent   = label;
+  document.getElementById('s7sub').textContent = sub;
+  const items = Object.keys(data).map(function(k) { var v = data[k]; return {k:k, l:v.l, d:v.d, b:v.b||null}; });
+  makeRadioOpts('s7opts', items, 'quality', 'b7');
+  document.getElementById('b7').disabled = !S.quality;
+}
+
+/* — S8: additional features — */
+function buildS8() {
+  const room   = (S.room === 'fullhome') ? 'fullhome' : (S.room === 'outdoor' ? 'outdoor' : S.room);
+  const feats  = FEATS[room] || FEATS.kitchen;
+  const labels = {kitchen:'Kitchen extras', bathroom:'Bathroom extras', laundry:'Laundry extras', outdoor:'Outdoor extras', fullhome:'Whole-home additions'};
+  document.getElementById('s8h').textContent = labels[room] || 'Additional features';
+  document.getElementById('s8opts').innerHTML = feats.map(function(f) {
+    const sel = S.features[f.k] ? 'selected' : '';
+    return '<div class="chk-opt ' + sel + '" onclick="togFeat(\'' + f.k + '\',this)">' +
+           '<div class="chk-box"></div>' +
+           '<div class="chk-text"><h3>' + LT(f.l) + '</h3><p>' + LT(f.d) + '</p></div>' +
+           '</div>';
+  }).join('');
+}
+function togFeat(k, el) {
+  if (S.features[k]) delete S.features[k]; else S.features[k] = true;
+  el.classList.toggle('selected');
+}
+
+/* — S9: site conditions — */
+function buildS9() {
+  var label, sub, data;
+  if (S.room === 'outdoor' || S.room === 'fullhome') {
+    label = 'Structural changes & demolition';
+    sub   = 'Are any structural changes or significant demolition required as part of your renovation?';
+    data  = {none:{k:'none',l:'No structural changes',d:'Cosmetic work only. No walls removed, no beams, no structural modifications.',m:1}, minor:{k:'minor',l:'Minor structural work',d:'One wall opened, doorway widened, or minor modifications.',m:1.1,b:'high'}, major:{k:'major',l:'Major structural changes',d:'Multiple walls removed, new beams, or significant reconfiguration.',m:1.22,b:'high'}};
+  } else {
+    label = 'Access & site conditions';
+    sub   = 'How easy is it for trades to access your property and the work area? This affects trade mobilisation costs.';
+    data  = {easy:{k:'easy',l:'Easy access',d:'Ground floor or lift access. Adequate parking for trades and deliveries.',m:1}, moderate:{k:'moderate',l:'Moderate access',d:'Upper floor, narrow access, or limited street parking.',m:1.07,b:'high'}, difficult:{k:'difficult',l:'Difficult access',d:'High-rise, very narrow access, no nearby parking, or remote location.',m:1.14,b:'high'}};
+  }
+  document.getElementById('s9h').textContent   = LT(label);
+  document.getElementById('s9sub').textContent = LT(sub);
+  const items = Object.keys(data).map(function(k) { return data[k]; });
+  makeRadioOpts('s9opts', items, 'site', 'b9');
+  document.getElementById('b9').disabled = !S.site;
+}
+
+/* — S10: timeline — */
+function buildS10() {
+  const items = Object.keys(TIMELINE).map(function(k) { var v = TIMELINE[k]; return {k:k, l:v.l, d:v.d, b:v.b||null}; });
+  makeRadioOpts('s10opts', items, 'timeline', 'b10');
+  document.getElementById('b10').disabled = !S.timeline;
+}
+
+/* — S11: home age — */
+function buildS11() {
+  const age   = C[S.country].age;
+  const items = Object.keys(age).map(function(k) { var v = age[k]; return {k:k, l:v.l, d:v.d}; });
+  makeRadioOpts('s11opts', items, 'age', 'b11');
+  document.getElementById('b11').disabled = !S.age;
+}
+
+/* — S12: property type — */
+function buildS12() {
+  const items = Object.keys(PROPTYPE).map(function(k) { var v = PROPTYPE[k]; return {k:k, l:v.l, d:v.d, b:v.b||null}; });
+  makeRadioOpts('s12opts', items, 'proptype', 'b12');
+  document.getElementById('b12').disabled = !S.proptype;
+}
+
+/* — S13: management — */
+function buildS13() {
+  const ct = C[S.country];
+  const items = [
+    {k:'self',    l:'Self-Managed',  d:'You hire and coordinate each trade directly. The saving comes from cutting out the builder\'s markup and management fee — not from doing the work yourself.',  m:1},
+    {k:'builder', l:ct.mgr,          d:'A professional manages all trades, scheduling, and quality control. Adds 20–25% to your total cost.',  m:1.25, b:'high'}
+  ];
+  makeRadioOpts('s13opts', items, 'mgmt', 'b13');
+  document.getElementById('b13').disabled = !S.mgmt;
+}
+
+/* — S14: location tier + structural change (accuracy) — */
+function buildS14() {
+  var isOutdoor = S.room === 'outdoor';
+  var loc = [
+    {k:'regional', l:'Regional or rural',           d:'Country town or rural area — lower trade rates.'},
+    {k:'standard', l:'Standard city or suburban',    d:'Typical metropolitan pricing for your area.'},
+    {k:'metro',    l:'Major metro',                  d:'High-demand city — e.g. Sydney, Auckland, London, Dublin, Toronto.', b:'high'},
+    {k:'premium',  l:'Inner-city or premium',     d:'Top of market — prestige or inner-city postcode.', b:'high'}
+  ];
+  var str = [
+    {k:'none',  l:'No structural change',                            d:'Same footprint — walls and openings stay where they are.'},
+    {k:'minor', l:'Minor — open up a non-load-bearing wall',          d:'New doorway or partial opening, plus making-good.', b:'high'},
+    {k:'major', l:'Major — remove a load-bearing wall / reconfigure', d:'Engineering, a structural beam and propping — a significant cost.', b:'high'}
+  ];
+  function group(title, items, key, mt) {
+    return '<p style="font-size:.82rem;font-weight:700;color:var(--navy);letter-spacing:.03em;margin:' + mt + ' 0 8px">' + title + '</p><div class="opts">' +
+      items.map(function(it) {
+        var badge = it.b ? '<span class="cost-badge badge-' + it.b + '">' + (it.b === 'high' ? 'higher cost' : 'lower cost') + '</span>' : '';
+        var sel = S[key] === it.k ? 'selected' : '';
+        return '<div class="opt ' + sel + '" onclick="pickS14(\'' + key + '\',\'' + it.k + '\',this)">' +
+               '<div class="opt-dot"></div><div class="opt-text"><h3>' + LT(it.l) + badge + '</h3><p>' + LT(it.d) + '</p></div></div>';
+      }).join('') + '</div>';
+  }
+  var html = group('Where is the property?', loc, 'metro', '2px');
+  if (isOutdoor) { S.structural = 'none'; }
+  else { html += group('Any structural change to the layout?', str, 'structural', '22px'); }
+  document.getElementById('s14body').innerHTML = html;
+  checkS14();
+  showScreenAnimated('s14', 'right');
+  setProgress(14);
+}
+function pickS14(key, val, el) {
+  S[key] = val;
+  el.parentNode.querySelectorAll('.opt').forEach(function(o) { o.classList.remove('selected'); });
+  el.classList.add('selected');
+  checkS14();
+}
+function checkS14() {
+  var ok = !!S.metro && (S.room === 'outdoor' || !!S.structural);
+  var b = document.getElementById('b14');
+  if (b) b.disabled = !ok;
+}
+
+/* ═══════════════════════════════════════════════════════════
+   CALCULATE
+   ═══════════════════════════════════════════════════════════ */
+function calcFeatCost() {
+  const room  = (S.room === 'fullhome') ? 'fullhome' : (S.room === 'outdoor' ? 'outdoor' : S.room);
+  const feats = FEATS[room] || [];
+  const mult  = FEAT_MULT[S.country] || 1;
+  var total = 0;
+  feats.forEach(function(f) { if (S.features[f.k]) total += f.base * mult; });
+  return total;
+}
+
+function blendContext(mults) {
+  // Contextual modifiers combine additively with diminishing returns past +50%.
+  var up = 0, i;
+  for (i = 0; i < mults.length; i++) up += (mults[i] - 1);
+  if (up > 0.5) up = 0.5 + (up - 0.5) * 0.35;
+  return 1 + up;
+}
+/* HARD per-room / per-region cap on the SELF-MANAGED estimate (local currency).
+   No option combination can exceed these; builder derives from the capped base. */
+const SELF_MAX = {
+  au:{kitchen:62000, bathroom:35000, laundry:22000, outdoor:90000},
+  nz:{kitchen:80000, bathroom:38000, laundry:24000, outdoor:95000},
+  uk:{kitchen:45000, bathroom:28000, laundry:16000, outdoor:65000},
+  ie:{kitchen:52000, bathroom:32000, laundry:18000, outdoor:75000},
+  us:{kitchen:60000, bathroom:34000, laundry:22000, outdoor:88000},
+  ca:{kitchen:62000, bathroom:35000, laundry:22000, outdoor:90000}
+};
+function capSelf(base, country, room, mult){
+  var t = SELF_MAX[country] && SELF_MAX[country][room];
+  if (!t) return base;
+  var maxBase = (t * (mult || 1)) / 1.28;
+  return base > maxBase ? maxBase : base;
+}
+function calculate() {
+  const ct       = C[S.country];
+  const ageMult  = ct.age[S.age] ? ct.age[S.age].m : 1;
+  const siteMult = (S.site === 'easy' || S.site === 'none')    ? 1 :
+                   (S.site === 'moderate' || S.site === 'minor')? 1.07 :
+                   (S.site === 'difficult')                     ? 1.14 : 1.22;
+  const timeMult = TIMELINE[S.timeline] ? TIMELINE[S.timeline].m : 1;
+  const propMult = PROPTYPE[S.proptype] ? PROPTYPE[S.proptype].m : 1;
+  const metroM   = ({regional:0.92, standard:1, metro:1.15, premium:1.30})[S.metro] || 1;
+  const structM  = ({none:1, minor:1.08, major:1.20})[S.structural] || 1;
+  const featCost = calcFeatCost();
+  const BLDMULT  = 1.25;
+  const CONT     = 0.15;
+  const sym      = ct.sym;
+  const cur      = ct.cur;
+
+  if (S.room === 'outdoor') {
+    const sizeM   = ct.outdoor.size[S.size] ? ct.outdoor.size[S.size].m : 1;
+    const layM    = ct.outdoor.layout[S.layout] ? ct.outdoor.layout[S.layout].m : 1;
+    const qualM   = ct.outdoor.quality[S.quality] ? ct.outdoor.quality[S.quality].m : 1;
+    const rqM     = (ct.outdoor.roomQ && ct.outdoor.roomQ.opts[S.roomQ]) ? ct.outdoor.roomQ.opts[S.roomQ].m : 1;
+    const compBase = Object.keys(S.outdoorComps).reduce(function(sum, k) {
+      return sum + (ct.outdoor.components[k] ? ct.outdoor.components[k].b : 0);
+    }, 0);
+    const ctxF = blendContext([ageMult, siteMult, timeMult, propMult, metroM, structM, rqM]);
+    var rawBase = (compBase * calFor(S.country, 'outdoor') * sizeM * layM * qualM * ctxF) + featCost;
+    const selfBase = capSelf(rawBase, S.country, 'outdoor', 1);
+    const compScale = rawBase > 0 ? selfBase / rawBase : 1;
+    const selfMid  = rnd(selfBase, 500);
+    const selfLow  = rnd(selfBase * 0.78, 500);
+    const selfHigh = rnd(selfBase * 1.28, 500);
+    const bldMid   = rnd(selfBase * BLDMULT, 500);
+    const bldLow   = rnd(bldMid  * 0.78, 500);
+    const bldHigh  = rnd(bldMid  * 1.28, 500);
+    const cont     = rnd(selfMid * CONT, 200);
+    const saving   = rnd(bldHigh - selfMid, 500);
+    const compBreak = Object.keys(S.outdoorComps).map(function(k) {
+      return {n: ct.outdoor.components[k].l, v: rnd(ct.outdoor.components[k].b * calFor(S.country, 'outdoor') * sizeM * layM * qualM * ctxF * compScale, 200)};
+    });
+    RESULT = {type:'outdoor', sym, cur, selfLow, selfMid, selfHigh, bldLow, bldMid, bldHigh, cont, saving, compBreak,
+              insight: regionInsight(S.country, 'outdoor', sym), compliance: ct.outdoor.compliance,
+              cta: ct.outdoor.cta, ctaLink: ct.outdoor.ctaLink};
+
+  } else if (S.room === 'fullhome') {
+    const sizeM  = S.size === 'small' ? 0.8 : S.size === 'large' ? 1.3 : 1;
+    const layM   = S.layout === 'double' ? 1.08 : S.layout === 'split' ? 1.14 : 1;
+    const qualM  = S.quality === 'budget' ? 1 : S.quality === 'premium' ? 3.3 : 1.85;
+    const bedM   = S.bedrooms <= 2 ? 0.88 : S.bedrooms <= 4 ? 1 : S.bedrooms <= 6 ? 1.15 : 1.28;
+    const goalM  = S.roomQ === 'invest' ? 0.94 : 1;
+    const rqM    = goalM;
+    const ctxF   = blendContext([ageMult, siteMult, timeMult, propMult, metroM, structM, goalM]);
+    const roomRs = {};
+    var totalBase = 0;
+
+    if (S.fhRooms.kitchen)  { var b = ct.kitchen.base  * calFor(S.country,'kitchen') * 1.4 * qualM * sizeM * layM * bedM * ctxF; roomRs.kitchen  = {n:'Kitchen',                                          low:rnd(b*0.78,500), mid:rnd(b,500), high:rnd(b*1.28,500)}; totalBase += b; }
+    if (S.fhRooms.bathroom) { var b = ct.bathroom.base * calFor(S.country,'bathroom') * 1.5 * qualM * sizeM * layM * bedM * ctxF * S.bathCount; roomRs.bathroom = {n:'Bathroom' + (S.bathCount>1 ? 's (×'+S.bathCount+')' : ''), low:rnd(b*0.78,500), mid:rnd(b,500), high:rnd(b*1.28,500)}; totalBase += b; }
+    if (S.fhRooms.laundry)  { var b = ct.laundry.base  * calFor(S.country,'laundry') * 1.4 * qualM * sizeM * bedM  * ctxF;       roomRs.laundry  = {n:'Laundry',                                         low:rnd(b*0.78,500), mid:rnd(b,500), high:rnd(b*1.28,500)}; totalBase += b; }
+    if (S.fhRooms.outdoor)  { var b = 16000 * calFor(S.country,'outdoor') * (ct.kitchen.base/5000) * qualM * sizeM * bedM    * ctxF; roomRs.outdoor = {n:'Outdoor',                                        low:rnd(b*0.78,500), mid:rnd(b,500), high:rnd(b*1.28,500)}; totalBase += b; }
+
+    var fhCap = 0;
+    if (S.fhRooms.kitchen)  fhCap += (SELF_MAX[S.country] || {}).kitchen  || 0;
+    if (S.fhRooms.bathroom) fhCap += ((SELF_MAX[S.country] || {}).bathroom || 0) * S.bathCount;
+    if (S.fhRooms.laundry)  fhCap += (SELF_MAX[S.country] || {}).laundry  || 0;
+    if (S.fhRooms.outdoor)  fhCap += (SELF_MAX[S.country] || {}).outdoor  || 0;
+    var fhScale = (fhCap > 0 && totalBase > fhCap / 1.28) ? (fhCap / 1.28) / totalBase : 1;
+    if (fhScale < 1) { for (var rk in roomRs) { roomRs[rk].low = rnd(roomRs[rk].low * fhScale, 500); roomRs[rk].mid = rnd(roomRs[rk].mid * fhScale, 500); roomRs[rk].high = rnd(roomRs[rk].high * fhScale, 500); } }
+    const totalW   = totalBase * fhScale + featCost;
+    const selfMid  = rnd(totalW,  1000); const selfLow  = rnd(selfMid * 0.78, 1000); const selfHigh = rnd(selfMid * 1.28, 1000);
+    const bldMid   = rnd(totalW * BLDMULT, 1000); const bldLow = rnd(bldMid * 0.78, 1000); const bldHigh = rnd(bldMid * 1.28, 1000);
+    const cont     = rnd(selfMid * CONT, 500);
+    const saving   = rnd(bldHigh - selfMid, 1000);
+    RESULT = {type:'fullhome', sym, cur, selfLow, selfMid, selfHigh, bldLow, bldMid, bldHigh, cont, saving, roomRs};
+
+  } else {
+    // Individual room
+    const rd     = ct[S.room];
+    const scopeM = rd.scope[S.scope] ? rd.scope[S.scope].m : 1;
+    const sizeM  = rd.size[S.size]   ? rd.size[S.size].m   : 1;
+    const layM   = rd.layout[S.layout] ? rd.layout[S.layout].m : 1;
+    const qualM  = rd.quality[S.quality] ? rd.quality[S.quality].m : 1;
+    const rqM    = (rd.roomQ && rd.roomQ.opts[S.roomQ]) ? rd.roomQ.opts[S.roomQ].m : 1;
+    const bathM  = S.room === 'bathroom' ? S.bathCount : 1;
+    const ctxF   = blendContext([ageMult, siteMult, timeMult, propMult, metroM, structM, rqM]);
+  let base   = (rd.base * calFor(S.country, S.room) * scopeM * sizeM * layM * qualM * ctxF * bathM) + featCost;
+  base = capSelf(base, S.country, S.room, bathM);
+    const selfMid  = rnd(base, 500);      const selfLow  = rnd(base * 0.78, 500);   const selfHigh = rnd(base * 1.28, 500);
+    const bldMid   = rnd(base * BLDMULT, 500); const bldLow = rnd(bldMid * 0.78, 500); const bldHigh = rnd(bldMid * 1.28, 500);
+    const cont     = rnd(selfMid * CONT, 200);
+    const saving   = rnd(bldHigh - selfMid, 500);
+    RESULT = {type:'room', sym, cur, selfLow, selfMid, selfHigh, bldLow, bldMid, bldHigh, cont, saving,
+              cats: rd.cats, insight: regionInsight(S.country, S.room, sym), compliance: rd.compliance,
+              cta: rd.cta, ctaLink: rd.ctaLink};
+  }
+}
+
+/* ═══════════════════════════════════════════════════════════
+   EMAIL GATE
+   ═══════════════════════════════════════════════════════════ */
+function showGate() {
+  calculate();
+  const r    = RESULT;
+  const isB  = S.mgmt === 'builder';
+  const lo   = isB ? r.bldLow  : r.selfLow;
+  const hi   = isB ? r.bldHigh : r.selfHigh;
+  const ct   = C[S.country];
+
+  // SINGLE SOURCE OF TRUTH for savings — same calc everywhere
+  const saveUpTo = Math.round((hi * 0.25) / 1000) * 1000;
+  const roomLbl  = (S.room === 'fullhome') ? 'whole-home renovation' : (S.room ? S.room + ' renovation' : 'renovation');
+  const ctaTitle = (r.type === 'fullhome') ? 'The Full Home Renovation Blueprint' : (r.cta || 'The Renovation Blueprint');
+  const roomTitle = (S.room === 'fullhome') ? 'WHOLE-HOME RENOVATION' : (S.room ? S.room.toUpperCase() + ' RENOVATION' : 'RENOVATION');
+
+  // Cost eyebrow — fulfills the calculator contract (this is the number they came for)
+  document.getElementById('tCostEye').innerHTML     = 'YOUR ' + roomTitle + ' ESTIMATE:<span>' + r.sym + lo.toLocaleString('en') + ' \u2013 ' + r.sym + hi.toLocaleString('en') + ' ' + r.cur + '</span>';
+
+  // Savings hero
+  document.getElementById('tEye').textContent        = 'STOP OVERPAYING';
+  countUp(document.getElementById('tSavings'), saveUpTo, 'Save up to ', r.sym);
+  document.getElementById('tSavingsSub').textContent = 'on your ' + roomLbl;
+
+  // Bullet box title — dynamic with same saving figure
+  document.getElementById('uwTitle').innerHTML       = 'Your free report shows you exactly where you could save <strong style="color:var(--brass-light)">' + r.sym + saveUpTo.toLocaleString('en') + '</strong>';
+
+  // Saving callout — kept, with consistent number
+  var savingEl = document.getElementById('tSaving');
+  savingEl.innerHTML = ctaTitle + ' shows you exactly how to save up to <strong style="color:var(--white)">' + r.sym + saveUpTo.toLocaleString('en') + '</strong>.';
+  savingEl.style.display = 'block';
+
+  showScreenAnimated('sE', 'right');
+  setProgress(13);
+}
+
+function submitEmail() {
+  const v = document.getElementById('eInput').value;
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v)) {
+    document.getElementById('eErr').style.display = 'block';
+    return;
+  }
+  document.getElementById('eErr').style.display = 'none';
+   if (typeof fbq !== 'undefined') { fbq('track', 'Lead'); } try { if (typeof gtag !== 'undefined' && typeof RESULT !== 'undefined' && RESULT) { gtag('event', 'calculator_complete', { currency: RESULT.cur, estimated_cost: RESULT.selfMid, room_type: RESULT.type }); } } catch (e) {}
+
+  // ── Klaviyo client-side API ─────────────────────────────────
+  const r   = RESULT;
+  const ct  = C[S.country];
+
+  // Resolve human-readable labels
+  const roomLabel   = S.room === 'fullhome' ? 'Full Home' : S.room ? S.room.charAt(0).toUpperCase() + S.room.slice(1) : '';
+  const scopeLabel  = (S.room && S.room !== 'fullhome' && ct[S.room] && ct[S.room].scope && S.scope && ct[S.room].scope[S.scope])
+                      ? ct[S.room].scope[S.scope].l : '';
+  const mgmtLabel   = ct.mgr || 'Builder / Project Manager';
+
+  // Saving figure — single source of truth (same calc as gate screen)
+  const isB = S.mgmt === 'builder';
+  const hi = isB ? r.bldHigh : r.selfHigh;
+  const totalSave = Math.round((hi * 0.25) / 1000) * 1000;
+
+  // Full home rooms list for personalisation
+  const fhRoomsList = (r.type === 'fullhome' && r.roomRs)
+    ? Object.values(r.roomRs).map(function(rr){ return rr.n; }).join(', ')
+    : '';
+
+  // Resolved product for this lead (used by downstream flows)
+  const prodRoom  = (r.type === 'fullhome') ? 'fullhome' : (r.type === 'outdoor' ? 'outdoor' : (S.room || 'kitchen'));
+  const prodPrice = productPriceFor(S.country, prodRoom);
+  const prodUrl   = productUrlFor(S.country, prodRoom);
+
+  const profileProps = {
+    email: v,
+    renovation_room:           roomLabel,
+    renovation_type:           r.type,
+    renovation_country:        ct.name,
+    renovation_country_code:   S.country,
+    renovation_currency:       r.cur,
+    renovation_currency_symbol:r.sym,
+    renovation_scope:          scopeLabel,
+    renovation_mgmt:           S.mgmt === 'builder' ? 'builder' : 'self',
+    renovation_estimate_low:   r.selfLow,
+    renovation_estimate_mid:   r.selfMid,
+    renovation_estimate_high:  r.selfHigh,
+    renovation_builder_low:    r.bldLow,
+    renovation_builder_high:   r.bldHigh,
+    renovation_potential_saving: totalSave,
+    renovation_contingency:    r.cont,
+    renovation_fh_rooms:       fhRoomsList,
+    renovation_location_tier:  S.metro || 'standard',
+    renovation_structural:     S.structural || 'none',
+    renovation_product_price:  prodPrice,
+    renovation_product_currency: r.cur,
+    renovation_product_url:    prodUrl
+  };
+
+  // ── 1. Subscribe to Calculator Leads list ────────────────────
+  fetch('https://a.klaviyo.com/client/subscriptions/?company_id=TicVNf', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'revision': '2023-12-15'
+    },
+    body: JSON.stringify({
+      data: {
+        type: 'subscription',
+        attributes: {
+          profile: {
+            data: {
+              type: 'profile',
+              attributes: profileProps
+            }
+          }
+        },
+        relationships: {
+          list: {
+            data: {
+              type: 'list',
+              id: 'Uerwum'
+            }
+          }
+        }
+      }
+    })
+  }).catch(function(err){ console.warn('Klaviyo subscription error:', err); });
+
+  // ── 2. Fire custom event to trigger room-specific flow ────────
+  // Each calculator submission fires "Renovation Calculated" with
+  // the room as an event property. Flows are triggered by this
+  // event filtered by room — so a subscriber who calculates two
+  // rooms on separate visits enrols in both room-specific flows.
+  fetch('https://a.klaviyo.com/client/events/?company_id=TicVNf', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'revision': '2023-12-15'
+    },
+    body: JSON.stringify({
+      data: {
+        type: 'event',
+        attributes: {
+          metric: {
+            data: {
+              type: 'metric',
+              attributes: {
+                name: 'Renovation Calculated'
+              }
+            }
+          },
+          profile: {
+            data: {
+              type: 'profile',
+              attributes: {
+                email: v
+              }
+            }
+          },
+          properties: {
+            room:               roomLabel,
+            room_code:          S.room,
+            country:            ct.name,
+            country_code:       S.country,
+            currency:           r.cur,
+            currency_symbol:    r.sym,
+            scope:              scopeLabel,
+            mgmt:               S.mgmt === 'builder' ? 'builder' : 'self',
+            estimate_low:       r.selfLow,
+            estimate_mid:       r.selfMid,
+            estimate_high:      r.selfHigh,
+            builder_low:        r.bldLow,
+            builder_high:       r.bldHigh,
+            potential_saving:   totalSave,
+            contingency:        r.cont,
+            fh_rooms:           fhRoomsList,
+            location_tier:      S.metro || 'standard',
+            structural:         S.structural || 'none',
+            product_price:      prodPrice,
+            product_currency:   r.cur,
+            product_url:        prodUrl
+          }
+        }
+      }
+    })
+  }).catch(function(err){ console.warn('Klaviyo event error:', err); });
+  // ─────────────────────────────────────────────────────────────
+
+  showResults();
+}
+
+/* ═══════════════════════════════════════════════════════════
+   VALUE BULLETS — room-specific deliverables for results hero
+   ═══════════════════════════════════════════════════════════ */
+var VALUE_BULLETS = {
+  kitchen: [
+    {text:'Trade-by-trade cost breakdown for cabinetry, stone, electrical, plumbing, tiling', sub:'know exactly what each line should cost before you sign'},
+    {text:'The hold-point module that stops overspend before it happens', sub:'pause before each variation, not after'},
+    {text:'The variation defence toolkit — every line a builder will try, and the exact wording to push back', sub:'avoidable variations cost homeowners thousands'},
+    {text:'Stage-by-stage payment schedule that holds your money against deliverables', sub:'never pay ahead of work completed'},
+    {text:'The complete digital system that puts you in control of every cost, every trade, every decision', sub:'renovate on your terms, not the builder\u2019s'}
+  ],
+  bathroom: [
+    {text:'Trade-by-trade cost breakdown for waterproofing, tiling, plumbing, electrical, joinery', sub:'know what each trade should charge before they walk through your door'},
+    {text:'The waterproofing inspection module that stops the #1 bathroom failure', sub:'catch the failure point before tiles go down'},
+    {text:'The variation defence toolkit — every line a builder will try, and the exact wording to push back', sub:'avoidable variations cost homeowners thousands'},
+    {text:'Stage-by-stage payment schedule that holds your money against deliverables', sub:'never pay ahead of work completed'},
+    {text:'The complete digital system that puts you in control of every cost, every trade, every decision', sub:'renovate on your terms, not the builder\u2019s'}
+  ],
+  laundry: [
+    {text:'Trade-by-trade cost breakdown for cabinetry, plumbing, ventilation, electrical', sub:'know what each trade should charge before they quote'},
+    {text:'The compact-room scoping module that stops trades from charging you for kitchen-sized work', sub:'laundries are smaller, the bill should be smaller too'},
+    {text:'The variation defence toolkit — every line a builder will try, and the exact wording to push back', sub:'avoidable laundry overruns cost homeowners thousands'},
+    {text:'Stage-by-stage payment schedule that holds your money against deliverables', sub:'never pay ahead of work completed'},
+    {text:'The complete digital system that puts you in control of every cost, every trade, every decision', sub:'renovate on your terms, not the builder\u2019s'}
+  ],
+  outdoor: [
+    {text:'Trade-by-trade cost breakdown for landscaping, hardscaping, decking, fencing, lighting', sub:'know what each component should cost before you commit to the full scope'},
+    {text:'The scope-control module that keeps your outdoor project from sprawling', sub:'outdoor is where \u201cwhile we\u2019re at it\u201d costs the most'},
+    {text:'The variation defence toolkit — every line a builder will try, and the exact wording to push back', sub:'avoidable outdoor variations cost homeowners thousands'},
+    {text:'Stage-by-stage payment schedule that holds your money against deliverables', sub:'never pay ahead of work completed'},
+    {text:'The complete digital system that puts you in control of every cost, every trade, every decision', sub:'renovate on your terms, not the builder\u2019s'}
+  ],
+  fullhome: [
+    {text:'Every trade, every room, every cost line — kitchen, bathroom, laundry, outdoor, and the build sequence that connects them', sub:'the only system that costs your whole home as one project'},
+    {text:'The whole-home build sequence module — which rooms run in parallel, which must wait, where the trades overlap', sub:'get the order wrong and you\u2019ll pay twice for the same trade'},
+    {text:'The full variation defence toolkit + multi-room hold-point module', sub:'avoidable overspend on whole-home renovations costs homeowners tens of thousands'},
+    {text:'Stage-by-stage payment schedule across every room — your money stays protected through every phase', sub:'never pay ahead of work, never lose leverage'},
+    {text:'The complete digital system that puts you in control of every cost, every trade, every decision', sub:'renovate on your terms, not the builder\u2019s'}
+  ]
+};
+
+/* ═══════════════════════════════════════════════════════════
+   RESULTS
+   ═══════════════════════════════════════════════════════════ */
+function showResults() {
+  const r   = RESULT;
+  const ct  = C[S.country];
+  const sym = r.sym;
+  const isB = S.mgmt === 'builder';
+  const mainLo = isB ? r.bldLow  : r.selfLow;
+  const mainHi = isB ? r.bldHigh : r.selfHigh;
+
+  // ── Savings + cost hero ──────────────────────────────────
+  var saveUpTo = Math.round((mainHi * 0.25) / 1000) * 1000;
+  var roomLbl  = (S.room === 'fullhome') ? 'whole-home renovation' : (S.room ? S.room + ' renovation' : 'renovation');
+  var roomTitle = (S.room === 'fullhome') ? 'WHOLE-HOME RENOVATION' : (S.room ? S.room.toUpperCase() + ' RENOVATION' : 'RENOVATION');
+
+  document.getElementById('rCostEye').innerHTML      = 'YOUR ' + roomTitle + ' ESTIMATE:<span>' + sym + mainLo.toLocaleString('en') + ' \u2013 ' + sym + mainHi.toLocaleString('en') + ' ' + r.cur + '</span>';
+  document.getElementById('rEye').textContent        = 'STOP OVERPAYING';
+  if (_noAnim) document.getElementById('rSavings').textContent = 'Save up to ' + sym + saveUpTo.toLocaleString('en');
+  else countUp(document.getElementById('rSavings'), saveUpTo, 'Save up to ', sym);
+  document.getElementById('rSavingsSub').textContent = 'on your ' + roomLbl;
+  // #3 Benchmark \u2014 position derived numerically from the typical band so the
+  // label can never contradict the quoted figure.
+  var band = heroBand(S.country, S.room, sym);
+  var nums = (band.match(/(\d+)K/g) || []).map(function (n) { return parseInt(n, 10) * 1000; });
+  var estMid = (mainLo + mainHi) / 2, posLabel = 'mid-range';
+  if (nums.length === 2) {
+    var loN = nums[0], hiN = nums[1], span = hiN - loN;
+    if (estMid >= hiN) posLabel = 'at the premium end';
+    else if (estMid >= loN + 0.62 * span) posLabel = 'toward the upper end';
+    else if (estMid <= loN + 0.30 * span) posLabel = 'at the budget end';
+    else posLabel = 'mid-range';
+  }
+  document.getElementById('rRange').innerHTML = (r.type === 'fullhome')
+    ? 'A whole-home renovation of this scope runs well into six figures \u2014 coordinated right, you keep <strong>the builder\u2019s margin</strong>.'
+    : 'Your estimate sits <strong>' + posLabel + '</strong> for a ' + S.room + ' renovation in ' + ((S.country==='us'||S.country==='uk') ? 'the ' + ct.name : ct.name) + ' \u2014 most spend ' + band + '.';
+  document.getElementById('rNote').textContent = ct.name + ' \u00B7 ' + r.cur + ' \u00B7 14 answers \u00B7 \u00B115% indicative \u00B7 2026 market data';
+
+  // ── Value rail (room-specific bullets) ───────────────────
+  var railRoom = (r.type === 'fullhome') ? 'fullhome' : (S.room || 'kitchen');
+  var railBullets = VALUE_BULLETS[railRoom] || VALUE_BULLETS.kitchen;
+  document.getElementById('rValueRail').innerHTML = railBullets.map(function(b) {
+    return '<div class="rail-item"><div class="rail-tick">\u2713</div><div class="rail-text-wrap"><div class="rail-text">' + LT(b.text) + '</div><div class="rail-sub">' + LT(b.sub) + '</div></div></div>';
+  }).join('');
+
+  // ── Summary cards ────────────────────────────────────────
+  document.getElementById('rSummary').innerHTML =
+    '<div class="summary-cell">' +
+      '<div class="summary-cell-label">With the Blueprint</div>' +
+      '<div class="summary-cell-val">' + sym + r.selfLow.toLocaleString('en') + '–' + sym + r.selfHigh.toLocaleString('en') + '</div>' +
+      '<div class="summary-cell-sub">You coordinate — trades do the work</div>' +
+    '</div>' +
+    '<div class="summary-cell">' +
+      '<div class="summary-cell-label">' + ct.mgr + '</div>' +
+      '<div class="summary-cell-val">' + sym + r.bldLow.toLocaleString('en') + '–' + sym + r.bldHigh.toLocaleString('en') + '</div>' +
+      '<div class="summary-cell-sub">Their markup + management fee included</div>' +
+    '</div>';
+
+  // ── Live levers — tweak and watch the estimate move (#5) ─────
+  var levHtml = '<div class="lever-bar"><div class="lever-bar-title">Play with the numbers</div>' +
+    '<div class="lever-grp"><span class="lever-label">Who manages it?</span><span class="lever-seg-wrap">' +
+      segBtn('mgmt','self','You coordinate',S.mgmt) + segBtn('mgmt','builder','A builder',S.mgmt) +
+    '</span></div>';
+  if (S.room !== 'outdoor') {
+    levHtml += '<div class="lever-grp"><span class="lever-label">Structural change?</span><span class="lever-seg-wrap">' +
+      segBtn('structural','none','None',S.structural) + segBtn('structural','minor','Minor',S.structural) + segBtn('structural','major','Major',S.structural) +
+    '</span></div>';
+  }
+  levHtml += '<div class="lever-grp"><span class="lever-label">Location</span><span class="lever-seg-wrap">' +
+      segBtn('metro','regional','Regional',S.metro) + segBtn('metro','standard','City',S.metro) + segBtn('metro','metro','Major metro',S.metro) + segBtn('metro','premium','Premium',S.metro) +
+    '</span></div></div>';
+  document.getElementById('rLevers').innerHTML = levHtml;
+
+  // ── Savings breakdown — components sum to saveUpTo (single source of truth) ────────────────────────────
+  var tradeMkp  = Math.round((saveUpTo * 0.55) / 100) * 100;
+  var mgmtFee   = Math.round((saveUpTo * 0.30) / 100) * 100;
+  var varPrem   = saveUpTo - tradeMkp - mgmtFee;
+  var totalSave = saveUpTo;
+
+  // ── Room / context description ───────────────────────────
+  const riskRoom  = (r.type === 'fullhome') ? 'fullhome' : (r.type === 'outdoor' ? 'outdoor' : (S.room || 'kitchen'));
+  const scopeD    = S.scope && ct[S.room] && ct[S.room].scope && ct[S.room].scope[S.scope] ? ct[S.room].scope[S.scope].l : '';
+  const contextLine = (r.type === 'fullhome')
+    ? 'a whole-home renovation covering ' + Object.keys(S.fhRooms).map(function(k){ return k.charAt(0).toUpperCase()+k.slice(1); }).join(', ')
+    : (scopeD ? 'a ' + scopeD.toLowerCase() + ' ' + S.room + ' renovation' : 'your renovation');
+
+  // ── CTA details ──────────────────────────────────────────
+  const ctaTitle = (r.type === 'fullhome') ? 'The Full Home Renovation Blueprint' : (r.cta || 'The Renovation Blueprint');
+  const ctaLink  = productUrlFor(S.country, riskRoom);
+  const roomLabel = S.room === 'fullhome' ? 'whole-home renovation' : (S.room ? S.room + ' renovation' : 'renovation');
+
+  // ══════════════════════════════════════════════════════════
+  // TAB 1: COST BREAKDOWN
+  // ══════════════════════════════════════════════════════════
+  // Saving callout — headline figure at top of breakdown
+  var savingCallout = '<div style="background:var(--brass);border-radius:9px;padding:16px 18px;margin-bottom:18px;display:flex;justify-content:space-between;align-items:center;gap:12px">' +
+    '<div>' +
+      '<div style="font-size:0.62rem;font-weight:700;letter-spacing:0.12em;text-transform:uppercase;color:rgba(255,255,255,0.75);margin-bottom:3px">Save up to with ' + ctaTitle + '</div>' +
+      '<div style="font-size:0.8rem;color:rgba(255,255,255,0.88);line-height:1.4">The Blueprint gives you the system to coordinate trades yourself \u2014 cutting out builder markup, management fees, and variation premiums</div>' +
+    '</div>' +
+    '<div style="font-family:var(--mono);font-size:1.3rem;font-weight:600;color:var(--white);white-space:nowrap">' + sym + saveUpTo.toLocaleString('en') + '</div>' +
+  '</div>';
+
+  var breakdown = savingCallout;
+  if (r.type === 'fullhome') {
+    breakdown += '<div class="rooms-list">' +
+      Object.values(r.roomRs).map(function(rr) {
+        return '<div class="room-line"><span class="room-line-name">' + rr.n + '</span><span class="room-line-range">' + sym + rr.low.toLocaleString('en') + ' – ' + sym + rr.high.toLocaleString('en') + '</span></div>';
+      }).join('') + '</div>';
+  } else if (r.type === 'outdoor') {
+    breakdown += '<div class="breakdown">' +
+      r.compBreak.map(function(c) {
+        return '<div class="bd-row"><div class="bd-meta"><span class="bd-name">' + c.n + '</span><span class="bd-val">' + sym + c.v.toLocaleString('en') + '</span></div></div>';
+      }).join('') + '</div>';
+  } else {
+    breakdown += '<div class="breakdown">' +
+      r.cats.map(function(c) {
+        const cv  = rnd(r.selfMid * c.p, 100);
+        const pct = Math.round(c.p * 300);
+        const badge = (c.p >= 0.15) ? '<span class="cost-badge badge-high">major cost</span>' : (c.p >= 0.09 ? '<span class="cost-badge badge-low">significant</span>' : '');
+        return '<div class="bd-row"><div class="bd-meta"><span class="bd-name">' + c.n + badge + '</span><span class="bd-val">' + sym + cv.toLocaleString('en') + '</span></div><div class="bd-bar"><div class="bd-fill" style="width:' + pct + '%"></div></div></div>';
+      }).join('') + '</div>';
+  }
+  breakdown += '<div class="insight"><div class="insight-title">Contingency — budget an extra ' + sym + r.cont.toLocaleString('en') + '</div><p>Set aside ' + sym + r.cont.toLocaleString('en') + ' as a contingency fund (15%). This is not an upgrade fund — it is for the hidden costs that emerge once walls are opened. Every experienced renovator holds this back. Do not spend it on finishes.</p></div>';
+  if (r.type !== 'fullhome') {
+    breakdown += '<div class="insight"><div class="insight-title">Regional insight</div><p>' + r.insight + '</p></div>';
+  }
+  breakdown += '<div style="text-align:center;margin-top:18px">' +
+    '<a href="' + ctaLink + '" class="cta-link" style="display:inline-block">Get ' + ctaTitle + ' and protect this budget →</a>' +
+    '</div>';
+
+  // ══════════════════════════════════════════════════════════
+  // TAB 2: WHERE YOU SAVE
+  // ══════════════════════════════════════════════════════════
+  var savingsTab =
+    '<div class="insight" style="margin-top:0"><div class="insight-title">Why does a builder cost so much more?</div><p>It\'s not the trades. The tradespeople charge the same whether you book them directly or a builder does. The premium goes entirely to the builder — as markup on every subcontractor quote, a management fee on the total project, and an inflated rate on every variation. The Blueprint removes the intermediary. The trades still do all the work.</p></div>' +
+    '<p style="font-size:.84rem;font-weight:600;color:var(--stone);margin-bottom:10px">Here is where your saving comes from — line by line:</p>' +
+    '<div class="saving-rows">' +
+      '<div class="saving-row"><div><div class="saving-row-label">Trade markup avoided</div><div class="saving-row-sub">Builders add 15–20% to every subcontractor invoice as their margin. You book direct — you pay the trade rate.</div></div><span class="saving-row-amount">~' + sym + tradeMkp.toLocaleString('en') + '</span></div>' +
+      '<div class="saving-row"><div><div class="saving-row-label">Management fee avoided</div><div class="saving-row-sub">Builders charge 8–12% of total project cost to manage the schedule. The Blueprint gives you that system.</div></div><span class="saving-row-amount">~' + sym + mgmtFee.toLocaleString('en') + '</span></div>' +
+      '<div class="saving-row"><div><div class="saving-row-label">Variation premium avoided</div><div class="saving-row-sub">Builder-managed variations cost 20–30% more than going direct. You approve and pay trades directly.</div></div><span class="saving-row-amount">~' + sym + varPrem.toLocaleString('en') + '</span></div>' +
+    '</div>' +
+    '<div class="saving-total"><span class="saving-total-label">The builder’s margin you keep with ' + ctaTitle + '</span><span class="saving-total-val">~' + sym + totalSave.toLocaleString('en') + ' ' + r.cur + '</span></div>' +
+    '<div class="insight-navy"><div class="insight-title">The system is what makes it safe</div><p>Managing a renovation without a system is what causes the horror stories. The Blueprint gives you the exact framework a project manager uses — every phase, every trade sequence, every hold point, every variation process — so you capture this saving confidently. Not by hoping for the best. By knowing exactly what to do at every stage.</p></div>' +
+    '<div style="text-align:center;margin-top:18px">' +
+      '<a href="' + ctaLink + '" class="cta-link" style="display:inline-block">Get ' + ctaTitle + ' — keep the saving →</a>' +
+    '</div>';
+
+  // ══════════════════════════════════════════════════════════
+  // TAB 3: BUDGET RISKS
+  // ══════════════════════════════════════════════════════════
+  const risks = RISKS[riskRoom] || RISKS.kitchen;
+  var risksTab =
+    '<div class="insight" style="margin-top:0"><div class="insight-title">Read this before you start</div><p>These are not unlikely scenarios. Every one of these happens in the majority of renovations where the homeowner doesn\'t have a system going in. The costs shown are real ranges from real renovations. The good news — every single one is completely preventable.</p></div>' +
+    risks.map(function(risk, i) {
+      return '<div class="risk-item">' +
+             '<div class="risk-top"><span class="risk-name">' + (i+1) + '. ' + LT(risk.n) + '</span><span class="risk-cost">' + localiseCost(risk.cost, S.country, sym) + '</span></div>' +
+             '<div class="risk-why">' + LT(risk.why) + '</div>' +
+             '<div class="risk-shield">🛡 ' + LT(risk.shield) + '</div>' +
+             '</div>';
+    }).join('') +
+    '<div class="insight"><div class="insight-title">The Blueprint was built to prevent these — not manage them</div><p>Each of these risks has a specific phase, a specific checklist, and a specific hold point in the Blueprint that stops it before it happens. Not damage control after the fact — prevention built into the system from the start.</p></div>' +
+    '<div style="text-align:center;margin-top:18px">' +
+      '<a href="' + ctaLink + '" class="cta-link" style="display:inline-block">Get ' + ctaTitle + ' — prevent all 5 →</a>' +
+    '</div>';
+
+  // ══════════════════════════════════════════════════════════
+  // TAB 4: YOUR BLUEPRINT
+  // ══════════════════════════════════════════════════════════
+  const phases = PHASES[riskRoom] || PHASES.kitchen;
+  var bpTab =
+    '<div class="insight" style="margin-top:0"><div class="insight-title">Designed for ' + contextLine + '</div><p>Every step of the full 12-phase system is built for the renovation you just described. Here are the make-or-break phases — and once you start, the Blueprint becomes your living checklist. <strong>Try it now: tick one as you read.</strong></p></div>' +
+    '<div class="bp-head">The make-or-break phases <span id="bpCount">0 / ' + phases.length + ' ticked</span></div>' +
+    '<div style="margin:4px 0 18px">' +
+    phases.map(function(ph) {
+      return '<div class="bp-phase">' +
+             '<span class="bp-check" onclick="togglePhase(this)" role="checkbox" aria-label="Mark phase ' + ph.n + ' done"></span>' +
+             '<span class="bp-num">' + ph.n + '</span>' +
+             '<div class="bp-body"><h4>' + LT(ph.h) + '</h4><p>' + LT(ph.p) + '</p><span class="bp-tool">📋 ' + LT(ph.tool) + '</span></div>' +
+             '</div>';
+    }).join('') + '</div>' +
+    '<div class="cta-box">' +
+      '<h3>Everything you need. Nothing you don\'t.</h3>' +
+      '<p>' + ctaTitle + ' is our complete <strong>12-Phase System</strong> — 4 Modules that tell you exactly what to do and how, from your first decision to final handover. No experience needed: the System walks you through every phase, so you walk into every trade conversation as the most informed person in the room.</p>' +
+      '<a href="' + ctaLink + '" class="cta-link">Get ' + ctaTitle + ' →</a>' +
+      '<div class="cta-tags"><span class="cta-tag">The 12-Phase System™</span><span class="cta-tag">4 step-by-step Modules</span><span class="cta-tag">Decision to handover</span><span class="cta-tag">30-day money-back guarantee</span></div>' +
+    '</div>';
+
+  // ── Assemble tabs & panels ────────────────────────────────
+  document.getElementById('rTabs').innerHTML =
+    '<div class="tab active" onclick="swTab(0,this)">Where You Save</div>' +
+    '<div class="tab" onclick="swTab(1,this)">Cost Breakdown</div>' +
+    '<div class="tab" onclick="swTab(2,this)">5 Budget Risks</div>' +
+    '<div class="tab" onclick="swTab(3,this)">Your Protection Plan</div>';
+
+  document.getElementById('rPanels').innerHTML =
+    '<div class="panel active">' + savingsTab + '</div>' +
+    '<div class="panel">' + breakdown + '</div>' +
+    '<div class="panel">' + risksTab  + '</div>' +
+    '<div class="panel">' + bpTab     + '</div>';
+
+  // ── Bottom CTA ────────────────────────────────────────────
+  var productPrice = productPriceFor(S.country, riskRoom);
+  var crossSell = (r.type === 'fullhome')
+    ? ''
+    : '<p style="font-size:0.74rem;color:rgba(255,255,255,0.62);margin:16px 0 0;border-top:1px solid rgba(255,255,255,0.14);padding-top:13px;position:relative">Renovating in stages? Each room has its own blueprint \u2014 start with your ' + (S.room || 'room') + ', and add the others when you\u2019re ready.</p>';
+  document.getElementById('rCTA').innerHTML =
+    '<div class="cta-box">' +
+      '<div style="font-size:0.66rem;font-weight:700;letter-spacing:0.16em;text-transform:uppercase;color:var(--brass-light);margin-bottom:8px;position:relative">Here\u2019s how to keep ' + sym + saveUpTo.toLocaleString('en') + ' in your pocket</div>' +
+      '<div style="font-family:var(--mono);font-size:clamp(1.7rem, 5vw, 2.4rem);font-weight:700;color:var(--brass-light);line-height:1.05;margin-bottom:4px;letter-spacing:-0.015em;position:relative">Save up to ' + sym + saveUpTo.toLocaleString('en') + '</div>' +
+      '<div style="font-size:0.86rem;color:var(--white);margin-bottom:6px;font-weight:500;position:relative">on your ' + roomLabel + '</div>' +
+      '<div style="width:56px;height:2px;background:var(--brass);margin:8px auto;border-radius:1px;opacity:0.85;position:relative"></div>' +
+      '<p style="font-size:0.86rem;color:rgba(255,255,255,0.85);margin-bottom:14px;line-height:1.5;position:relative">' + ctaTitle + ' is the complete system that shows you exactly how \u2014 a one-off ' + sym + productPrice + ', against a ' + sym + mainHi.toLocaleString('en') + ' renovation.</p>' +
+      '<div style="font-size:0.95rem;letter-spacing:2.5px;color:var(--brass-light);margin-bottom:8px;position:relative">\u2605\u2605\u2605\u2605\u2605 <span style="font-family:var(--mono);font-size:0.82rem;font-weight:600;letter-spacing:0;color:var(--white)">4.94 / 5</span></div>' +
+      '<a href="' + ctaLink + '" class="cta-link">Get ' + ctaTitle + ' \u2014 ' + sym + productPrice + ' \u2192</a>' +
+      '<p style="font-size:0.72rem;color:rgba(255,255,255,0.75);margin:12px 0 0;position:relative">\u2713 Instant access&nbsp;&nbsp;\u00b7&nbsp;&nbsp;\u2713 No experience needed&nbsp;&nbsp;\u00b7&nbsp;&nbsp;\u2713 30-day money-back guarantee</p>' +
+      crossSell +
+    '</div>';
+
+  showScreenAnimated('sR', 'right');
+}
+
+function swTab(i, el) {
+  document.querySelectorAll('.tab').forEach(function(t) { t.classList.remove('active'); });
+  document.querySelectorAll('.panel').forEach(function(p) { p.classList.remove('active'); });
+  el.classList.add('active');
+  document.querySelectorAll('.panel')[i].classList.add('active');
+}
+
+/* #10 — phase-tracker preview: tick phases like the living checklist in the product */
+function togglePhase(el) {
+  el.classList.toggle('done');
+  var all  = document.querySelectorAll('.bp-check');
+  var done = document.querySelectorAll('.bp-check.done');
+  var c = document.getElementById('bpCount');
+  if (c) c.textContent = done.length + ' / ' + all.length + ' ticked';
+}
+
+/* #5 — live levers: tweak an input on the results and watch the estimate move */
+var _noAnim = false;
+function segBtn(key, val, label, cur) {
+  return '<span class="lever-seg' + (cur === val ? ' active' : '') + '" onclick="tweak(\'' + key + '\',\'' + val + '\')">' + label + '</span>';
+}
+function tweak(key, val) {
+  S[key] = val;
+  var tabsEl = document.querySelectorAll('#rTabs .tab'), active = 0;
+  tabsEl.forEach(function(t, i) { if (t.classList.contains('active')) active = i; });
+  calculate();
+  _noAnim = true; showResults(); _noAnim = false;
+  var tabs2 = document.querySelectorAll('#rTabs .tab');
+  if (tabs2[active]) swTab(active, tabs2[active]);
+}
+
+/* #2 — shareable result card: native share / copy / branded PNG download */
+function estimateSummary() {
+  var r = RESULT; if (!r) return {};
+  var isB = S.mgmt === 'builder', lo = isB ? r.bldLow : r.selfLow, hi = isB ? r.bldHigh : r.selfHigh;
+  var save = Math.round((hi * 0.25) / 1000) * 1000;
+  var room = (S.room === 'fullhome') ? 'whole-home' : (S.room || 'renovation');
+  var url = 'https://propertyblueprintco.com/pages/renovation-cost-calculator';
+  var text = 'My ' + room + ' renovation estimate: ' + r.sym + lo.toLocaleString('en') + '–' + r.sym + hi.toLocaleString('en') + ' ' + r.cur +
+             '. I could keep up to ' + r.sym + save.toLocaleString('en') + ' by self-managing. Check yours free:';
+  return { text: text, url: url, lo: lo, hi: hi, save: save, sym: r.sym, cur: r.cur, room: room };
+}
+function showToast(msg) {
+  var t = document.getElementById('shareToast'); if (!t) return;
+  t.textContent = msg; t.style.display = 'block';
+  clearTimeout(t._h); t._h = setTimeout(function () { t.style.display = 'none'; }, 2600);
+}
+function shareEstimate() {
+  var s = estimateSummary(); if (!s.sym) return;
+  if (navigator.share) { navigator.share({ title: 'My renovation estimate', text: s.text, url: s.url }).catch(function () {}); }
+  else { copyEstimate(); }
+}
+function copyEstimate() {
+  var s = estimateSummary(); if (!s.sym) return;
+  var full = s.text + ' ' + s.url;
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(full).then(function () { showToast('Copied to clipboard ✓'); }, function () { showToast('Press ⌘/Ctrl-C to copy'); });
+  } else { showToast('Copy not supported on this browser'); }
+}
+function saveEstimateImage() {
+  var s = estimateSummary(); if (!s.sym) return;
+  var W = 1080, H = 1350, c = document.createElement('canvas'); c.width = W; c.height = H;
+  var x = c.getContext('2d');
+  x.fillStyle = '#1B2B4B'; x.fillRect(0, 0, W, H);
+  var g = x.createLinearGradient(0, H * 0.5, 0, H); g.addColorStop(0, 'rgba(20,33,61,0)'); g.addColorStop(1, 'rgba(11,18,33,0.6)');
+  x.fillStyle = g; x.fillRect(0, 0, W, H);
+  x.textAlign = 'center';
+  x.fillStyle = '#D4B984'; x.font = '700 30px Inter, Arial, sans-serif';
+  x.fillText('P R O P E R T Y   B L U E P R I N T   C O .', W / 2, 140);
+  x.fillStyle = '#C9A86A'; x.fillRect(W / 2 - 42, 178, 84, 4);
+  x.fillStyle = 'rgba(255,255,255,0.7)'; x.font = '600 30px Inter, Arial, sans-serif';
+  x.fillText(s.room.toUpperCase() + ' RENOVATION ESTIMATE', W / 2, 300);
+  x.fillStyle = '#FFFFFF'; x.font = "700 68px 'Playfair Display', Georgia, serif";
+  x.fillText(s.sym + s.lo.toLocaleString('en') + ' – ' + s.sym + s.hi.toLocaleString('en'), W / 2, 396);
+  x.fillStyle = 'rgba(255,255,255,0.55)'; x.font = '500 30px Inter, Arial, sans-serif';
+  x.fillText(s.cur, W / 2, 446);
+  x.fillStyle = '#D4B984'; x.font = '700 40px Inter, Arial, sans-serif';
+  x.fillText('SAVE UP TO', W / 2, 640);
+  x.fillStyle = '#D4B984'; x.font = "800 150px 'Playfair Display', Georgia, serif";
+  x.fillText(s.sym + s.save.toLocaleString('en'), W / 2, 790);
+  x.fillStyle = 'rgba(255,255,255,0.85)'; x.font = "400 38px 'Playfair Display', Georgia, serif";
+  x.fillText('on your ' + s.room + ' renovation', W / 2, 858);
+  x.fillStyle = '#C9A86A'; x.font = '700 26px Inter, Arial, sans-serif';
+  x.fillText('propertyblueprintco.com', W / 2, H - 118);
+  x.fillStyle = 'rgba(255,255,255,0.5)'; x.font = '400 24px Inter, Arial, sans-serif';
+  x.fillText('Free renovation cost calculator', W / 2, H - 78);
+  try {
+    var data = c.toDataURL('image/png');
+    var a = document.createElement('a'); a.href = data; a.download = 'my-renovation-estimate.png';
+    document.body.appendChild(a); a.click(); a.remove();
+    showToast('Image saved ✓');
+  } catch (e) { showToast('Could not generate image'); }
+}
+
+/* #6 — quote checker: sanity-check a builder quote against the estimate */
+function checkQuote() {
+  if (!RESULT) return;
+  var res = document.getElementById('qResult');
+  var q = parseFloat(((document.getElementById('qInput').value) || '').replace(/[^\d.]/g, ''));
+  res.style.display = 'block';
+  if (!q || q <= 0) { res.className = 'quote-result warn'; res.innerHTML = 'Enter your quote total as a number and we’ll compare it.'; return; }
+  var sym = RESULT.sym, lo = RESULT.bldLow, hi = RESULT.bldHigh;
+  var range = sym + lo.toLocaleString('en') + '–' + sym + hi.toLocaleString('en');
+  if (q < lo * 0.92) {
+    var pct = Math.round((1 - q / lo) * 100);
+    res.className = 'quote-result low';
+    res.innerHTML = '<strong>' + sym + q.toLocaleString('en') + ' looks low</strong> — about ' + pct + '% under the typical builder-managed range (' + range + '). Suspiciously low quotes often leave items out that reappear later as variations. Confirm exactly what’s in and out before you sign.';
+  } else if (q > hi) {
+    var over = Math.round((q - hi) / 100) * 100, pctO = Math.round((q / hi - 1) * 100);
+    res.className = 'quote-result high';
+    res.innerHTML = '<strong>' + sym + q.toLocaleString('en') + ' is about ' + sym + over.toLocaleString('en') + ' (' + pctO + '%) above the typical range</strong> (' + range + '). That gap is usually builder margin and variation premium — exactly what the Blueprint shows you how to question, line by line.';
+  } else {
+    var save = Math.round((q * 0.2) / 500) * 500;
+    res.className = 'quote-result ok';
+    res.innerHTML = '<strong>' + sym + q.toLocaleString('en') + ' sits within the typical builder-managed range</strong> (' + range + '). Fair for builder-managed — but self-managing the same scope could keep roughly ' + sym + save.toLocaleString('en') + '+ in your pocket.';
+  }
+}
+
+/* ═══════════════════════════════════════════════════════════
+   EDIT ANSWERS — go back to step 13 to tweak last answer,
+   or step 1 to start fresh with a clean flow
+   ═══════════════════════════════════════════════════════════ */
+function editAnswers() {
+  buildS14();
+}
+
+/* ═══════════════════════════════════════════════════════════
+   RESTART
+   ═══════════════════════════════════════════════════════════ */
+function restart() {
+  S = {country:null, room:null, bathCount:1, bedrooms:3, fhRooms:{}, outdoorComps:{}, scope:null, size:null, layout:null, roomQ:null, quality:null, features:{}, site:null, timeline:null, age:null, proptype:null, mgmt:null, metro:null, structural:null};
+  RESULT = null;
+  document.getElementById('selCountry').value = '';
+  document.getElementById('b1').disabled = true;
+  document.getElementById('b2').disabled = true;
+  document.getElementById('eInput').value = '';
+  document.getElementById('eErr').style.display = 'none';
+  document.querySelectorAll('.opt').forEach(function(el) { el.classList.remove('selected'); });
+  setProgress(1);
+  showScreenAnimated('s1', 'left');
+}
+
+
+// ── OVERRIDE go() for transitions ───────────────────────────
+// The script already has go(n) — we need to wrap it with direction
+function go(n, fromN) {
+  var dir = (fromN && n > fromN) ? 'right' : 'left';
+  setProgress(n);
+  if (n === 4)  buildS4();
+  if (n === 5)  buildS5();
+  if (n === 6)  buildS6();
+  if (n === 7)  buildS7();
+  if (n === 8)  buildS8();
+  if (n === 9)  buildS9();
+  if (n === 10) buildS10();
+  if (n === 11) buildS11();
+  if (n === 12) buildS12();
+  if (n === 13) buildS13();
+  showScreenAnimated('s' + n, dir);
+}
+
+function showScreenAnimated(id, dir) {
+  document.querySelectorAll('.screen').forEach(function(s) { s.classList.remove('active','slide-in-right','slide-in-left'); });
+  var el = document.getElementById(id);
+  el.classList.add('active');
+  el.classList.add(dir === 'right' ? 'slide-in-right' : 'slide-in-left');
+  window.scrollTo(0, 0);
+}
+
+// Override showScreen to use animated version
+function showScreen(id) {
+  showScreenAnimated(id, 'right');
+}
+
+// ── PROGRESS DOTS ────────────────────────────────────────────
+function setProgress(step) {
+  var dots = document.getElementById('pDots');
+  var html = '';
+  for (var i = 1; i <= 14; i++) {
+    if (i < step) html += '<div class="pdot done"></div>';
+    else if (i === step) html += '<div class="pdot active"></div>';
+    else html += '<div class="pdot"></div>';
+  }
+  dots.innerHTML = html;
+  document.getElementById('pLabel').textContent = 'Step ' + step + ' of 14';
+  injectTip(step);
+  injectSkip(step);
+}
+
+/* #7 — inline education: a "why this matters" line on each question screen */
+var TIPS = {
+  1:'Trade rates, codes and material costs vary a lot by country — this anchors every figure to your market.',
+  2:'Each room has its own cost drivers and risks — we tailor the whole estimate to the one you pick.',
+  3:'Scope is the single biggest lever on price — a refresh and a full gut can differ three- to four-fold.',
+  4:'More floor area means more materials, more trade hours, and more tiling or cabinetry.',
+  5:'Moving plumbing or electrical to change a layout costs far more than keeping fixtures where they are.',
+  6:'Old or undersized wiring and plumbing often need upgrading before the visible work can even start.',
+  7:'Finishes are where budgets blow out — stone, tiles and fittings span an enormous price range.',
+  8:'Every extra is its own mini-project with its own trade — they add up faster than people expect.',
+  9:'Tight access, upper floors or steep blocks raise on-site and rubbish-removal costs.',
+  10:'Rushed timelines attract premiums; very long ones risk material price rises mid-project.',
+  11:'Older homes can hide asbestos, lead or non-compliant work that must be made safe first.',
+  12:'Apartments add building-management approvals, restricted work hours and lift bookings — all cost and time.',
+  13:'Who coordinates the trades is your biggest controllable cost — it’s where the builder’s margin lives.',
+  14:'Metro trade rates and any structural change (removing walls) move the figure materially.'
+};
+function injectTip(step) {
+  var sub = document.querySelector('#s' + step + ' .q-sub');
+  if (!sub) return;
+  var tip = document.querySelector('#s' + step + ' .q-tip');
+  if (!tip) {
+    tip = document.createElement('div');
+    tip.className = 'q-tip';
+    sub.parentNode.insertBefore(tip, sub.nextSibling);
+  }
+  if (TIPS[step]) { tip.innerHTML = '<strong>Why this matters:</strong> ' + TIPS[step]; tip.style.display = 'block'; }
+  else { tip.style.display = 'none'; }
+}
+
+/* #4 — optional fast-track: reach the (unchanged) email gate sooner.
+   Appears on detail steps 4–13 once the room/scope is set; jumps straight to
+   the same gate using sensible defaults for any unanswered question. */
+function fastForward() { showGate(); }
+function injectSkip(step) {
+  if (step < 4 || step > 13) return;
+  var card = document.querySelector('#s' + step + ' .card');
+  if (!card || card.querySelector('.skip-ahead')) return;
+  var nav = card.querySelector('.nav-row');
+  var d = document.createElement('div');
+  d.className = 'skip-ahead';
+  d.innerHTML = '<button type="button" class="skip-link" onclick="fastForward()">Skip the detail — show my estimate now →</button>';
+  if (nav && nav.parentNode) nav.parentNode.insertBefore(d, nav.nextSibling);
+  else card.appendChild(d);
+}
+
+// Init dots
+setProgress(1);
+</script>
+</body></html>

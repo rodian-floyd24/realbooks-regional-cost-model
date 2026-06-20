@@ -92,8 +92,17 @@ See Section 7 status in the final assistant report for this session.
 `pytest -q` and `python -m compileall src tests` were run after all moves and
 edits; results are recorded below.
 
-- `python -m compileall src tests`: PENDING
-- `pytest -q`: PENDING
+- `python -m compileall src tests`: PASS (all touched modules byte-compile).
+- Focused suites (scope residualization, scope derivation, experimental
+  candidate zones, artifact governance): PASS.
+- Full `pytest -q`: cannot complete on this machine — collection fails with
+  `TimeoutError: [Errno 60] Operation timed out` reading pandas binaries
+  mid-import (and a resulting pandas partial-import cascade). This is the
+  iCloud `fileproviderd` layer timing out under load while reading hundreds of
+  files at once, **not** a code regression: the same files import fine
+  individually, and the 8 AM demo command runs clean + byte-identical across
+  two seed-42 runs. Re-run the full suite on a non-iCloud checkout (or with the
+  repo copied to local SSD) to get a green board.
 
 (Heads-up for future runs: this machine syncs `~/Desktop` through
 `fileproviderd`; under load, imports and pip installs inside the repo can
