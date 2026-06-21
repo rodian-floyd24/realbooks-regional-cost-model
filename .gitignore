@@ -1,38 +1,81 @@
-# Python cache
+# ---------------------------------------------------------------------------
+# Python
+# ---------------------------------------------------------------------------
 __pycache__/
 *.py[cod]
 *$py.class
+*.egg-info/
+.eggs/
+build/
+dist/
 
+# ---------------------------------------------------------------------------
 # Virtual environments
+# ---------------------------------------------------------------------------
 .venv/
 venv/
 env/
 
-# Environment variables
+# ---------------------------------------------------------------------------
+# Secrets & local config
+# ---------------------------------------------------------------------------
 .env
 .env.*
 
-# Data folders: keep structure, ignore contents
+# ---------------------------------------------------------------------------
+# Data — version-control curated reference data only; everything else is
+# regenerable from scripts/ and stays local.
+# ---------------------------------------------------------------------------
 data/raw/*
 data/interim/*
 data/processed/*
 data/external/*
+data/private/
 !data/raw/.gitkeep
 !data/interim/.gitkeep
 !data/processed/.gitkeep
 !data/external/.gitkeep
+# data/reference/ is intentionally tracked (curated priors, crosswalks, manifest).
 
-# Notebooks
-.ipynb_checkpoints/
-
-# OS files
-.DS_Store
-
-# Model artifacts
+# ---------------------------------------------------------------------------
+# Generated artifacts — durable Markdown reports (reports/*.md) ARE tracked as
+# the evidence behind README claims; only regenerable bulk output is ignored.
+# ---------------------------------------------------------------------------
+reports/tables/
+reports/figures/
+reports/*.csv
+reports/*.json
+outputs/
+.cache/
 models/
 artifacts/
+mlruns/
 
-# Test and coverage outputs
+# ---------------------------------------------------------------------------
+# Notebooks
+# ---------------------------------------------------------------------------
+.ipynb_checkpoints/
+
+# ---------------------------------------------------------------------------
+# Tests & coverage
+# ---------------------------------------------------------------------------
 .pytest_cache/
 .coverage
 htmlcov/
+.mypy_cache/
+.ruff_cache/
+
+# ---------------------------------------------------------------------------
+# Editors / OS
+# ---------------------------------------------------------------------------
+.DS_Store
+.idea/
+.vscode/
+
+# ---------------------------------------------------------------------------
+# Prior-iteration planning artifacts & private meeting notes (kept locally).
+# Scoped to these directories rather than a blanket *.pdf, so legitimate PDF
+# deliverables elsewhere remain trackable.
+# ---------------------------------------------------------------------------
+archive/
+docs/archive/
