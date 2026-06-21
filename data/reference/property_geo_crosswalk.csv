@@ -1,0 +1,13 @@
+property_id,property_name,matched_k5_property_id,zip_code,county,city,state,geo_confidence,resolution_method,notes,source_name
+1103_69thave,1103 69thAve,prop_1103_69th_ave,34243,Sarasota,Sarasota,FL,high,k5_exact_address,house # + street match,k5_historical_geo
+1327_piedmont,1327 Piedmont,prop_1327_piedmont_rd,34293,Sarasota,Venice,FL,high,k5_exact_address,house # + street match,k5_historical_geo
+20_laurel,20 laurel,prop_20_laurel_rd,34275,Sarasota,Nokomis,FL,high,k5_exact_address,house # + street match,k5_historical_geo
+400_maraviya,400 Maraviya,prop_400_maraviya_blvd,34275,Sarasota,Nokomis,FL,high,k5_exact_address,house # + street match,k5_historical_geo
+4480_sr776,4480 sr776,prop_4480_englewood_rd,34293,Sarasota,Venice,FL,high,k5_exact_address,FL SR-776 is Englewood Rd; #4480 exact,k5_historical_geo
+charlotte,Charlotte,prop_2132_lee_ln,33952,Charlotte,Port Charlotte,FL,medium,k5_sole_charlotte_county_property,only Charlotte County property,k5_historical_geo
+englewood,Englewood,prop_4480_englewood_rd,34293,Sarasota,Venice,FL,high,k5_amount_fingerprint,"3/3 exact amount match incl. $5,500 Aqua-Pro well; same physical property as the 4480_sr776 report",k5_historical_geo
+kenwood,Kenwood,prop_113_kenwood_ave,34232,Sarasota,Sarasota,FL,medium,k5_unique_street_name,sole Kenwood property,k5_historical_geo
+odessa,Odessa,prop_3124_odessa_rd,34293,Sarasota,Venice,FL,medium,k5_unique_street_name,"Odessa RD in Venice, not Odessa FL town",k5_historical_geo
+palm_creek,Palm Creek,prop_455_palm_creek_pl,34223,Sarasota,Englewood,FL,medium,k5_unique_street_name,sole Palm Creek property,k5_historical_geo
+sarasota,Sarasota,,,,,FL,none,unresolved_ambiguous,items do not fingerprint to any K5 property (likely outside 2023 window),k5_historical_geo
+shamrock,Shamrock,prop_3681_shamrock_dr,34293,Sarasota,Venice,FL,medium,k5_unique_street_name,sole Shamrock property,k5_historical_geo
