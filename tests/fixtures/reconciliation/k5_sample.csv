@@ -1,0 +1,6 @@
+observation_id,amount,service_category,sub_category,state,county,zip_code,transaction_date,property_id,vendor_id,source_type
+k5_eng_a,76.83,repairs_maintenance,general,FL,Sarasota,34293,2023-08-28,prop_4480_englewood_rd,vendor_aaron_weikle,internal_realbooks
+k5_eng_b,30.16,repairs_maintenance,general,FL,Sarasota,34293,2023-08-28,prop_4480_englewood_rd,vendor_aaron_weikle,internal_realbooks
+k5_eng_well,5500.00,repairs_maintenance,general,FL,Sarasota,34293,2023-12-31,prop_4480_englewood_rd,vendor_unknown,internal_realbooks
+k5_palm,136.75,materials,general_materials,FL,Sarasota,34223,2023-02-10,prop_455_palm_creek_pl,vendor_lowe_s,internal_realbooks
+k5_pied,42.78,materials,general_materials,FL,Sarasota,34293,2023-08-10,prop_1327_piedmont_rd,vendor_lowe_s,internal_realbooks

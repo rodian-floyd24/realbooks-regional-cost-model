@@ -1,0 +1,7 @@
+report_id,transaction_id,property_id,property_name,category,vendor,quantity,amount,transaction_date,grain,validation_status,source_file,state,county,zip_code,metro_area
+RENG,RENG-001,englewood,Englewood,materials,Lowe's,1,76.83,2023-06-04,line_item,reconciled,RENG.pdf,FL,Sarasota,34293,"North Port-Sarasota-Bradenton, FL"
+RENG,RENG-002,englewood,Englewood,materials,Lowe's,1,30.16,2023-06-19,line_item,reconciled,RENG.pdf,FL,Sarasota,34293,"North Port-Sarasota-Bradenton, FL"
+RENG,RENG-003,englewood,Englewood,materials,Aqua-Pro Drilling & Water Purification Company LLC,1,5500.00,2023-08-28,line_item,reconciled,RENG.pdf,FL,Sarasota,34293,"North Port-Sarasota-Bradenton, FL"
+RPALM,RPALM-001,palm_creek,Palm Creek,materials,Lowe's,1,136.75,2023-02-09,line_item,reconciled,RPALM.pdf,FL,Sarasota,34223,"North Port-Sarasota-Bradenton, FL"
+RPIED,RPIED-001,1327_piedmont,1327 Piedmont,materials,Lowe's,1,42.78,2022-10-12,line_item,reconciled,RPIED.pdf,FL,Sarasota,34293,"North Port-Sarasota-Bradenton, FL"
+RSHAM,RSHAM-cat-01,shamrock,Shamrock,maintenance,,,1000.00,,category_aggregate,category_aggregated_needs_review,RSHAM.pdf,FL,,,

@@ -1,0 +1,5 @@
+property_id,matched_k5_property_id,geo_confidence,resolution_method
+englewood,prop_4480_englewood_rd,high,k5_amount_fingerprint
+palm_creek,prop_455_palm_creek_pl,medium,k5_unique_street_name
+1327_piedmont,prop_1327_piedmont_rd,high,k5_exact_address
+shamrock,prop_3681_shamrock_dr,medium,k5_unique_street_name
