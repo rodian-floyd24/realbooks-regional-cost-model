@@ -1,530 +1,172 @@
 # RealBooks Regional Cost Model
 
-Prototype repository for a regional adaptive rehab-cost estimation system for RealBooks.
+A reproducible, explainable pipeline for estimating residential **rehab/repair
+costs by geography** for real-estate investors, and for safely fusing external
+benchmark data with internal RealBooks transactions.
 
-This project supports the early design of a cost-estimation engine for real estate investors. The system is intended to estimate renovation, repair, and rehab costs using historical RealBooks transaction data, external regional pricing data, property context, and eventually investor-specific expense behavior.
-
-The likely product connection is the Dollar Bill AI general contractor workflow inside RealBooks.
-
----
-
-## 1. Project Purpose
-
-RealBooks is an AI-native operating system for real estate investors. One important product need is the ability to generate realistic rehab and repair cost estimates by geography.
-
-The central modeling problem is:
-
-Given a property, location, project scope, and cost category, estimate the expected rehab or repair cost.
-
-The long-term system should support:
-
-1. Regional cost baselines
-2. External seed-data ingestion
-3. Historical transaction learning
-4. Continuous retraining as new data arrives
-5. Investor-specific personalization
-6. Model monitoring and evaluation
-7. Possible integration into the Dollar Bill agent workflow
-
-This repository is the local prototype for building that system in a clean, testable, Codex-readable structure.
+The work here emphasizes **data integrity over model complexity**: deterministic
+matching, explicit provenance, leakage guards, and honest evaluation. Every
+derived dataset is regenerable from a script, and every modeling claim is backed
+by a held-out experiment with confidence intervals.
 
 ---
 
-## 2. High-Level System Concept
+## 1. What this repository does
 
-The target architecture can be summarized as:
-
-Historical RealBooks Transactions
-+
-External Regional Pricing Data
-+
-Property / Market Features
-+
-Investor Expense History
-->
-Cleaning and Validation
-->
-Region Assignment
-->
-Feature Engineering
-->
-Baseline Cost Model
-->
-Regional Evaluation
-->
-Personalized Adjustment Layer
-->
-Rehab Cost Estimate
-
-Conceptually:
-
-Final Estimate =
-Regional Baseline
-+ Project-Specific Features
-+ Property-Specific Features
-+ Investor-Specific Adjustment
-
-The first version should be simple, measurable, and explainable. The goal is not to over-engineer the system before the data is understood.
+1. **Defines a canonical transaction schema** and a small, tested cleaning →
+   region-assignment → feature pipeline (the supervised baseline).
+2. **Integrates external regional cost data** — Cost To Renovate priors, BLS OEWS
+   construction wages, and Zillow ZHVI — behind provenance and eligibility guards
+   so benchmark data can never leak into supervised truth.
+3. **Parses primary-source expense reports** (Expensify PDFs) into transactions,
+   reconciles them against existing transactions, and produces a **deduplicated,
+   multi-year canonical dataset** with full source lineage.
+4. **Evaluates whether external geography improves predictions** under grouped /
+   property / vendor / time held-out validation, and gates any spend on paid data
+   (RSMeans / Xactware) on that evidence.
 
 ---
 
-## 3. Initial Business Context
+## 2. Repository structure
 
-The model should eventually help RealBooks investors answer questions such as:
-
-- What should this renovation cost in this region?
-- Is this contractor quote unusually high or low?
-- How should I budget a rehab project before purchase?
-- How does my actual spending compare to regional expectations?
-- How do rehab costs vary across Florida markets?
-- Can my historical expenses improve future estimates?
-
-The initial geographic focus is likely Florida because it provides enough market variation while keeping the first version constrained.
-
----
-
-## 4. Initial Technical Scope
-
-The first milestone is to build a local prototype that can:
-
-1. Load historical transaction data
-2. Validate key fields
-3. Clean cost and category fields
-4. Assign each record to a region
-5. Engineer simple categorical and regional features
-6. Train a baseline regression model
-7. Evaluate prediction error overall
-8. Evaluate prediction error by region and category
-
-The initial goal is a working baseline, not a final production model.
-
----
-
-## 5. Core Data Sources
-
-### 5.1 Historical RealBooks Transactions
-
-These are expected to be the most valuable supervised learning records.
-
-Likely useful fields include:
-
-- transaction_id
-- property_id
-- investor_id
-- amount
-- category
-- subcategory
-- vendor
-- project_id
-- property location
-- transaction date
-- expense classification
-- receipt or invoice metadata
-
-The first task is to inspect the actual schema before making strong modeling assumptions.
-
-### 5.2 External Regional Pricing Data
-
-Potential seed-data sources may include:
-
-- Angi-style contractor or service pricing
-- Redfin market data
-- ATTOM property data
-- RentCast rental market data
-- Other approved data vendors or public datasets
-
-External data should be handled carefully. Do not assume a website can be scraped without legal, technical, or business approval.
-
-### 5.3 Incoming Investor Expense Data
-
-Long term, the system should learn from new expenses as investors use the platform.
-
-This introduces data-quality concerns:
-
-- incorrect categories
-- outliers
-- luxury upgrades
-- DIY labor
-- duplicated transactions
-- incomplete projects
-- inconsistent vendor names
-- regional sparsity
-
-Incoming data should not blindly update the model without validation.
-
----
-
-## 6. Regionalization Strategy
-
-Regionalization is one of the central design decisions.
-
-The model needs to account for the fact that similar work can cost very different amounts in different locations.
-
-### 6.1 Static Regions
-
-The first version should likely use static regions because they are easier to explain and validate.
-
-Candidate static region levels:
-
-- state
-- county
-- ZIP code
-- metropolitan area
-- market cluster
-
-Example region identifiers:
-
-- FL_COUNTY_manatee
-- FL_ZIP_34205
-- FL_MSA_tampa_st_petersburg_clearwater
-
-### 6.2 Dynamic Regions
-
-Dynamic regions may be considered later after the baseline works.
-
-Possible clustering variables:
-
-- labor cost
-- contractor pricing
-- property values
-- rental values
-- material costs
-- permit costs
-- urban, suburban, or rural structure
-- historical RealBooks expenses
-
-Dynamic regioning should only be introduced if it improves predictive performance or product usability.
-
----
-
-## 7. Modeling Strategy
-
-The first models should be practical and interpretable.
-
-Recommended sequence:
-
-1. Naive baseline: average cost by category and region
-2. Linear or regularized regression: useful for interpretability and sanity checking
-3. Random forest baseline: useful nonlinear benchmark
-4. Gradient boosting: likely strong for tabular prediction
-5. XGBoost or LightGBM: add later if justified
-
-Avoid starting with deep learning. The data volume is likely too small initially, and the product needs explainability.
-
----
-
-## 8. Target Variable
-
-The likely target variable is amount, or a cleaned version such as cleaned_cost_amount.
-
-The model may eventually predict:
-
-- line-item cost
-- project category cost
-- total project cost
-- cost per square foot
-- cost range
-- confidence interval
-
-The first version should focus on one clear target.
-
----
-
-## 9. Evaluation Strategy
-
-Model evaluation should not only report overall error. It should also measure where the model performs poorly.
-
-Useful metrics:
-
-- MAE: mean absolute error
-- RMSE: root mean squared error
-- MAPE: percentage error, only if safe with nonzero targets
-- Median absolute error
-- Error by region
-- Error by category
-- Error by project type
-- Error by property type
-
-Important evaluation questions:
-
-- Does the model work better in high-data regions?
-- Which categories have the largest errors?
-- Are expensive projects dominating the error?
-- Does the model systematically underpredict or overpredict?
-- Is Florida performance acceptable before expanding geographically?
-
----
-
-## 10. Personalization Layer
-
-A future version should adapt to investor-specific behavior.
-
-Two investors in the same region may spend differently because of:
-
-- contractor quality
-- material quality
-- DIY labor
-- luxury finishes
-- project strategy
-- property class
-- risk tolerance
-
-A simple long-term formulation:
-
-Personalized Estimate = Regional Model Estimate + Investor Adjustment
-
-The first version should not overbuild personalization, but the repository should be structured so this layer can be added later.
-
----
-
-## 11. Continuous Learning
-
-The long-term system should improve as more data enters RealBooks.
-
-Future continuous-learning components may include:
-
-- validated transaction ingestion
-- outlier detection
-- category correction feedback
-- model retraining jobs
-- model versioning
-- drift monitoring
-- region-level performance tracking
-- rollback support
-
-Key principle:
-
-New data should improve the model only after passing validation.
-
-Noisy user-entered expense data should not be allowed to degrade model quality.
-
----
-
-## 12. Operational Context
-
-RealBooks is moving toward:
-
-- GitHub-based development
-- Linear ticketing
-- cleaner CI/CD workflows
-- observability for AI systems
-- layered backend architecture
-- API separation
-- subscription-tier feature gating
-
-This prototype should therefore be:
-
-- GitHub-ready
-- easy to test
-- easy to review
-- modular
-- suitable for future service integration
-- compatible with task-based development in Linear
-
-The prototype should not be a notebook-only experiment.
-
----
-
-## 13. Possible Product Integration
-
-The regional cost model may eventually support:
-
-- Dollar Bill rehab estimates
-- project budget generation
-- budget vs. actual comparisons
-- quote sanity checks
-- investor onboarding
-- regional market intelligence
-- personalized expense learning
-
-Potential service connection:
-
-Frontend or Mobile
-->
-Experience API
-->
-Real Estate PAPI
-->
-Cost Estimation Service
-->
-Regional Cost Model
-
-This repository does not implement the production service yet, but it should be structured with future service integration in mind.
-
----
-
-## 14. Repository Structure
-
+```
 realbooks-regional-cost-model/
+├── src/realbooks_cost_model/
+│   ├── data/             # canonical transaction schema (pydantic) + loaders
+│   ├── features/         # conservative cleaning, static region assignment
+│   ├── regions/          # static region-id logic (ZIP → county → metro → state)
+│   ├── models/           # baseline RandomForest regressor
+│   ├── external/         # Cost To Renovate priors + leakage guards, BLS labor
+│   │                     #   index, time-aligned/capped ZHVI covariate, manifest
+│   ├── reconciliation/   # expense ↔ transaction dedup + canonical dataset builder
+│   ├── experiments/      # external-feature ablation, property/vendor/time holdout
+│   ├── pipelines/        # training-dataset builder (guarded)
+│   └── evaluation/, personalization/   # reserved for future layers
+├── scripts/              # reproducible data collection / parsing / reconciliation
+├── data/
+│   ├── reference/        # VERSION-CONTROLLED curated data: priors, crosswalks,
+│   │                     #   service→occupation map, approval manifest, source hashes
+│   └── raw|interim|processed|external/   # local & gitignored (regenerable / private)
+├── reports/              # durable Markdown reports (TRACKED — evidence for §5);
+│                         #   regenerable CSV tables under reports/tables/ are ignored
+├── docs/                 # project brief, modeling plan, data dictionary,
+│                         #   external-data integration + expense-ingestion notes
+├── tests/                # 73 tests + sanitized reconciliation fixtures
+├── pyproject.toml, requirements.txt
+```
 
-- data/
-  - raw/                 immutable raw input data
-  - interim/             intermediate cleaned data
-  - processed/           final modeling datasets
-  - external/            external seed data
+What is version-controlled vs. local:
 
-- docs/
-  - project_brief.md     project objective and planning notes
-  - data_dictionary.md   field definitions
-  - modeling_plan.md     modeling and evaluation plan
-
-- notebooks/             exploratory analysis only
-
-- src/realbooks_cost_model/
-  - data/                loading, schemas, validation
-  - features/            feature engineering
-  - regions/             static and dynamic region logic
-  - models/              training and prediction
-  - evaluation/          metrics and reports
-  - personalization/     future investor-specific adjustment layer
-
-- tests/                 unit tests
-
-- .codex/
-  - instructions.md      Codex project instructions
-
-- requirements.txt
-- .gitignore
-- README.md
-
----
-
-## 15. Development Principles
-
-Use the following principles throughout the project:
-
-1. Start simple before adding complexity.
-2. Keep raw data immutable.
-3. Validate data before modeling.
-4. Make every transformation reproducible.
-5. Prefer explainable baselines first.
-6. Evaluate by region and category, not only overall.
-7. Keep functions small and testable.
-8. Avoid hard-coded absolute paths.
-9. Do not store credentials in the repository.
-10. Do not scrape aggressively or without approval.
+- **Tracked**: source, tests, scripts, curated `data/reference/` (priors,
+  crosswalks, approval manifest, source-file hashes), and the durable
+  `reports/*.md` that back the results in §5.
+- **Gitignored (regenerable or private)**: raw/processed/external/private data,
+  `reports/tables/` bulk exports, caches, and the local `.env`.
 
 ---
 
-## 16. First Milestone
+## 3. Quickstart
 
-Build a local baseline pipeline that loads historical transaction data, cleans and validates the records, assigns region_id, creates simple features, trains a baseline regression model, and reports error metrics overall and by region.
+```bash
+python -m venv .venv && source .venv/bin/activate
+pip install -e ".[dev]"          # or: pip install -r requirements.txt
+pytest -q                         # 73 tests
+```
 
-Expected outputs:
+Reproduce the data pipeline (scripts are idempotent and ordered):
 
-- cleaned dataset
-- region-assigned dataset
-- trained baseline model
-- evaluation metrics
-- error breakdown by region
-- error breakdown by category
+```bash
+# External benchmark data
+python scripts/build_reference_priors.py            # Cost To Renovate 239 + 50 priors
+python scripts/collect_zillow_zhvi_fl.py            # ZHVI by ZIP + monthly series
+BLS_API_KEY=... python scripts/collect_bls_oews_fl_construction.py   # OEWS, resumable
 
----
+# Internal expense reports → reconciled canonical dataset
+python scripts/build_source_manifest.py             # SHA-256 of raw inputs (provenance)
+python scripts/parse_expense_reports.py             # PDFs → transactions (reconciled to totals)
+python scripts/build_property_geo_crosswalk.py      # property alias → ZIP/county
+python scripts/enrich_expense_geo.py                # attach geography
+python scripts/reconcile_expense_transactions.py    # ledger + canonical dataset + report
 
-## 17. Suggested Early Tasks
+# Experiments
+python -m realbooks_cost_model.experiments.external_feature_ablation
+python scripts/rerun_holdout_with_expenses.py
+```
 
-### Task 1: Define the canonical transaction schema
-
-Create a flexible schema for historical rehab or expense records.
-
-Questions:
-
-- What fields are required?
-- What fields are optional?
-- What is the cost target?
-- How are categories represented?
-- Are locations attached to properties or transactions?
-
-### Task 2: Build basic region assignment
-
-Start with static logic:
-
-1. ZIP if available
-2. County if ZIP is missing
-3. Metro if county is missing
-4. State fallback
-
-### Task 3: Create a baseline model
-
-Start with:
-
-- category
-- subcategory
-- region_id
-- vendor, if clean enough
-- property type, if available
-
-Target:
-
-amount
-
-### Task 4: Evaluate by subgroup
-
-Report metrics by:
-
-- region_id
-- category
-- project type
-- property type, if available
-
-### Task 5: Document assumptions
-
-Every assumption should be written down.
-
-Examples:
-
-- amount is assumed to be the target variable
-- ZIP-level region is preferred when present
-- negative amounts are excluded from first-pass modeling
-- external seed data is not scraped until approved
+A free [BLS API key](https://data.bls.gov/registrationEngine/) goes in a local
+`.env` (`BLS_API_KEY=...`); it is gitignored.
 
 ---
 
-## 18. Future Enhancements
+## 4. Data integrity by design
 
-Possible future work:
-
-- external data ingestion
-- Angi-style seed-data parser
-- Redfin, ATTOM, or RentCast integration
-- model versioning
-- MLflow tracking
-- confidence intervals
-- investor personalization
-- drift monitoring
-- API endpoint prototype
-- batch retraining pipeline
-- feature store design
-- observability logging
-- Linear-ready implementation tickets
-
----
-
-## 19. What This Project Is Not
-
-This project is not:
-
-- a final production RealBooks service
-- a deep learning research project
-- an uncontrolled scraper
-- a notebook-only experiment
-- a replacement for production architecture review
-- a finished cost-estimation product
-
-It is a structured prototype meant to clarify data, modeling, regionalization, and implementation strategy.
+- **Provenance everywhere.** External datasets carry `source_name`, `source_url`,
+  `collection_date`, and role/eligibility flags. An approval manifest
+  (`data/reference/external_data_manifest.csv`) records license terms and
+  allowed usage for every external source; a governance test fails if any
+  published dataset is unprovenanced or unapproved.
+- **Benchmark data is never truth.** Cost To Renovate is national priors + one
+  state multiplier (its 119,500-row "by ZIP" grid is a Cartesian product with no
+  sub-state signal). A guard (`external.cost_to_renovate.enforce_truth_eligible`)
+  rejects it from training, support counts, resolver geography, and evaluation;
+  it is consumed only through the prior layer.
+- **No fabricated geography.** Property aliases are resolved against authoritative
+  internal records; ambiguous cases are left null and flagged, not guessed.
+- **Deduplication before training.** Parsed expense rows are reconciled against
+  existing transactions so each economic event is counted once; pipelines consume
+  the canonical dataset, never `pd.concat([k5, expense_rows])`.
+- **Nominal truth preserved.** Reconciliation keeps original amounts and both
+  purchase (`receipt_date`) and bank-posting (`posting_date`) dates; CPI/PPI
+  normalization is deferred to the modeling layer.
 
 ---
 
-## 20. Current Status
+## 5. Key results
 
-Status: initial local prototype setup.
+**External-feature ablation** (RandomForest, grouped CV by project, bootstrap CIs):
+no external geographic feature earned promotion — the BLS labor index is neutral
+and the ZHVI covariate credibly *worsens* held-out MAE. The same holds under
+property-, vendor-, and time-held-out validation. **Decision: paid sources
+(RSMeans / Xactware) are not justified yet** on the current data. See
+[docs/external_data_integration.md](docs/external_data_integration.md).
 
-Immediate next steps:
+**Expense reconciliation** (88 parsed rows, $18,525.16, 14 reports):
 
-1. Create project structure
-2. Add starter schema and region logic
-3. Add baseline feature pipeline
-4. Add baseline model
-5. Add tests
-6. Add synthetic sample data if real data is not yet available
-7. Prepare questions for Michael and Aaron about real schema and approved data sources
+| status | rows | dollars | treatment |
+|---|--:|--:|---|
+| `exact_existing` | 4 | $5,743.74 | enrich existing (incl. a $5,500 well already in the data) |
+| `probable_existing` | 1 | $42.78 | withheld for review |
+| `unique_to_current_k5_extract` | 77 | $11,076.36 | appended once |
+| `aggregate_only` | 2 | $1,168.76 | reconciliation only, excluded from training |
+| `unresolved` | 4 | $493.52 | excluded |
+
+Canonical dataset: **1,169 → 1,246** rows (multi-year 2022–2023); **4 confirmed
+duplicates prevented** ($5,743.74 enriched, not re-added). See
+[docs/expense_report_ingestion.md](docs/expense_report_ingestion.md).
+
+---
+
+## 6. Documentation
+
+| Doc | Contents |
+|---|---|
+| [docs/project_brief.md](docs/project_brief.md) | Objective and scope |
+| [docs/modeling_plan.md](docs/modeling_plan.md) | Baseline modeling sequence and evaluation plan |
+| [docs/data_dictionary.md](docs/data_dictionary.md) | Canonical transaction field definitions |
+| [docs/external_data_integration.md](docs/external_data_integration.md) | Cost To Renovate / BLS / ZHVI integration, guards, ablation, paid-source gate |
+| [docs/expense_report_ingestion.md](docs/expense_report_ingestion.md) | PDF parsing, geocoding, reconciliation, lineage |
+
+---
+
+## 7. Scope and next steps
+
+This is a research/prototype codebase, not a production service. The supervised
+data is geographically concentrated (largely Sarasota/Tampa FL), so geographic
+contrast is limited by the data, not only the features. Prioritized next steps:
+
+1. **Broader duplicate diagnostics** beyond exact property+amount (tax/rounding,
+   split receipts, refunds, many-to-one) before treating extract-unique rows as
+   final truth.
+2. **Temporal normalization** of 2022/2023 nominal costs at the modeling layer.
+3. **More geographically diverse transactions** to make the geography experiment
+   conclusive; revisit paid sources only if a free feature then earns promotion.

@@ -1,0 +1,32 @@
+# Property / Vendor / Time Held-Out Evaluation (K5 transactions)
+
+Dataset: `data/processed/k5_2023_historical_transactions_cleaned.csv` (1169 priced rows). Estimator: RandomForest on `log1p(amount)`. CIs: 2000x paired bootstrap on evaluated rows.
+
+## Holdout results
+
+| scheme   | arm      |   n_eval |    mae |   mae_ci_low |   mae_ci_high |   delta_vs_baseline |   delta_ci_low |   delta_ci_high | credible_improvement   |
+|:---------|:---------|---------:|-------:|-------------:|--------------:|--------------------:|---------------:|----------------:|:-----------------------|
+| property | baseline |     1169 | 445.97 |       382.22 |        509.38 |                0    |           0    |            0    | False                  |
+| property | bls      |     1169 | 445.95 |       382.18 |        509.34 |               -0.03 |          -0.06 |            0    | False                  |
+| property | zhvi     |     1169 | 502.12 |       439.83 |        565.5  |               56.14 |          37.89 |           76.05 | False                  |
+| property | bls_zhvi |     1169 | 502.11 |       439.73 |        565.54 |               56.14 |          37.9  |           75.99 | False                  |
+| vendor   | baseline |     1169 | 470.41 |       406.28 |        538    |                0    |           0    |            0    | False                  |
+| vendor   | bls      |     1169 | 470.4  |       406.27 |        537.99 |               -0.01 |          -0.01 |           -0    | False                  |
+| vendor   | zhvi     |     1169 | 598.75 |       524.35 |        671.63 |              128.35 |          97.62 |          158.28 | False                  |
+| vendor   | bls_zhvi |     1169 | 598.84 |       524.39 |        671.64 |              128.43 |          97.73 |          158.44 | False                  |
+| time     | baseline |      970 | 442.5  |       372.75 |        517.12 |                0    |           0    |            0    | False                  |
+| time     | bls      |      970 | 442.49 |       372.74 |        517.11 |               -0.01 |          -0.03 |            0    | False                  |
+| time     | zhvi     |      970 | 540.88 |       465.46 |        618.18 |               98.38 |          73.54 |          124.96 | False                  |
+| time     | bls_zhvi |      970 | 541.16 |       465.81 |        618.44 |               98.66 |          73.83 |          125.18 | False                  |
+
+## BLS labor-index coverage on K5
+
+|   rows |   bls_observed |   bls_imputed |   pct_observed |
+|-------:|---------------:|--------------:|---------------:|
+|   1169 |              5 |          1164 |            0.4 |
+
+K5's `service_category` is an accounting taxonomy, so the trade crosswalk maps few rows and the BLS arm is effectively the baseline here. These holdouts therefore primarily test the ZHVI covariate's generalization across properties, vendors, and time; the trade-specific BLS test lives in `external_feature_ablation` on the modeling dataset.
+
+## Reading the result
+
+No arm shows a credible (CI entirely below zero) MAE improvement over baseline under property-, vendor-, or time-held-out validation. This reinforces the paid-source gate: external geography has not yet earned promotion, so RSMeans/Xactware evaluation remains deferred.
