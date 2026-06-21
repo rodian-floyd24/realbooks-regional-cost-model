@@ -1,0 +1,10 @@
+item_category,soc_code,occupation_title,weight,rationale,source_name
+hvac_replacement,49-9021,"Heating, AC & Refrigeration Mechanics",1.0,HVAC replacement is performed by HVAC mechanics/installers.,BLS OEWS occupation crosswalk (manual)
+plumbing_repair,47-2152,"Plumbers, Pipefitters, and Steamfitters",1.0,Plumbing repair labor maps to plumbers/pipefitters.,BLS OEWS occupation crosswalk (manual)
+drywall_install,47-2081,Drywall and Ceiling Tile Installers,1.0,Drywall installation maps directly to drywall installers.,BLS OEWS occupation crosswalk (manual)
+painting,47-2141,"Painters, Construction and Maintenance",1.0,Interior/exterior painting maps to construction painters.,BLS OEWS occupation crosswalk (manual)
+flooring_install,47-2044,Tile and Stone Setters,1.0,Tile/stone setters are the representative flooring trade for FL rehabs.,BLS OEWS occupation crosswalk (manual)
+electrical,47-2111,Electricians,1.0,Electrical work maps to electricians.,BLS OEWS occupation crosswalk (manual)
+roofing,47-2181,Roofers,1.0,Roofing maps to roofers.,BLS OEWS occupation crosswalk (manual)
+carpentry,47-2031,Carpenters,1.0,General carpentry maps to carpenters.,BLS OEWS occupation crosswalk (manual)
+general_labor,47-2061,Construction Laborers,1.0,Generic/site labor maps to construction laborers.,BLS OEWS occupation crosswalk (manual)

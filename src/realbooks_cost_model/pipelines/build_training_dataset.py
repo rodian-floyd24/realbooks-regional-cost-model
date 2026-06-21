@@ -6,6 +6,7 @@ from pydantic import ValidationError
 
 from realbooks_cost_model.data.loaders import load_transactions_csv
 from realbooks_cost_model.data.schema import RehabTransaction
+from realbooks_cost_model.external.cost_to_renovate import enforce_truth_eligible
 from realbooks_cost_model.features.build_features import add_region_id, basic_cleaning
 
 
@@ -14,10 +15,12 @@ def build_training_dataframe(raw_df: pd.DataFrame) -> pd.DataFrame:
     Build a cleaned, validated, region-assigned training dataframe.
 
     The pipeline intentionally stays small:
-    1. Apply conservative cleaning.
-    2. Validate rows against the provisional transaction schema.
-    3. Add static `region_id`.
+    1. Reject benchmark-only priors (e.g. Cost To Renovate) from training truth.
+    2. Apply conservative cleaning.
+    3. Validate rows against the provisional transaction schema.
+    4. Add static `region_id`.
     """
+    enforce_truth_eligible(raw_df, "training")
     cleaned = basic_cleaning(raw_df)
     validated = _validate_transactions(cleaned)
 

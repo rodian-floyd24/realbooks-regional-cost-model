@@ -1,0 +1,7 @@
+source_name,dataset_file,approval_status,allowed_usage,eligible_for_training_truth,eligible_for_geo_validation,license_terms,collection_method,source_url
+Cost To Renovate,data/reference/cost_to_renovate_national_priors.csv,approved,benchmark_prior,False,False,Public consumer cost guide; stored as benchmark priors only,manual_workbook_extract,https://www.costtorenovate.com/cost-by-zip/
+Cost To Renovate,data/reference/cost_to_renovate_state_multipliers.csv,approved,regional_adjustment_prior,False,False,Public consumer cost guide; provisional state factors only,manual_workbook_extract,https://www.costtorenovate.com/cost-by-zip/
+BLS OEWS,data/external/bls_oews_fl_construction_wages_by_metro.csv,approved,labor_index_feature,False,False,US Government public domain,bls_api_v2,https://www.bls.gov/oes/
+BLS OEWS,data/reference/service_category_occupation_crosswalk.csv,approved,feature_mapping,False,False,Manual internal mapping of service categories to OEWS occupations,manual,https://www.bls.gov/oes/
+Zillow Research,data/external/zillow_zhvi_fl_by_zip.csv,approved,contextual_covariate,False,False,Zillow Research free public data; attribution required,zillow_public_csv,https://www.zillow.com/research/data/
+Zillow Research,data/external/zillow_zhvi_fl_monthly.csv,approved,contextual_covariate,False,False,Zillow Research free public data; attribution required,derived_from_zillow_public_csv,https://www.zillow.com/research/data/
