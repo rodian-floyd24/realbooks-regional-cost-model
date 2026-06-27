@@ -66,6 +66,15 @@ Parsed expense rows: **88**, totaling **$18,525.16** (14 Expensify reports). Eac
 | R00f1IGpLU0y-002 | probable_existing | $30.16 | k5_2023_0828 | K5 k5_2023_0828 shares property+amount but date diff 70d; report amount fingerprint present but uncorroborated by date/vendor; not definitive. |
 | R00f1IGpLU0y-003 | probable_existing | $5,500.00 | k5_2023_1168 | K5 k5_2023_1168 shares property+amount but date diff 125d; report amount fingerprint present but uncorroborated by date/vendor; not definitive. |
 
+## Duplicate diagnostics (beyond exact matches)
+
+Advisory scan of the extract-unique rows for NON-exact duplicates of existing K5 charges — tax/rounding, split receipts, refunds, and many-to-one. These flag rows for review before they are trusted as new truth; they do **not** change the classification above. Group-sum split matches are strong signal; pairwise sums are weaker and may be coincidental — each carries its own evidence string in the diagnostics CSV.
+
+| diagnostic                         |   rows |   expense_dollars |
+|:-----------------------------------|-------:|------------------:|
+| possible_split_receipt             |     48 |           5626.92 |
+| possible_tax_or_rounding_duplicate |      1 |             28.69 |
+
 ## Match coverage by report
 
 - `R003g54KCewL`: unique_to_current_k5_extract:4

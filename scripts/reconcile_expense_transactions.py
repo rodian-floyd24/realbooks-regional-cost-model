@@ -11,6 +11,10 @@ import os
 
 import pandas as pd
 
+from realbooks_cost_model.reconciliation.diagnostics import (
+    diagnose_duplicates,
+    summarize_diagnostics,
+)
 from realbooks_cost_model.reconciliation.expense_reconciliation import (
     STATUS_AGGREGATE,
     STATUS_EXACT,
@@ -27,6 +31,7 @@ EXPENSE_PATH = os.path.join(REPO, "data", "processed", "k5_expense_reports_trans
 CROSSWALK_PATH = os.path.join(REPO, "data", "reference", "property_geo_crosswalk.csv")
 LEDGER_PATH = os.path.join(REPO, "data", "processed", "k5_expense_transaction_reconciliation.csv")
 CANON_PATH = os.path.join(REPO, "data", "processed", "k5_canonical_transactions.csv")
+DIAGNOSTICS_PATH = os.path.join(REPO, "data", "processed", "k5_reconciliation_duplicate_diagnostics.csv")
 REPORT_PATH = os.path.join(REPO, "reports", "k5_expense_transaction_reconciliation.md")
 
 STATUS_ORDER = [STATUS_EXACT, STATUS_PROBABLE, STATUS_NEW, STATUS_AGGREGATE, STATUS_UNRESOLVED]
@@ -49,7 +54,9 @@ def _dollars(ledger: pd.DataFrame, status: str) -> float:
     return ledger.loc[ledger.match_status == status, "expense_amount_cents"].sum() / 100.0
 
 
-def _render_report(ledger: pd.DataFrame, k5: pd.DataFrame, canon: pd.DataFrame) -> str:
+def _render_report(ledger: pd.DataFrame, k5: pd.DataFrame, canon: pd.DataFrame,
+                   diagnostics: pd.DataFrame) -> str:
+    diag_summary = summarize_diagnostics(diagnostics)
     n_parsed = len(ledger)
     parsed_dollars = ledger["expense_amount_cents"].sum() / 100.0
     by = (ledger.groupby("match_status")
@@ -138,6 +145,18 @@ def _render_report(ledger: pd.DataFrame, k5: pd.DataFrame, canon: pd.DataFrame) 
                     for r in review.itertuples()))
          if len(review) else "_None._"),
         "",
+        "## Duplicate diagnostics (beyond exact matches)",
+        "",
+        "Advisory scan of the extract-unique rows for NON-exact duplicates of "
+        "existing K5 charges — tax/rounding, split receipts, refunds, and "
+        "many-to-one. These flag rows for review before they are trusted as new "
+        "truth; they do **not** change the classification above. Group-sum split "
+        "matches are strong signal; pairwise sums are weaker and may be "
+        "coincidental — each carries its own evidence string in the diagnostics CSV.",
+        "",
+        (diag_summary.to_markdown(index=False) if len(diag_summary)
+         else "_No duplicate diagnostics flagged._"),
+        "",
         "## Match coverage by report",
         "",
         *[f"- `{rid}`: {summary}" for rid, summary in cov_report.items()],
@@ -158,17 +177,20 @@ def main() -> None:
     ledger = build_reconciliation_ledger(k5, expense, crosswalk)
     assert len(ledger) == len(expense), "every expense row must appear once in the ledger"
     canonical = build_canonical_transactions(k5, expense, ledger)
+    diagnostics = diagnose_duplicates(k5, expense, crosswalk, ledger)
 
     ledger.to_csv(LEDGER_PATH, index=False)
     canonical.to_csv(CANON_PATH, index=False)
+    diagnostics.to_csv(DIAGNOSTICS_PATH, index=False)
     os.makedirs(os.path.dirname(REPORT_PATH), exist_ok=True)
     with open(REPORT_PATH, "w", encoding="utf-8") as fh:
-        fh.write(_render_report(ledger, k5, canonical))
+        fh.write(_render_report(ledger, k5, canonical, diagnostics))
 
     print(ledger["match_status"].value_counts().to_string())
-    print(f"\nLedger   -> {LEDGER_PATH} ({len(ledger)} rows)")
-    print(f"Canonical-> {CANON_PATH} ({len(k5)} -> {len(canonical)} rows)")
-    print(f"Report   -> {REPORT_PATH}")
+    print(f"\nLedger      -> {LEDGER_PATH} ({len(ledger)} rows)")
+    print(f"Canonical   -> {CANON_PATH} ({len(k5)} -> {len(canonical)} rows)")
+    print(f"Diagnostics -> {DIAGNOSTICS_PATH} ({len(diagnostics)} flagged)")
+    print(f"Report      -> {REPORT_PATH}")
 
 
 if __name__ == "__main__":
