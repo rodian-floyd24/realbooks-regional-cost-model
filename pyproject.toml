@@ -8,11 +8,14 @@ version = "0.1.0"
 description = "Reproducible, explainable regional rehab-cost estimation and data reconciliation for RealBooks."
 requires-python = ">=3.12"
 # Core library runtime (schema, cleaning, regions, models, reconciliation, guards).
+# Upper bounds keep installs reproducible and guard against the next breaking
+# major (e.g. scikit-learn 1.6 removed `mean_squared_error(squared=False)`); the
+# floor `scikit-learn>=1.4` is required for `root_mean_squared_error`.
 dependencies = [
-    "pandas>=2.2",
-    "numpy>=1.26",
-    "pydantic>=2.0",
-    "scikit-learn>=1.4",
+    "pandas>=2.2,<3",
+    "numpy>=1.26,<3",
+    "pydantic>=2.0,<3",
+    "scikit-learn>=1.4,<2",
 ]
 
 [project.optional-dependencies]

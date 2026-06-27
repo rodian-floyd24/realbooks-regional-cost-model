@@ -1,7 +1,6 @@
-pandas>=2.2
-numpy>=1.26
-pydantic>=2.0
-scikit-learn>=1.4
-openpyxl>=3.1
-tabulate>=0.9
-pytest>=8.0
+# Version constraints live in ONE place: pyproject.toml. This file just installs
+# the package (editable) with the dev + pipelines extras, so
+#   pip install -r requirements.txt
+# is equivalent to
+#   pip install -e ".[dev,pipelines]"
+-e .[dev,pipelines]
