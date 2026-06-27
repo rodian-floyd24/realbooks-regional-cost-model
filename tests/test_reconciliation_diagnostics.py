@@ -4,8 +4,10 @@ import pandas as pd
 from realbooks_cost_model.reconciliation.diagnostics import (
     diagnose_duplicates,
     summarize_diagnostics,
+    withheld_duplicate_ids,
 )
 from realbooks_cost_model.reconciliation.expense_reconciliation import (
+    build_canonical_transactions,
     build_reconciliation_ledger,
 )
 
@@ -97,6 +99,25 @@ def test_no_false_positive_on_genuinely_new_row():
 
 
 def test_empty_diagnostics_summary_is_well_formed():
-    summary = summarize_diagnostics(pd.DataFrame(columns=["diagnostic", "expense_amount"]))
-    assert list(summary.columns) == ["diagnostic", "rows", "expense_dollars"]
+    summary = summarize_diagnostics(pd.DataFrame(columns=["diagnostic", "severity", "expense_amount"]))
+    assert list(summary.columns) == ["diagnostic", "severity", "rows", "expense_dollars"]
     assert summary.empty
+
+
+def test_high_severity_duplicates_are_withheld_from_canonical():
+    k5, expense, cw = _frames()
+    led = build_reconciliation_ledger(k5, expense, cw)
+    diag = diagnose_duplicates(k5, expense, cw, led)
+
+    # tax, rounding, group-sum split, and refund are all high-severity here;
+    # many-to-one (matched rows) is low and never withheld.
+    withheld = withheld_duplicate_ids(diag)
+    assert withheld == {"RTAX-1", "RRND-1", "RSPL-1", "RSPL-2", "RREF-1"}
+    assert "RM2O-1" not in withheld and "RM2O-2" not in withheld
+
+    with_withhold = build_canonical_transactions(k5, expense, led, withheld_row_ids=withheld)
+    without = build_canonical_transactions(k5, expense, led)
+    assert len(without) == len(k5) + 5            # default appends all five new rows
+    assert len(with_withhold) == len(k5)          # all five withheld -> none appended
+    appended = with_withhold[with_withhold.primary_source == "k5_expense_report"]
+    assert appended.empty

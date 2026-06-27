@@ -145,15 +145,16 @@ property-, vendor-, and time-held-out validation. **Decision: paid sources
 |---|--:|--:|---|
 | `exact_existing` | 1 | $136.75 | enrich existing (independent date/vendor match) |
 | `probable_existing` | 4 | $5,649.77 | withheld for review (incl. the $5,500 well: report-fingerprint only) |
-| `unique_to_current_k5_extract` | 77 | $11,076.36 | appended once |
+| `unique_to_current_k5_extract` | 77 | $11,076.36 | appended, minus 44 withheld as duplicates |
 | `aggregate_only` | 2 | $1,168.76 | reconciliation only, excluded from training |
 | `unresolved` | 4 | $493.52 | excluded |
 
-Canonical dataset: **1,169 → 1,246** rows (multi-year 2022–2023); **1 confirmed
-duplicate prevented** ($136.75 enriched, not re-added). A report-level amount
-fingerprint is no longer treated as confirming on its own, so property+amount
-matches without an independent date/vendor signal (incl. the $5,500 Aqua-Pro
-well) are held for review rather than auto-absorbed. See
+Canonical dataset: **1,169 → 1,202** rows (multi-year 2022–2023). One exact
+duplicate is enriched in place ($136.75, not re-added); fingerprint-only matches
+(incl. the $5,500 Aqua-Pro well) are held for review; and **44 extract-unique
+rows are withheld** by the duplicate diagnostics as non-exact duplicates of
+existing K5 charges (group-sum split receipts + a tax/rounding match), so only 33
+of the 77 extract-unique rows are appended as new truth. See
 [docs/expense_report_ingestion.md](docs/expense_report_ingestion.md).
 
 ---

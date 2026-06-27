@@ -263,15 +263,21 @@ _PLACEHOLDER_VENDORS = {"", "unknown", "vendor_unknown", "aaronweikle", "vendor_
 
 
 def build_canonical_transactions(
-    k5: pd.DataFrame, expense: pd.DataFrame, ledger: pd.DataFrame
+    k5: pd.DataFrame, expense: pd.DataFrame, ledger: pd.DataFrame,
+    withheld_row_ids: set[str] | None = None,
 ) -> pd.DataFrame:
     """K5 base, enriched by exact matches and extended by extract-unique rows.
 
     Probable, unresolved, and aggregate-only expense rows are intentionally NOT
-    added to the canonical dataset (ledger-only, pending review). The dataset is
-    MULTI-YEAR (2022 + 2023): nominal amounts are preserved as-is; temporal
-    normalization (CPI/PPI) is a downstream modeling concern, not done here.
+    added to the canonical dataset (ledger-only, pending review). Extract-unique
+    rows whose ``source_expense_row_id`` is in ``withheld_row_ids`` are also NOT
+    appended: these are the high-confidence duplicate diagnostics (group-sum split
+    receipts, tax/rounding matches, refunds) whose inclusion would double-count an
+    existing K5 charge. The dataset is MULTI-YEAR (2022 + 2023): nominal amounts
+    are preserved as-is; temporal normalization (CPI/PPI) is a downstream modeling
+    concern, not done here.
     """
+    withheld = withheld_row_ids or set()
     base = k5.copy()
     base["canonical_transaction_id"] = base["observation_id"].astype(str)
     base["primary_source"] = "k5_historical"
@@ -321,9 +327,12 @@ def build_canonical_transactions(
             by_id.at[tid, "vendor_source"] = "expense_report"
     base = by_id.reset_index(drop=False).rename(columns={"index": "canonical_transaction_id"})
 
-    # Append extract-unique rows mapped into the K5 schema.
+    # Append extract-unique rows mapped into the K5 schema, except those withheld
+    # as high-confidence duplicates of an existing K5 charge.
     new_rows = []
     for lr in ledger[ledger["match_status"] == STATUS_NEW].itertuples(index=False):
+        if str(lr.source_expense_row_id) in withheld:
+            continue
         e = exp_by_row.loc[lr.source_expense_row_id]
         row = {c: pd.NA for c in k5.columns}
         row.update({
