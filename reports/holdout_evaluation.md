@@ -1,23 +1,23 @@
 # Property / Vendor / Time Held-Out Evaluation (K5 transactions)
 
-Dataset: `data/processed/k5_2023_historical_transactions_cleaned.csv` (1169 priced rows). Estimator: RandomForest on `log1p(amount)`. CIs: 2000x paired bootstrap on evaluated rows.
+Dataset: `data/processed/k5_2023_historical_transactions_cleaned.csv` (1169 priced rows). Estimator: RandomForest on `log1p(amount)`. CIs: 2000× paired cluster bootstrap (property/vendor clusters; the time scheme clusters by property).
 
 ## Holdout results
 
 | scheme   | arm      |   n_eval |    mae |   mae_ci_low |   mae_ci_high |   delta_vs_baseline |   delta_ci_low |   delta_ci_high | credible_improvement   |
 |:---------|:---------|---------:|-------:|-------------:|--------------:|--------------------:|---------------:|----------------:|:-----------------------|
-| property | baseline |     1169 | 445.97 |       382.22 |        509.38 |                0    |           0    |            0    | False                  |
-| property | bls      |     1169 | 445.95 |       382.18 |        509.34 |               -0.03 |          -0.06 |            0    | False                  |
-| property | zhvi     |     1169 | 502.12 |       439.83 |        565.5  |               56.14 |          37.89 |           76.05 | False                  |
-| property | bls_zhvi |     1169 | 502.11 |       439.73 |        565.54 |               56.14 |          37.9  |           75.99 | False                  |
-| vendor   | baseline |     1169 | 470.41 |       406.28 |        538    |                0    |           0    |            0    | False                  |
-| vendor   | bls      |     1169 | 470.4  |       406.27 |        537.99 |               -0.01 |          -0.01 |           -0    | False                  |
-| vendor   | zhvi     |     1169 | 598.75 |       524.35 |        671.63 |              128.35 |          97.62 |          158.28 | False                  |
-| vendor   | bls_zhvi |     1169 | 598.84 |       524.39 |        671.64 |              128.43 |          97.73 |          158.44 | False                  |
-| time     | baseline |      970 | 442.5  |       372.75 |        517.12 |                0    |           0    |            0    | False                  |
-| time     | bls      |      970 | 442.49 |       372.74 |        517.11 |               -0.01 |          -0.03 |            0    | False                  |
-| time     | zhvi     |      970 | 540.88 |       465.46 |        618.18 |               98.38 |          73.54 |          124.96 | False                  |
-| time     | bls_zhvi |      970 | 541.16 |       465.81 |        618.44 |               98.66 |          73.83 |          125.18 | False                  |
+| property | baseline |     1169 | 445.97 |       358.83 |        516.96 |                0    |           0    |            0    | False                  |
+| property | bls      |     1169 | 445.95 |       358.79 |        516.92 |               -0.03 |          -0.06 |           -0    | False                  |
+| property | zhvi     |     1169 | 502.12 |       408.57 |        599.88 |               56.14 |          17.34 |          115.16 | False                  |
+| property | bls_zhvi |     1169 | 502.11 |       408.54 |        599.94 |               56.14 |          17.33 |          115.3  | False                  |
+| vendor   | baseline |     1169 | 470.41 |       314.97 |        830.04 |                0    |           0    |            0    | False                  |
+| vendor   | bls      |     1169 | 470.4  |       314.96 |        830.05 |               -0.01 |          -0.03 |            0.01 | False                  |
+| vendor   | zhvi     |     1169 | 598.75 |       384.91 |       1093.4  |              128.35 |          46.99 |          332.36 | False                  |
+| vendor   | bls_zhvi |     1169 | 598.84 |       385.14 |       1093.55 |              128.43 |          46.91 |          332.28 | False                  |
+| time     | baseline |      970 | 442.5  |       368.75 |        522.22 |                0    |           0    |            0    | False                  |
+| time     | bls      |      970 | 442.49 |       368.75 |        522.19 |               -0.01 |          -0.03 |            0    | False                  |
+| time     | zhvi     |      970 | 540.88 |       442.1  |        658.96 |               98.38 |          34.54 |          178.99 | False                  |
+| time     | bls_zhvi |      970 | 541.16 |       442.26 |        659.16 |               98.66 |          34.84 |          179.39 | False                  |
 
 ## BLS labor-index coverage on K5
 
