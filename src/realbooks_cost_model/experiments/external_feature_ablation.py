@@ -8,7 +8,8 @@ Arms (feature sets over the same estimator and the same grouped CV folds):
 * ``bls_zhvi``   -- baseline + both
 
 Validation is GroupKFold by ``project_id`` so line items from the same project
-never straddle train/test. We score out-of-fold predictions, attach bootstrap
+never straddle train/test. We score out-of-fold predictions, attach paired
+cluster-bootstrap (resampling whole ``project_id`` groups, not individual rows)
 confidence intervals to MAE and to each arm's MAE *delta* vs baseline, and check
 per-category MAE so an aggregate win cannot hide a sparse-category regression.
 
@@ -116,6 +117,22 @@ def _mae(actual: np.ndarray, pred: np.ndarray) -> float:
     return float(np.mean(np.abs(actual - pred)))
 
 
+def _cluster_boot_samples(groups: np.ndarray, n_boot: int, seed: int) -> list[np.ndarray]:
+    """Row indices for ``n_boot`` cluster-bootstrap resamples (groups w/ replacement).
+
+    Resampling whole groups preserves within-group correlation; a row-level
+    bootstrap treats correlated line items as independent and understates the CIs.
+    """
+    unique = np.unique(groups)
+    group_rows = [np.where(groups == g)[0] for g in unique]
+    n_groups = len(unique)
+    rng = np.random.default_rng(seed)
+    return [
+        np.concatenate([group_rows[i] for i in rng.integers(0, n_groups, size=n_groups)])
+        for _ in range(n_boot)
+    ]
+
+
 def _fold_assignment(df: pd.DataFrame) -> np.ndarray:
     """GroupKFold fold id per row, matching the ablation's CV."""
     fold = np.full(len(df), -1)
@@ -184,9 +201,9 @@ def run_ablation(df: pd.DataFrame | None = None) -> tuple[list[ArmResult], pd.Da
     # Out-of-fold predictions per arm (shared row order).
     oof = {name: _oof_predictions(feats, cols) for name, cols in ARMS.items()}
 
-    rng = np.random.default_rng(RANDOM_STATE)
-    n = len(actual)
-    boot_idx = rng.integers(0, n, size=(N_BOOTSTRAP, n))  # shared resamples => paired deltas
+    # Paired CLUSTER bootstrap: resample whole project groups (shared across arms
+    # so per-arm deltas stay paired), not individual rows.
+    boot_samples = _cluster_boot_samples(feats[GROUP_COL].to_numpy(), N_BOOTSTRAP, RANDOM_STATE)
 
     base_pred = oof["baseline"]
     base_abs = np.abs(actual - base_pred)
@@ -195,11 +212,11 @@ def run_ablation(df: pd.DataFrame | None = None) -> tuple[list[ArmResult], pd.Da
     for name, pred in oof.items():
         arm_abs = np.abs(actual - pred)
         mae = float(arm_abs.mean())
-        boot_mae = arm_abs[boot_idx].mean(axis=1)
+        boot_mae = np.array([arm_abs[s].mean() for s in boot_samples])
         mae_ci = (float(np.percentile(boot_mae, 2.5)), float(np.percentile(boot_mae, 97.5)))
 
         delta = mae - float(base_abs.mean())
-        boot_delta = (arm_abs[boot_idx] - base_abs[boot_idx]).mean(axis=1)
+        boot_delta = np.array([(arm_abs[s] - base_abs[s]).mean() for s in boot_samples])
         delta_ci = (float(np.percentile(boot_delta, 2.5)), float(np.percentile(boot_delta, 97.5)))
 
         per_cat = {
@@ -272,7 +289,8 @@ def _render_report(results: list[ArmResult], table: pd.DataFrame, n_rows: int) -
         "",
         f"Dataset: `data/processed/modeling_dataset.csv` ({n_rows} priced rows, "
         f"grouped by `{GROUP_COL}`). Estimator: RandomForest on `log1p(observed_cost)`, "
-        f"GroupKFold ({N_SPLITS} folds). CIs: {N_BOOTSTRAP}x paired bootstrap.",
+        f"GroupKFold ({N_SPLITS} folds). CIs: {N_BOOTSTRAP}× paired cluster bootstrap "
+        f"over `{GROUP_COL}` groups.",
         "",
         "## Held-out MAE by arm",
         "",

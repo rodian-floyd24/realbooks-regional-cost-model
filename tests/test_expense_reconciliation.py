@@ -92,9 +92,10 @@ def test_synthetic_classification_counts_and_statuses():
     led = build_reconciliation_ledger(k5, expense, cw)
     assert len(led) == len(expense) == 8
     counts = led.set_index("source_expense_row_id")["match_status"].to_dict()
-    assert counts["R1-1"] == "exact_existing"          # date corroborated
-    assert counts["R1-2"] == "exact_existing"          # report fingerprint ($5,500 case)
-    assert counts["R1-3"] == "exact_existing"
+    assert counts["R1-1"] == "exact_existing"          # date corroborated (±2d)
+    # Fingerprint alone no longer promotes (finding #2): both held for review.
+    assert counts["R1-2"] == STATUS_PROBABLE           # $5,500, fingerprint-only
+    assert counts["R1-3"] == STATUS_PROBABLE           # $77 ~a year apart, fingerprint-only
     assert counts["R2-1"] == STATUS_PROBABLE           # one-to-one: candidate already claimed
     assert counts["R2-2"] == STATUS_NEW
     assert counts["R5-1"] == STATUS_PROBABLE           # property+amount only, weak
@@ -108,7 +109,8 @@ def test_synthetic_one_to_one_and_aggregate_flags():
     exact = led[led.match_status == STATUS_EXACT]
     # No K5 transaction absorbed by more than one exact match.
     assert exact["matched_k5_transaction_id"].is_unique
-    assert set(exact["matched_k5_transaction_id"]) == {"k5_1", "k5_2", "k5_4"}
+    # Only the date-corroborated $100 match is exact now (finding #2).
+    assert set(exact["matched_k5_transaction_id"]) == {"k5_1"}
     agg = led[led.match_status == STATUS_AGGREGATE].iloc[0]
     assert agg["line_item_truth_eligible"] == False
     # Only extract-unique rows are line-item truth eligible.
@@ -126,13 +128,15 @@ def test_synthetic_canonical_dedup_and_dollars():
     # Extract-unique dollars are appended; exact dollars are NOT.
     new_rows = canon[canon.primary_source == "k5_expense_report"]
     assert round(new_rows["amount"].sum(), 2) == 999.00
-    # Exact matches enriched existing rows in place (not appended).
+    # Only the date-corroborated exact match enriches in place (finding #2).
     enriched = canon[canon.reconciliation_status == "enriched_by_expense"]
-    assert set(enriched["canonical_transaction_id"]) == {"k5_1", "k5_2", "k5_4"}
-    # The $5,500 placeholder-vendor K5 row got vendor-enriched from the report.
+    assert set(enriched["canonical_transaction_id"]) == {"k5_1"}
+    # The $5,500 placeholder-vendor K5 row is now a fingerprint-only PROBABLE
+    # match: held for review and NOT auto-enriched from the report.
     k5_2 = canon[canon.canonical_transaction_id == "k5_2"].iloc[0]
-    assert bool(k5_2["vendor_enriched_from_expense_report"]) is True
-    assert k5_2["enriched_vendor"] == "Aqua-Pro"
+    assert bool(k5_2["vendor_enriched_from_expense_report"]) is False
+    assert pd.isna(k5_2["enriched_vendor"])
+    assert k5_2["reconciliation_status"] == "k5_only"
 
 
 def test_field_level_provenance_and_separate_dates():
@@ -152,13 +156,23 @@ def test_field_level_provenance_and_separate_dates():
     assert bool(k5_3["expense_report_verified"]) is False
     assert k5_3["date_source"] == "k5_posting"
 
-    # Exact-enriched row preserves BOTH dates (does not overwrite posting).
+    # Exact-enriched row preserves BOTH dates (does not overwrite posting). k5_1 is
+    # the date-corroborated $100 match; R1-1 carries receipt date 2023-03-12.
+    k5_1 = canon.loc["k5_1"]
+    assert str(k5_1["posting_date"]) == "2023-03-10"      # K5 bank posting preserved
+    assert str(k5_1["receipt_date"]) == "2023-03-12"      # purchase date from report
+    assert str(k5_1["canonical_event_date"]) == "2023-03-12"
+    assert k5_1["canonical_date_basis"] == "expense_receipt_date"
+    # k5_1's vendor was already known (not a placeholder), so it is not overwritten.
+    assert k5_1["vendor_source"] == "k5"
+
+    # The fingerprint-only $5,500 match is probable: k5_2 stays K5-only, posting
+    # date preserved, no receipt date borrowed from the report (finding #2).
     k5_2 = canon.loc["k5_2"]
-    assert str(k5_2["posting_date"]) == "2023-12-31"      # K5 bank posting preserved
-    assert str(k5_2["receipt_date"]) == "2023-08-28"      # purchase date from report
-    assert str(k5_2["canonical_event_date"]) == "2023-08-28"
-    assert k5_2["canonical_date_basis"] == "expense_receipt_date"
-    assert k5_2["vendor_source"] == "expense_report"
+    assert str(k5_2["posting_date"]) == "2023-12-31"
+    assert pd.isna(k5_2["receipt_date"])
+    assert k5_2["canonical_date_basis"] == "k5_posting_date"
+    assert bool(k5_2["expense_report_verified"]) is False
 
     # Appended extract-unique row: receipt date, no posting, crosswalk property.
     new = canon[canon.primary_source == "k5_expense_report"].iloc[0]
@@ -181,10 +195,13 @@ def test_real_reconciliation_dedups_englewood_and_balances():
 
     assert len(led) == len(expense)  # every expense row once
     assert round(led["expense_amount_cents"].sum() / 100, 2) == 18525.16
-    # The $5,500 Aqua-Pro well is an exact existing match, not new.
+    # The $5,500 Aqua-Pro well matches a K5 row on property+amount only via the
+    # report fingerprint (no independent date/vendor), so it is probable -- held for
+    # review, not auto-absorbed (finding #2).
     well = led[led.source_expense_row_id == "R00f1IGpLU0y-003"].iloc[0]
-    assert well["match_status"] == "exact_existing"
+    assert well["match_status"] == STATUS_PROBABLE
     assert pd.notna(well["matched_k5_transaction_id"])
+    assert bool(well["review_required"]) is True
     # sarasota (unresolved alias) -> unresolved.
     sara = led[led.expense_property_alias == "sarasota"]
     assert (sara["match_status"] == "unresolved").all()
@@ -212,12 +229,15 @@ def _load_fixtures():
     return k5, expense, cw
 
 
-def test_fixture_englewood_fingerprint_resolves_to_exact():
+def test_fixture_englewood_fingerprint_is_probable_not_exact():
     led = build_reconciliation_ledger(*_load_fixtures()).set_index("source_expense_row_id")
-    # All three Englewood items (incl. the $5,500 well) are exact via report fingerprint.
+    # The Englewood items match on property+amount only (K5 vendors are placeholders
+    # and the dates disagree by 70-125 days), so the report fingerprint alone leaves
+    # them probable and held for review -- never exact (finding #2).
     for rid in ["RENG-001", "RENG-002", "RENG-003"]:
-        assert led.loc[rid, "match_status"] == STATUS_EXACT
-    assert led.loc["RENG-003", "match_method"] == "report_fingerprint"
+        assert led.loc[rid, "match_status"] == STATUS_PROBABLE
+        assert bool(led.loc[rid, "review_required"]) is True
+    assert led.loc["RENG-003", "match_method"] == "property_amount_fingerprint"
     assert led.loc["RENG-003", "matched_k5_transaction_id"] == "k5_eng_well"
 
 
@@ -248,12 +268,21 @@ def test_fixture_shamrock_aggregate_is_aggregate_only():
 def test_fixture_canonical_dedup_dates_preserved():
     k5, expense, cw = _load_fixtures()
     led = build_reconciliation_ledger(k5, expense, cw)
-    canon = build_canonical_transactions(k5, expense, led)
-    # 5 K5 rows + only the genuinely-new rows appended (none here: all are exact/
-    # probable/aggregate), so canonical == K5 base (no double-count).
+    canon = build_canonical_transactions(k5, expense, led).set_index("canonical_transaction_id")
+    # 5 K5 rows + only the genuinely-new rows appended (none here), so canonical ==
+    # K5 base (no double-count).
     n_new = int((led.match_status == STATUS_NEW).sum())
     assert len(canon) == len(k5) + n_new
-    well = canon.set_index("canonical_transaction_id").loc["k5_eng_well"]
+
+    # Palm Creek is the only independently corroborated match (date diff 1 day), so
+    # it -- not the fingerprint-only well -- is the row enriched in place.
+    palm = canon.loc["k5_palm"]
+    assert str(palm["posting_date"]) == "2023-02-10"     # K5 posting preserved
+    assert str(palm["receipt_date"]) == "2023-02-09"     # added from report
+    assert bool(palm["expense_report_verified"]) is True
+
+    # The $5,500 well is fingerprint-only -> probable -> NOT enriched (finding #2).
+    well = canon.loc["k5_eng_well"]
     assert str(well["posting_date"]) == "2023-12-31"     # preserved
-    assert str(well["receipt_date"]) == "2023-08-28"     # added from report
-    assert bool(well["expense_report_verified"]) is True
+    assert pd.isna(well["receipt_date"])                 # no receipt borrowed
+    assert bool(well["expense_report_verified"]) is False

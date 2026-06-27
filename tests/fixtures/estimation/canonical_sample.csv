@@ -1,0 +1,14 @@
+canonical_transaction_id,amount,service_category,sub_category,state,county,zip_code,metro_area,transaction_date,project_id,property_id,vendor_id,source_type
+c1,100,flooring_install,,FL,Sarasota,34293,"North Port-Sarasota-Bradenton, FL",2023-01-10,P1,prop_a,vendor_lowe_s,live_transaction
+c2,200,flooring_install,,FL,Sarasota,34293,"North Port-Sarasota-Bradenton, FL",2023-02-10,P1,prop_a,vendor_lowe_s,live_transaction
+c3,300,flooring_install,,FL,Sarasota,34293,"North Port-Sarasota-Bradenton, FL",2023-03-10,P2,prop_b,vendor_home_depot,live_transaction
+c4,400,flooring_install,,FL,Sarasota,34293,"North Port-Sarasota-Bradenton, FL",2023-04-10,P2,prop_b,vendor_home_depot,live_transaction
+c5,500,flooring_install,,FL,Sarasota,34293,"North Port-Sarasota-Bradenton, FL",2023-05-10,P3,prop_c,vendor_lowe_s,live_transaction
+c6,1000,flooring_install,,FL,Hillsborough,33602,"Tampa-St. Petersburg-Clearwater, FL",2023-02-12,P4,prop_d,vendor_lowe_s,live_transaction
+c7,1100,flooring_install,,FL,Hillsborough,33602,"Tampa-St. Petersburg-Clearwater, FL",2023-03-12,P4,prop_d,vendor_lowe_s,live_transaction
+c8,1200,flooring_install,,FL,Hillsborough,33602,"Tampa-St. Petersburg-Clearwater, FL",2023-04-12,P5,prop_e,vendor_home_depot,live_transaction
+c9,250,flooring_install,tile,FL,Sarasota,34232,"North Port-Sarasota-Bradenton, FL",2023-06-01,P6,prop_f,vendor_lowe_s,live_transaction
+c10,260,flooring_install,tile,FL,Sarasota,34232,"North Port-Sarasota-Bradenton, FL",2023-06-15,P6,prop_f,vendor_lowe_s,live_transaction
+c11,200,painting,,FL,Sarasota,34293,"North Port-Sarasota-Bradenton, FL",2023-07-01,P7,prop_g,vendor_sherwin,internal_realbooks
+c12,300,painting,,FL,Sarasota,34293,"North Port-Sarasota-Bradenton, FL",2023-07-15,P7,prop_g,vendor_sherwin,internal_realbooks
+c13,400,painting,,FL,Sarasota,34293,"North Port-Sarasota-Bradenton, FL",2023-08-01,P8,prop_h,vendor_sherwin,internal_realbooks

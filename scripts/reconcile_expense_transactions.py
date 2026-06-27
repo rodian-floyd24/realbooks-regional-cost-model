@@ -103,10 +103,13 @@ def _render_report(ledger: pd.DataFrame, k5: pd.DataFrame, canon: pd.DataFrame) 
         "",
         "## Duplicate handling (kept separate)",
         "",
-        f"- **Confirmed duplicates prevented:** {n_exact} (exact matches, e.g. the $5,500 "
-        f"Aqua-Pro well) — enriched the existing K5 rows, ${exact_d:,.2f} not re-added.",
+        f"- **Confirmed duplicates prevented:** {n_exact} (exact matches, independently "
+        f"corroborated by date or vendor) — enriched the existing K5 rows, "
+        f"${exact_d:,.2f} not re-added.",
         f"- **Probable duplicates withheld (not yet prevented):** {n_probable} "
-        f"(${prob_d:,.2f}) — excluded from training pending manual review; not counted as prevented.",
+        f"(${prob_d:,.2f}) — property+amount matches without independent date/vendor "
+        f"corroboration (incl. the $5,500 Aqua-Pro well, linked only by report "
+        f"fingerprint); excluded from training pending manual review, not counted as prevented.",
         "",
         "## Canonical dataset impact (multi-year)",
         "",

@@ -1,8 +1,34 @@
 # Data Dictionary
 
-This dictionary describes the provisional schema for the prototype. It should be revised after inspecting real RealBooks transaction exports.
+This dictionary describes the transaction schema and how historical sources map
+into it. The estimate-side contract (request/response) is in
+[estimate_contract.md](estimate_contract.md).
 
-## Canonical Transaction Fields
+## Unified schema (`CanonicalTransaction`)
+
+`realbooks_cost_model.data.schema.CanonicalTransaction` is the single shape all
+historical sources are normalized into via `normalize_transactions(df, source)`.
+Required: `transaction_id`, `amount` (≥ 0), `category`. Optional: `subcategory`,
+`state`, `county`, `zip_code`, `metro_area`, `property_id`, `project_id`,
+`investor_id`, `vendor`, `transaction_date`, `quantity`, `unit`, `unit_cost`,
+`property_type`, `source_type`, `source_name`, `credibility_score`,
+`validation_status`.
+
+### Source crosswalk (selected fields)
+
+| canonical | k5_cleaned | modeling_dataset | expense_reports | canonical_dataset |
+|---|---|---|---|---|
+| `transaction_id` | `observation_id` | `record_id` | `transaction_id` | `canonical_transaction_id` |
+| `amount` | `amount` | `observed_cost` | `amount` | `amount` |
+| `category` | `service_category` | `item_category` | `category` | `service_category` |
+| `subcategory` | `sub_category` | `item_subcategory` | `subcategory` | `sub_category` |
+| `vendor` | `vendor_id` | — | `vendor` | `vendor_id` |
+| `transaction_date` | `transaction_date` | `project_date` | `transaction_date` | `transaction_date` |
+| `unit` | `cost_unit` | `unit_type` | — | — |
+
+The full mapping is `COLUMN_CROSSWALK` in `data/schema.py`.
+
+## Legacy training fields (`RehabTransaction`)
 
 | Field | Required | Type | Notes |
 | --- | --- | --- | --- |

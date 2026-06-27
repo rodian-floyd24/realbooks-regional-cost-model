@@ -24,6 +24,10 @@ by a held-out experiment with confidence intervals.
 4. **Evaluates whether external geography improves predictions** under grouped /
    property / vendor / time held-out validation, and gates any spend on paid data
    (RSMeans / Xactware) on that evidence.
+5. **Exposes one end-to-end estimate contract** — `location + service + scope →
+   estimate + range + credibility` — fit directly on the reconciled canonical
+   dataset, for both the Projects feature and the AI agents. See
+   [docs/estimate_contract.md](docs/estimate_contract.md).
 
 ---
 
@@ -39,6 +43,7 @@ realbooks-regional-cost-model/
 │   ├── external/         # Cost To Renovate priors + leakage guards, BLS labor
 │   │                     #   index, time-aligned/capped ZHVI covariate, manifest
 │   ├── reconciliation/   # expense ↔ transaction dedup + canonical dataset builder
+│   ├── estimation/       # canonical schema adapters + end-to-end estimate contract
 │   ├── experiments/      # external-feature ablation, property/vendor/time holdout
 │   ├── pipelines/        # training-dataset builder (guarded)
 │   └── evaluation/, personalization/   # reserved for future layers
@@ -51,7 +56,7 @@ realbooks-regional-cost-model/
 │                         #   regenerable CSV tables under reports/tables/ are ignored
 ├── docs/                 # project brief, modeling plan, data dictionary,
 │                         #   external-data integration + expense-ingestion notes
-├── tests/                # 73 tests + sanitized reconciliation fixtures
+├── tests/                # 104 tests + sanitized reconciliation & estimation fixtures
 ├── pyproject.toml, requirements.txt
 ```
 
@@ -70,7 +75,7 @@ What is version-controlled vs. local:
 ```bash
 python -m venv .venv && source .venv/bin/activate
 pip install -e ".[dev]"          # or: pip install -r requirements.txt
-pytest -q                         # 73 tests
+pytest -q                         # 104 tests (CI runs these on every push/PR)
 ```
 
 Reproduce the data pipeline (scripts are idempotent and ordered):
@@ -91,6 +96,9 @@ python scripts/reconcile_expense_transactions.py    # ledger + canonical dataset
 # Experiments
 python -m realbooks_cost_model.experiments.external_feature_ablation
 python scripts/rerun_holdout_with_expenses.py
+
+# Estimate contract (fit the deterministic estimator on the canonical dataset)
+python -m realbooks_cost_model.estimation.build
 ```
 
 A free [BLS API key](https://data.bls.gov/registrationEngine/) goes in a local
@@ -134,14 +142,17 @@ property-, vendor-, and time-held-out validation. **Decision: paid sources
 
 | status | rows | dollars | treatment |
 |---|--:|--:|---|
-| `exact_existing` | 4 | $5,743.74 | enrich existing (incl. a $5,500 well already in the data) |
-| `probable_existing` | 1 | $42.78 | withheld for review |
+| `exact_existing` | 1 | $136.75 | enrich existing (independent date/vendor match) |
+| `probable_existing` | 4 | $5,649.77 | withheld for review (incl. the $5,500 well: report-fingerprint only) |
 | `unique_to_current_k5_extract` | 77 | $11,076.36 | appended once |
 | `aggregate_only` | 2 | $1,168.76 | reconciliation only, excluded from training |
 | `unresolved` | 4 | $493.52 | excluded |
 
-Canonical dataset: **1,169 → 1,246** rows (multi-year 2022–2023); **4 confirmed
-duplicates prevented** ($5,743.74 enriched, not re-added). See
+Canonical dataset: **1,169 → 1,246** rows (multi-year 2022–2023); **1 confirmed
+duplicate prevented** ($136.75 enriched, not re-added). A report-level amount
+fingerprint is no longer treated as confirming on its own, so property+amount
+matches without an independent date/vendor signal (incl. the $5,500 Aqua-Pro
+well) are held for review rather than auto-absorbed. See
 [docs/expense_report_ingestion.md](docs/expense_report_ingestion.md).
 
 ---

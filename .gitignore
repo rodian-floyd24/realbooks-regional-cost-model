@@ -47,7 +47,7 @@ reports/*.csv
 reports/*.json
 outputs/
 .cache/
-models/
+/models/        # root-level ML artifacts only — NOT the src .../models package
 artifacts/
 mlruns/
 

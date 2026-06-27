@@ -107,13 +107,28 @@ def _scheme_splits(feats: pd.DataFrame, scheme: str) -> tuple[pd.DataFrame, list
     raise ValueError(f"unknown scheme {scheme!r}")
 
 
-def _paired_ci(actual, arm_abs, base_abs, mask):
-    rng = np.random.default_rng(RANDOM_STATE)
+def _cluster_samples(clusters: np.ndarray, mask: np.ndarray, n_boot: int, seed: int) -> list[np.ndarray]:
+    """Row indices for cluster-bootstrap resamples over the evaluated rows.
+
+    Resampling whole clusters (property/vendor) rather than individual rows
+    respects within-cluster correlation; a row-level bootstrap treats correlated
+    line items as independent and understates the intervals.
+    """
     idx = np.where(mask)[0]
-    boot = rng.integers(0, len(idx), size=(N_BOOTSTRAP, len(idx)))
-    sample = idx[boot]
-    mae_boot = arm_abs[sample].mean(axis=1)
-    delta_boot = (arm_abs[sample] - base_abs[sample]).mean(axis=1)
+    cl = clusters[idx]
+    unique = np.unique(cl)
+    group_rows = [idx[cl == g] for g in unique]
+    n_groups = len(unique)
+    rng = np.random.default_rng(seed)
+    return [
+        np.concatenate([group_rows[i] for i in rng.integers(0, n_groups, size=n_groups)])
+        for _ in range(n_boot)
+    ]
+
+
+def _paired_ci(arm_abs, base_abs, samples):
+    mae_boot = np.array([arm_abs[s].mean() for s in samples])
+    delta_boot = np.array([(arm_abs[s] - base_abs[s]).mean() for s in samples])
     return (
         (float(np.percentile(mae_boot, 2.5)), float(np.percentile(mae_boot, 97.5))),
         (float(np.percentile(delta_boot, 2.5)), float(np.percentile(delta_boot, 97.5))),
@@ -125,6 +140,10 @@ def run_holdout(df: pd.DataFrame | None = None) -> pd.DataFrame:
         df = load_k5()
     feats = build_features(df)
 
+    # Cluster for the bootstrap: the held-out unit for property/vendor schemes;
+    # the time scheme clusters by property (its dominant within-correlation).
+    cluster_cols = {"property": "property_id", "vendor": "vendor_id", "time": "property_id"}
+
     rows = []
     for scheme in ["property", "vendor", "time"]:
         sub, splits = _scheme_splits(feats, scheme)
@@ -135,10 +154,17 @@ def run_holdout(df: pd.DataFrame | None = None) -> pd.DataFrame:
         base_mae = float(base_abs[evaluated].mean())
         materiality = max(MATERIALITY_ABS, MATERIALITY_REL * base_mae)
 
+        cluster_col = cluster_cols[scheme]
+        if cluster_col in sub.columns:
+            clusters = sub[cluster_col].fillna("__na__").astype(str).to_numpy()
+        else:
+            clusters = np.arange(len(sub)).astype(str)
+        boot_samples = _cluster_samples(clusters, evaluated, N_BOOTSTRAP, RANDOM_STATE)
+
         for name, pred in oof.items():
             arm_abs = np.where(evaluated, np.abs(actual - pred), 0.0)
             mae = float(arm_abs[evaluated].mean())
-            mae_ci, delta_ci = _paired_ci(actual, arm_abs, base_abs, evaluated)
+            mae_ci, delta_ci = _paired_ci(arm_abs, base_abs, boot_samples)
             delta = mae - base_mae
             credible = bool(delta_ci[1] < 0 and -delta >= materiality)
             rows.append(
@@ -175,7 +201,8 @@ def _render(table: pd.DataFrame, coverage: pd.DataFrame, n: int) -> str:
         "",
         f"Dataset: `data/processed/k5_2023_historical_transactions_cleaned.csv` "
         f"({n} priced rows). Estimator: RandomForest on `log1p(amount)`. "
-        f"CIs: {N_BOOTSTRAP}x paired bootstrap on evaluated rows.",
+        f"CIs: {N_BOOTSTRAP}× paired cluster bootstrap (property/vendor clusters; "
+        f"the time scheme clusters by property).",
         "",
         "## Holdout results",
         "",
