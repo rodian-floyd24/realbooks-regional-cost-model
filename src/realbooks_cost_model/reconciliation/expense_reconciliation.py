@@ -13,12 +13,16 @@ Deterministic, auditable matching (no fuzzy amount-only matches):
   (from the alias crosswalk), so aliases like ``englewood`` and ``4480_sr776``
   both resolve to ``prop_4480_englewood_rd``.
 * A candidate is a K5 row with the same (canonical property, cents).
-* ``exact_existing`` when a single candidate is corroborated by EITHER a date
-  within ``DATE_TOL_DAYS``, OR an exact vendor within ``VENDOR_DATE_TOL_DAYS``,
-  OR a confirmed report-level amount fingerprint (the Englewood $5,500 case,
-  where the K5 row's vendor/date were placeholders).
-* ``probable_existing`` when property+amount match but none of those corroborate
-  (e.g. a common Lowe's amount with an incompatible date).
+* ``exact_existing`` when a single candidate is INDEPENDENTLY corroborated by
+  EITHER a date within ``DATE_TOL_DAYS`` OR an exact vendor within
+  ``VENDOR_DATE_TOL_DAYS``.
+* ``probable_existing`` (held for review) when property+amount match but neither
+  date nor vendor corroborates -- INCLUDING reports whose amount fingerprint
+  lands on the property. The fingerprint is computed from the same
+  property+amount matches it would otherwise promote, so on its own it is
+  circular evidence: it cannot turn an uncorroborated match (e.g. a $77 line a
+  year apart) into a confirmed duplicate. It is recorded as supporting context
+  only.
 * ``unique_to_current_k5_extract`` when the property is resolved but no K5
   candidate exists (mostly pre-2023 rows outside the K5 window). Deliberately
   weaker than "confirmed new" — see the status-constant note below.
@@ -211,26 +215,30 @@ def build_reconciliation_ledger(
 
         date_ok = dd is not None and dd <= DATE_TOL_DAYS
         vendor_ok = vmatch and dd is not None and dd <= VENDOR_DATE_TOL_DAYS
-        if date_ok or vendor_ok or fingerprint:
-            method = ("exact_property_amount_date" if date_ok else
-                      "exact_property_amount_vendor" if vendor_ok else
-                      "report_fingerprint")
+        # A report-level amount fingerprint is supporting context, NOT independent
+        # evidence: it is derived from the same property+amount matches it would
+        # promote, so on its own it cannot confirm a duplicate. Only an independent
+        # date or exact-vendor signal yields exact_existing; a fingerprint-only
+        # match stays probable_existing and is held for review.
+        if date_ok or vendor_ok:
+            method = "exact_property_amount_date" if date_ok else "exact_property_amount_vendor"
             evidence = (f"Unique K5 {best.txn_id} at {r.cents}c on {r.canon}; "
-                        + ("date within tol" if date_ok else
-                           "exact vendor + near date" if vendor_ok else
-                           "confirmed report amount fingerprint (K5 vendor/date were placeholders)"))
+                        + ("date within tol" if date_ok else "exact vendor + near date"))
             claimed.add(best.txn_id)
             rows.append({**base, "match_status": STATUS_EXACT, "match_method": method,
-                         "match_confidence": 1.0 if (date_ok or vendor_ok) else 0.9,
+                         "match_confidence": 1.0,
                          "matched_k5_transaction_id": best.txn_id, "date_difference_days": dd,
                          "vendor_match_type": vendor_match_type, "evidence_summary": evidence,
                          "line_item_truth_eligible": False, "review_required": False})
         else:
-            rows.append({**base, "match_status": STATUS_PROBABLE, "match_method": "property_amount_only",
+            method = "property_amount_fingerprint" if fingerprint else "property_amount_only"
+            fp_note = ("report amount fingerprint present but uncorroborated by date/vendor"
+                       if fingerprint else "no fingerprint")
+            rows.append({**base, "match_status": STATUS_PROBABLE, "match_method": method,
                          "match_confidence": 0.5, "matched_k5_transaction_id": best.txn_id,
                          "date_difference_days": dd, "vendor_match_type": vendor_match_type,
-                         "evidence_summary": (f"K5 {best.txn_id} shares property+amount but date diff "
-                                              f"{dd}d and no fingerprint; not definitive."),
+                         "evidence_summary": (f"K5 {best.txn_id} shares property+amount but date "
+                                              f"diff {dd}d; {fp_note}; not definitive."),
                          "line_item_truth_eligible": False, "review_required": True})
 
     return pd.DataFrame(rows, columns=LEDGER_COLUMNS)

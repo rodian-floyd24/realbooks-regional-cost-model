@@ -8,8 +8,8 @@ Parsed expense rows: **88**, totaling **$18,525.16** (14 Expensify reports). Eac
 
 | status | rows | dollars |
 |---|---:|---:|
-| `exact_existing` | 4 | $5,743.74 |
-| `probable_existing` | 1 | $42.78 |
+| `exact_existing` | 1 | $136.75 |
+| `probable_existing` | 4 | $5,649.77 |
 | `unique_to_current_k5_extract` | 77 | $11,076.36 |
 | `aggregate_only` | 2 | $1,168.76 |
 | `unresolved` | 4 | $493.52 |
@@ -18,20 +18,20 @@ Parsed expense rows: **88**, totaling **$18,525.16** (14 Expensify reports). Eac
 ## Dollar accounting (do not conflate these)
 
 - **Source-report dollars reconciled:** $18,525.16 (all 88 rows).
-- **Existing dollars enriched (already in K5, NOT added):** $5,743.74 (4 exact matches → 4 K5 rows enriched).
+- **Existing dollars enriched (already in K5, NOT added):** $136.75 (1 exact matches → 1 K5 rows enriched).
 - **Dollars unique to current K5 extract (appended):** $11,076.36 (77 rows).
-- Held for review (probable): $42.78. Aggregate-only (reconciliation): $1,168.76. Unresolved: $493.52.
+- Held for review (probable): $5,649.77. Aggregate-only (reconciliation): $1,168.76. Unresolved: $493.52.
 
 ## Duplicate handling (kept separate)
 
-- **Confirmed duplicates prevented:** 4 (exact matches, e.g. the $5,500 Aqua-Pro well) — enriched the existing K5 rows, $5,743.74 not re-added.
-- **Probable duplicates withheld (not yet prevented):** 1 ($42.78) — excluded from training pending manual review; not counted as prevented.
+- **Confirmed duplicates prevented:** 1 (exact matches, independently corroborated by date or vendor) — enriched the existing K5 rows, $136.75 not re-added.
+- **Probable duplicates withheld (not yet prevented):** 4 ($5,649.77) — property+amount matches without independent date/vendor corroboration (incl. the $5,500 Aqua-Pro well, linked only by report fingerprint); excluded from training pending manual review, not counted as prevented.
 
 ## Canonical dataset impact (multi-year)
 
 - Canonical rows before: **1169** (K5 base).
 - Canonical rows after: **1246** (= 1169 + 77 extract-unique).
-- Existing K5 transactions enriched: **4**.
+- Existing K5 transactions enriched: **1**.
 - Transactions unique to current extract (appended): **77**.
 
 ## Counts and dollars by year (report before modeling)
@@ -41,7 +41,8 @@ Parsed expense rows: **88**, totaling **$18,525.16** (14 Expensify reports). Eac
 | 2022    | probable_existing            |      1 |     42.78 |
 | 2022    | unique_to_current_k5_extract |     22 |   3670.16 |
 | 2022    | unresolved                   |      2 |    312.71 |
-| 2023    | exact_existing               |      4 |   5743.74 |
+| 2023    | exact_existing               |      1 |    136.75 |
+| 2023    | probable_existing            |      3 |   5606.99 |
 | 2023    | unique_to_current_k5_extract |     55 |   7406.2  |
 | 2023    | unresolved                   |      2 |    180.81 |
 | undated | aggregate_only               |      2 |   1168.76 |
@@ -51,19 +52,19 @@ Parsed expense rows: **88**, totaling **$18,525.16** (14 Expensify reports). Eac
 | expense row | property | $ | matched K5 | method |
 |---|---|---:|---|---|
 | R009kHpM1t0y-009 | prop_455_palm_creek_pl | $136.75 | k5_2023_0141 | exact_property_amount_date |
-| R00f1IGpLU0y-001 | prop_4480_englewood_rd | $76.83 | k5_2023_0827 | report_fingerprint |
-| R00f1IGpLU0y-002 | prop_4480_englewood_rd | $30.16 | k5_2023_0828 | report_fingerprint |
-| R00f1IGpLU0y-003 | prop_4480_englewood_rd | $5,500.00 | k5_2023_1168 | report_fingerprint |
 
 ## Cases requiring manual review
 
 | expense row | status | $ | matched K5 | why |
 |---|---|---:|---|---|
-| R00SHJPKyan8-005 | probable_existing | $42.78 | k5_2023_0780 | K5 k5_2023_0780 shares property+amount but date diff 302d and no fingerprint; not definitive. |
+| R00SHJPKyan8-005 | probable_existing | $42.78 | k5_2023_0780 | K5 k5_2023_0780 shares property+amount but date diff 302d; no fingerprint; not definitive. |
 | R00Ynd4ozPzq-001 | unresolved | $261.23 | nan | Property alias unresolved; cannot match or confirm new. |
 | R00Ynd4ozPzq-002 | unresolved | $51.48 | nan | Property alias unresolved; cannot match or confirm new. |
 | R00Ynd4ozPzq-003 | unresolved | $40.64 | nan | Property alias unresolved; cannot match or confirm new. |
 | R00Ynd4ozPzq-004 | unresolved | $140.17 | nan | Property alias unresolved; cannot match or confirm new. |
+| R00f1IGpLU0y-001 | probable_existing | $76.83 | k5_2023_0827 | K5 k5_2023_0827 shares property+amount but date diff 85d; report amount fingerprint present but uncorroborated by date/vendor; not definitive. |
+| R00f1IGpLU0y-002 | probable_existing | $30.16 | k5_2023_0828 | K5 k5_2023_0828 shares property+amount but date diff 70d; report amount fingerprint present but uncorroborated by date/vendor; not definitive. |
+| R00f1IGpLU0y-003 | probable_existing | $5,500.00 | k5_2023_1168 | K5 k5_2023_1168 shares property+amount but date diff 125d; report amount fingerprint present but uncorroborated by date/vendor; not definitive. |
 
 ## Match coverage by report
 
@@ -79,7 +80,7 @@ Parsed expense rows: **88**, totaling **$18,525.16** (14 Expensify reports). Eac
 - `R00X1EnJtJwE`: unique_to_current_k5_extract:1
 - `R00Ynd4ozPzq`: unresolved:4
 - `R00dJ4wxvUYn`: unique_to_current_k5_extract:5
-- `R00f1IGpLU0y`: exact_existing:3
+- `R00f1IGpLU0y`: probable_existing:3
 
 ## Match coverage by property alias
 
@@ -89,7 +90,7 @@ Parsed expense rows: **88**, totaling **$18,525.16** (14 Expensify reports). Eac
 - `400_maraviya`: unique_to_current_k5_extract:3
 - `4480_sr776`: unique_to_current_k5_extract:17
 - `charlotte`: unique_to_current_k5_extract:5
-- `englewood`: exact_existing:3
+- `englewood`: probable_existing:3
 - `kenwood`: unique_to_current_k5_extract:4
 - `odessa`: unique_to_current_k5_extract:17
 - `palm_creek`: unique_to_current_k5_extract:16, exact_existing:1
