@@ -259,6 +259,9 @@ LINEAGE_COLUMNS = [
     "receipt_date", "posting_date", "canonical_event_date", "canonical_date_basis",
     "vendor_source", "date_source", "amount_source", "property_source",
 ]
+# Structured ingestion dimensions carried from expense rows (beyond the K5 schema)
+# so quantity/room/system reach the canonical dataset; unit comes from K5 cost_unit.
+INGESTION_COLUMNS = ["quantity", "room", "system"]
 _PLACEHOLDER_VENDORS = {"", "unknown", "vendor_unknown", "aaronweikle", "vendor_aaron_weikle"}
 
 
@@ -369,9 +372,17 @@ def build_canonical_transactions(
             "amount_source": "expense_report",
             "property_source": "crosswalk",
         })
+        # Carry the structured ingestion dimensions the expense rows provide
+        # (quantity today; room/system reserved) so they survive into the
+        # canonical dataset and reach the estimator. Unit comes from K5 cost_unit.
+        row.update({
+            "quantity": e.get("quantity"),
+            "room": e.get("room"),
+            "system": e.get("system"),
+        })
         new_rows.append(row)
 
-    new_df = pd.DataFrame(new_rows, columns=list(k5.columns) + LINEAGE_COLUMNS)
+    new_df = pd.DataFrame(new_rows, columns=list(k5.columns) + LINEAGE_COLUMNS + INGESTION_COLUMNS)
     canonical = pd.concat([base, new_df], ignore_index=True)
     return canonical
 

@@ -179,16 +179,18 @@ contrast is limited by the data, not only the features.
 
 **Done since the review:** duplicate diagnostics beyond exact property+amount
 (tax/rounding, split receipts, refunds, many-to-one — see the reconciliation
-report and [diagnostics.py](src/realbooks_cost_model/reconciliation/diagnostics.py))
-and a service-taxonomy refactor that splits the broad `repairs_maintenance` /
-`contractor_labor` categories into finer `service_type` + labor/material cohorts
-([docs/service_taxonomy.md](docs/service_taxonomy.md)).
+report and [diagnostics.py](src/realbooks_cost_model/reconciliation/diagnostics.py)),
+now **acted on** — high-confidence duplicates are withheld from the canonical
+dataset, not just flagged; a service-taxonomy refactor that splits the broad
+`repairs_maintenance` / `contractor_labor` categories into finer `service_type` +
+labor/material cohorts ([docs/service_taxonomy.md](docs/service_taxonomy.md)); and
+quantity/unit ingestion through the canonical schema (room/system reserved) so the
+taxonomy's structured dimensions flow end-to-end.
 
 Prioritized next steps:
 
-1. **Act on the diagnostics:** withhold (not just flag) split-receipt and
-   tax/rounding duplicates from the canonical truth, and add quantity/unit/room
-   to ingestion so the taxonomy's reserved dimensions become active inputs.
-2. **Temporal normalization** of 2022/2023 nominal costs at the modeling layer.
-3. **More geographically diverse transactions** to make the geography experiment
+1. **Temporal normalization** of 2022/2023 nominal costs at the modeling layer.
+2. **More geographically diverse transactions** to make the geography experiment
    conclusive; revisit paid sources only if a free feature then earns promotion.
+3. **Populate room/system** at ingestion (no source carries them yet) so those
+   reserved dimensions become active inputs.
