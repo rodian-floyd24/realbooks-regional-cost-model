@@ -2,60 +2,73 @@
 
 ## Objective
 
-Build a clean local prototype for estimating regional rehab and repair costs for RealBooks investors.
-The first version should be explainable, testable, and useful for learning from actual transaction data.
+Provide RealBooks with **one deterministic, auditable cost-estimation contract**
+that powers both products that need rehab-cost numbers:
 
-The prototype should answer one narrow question first:
+1. the **Projects** renovation-budgeting feature (room → item budgeting), and
+2. the **AI agents** that quote and plan projects.
 
-> Given a rehab expense record with location and category context, what is a reasonable expected cost?
+Both consume the *same* estimator and the *same* response shape, so a number
+shown in the budgeting UI and a number an agent cites are produced identically
+and carry the same evidence and warnings.
 
-## Current Scope
+## Reframed problem
 
-The starter project is focused on a local baseline pipeline:
+The earlier framing — "given location + category, predict one expense" — is too
+narrow for the product. The product needs a **structured scope in, a structured
+estimate out**, aggregated up a hierarchy:
 
-1. Load historical transaction-like records.
-2. Validate required fields.
-3. Clean amounts and category text.
-4. Assign a static `region_id`.
-5. Build simple categorical features.
-6. Train a baseline regression model.
-7. Report overall and subgroup error.
+- **Input** (`EstimateRequest`): location, room, item/service, quantity, unit,
+  finish tier, labor/material scope, urgency.
+- **Output** (`ItemEstimate` → `RoomEstimate` → `ProjectEstimate`): central
+  estimate, low/high range, geographic level used, sample support, credibility,
+  source basis, and warnings.
+- **Aggregation**: item → room → project, **without naively summing the
+  uncertainty bounds** (see `estimate_contract.md`).
 
-This is not a production service yet. Avoid service scaffolding, background jobs, model registries, or external scraping until the data shape and baseline performance are understood.
+The full contract is specified in [estimate_contract.md](estimate_contract.md).
 
-## Current Repository Shape
+## Method now vs. later
 
-- `src/realbooks_cost_model/data/`: canonical transaction schema.
-- `src/realbooks_cost_model/features/`: cleaning and feature-prep helpers.
-- `src/realbooks_cost_model/regions/`: static geographic region assignment.
-- `src/realbooks_cost_model/models/`: baseline model training.
-- `src/realbooks_cost_model/evaluation/`: reserved for metric and reporting helpers.
-- `src/realbooks_cost_model/personalization/`: reserved for future investor-specific adjustments.
-- `tests/`: focused unit tests.
-- `data/`: local data folders; contents are intentionally ignored by Git.
+**Now (data is sparse):** empirical **medians** with **quantile ranges**,
+**hierarchical fallback**, and **credibility weighting**. This is deterministic,
+explainable, and reproducible.
 
-## First Modeling Assumptions
+**Deferred until the data justifies it:** machine-learning models and fitted
+geographic coefficients. The held-out experiments
+([external_data_integration.md](external_data_integration.md)) show external
+geography does not yet improve accuracy on the current data, and the supervised
+data is small and Sarasota-concentrated (mostly Aaron/K5). Revisit ML and
+geography only when more representative transactions arrive.
 
-- `amount` is the initial target variable.
-- Negative amounts are excluded from first-pass modeling.
-- Missing amounts are excluded from first-pass modeling.
-- ZIP-level region is preferred when available.
-- County is the fallback when ZIP is unavailable.
-- Metro area is the fallback when county is unavailable.
-- State is the final fallback.
-- External data should not be scraped or ingested until the source is approved.
+> **Do not present model variance as a confidence interval.** RandomForest (or any
+> model) spread is not a statistical CI on this dataset. Ranges come from observed
+> empirical quantiles, and are labeled as such.
 
-## Next Three Implementation Tasks
+## Sequenced plan
 
-1. Define and test the canonical transaction schema against a small synthetic fixture that reflects likely RealBooks fields.
-2. Add an end-to-end CSV pipeline that reads raw records, validates them, cleans them, assigns `region_id`, and writes a processed dataset.
-3. Add evaluation helpers that report MAE, RMSE, median absolute error, and bias overall plus grouped by `region_id` and `category`.
+1. **Unify the transaction schemas.** One `CanonicalTransaction` with a documented
+   crosswalk from the historical sources.
+2. **Define the estimate contract types** (`EstimateRequest`, `ItemEstimate`,
+   `RoomEstimate`, `ProjectEstimate`) with scope fields and a scope taxonomy.
+3. **Implement the deterministic median estimator** with credibility, fallback,
+   and per-estimate fallback traces.
+4. **Add room/item scope fields and taxonomy.**
+5. **Expose one estimator contract** to both Projects and the AI agents.
+6. **Revisit ML and geography** only after more representative transactions arrive.
 
-## Open Questions
+## Repository shape
 
-- What is the actual historical RealBooks transaction schema?
-- Are locations attached to properties, transactions, projects, or all three?
-- Should refunds, credits, chargebacks, and transfers be excluded or modeled separately?
-- Which expense categories should count as rehab or repair costs?
-- What Florida regional level is most useful for product decisions: ZIP, county, metro, or market cluster?
-- Which external pricing data sources are approved for use?
+- `src/realbooks_cost_model/data/`: canonical transaction schema + source normalizer.
+- `src/realbooks_cost_model/estimation/`: contract types + the deterministic estimator (the product API).
+- `src/realbooks_cost_model/features/`, `regions/`, `models/`: cleaning, static regions, baseline RF (research/benchmark only — not the product path).
+- `src/realbooks_cost_model/external/`, `experiments/`, `reconciliation/`: governed external data, held-out experiments, expense reconciliation.
+- `tests/`, `scripts/`, `data/reference/`, `reports/`: tests, reproducible pipelines, curated data, durable reports.
+
+## Open questions (for Michael / Aaron)
+
+- Confirm the canonical fields the platform emits per transaction (so the schema
+  crosswalk matches production, not just the historical extracts).
+- What room/item taxonomy do Projects use today, so our scope taxonomy aligns?
+- Which categories count as rehab/repair vs. operating expense for budgeting?
+- Target geographic level for product decisions once data supports geography.
