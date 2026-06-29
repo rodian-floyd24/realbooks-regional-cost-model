@@ -34,6 +34,15 @@ cost model.
   improvement, bootstrap 95% CIs), grouped validation, scope
   residualization, and candidate-feature evaluation, all against the
   service-category-median baseline.
+- **Receipt promotion (new)** — `reconciliation/`: the step the triage layer
+  stops short of. Triaged receipt lines are reconciled against K5
+  (exact/probable/extract-unique plus tax-rounding/split-receipt/refund/
+  many-to-one duplicate diagnostics), high-confidence duplicates are withheld, and
+  genuine-new lines are promoted to `realbooks_transaction`/`ground_truth_label`
+  and surfaced with a `scope_quantity` proxy that feeds the ADR 0004 residualizer.
+  Pipeline: `reconciliation.pipeline.triage_to_scope_frame`. See ADR 0007. Scope
+  goes live once the receipt extraction captures `quantity` (the next ingestion
+  enhancement); until then the scope feed is an honest no-op.
 
 ## What's experimental (not canonical, opt-in)
 
