@@ -69,6 +69,7 @@ def test_every_integrated_source_is_approved():
         ("data/reference/cost_to_renovate_state_multipliers.csv", "Cost To Renovate"),
         ("data/external/bls_oews_fl_construction_wages_by_metro.csv", "BLS OEWS"),
         ("data/external/zillow_zhvi_fl_by_zip.csv", "Zillow Research"),
+        ("data/reference/price_index_monthly.csv", "BLS CPI-U"),
     ],
 )
 def test_published_dataset_carries_provenance_and_is_in_manifest(rel_path, source_name):

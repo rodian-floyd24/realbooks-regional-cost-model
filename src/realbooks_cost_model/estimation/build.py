@@ -28,6 +28,7 @@ from realbooks_cost_model.estimation.contracts import EstimateRequest, ProjectEs
 from realbooks_cost_model.estimation.estimator import CostEstimator
 from realbooks_cost_model.estimation.sources import EXTERNAL_BENCHMARK_SOURCE_TYPES
 from realbooks_cost_model.taxonomy import refine_transactions
+from realbooks_cost_model.temporal import PriceIndex
 
 
 def select_observed_truth(canonical: pd.DataFrame) -> pd.DataFrame:
@@ -60,16 +61,24 @@ def build_estimator_from_canonical(
     *,
     min_support: int = 3,
     refine_categories: bool = False,
+    normalize_temporal: bool = False,
+    base_period: str | None = None,
 ) -> CostEstimator:
     """Load the canonical dataset and fit the product estimator on observed truth.
 
     With ``refine_categories=True`` the broad accounting categories are refined to
     finer service types (see :mod:`realbooks_cost_model.taxonomy`) before fitting.
+    With ``normalize_temporal=True`` nominal amounts are deflated to constant
+    ``base_period`` dollars (default: the latest month in the price index) via
+    :mod:`realbooks_cost_model.temporal` before fitting, so multi-year amounts are
+    comparable. Both are opt-in and leave default behavior unchanged.
     """
     canonical = load_canonical_transactions(path)
     observed = select_observed_truth(canonical)
     if observed.empty:
         raise ValueError(f"No observed transactions to fit from {path!r}.")
+    if normalize_temporal:
+        observed, _ = PriceIndex.load(base_period=base_period).deflate_frame(observed)
     if refine_categories:
         observed = apply_refined_service_type(observed)
     return CostEstimator(min_support=min_support).fit(observed)

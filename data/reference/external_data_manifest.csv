@@ -5,3 +5,4 @@ BLS OEWS,data/external/bls_oews_fl_construction_wages_by_metro.csv,approved,labo
 BLS OEWS,data/reference/service_category_occupation_crosswalk.csv,approved,feature_mapping,False,False,Manual internal mapping of service categories to OEWS occupations,manual,https://www.bls.gov/oes/
 Zillow Research,data/external/zillow_zhvi_fl_by_zip.csv,approved,contextual_covariate,False,False,Zillow Research free public data; attribution required,zillow_public_csv,https://www.zillow.com/research/data/
 Zillow Research,data/external/zillow_zhvi_fl_monthly.csv,approved,contextual_covariate,False,False,Zillow Research free public data; attribution required,derived_from_zillow_public_csv,https://www.zillow.com/research/data/
+BLS CPI-U,data/reference/price_index_monthly.csv,approved,temporal_deflator,False,False,US Government public domain; used only to deflate nominal amounts to constant dollars,bls_api_v2,https://www.bls.gov/cpi/
