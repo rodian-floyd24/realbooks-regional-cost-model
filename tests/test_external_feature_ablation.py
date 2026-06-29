@@ -1,11 +1,22 @@
 """Ablation harness: promotion rule logic and an end-to-end smoke run."""
+import os
+
 import numpy as np
 import pandas as pd
+import pytest
 
 from realbooks_cost_model.experiments.external_feature_ablation import (
     ArmResult,
     decide_promotion,
     run_ablation,
+)
+from realbooks_cost_model.external.labor_index import OEWS_PATH
+
+# The smoke run builds external features (gitignored OEWS data); the promotion-rule
+# unit tests below do not and always run.
+_needs_oews = pytest.mark.skipif(
+    not os.path.exists(OEWS_PATH),
+    reason="external OEWS labor-index data not present (gitignored)",
 )
 
 
@@ -68,6 +79,7 @@ def _synthetic_modeling_frame() -> pd.DataFrame:
     return pd.DataFrame(rows)
 
 
+@_needs_oews
 def test_run_ablation_smoke_produces_four_arms_with_intervals():
     results, table = run_ablation(_synthetic_modeling_frame())
     names = {r.name for r in results}
