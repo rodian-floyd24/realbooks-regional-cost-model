@@ -27,6 +27,7 @@ from realbooks_cost_model.data.schema import normalize_transactions
 from realbooks_cost_model.estimation.contracts import EstimateRequest, ProjectEstimate
 from realbooks_cost_model.estimation.estimator import CostEstimator
 from realbooks_cost_model.estimation.sources import EXTERNAL_BENCHMARK_SOURCE_TYPES
+from realbooks_cost_model.taxonomy import refine_transactions
 
 
 def select_observed_truth(canonical: pd.DataFrame) -> pd.DataFrame:
@@ -42,16 +43,35 @@ def select_observed_truth(canonical: pd.DataFrame) -> pd.DataFrame:
     return canon[keep].reset_index(drop=True)
 
 
+def apply_refined_service_type(observed: pd.DataFrame) -> pd.DataFrame:
+    """Replace the broad ``category`` with the finer taxonomy ``service_type``.
+
+    Splits ``repairs_maintenance``/``contractor_labor`` into trade + labor/material
+    cohorts (e.g. ``flooring_material``, ``general_labor``); other categories keep
+    their name. The estimator then groups on these finer cohorts.
+    """
+    refined = refine_transactions(observed)
+    refined["category"] = refined["service_type"]
+    return refined
+
+
 def build_estimator_from_canonical(
     path: str | os.PathLike[str] = CANONICAL_TRANSACTIONS_PATH,
     *,
     min_support: int = 3,
+    refine_categories: bool = False,
 ) -> CostEstimator:
-    """Load the canonical dataset and fit the product estimator on observed truth."""
+    """Load the canonical dataset and fit the product estimator on observed truth.
+
+    With ``refine_categories=True`` the broad accounting categories are refined to
+    finer service types (see :mod:`realbooks_cost_model.taxonomy`) before fitting.
+    """
     canonical = load_canonical_transactions(path)
     observed = select_observed_truth(canonical)
     if observed.empty:
         raise ValueError(f"No observed transactions to fit from {path!r}.")
+    if refine_categories:
+        observed = apply_refined_service_type(observed)
     return CostEstimator(min_support=min_support).fit(observed)
 
 

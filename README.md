@@ -42,8 +42,9 @@ realbooks-regional-cost-model/
 │   ├── models/           # baseline RandomForest regressor
 │   ├── external/         # Cost To Renovate priors + leakage guards, BLS labor
 │   │                     #   index, time-aligned/capped ZHVI covariate, manifest
-│   ├── reconciliation/   # expense ↔ transaction dedup + canonical dataset builder
+│   ├── reconciliation/   # expense ↔ transaction dedup + duplicate diagnostics
 │   ├── estimation/       # canonical schema adapters + end-to-end estimate contract
+│   ├── taxonomy.py       # refine broad categories → service_type + labor/material
 │   ├── experiments/      # external-feature ablation, property/vendor/time holdout
 │   ├── pipelines/        # training-dataset builder (guarded)
 │   └── evaluation/, personalization/   # reserved for future layers
@@ -56,7 +57,7 @@ realbooks-regional-cost-model/
 │                         #   regenerable CSV tables under reports/tables/ are ignored
 ├── docs/                 # project brief, modeling plan, data dictionary,
 │                         #   external-data integration + expense-ingestion notes
-├── tests/                # 104 tests + sanitized reconciliation & estimation fixtures
+├── tests/                # 117 tests + sanitized reconciliation & estimation fixtures
 ├── pyproject.toml, requirements.txt
 ```
 
@@ -75,7 +76,7 @@ What is version-controlled vs. local:
 ```bash
 python -m venv .venv && source .venv/bin/activate
 pip install -e ".[dev]"          # or: pip install -r requirements.txt
-pytest -q                         # 104 tests (CI runs these on every push/PR)
+pytest -q                         # 117 tests (CI runs these on every push/PR)
 ```
 
 Reproduce the data pipeline (scripts are idempotent and ordered):
@@ -173,11 +174,20 @@ well) are held for review rather than auto-absorbed. See
 
 This is a research/prototype codebase, not a production service. The supervised
 data is geographically concentrated (largely Sarasota/Tampa FL), so geographic
-contrast is limited by the data, not only the features. Prioritized next steps:
+contrast is limited by the data, not only the features.
 
-1. **Broader duplicate diagnostics** beyond exact property+amount (tax/rounding,
-   split receipts, refunds, many-to-one) before treating extract-unique rows as
-   final truth.
+**Done since the review:** duplicate diagnostics beyond exact property+amount
+(tax/rounding, split receipts, refunds, many-to-one — see the reconciliation
+report and [diagnostics.py](src/realbooks_cost_model/reconciliation/diagnostics.py))
+and a service-taxonomy refactor that splits the broad `repairs_maintenance` /
+`contractor_labor` categories into finer `service_type` + labor/material cohorts
+([docs/service_taxonomy.md](docs/service_taxonomy.md)).
+
+Prioritized next steps:
+
+1. **Act on the diagnostics:** withhold (not just flag) split-receipt and
+   tax/rounding duplicates from the canonical truth, and add quantity/unit/room
+   to ingestion so the taxonomy's reserved dimensions become active inputs.
 2. **Temporal normalization** of 2022/2023 nominal costs at the modeling layer.
 3. **More geographically diverse transactions** to make the geography experiment
    conclusive; revisit paid sources only if a free feature then earns promotion.

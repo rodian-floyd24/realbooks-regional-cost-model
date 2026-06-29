@@ -1,4 +1,6 @@
 """Property/vendor/time held-out evaluation harness."""
+import os
+
 import numpy as np
 import pandas as pd
 import pytest
@@ -8,6 +10,15 @@ from realbooks_cost_model.experiments.holdout_evaluation import (
     bls_coverage_k5,
     build_features,
     run_holdout,
+)
+from realbooks_cost_model.external.labor_index import OEWS_PATH
+
+# Every test here builds external features, which read the gitignored OEWS labor
+# index; skip the module when that data is absent (e.g. in CI), matching the
+# reconciliation/estimator real-data tests.
+pytestmark = pytest.mark.skipif(
+    not os.path.exists(OEWS_PATH),
+    reason="external OEWS labor-index data not present (gitignored)",
 )
 
 
