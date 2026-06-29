@@ -35,9 +35,15 @@ ROUNDING_TOL_CENTS = 2     # near-identical amounts (cent-rounding artifacts)
 DIAG_DATE_TOL_DAYS = 31    # date window for a tax/rounding correspondence
 
 DIAGNOSTIC_COLUMNS = [
-    "diagnostic", "source_expense_row_id", "canonical_property_id",
+    "diagnostic", "severity", "source_expense_row_id", "canonical_property_id",
     "expense_amount", "matched_k5_transaction_id", "k5_amount", "detail",
 ]
+
+# ``high`` findings are confident enough to withhold the row from canonical truth;
+# ``low`` findings (coincidence-prone pairwise sums, many-to-one contention) are
+# flagged for review only and never change canonical membership.
+SEVERITY_HIGH = "high"
+SEVERITY_LOW = "low"
 
 
 def _k5_by_property(k5: pd.DataFrame) -> dict[str, list[tuple[str, int, str]]]:
@@ -62,9 +68,10 @@ def _tax_or_rounding_match(exp_cents: int, k5_cents: int) -> str | None:
     return None
 
 
-def _finding(diagnostic: str, row, k5_txn, k5_amount, detail: str) -> dict:
+def _finding(diagnostic: str, row, k5_txn, k5_amount, detail: str, severity: str) -> dict:
     return {
         "diagnostic": diagnostic,
+        "severity": severity,
         "source_expense_row_id": row.transaction_id,
         "canonical_property_id": row.canon,
         "expense_amount": round(row.cents / 100, 2),
@@ -103,12 +110,14 @@ def _refund_findings(new_rows, k5_idx) -> list[dict]:
     for r in new_rows:
         if r.cents < 0:
             out.append(_finding("possible_refund", r, None, None,
-                                "Negative line item: a refund/return should offset a charge, not add an event."))
+                                "Negative line item: a refund/return should offset a charge, not add an event.",
+                                SEVERITY_HIGH))
             continue
         mirror = next((c for c in k5_idx.get(str(r.canon), []) if c[1] == -r.cents), None)
         if mirror:
             out.append(_finding("possible_refund", r, mirror[0], mirror[1] / 100,
-                                "K5 row of equal magnitude and opposite sign on this property."))
+                                "K5 row of equal magnitude and opposite sign on this property.",
+                                SEVERITY_HIGH))
     return out
 
 
@@ -126,7 +135,7 @@ def _tax_rounding_findings(new_rows, k5_idx) -> list[dict]:
             how = _tax_or_rounding_match(r.cents, kc)
             if how:
                 out.append(_finding("possible_tax_or_rounding_duplicate", r, txn, kc / 100,
-                                    f"{how}; date diff {dd}d."))
+                                    f"{how}; date diff {dd}d.", SEVERITY_HIGH))
                 break
     return out
 
@@ -149,17 +158,21 @@ def _split_receipt_findings(new_rows, k5_idx) -> list[dict]:
         total = int(grp["cents"].sum())
         ids = ", ".join(str(x.transaction_id) for x in rows)
         if total in k5cands:
+            # Whole group sums to one K5 charge: strong signal -> withhold.
             for x in rows:
                 out.append(_finding("possible_split_receipt", x, k5cands[total], total / 100,
-                                    f"{len(rows)} lines sum to K5 {k5cands[total]} (${total / 100:,.2f}): {ids}."))
+                                    f"{len(rows)} lines sum to K5 {k5cands[total]} (${total / 100:,.2f}): {ids}.",
+                                    SEVERITY_HIGH))
             continue
         for i in range(len(rows)):
             for j in range(i + 1, len(rows)):
                 pair = rows[i].cents + rows[j].cents
                 if pair in k5cands:
+                    # A coincidental two-line sum is weaker: flag for review only.
                     for x in (rows[i], rows[j]):
                         out.append(_finding("possible_split_receipt", x, k5cands[pair], pair / 100,
-                                            f"Two lines sum to K5 {k5cands[pair]} (${pair / 100:,.2f})."))
+                                            f"Two lines sum to K5 {k5cands[pair]} (${pair / 100:,.2f}).",
+                                            SEVERITY_LOW))
     return out
 
 
@@ -175,6 +188,7 @@ def _many_to_one_findings(ledger: pd.DataFrame) -> list[dict]:
         for row in contenders.itertuples(index=False):
             out.append({
                 "diagnostic": "many_to_one_competition",
+                "severity": SEVERITY_LOW,
                 "source_expense_row_id": row.source_expense_row_id,
                 "canonical_property_id": row.canonical_property_id,
                 "expense_amount": (round(row.expense_amount_cents / 100, 2)
@@ -187,12 +201,27 @@ def _many_to_one_findings(ledger: pd.DataFrame) -> list[dict]:
 
 
 def summarize_diagnostics(diagnostics: pd.DataFrame) -> pd.DataFrame:
-    """Counts and flagged-dollar totals per diagnostic, for the audit report."""
+    """Counts and flagged-dollar totals per (diagnostic, severity), for the report."""
+    cols = ["diagnostic", "severity", "rows", "expense_dollars"]
     if diagnostics.empty:
-        return pd.DataFrame(columns=["diagnostic", "rows", "expense_dollars"])
-    g = diagnostics.groupby("diagnostic")
+        return pd.DataFrame(columns=cols)
+    g = diagnostics.groupby(["diagnostic", "severity"])
     out = pd.DataFrame({
         "rows": g.size(),
         "expense_dollars": g["expense_amount"].sum().round(2),
     }).reset_index()
-    return out.sort_values("rows", ascending=False).reset_index(drop=True)
+    return out.sort_values(["severity", "rows"], ascending=[True, False]).reset_index(drop=True)
+
+
+def withheld_duplicate_ids(diagnostics: pd.DataFrame) -> set[str]:
+    """Source expense-row ids confident enough to withhold from canonical truth.
+
+    The ``high``-severity findings — group-sum split receipts, tax/rounding
+    matches, and refunds, all on extract-unique rows — would double-count an
+    existing K5 charge if appended. Returned ids are excluded by the canonical
+    builder; ``low``-severity findings stay advisory (review only).
+    """
+    if diagnostics.empty:
+        return set()
+    high = diagnostics[diagnostics["severity"] == SEVERITY_HIGH]
+    return set(high["source_expense_row_id"].astype(str))

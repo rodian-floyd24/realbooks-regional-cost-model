@@ -45,6 +45,7 @@ realbooks-regional-cost-model/
 │   ├── reconciliation/   # expense ↔ transaction dedup + duplicate diagnostics
 │   ├── estimation/       # canonical schema adapters + end-to-end estimate contract
 │   ├── taxonomy.py       # refine broad categories → service_type + labor/material
+│   ├── temporal.py       # deflate nominal amounts to constant dollars (CPI-U)
 │   ├── experiments/      # external-feature ablation, property/vendor/time holdout
 │   ├── pipelines/        # training-dataset builder (guarded)
 │   └── evaluation/, personalization/   # reserved for future layers
@@ -57,7 +58,7 @@ realbooks-regional-cost-model/
 │                         #   regenerable CSV tables under reports/tables/ are ignored
 ├── docs/                 # project brief, modeling plan, data dictionary,
 │                         #   external-data integration + expense-ingestion notes
-├── tests/                # 117 tests + sanitized reconciliation & estimation fixtures
+├── tests/                # 129 tests + sanitized reconciliation & estimation fixtures
 ├── pyproject.toml, requirements.txt
 ```
 
@@ -76,7 +77,7 @@ What is version-controlled vs. local:
 ```bash
 python -m venv .venv && source .venv/bin/activate
 pip install -e ".[dev]"          # or: pip install -r requirements.txt
-pytest -q                         # 117 tests (CI runs these on every push/PR)
+pytest -q                         # 129 tests (CI runs these on every push/PR)
 ```
 
 Reproduce the data pipeline (scripts are idempotent and ordered):
@@ -86,6 +87,7 @@ Reproduce the data pipeline (scripts are idempotent and ordered):
 python scripts/build_reference_priors.py            # Cost To Renovate 239 + 50 priors
 python scripts/collect_zillow_zhvi_fl.py            # ZHVI by ZIP + monthly series
 BLS_API_KEY=... python scripts/collect_bls_oews_fl_construction.py   # OEWS, resumable
+python scripts/collect_price_index.py               # BLS CPI-U monthly (temporal deflator)
 
 # Internal expense reports → reconciled canonical dataset
 python scripts/build_source_manifest.py             # SHA-256 of raw inputs (provenance)
@@ -145,15 +147,16 @@ property-, vendor-, and time-held-out validation. **Decision: paid sources
 |---|--:|--:|---|
 | `exact_existing` | 1 | $136.75 | enrich existing (independent date/vendor match) |
 | `probable_existing` | 4 | $5,649.77 | withheld for review (incl. the $5,500 well: report-fingerprint only) |
-| `unique_to_current_k5_extract` | 77 | $11,076.36 | appended once |
+| `unique_to_current_k5_extract` | 77 | $11,076.36 | appended, minus 44 withheld as duplicates |
 | `aggregate_only` | 2 | $1,168.76 | reconciliation only, excluded from training |
 | `unresolved` | 4 | $493.52 | excluded |
 
-Canonical dataset: **1,169 → 1,246** rows (multi-year 2022–2023); **1 confirmed
-duplicate prevented** ($136.75 enriched, not re-added). A report-level amount
-fingerprint is no longer treated as confirming on its own, so property+amount
-matches without an independent date/vendor signal (incl. the $5,500 Aqua-Pro
-well) are held for review rather than auto-absorbed. See
+Canonical dataset: **1,169 → 1,202** rows (multi-year 2022–2023). One exact
+duplicate is enriched in place ($136.75, not re-added); fingerprint-only matches
+(incl. the $5,500 Aqua-Pro well) are held for review; and **44 extract-unique
+rows are withheld** by the duplicate diagnostics as non-exact duplicates of
+existing K5 charges (group-sum split receipts + a tax/rounding match), so only 33
+of the 77 extract-unique rows are appended as new truth. See
 [docs/expense_report_ingestion.md](docs/expense_report_ingestion.md).
 
 ---
@@ -167,6 +170,9 @@ well) are held for review rather than auto-absorbed. See
 | [docs/data_dictionary.md](docs/data_dictionary.md) | Canonical transaction field definitions |
 | [docs/external_data_integration.md](docs/external_data_integration.md) | Cost To Renovate / BLS / ZHVI integration, guards, ablation, paid-source gate |
 | [docs/expense_report_ingestion.md](docs/expense_report_ingestion.md) | PDF parsing, geocoding, reconciliation, lineage |
+| [docs/estimate_contract.md](docs/estimate_contract.md) | End-to-end `location + service → estimate + range + credibility` contract |
+| [docs/service_taxonomy.md](docs/service_taxonomy.md) | Refining broad categories into `service_type` + labor/material/job-size |
+| [docs/temporal_normalization.md](docs/temporal_normalization.md) | CPI-U deflator: nominal → constant dollars at the modeling layer |
 
 ---
 
@@ -178,16 +184,22 @@ contrast is limited by the data, not only the features.
 
 **Done since the review:** duplicate diagnostics beyond exact property+amount
 (tax/rounding, split receipts, refunds, many-to-one — see the reconciliation
-report and [diagnostics.py](src/realbooks_cost_model/reconciliation/diagnostics.py))
-and a service-taxonomy refactor that splits the broad `repairs_maintenance` /
-`contractor_labor` categories into finer `service_type` + labor/material cohorts
-([docs/service_taxonomy.md](docs/service_taxonomy.md)).
+report and [diagnostics.py](src/realbooks_cost_model/reconciliation/diagnostics.py)),
+now **acted on** — high-confidence duplicates are withheld from the canonical
+dataset, not just flagged; a service-taxonomy refactor that splits the broad
+`repairs_maintenance` / `contractor_labor` categories into finer `service_type` +
+labor/material cohorts ([docs/service_taxonomy.md](docs/service_taxonomy.md)); and
+quantity/unit ingestion through the canonical schema (room/system reserved) so the
+taxonomy's structured dimensions flow end-to-end; and temporal normalization of
+2022/2023 nominal costs to constant dollars via a governed BLS CPI-U deflator
+([docs/temporal_normalization.md](docs/temporal_normalization.md), opt-in at the
+modeling layer).
 
 Prioritized next steps:
 
-1. **Act on the diagnostics:** withhold (not just flag) split-receipt and
-   tax/rounding duplicates from the canonical truth, and add quantity/unit/room
-   to ingestion so the taxonomy's reserved dimensions become active inputs.
-2. **Temporal normalization** of 2022/2023 nominal costs at the modeling layer.
-3. **More geographically diverse transactions** to make the geography experiment
+1. **More geographically diverse transactions** to make the geography experiment
    conclusive; revisit paid sources only if a free feature then earns promotion.
+2. **Populate room/system** at ingestion (no source carries them yet) so those
+   reserved dimensions become active inputs.
+3. **A construction-specific deflator** (PPI inputs to construction) as an
+   alternative to economy-wide CPI-U, once a longer transaction history exists.

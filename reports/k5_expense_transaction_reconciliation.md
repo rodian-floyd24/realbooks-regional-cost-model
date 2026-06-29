@@ -30,9 +30,10 @@ Parsed expense rows: **88**, totaling **$18,525.16** (14 Expensify reports). Eac
 ## Canonical dataset impact (multi-year)
 
 - Canonical rows before: **1169** (K5 base).
-- Canonical rows after: **1246** (= 1169 + 77 extract-unique).
+- Canonical rows after: **1202** (= 1169 + 33 appended; 44 extract-unique rows withheld as high-confidence duplicates).
 - Existing K5 transactions enriched: **1**.
-- Transactions unique to current extract (appended): **77**.
+- Transactions unique to current extract (appended): **33**.
+- Extract-unique rows withheld as duplicates (high-severity diagnostics): **44**.
 
 ## Counts and dollars by year (report before modeling)
 
@@ -68,12 +69,13 @@ Parsed expense rows: **88**, totaling **$18,525.16** (14 Expensify reports). Eac
 
 ## Duplicate diagnostics (beyond exact matches)
 
-Advisory scan of the extract-unique rows for NON-exact duplicates of existing K5 charges — tax/rounding, split receipts, refunds, and many-to-one. These flag rows for review before they are trusted as new truth; they do **not** change the classification above. Group-sum split matches are strong signal; pairwise sums are weaker and may be coincidental — each carries its own evidence string in the diagnostics CSV.
+Scan of the extract-unique rows for NON-exact duplicates of existing K5 charges — tax/rounding, split receipts, refunds, and many-to-one. **High**-severity findings (group-sum split receipts, tax/rounding, refunds) are **withheld from the canonical dataset** above as double-counts; **low**-severity findings (coincidence-prone pairwise sums, many-to-one contention) are flagged for review only. Each finding carries its own evidence string in the diagnostics CSV.
 
-| diagnostic                         |   rows |   expense_dollars |
-|:-----------------------------------|-------:|------------------:|
-| possible_split_receipt             |     48 |           5626.92 |
-| possible_tax_or_rounding_duplicate |      1 |             28.69 |
+| diagnostic                         | severity   |   rows |   expense_dollars |
+|:-----------------------------------|:-----------|-------:|------------------:|
+| possible_split_receipt             | high       |     44 |           4967.1  |
+| possible_tax_or_rounding_duplicate | high       |      1 |             28.69 |
+| possible_split_receipt             | low        |      4 |            659.82 |
 
 ## Match coverage by report
 

@@ -56,6 +56,8 @@ class CanonicalTransaction(BaseModel):
     unit: str | None = None
     unit_cost: float | None = None
     property_type: str | None = None
+    room: str | None = None
+    system: str | None = None
 
     source_type: str | None = None
     source_name: str | None = None
@@ -75,7 +77,7 @@ COLUMN_CROSSWALK: dict[str, dict[str, str]] = {
         "metro_area": "metro_area", "transaction_date": "transaction_date",
         "project_id": "project_id", "property_id": "property_id",
         "vendor_id": "vendor", "cost_unit": "unit", "property_type": "property_type",
-        "source_type": "source_type",
+        "room": "room", "system": "system", "source_type": "source_type",
     },
     "modeling_dataset": {
         "record_id": "transaction_id", "observed_cost": "amount",
@@ -83,6 +85,7 @@ COLUMN_CROSSWALK: dict[str, dict[str, str]] = {
         "zip_code": "zip_code", "county": "county", "state": "state",
         "project_date": "transaction_date", "project_id": "project_id",
         "quantity": "quantity", "unit_type": "unit", "unit_cost": "unit_cost",
+        "room": "room", "system": "system",
         "source_type": "source_type", "source_name": "source_name",
         "credibility_score": "credibility_score", "validation_status": "validation_status",
     },
@@ -92,7 +95,8 @@ COLUMN_CROSSWALK: dict[str, dict[str, str]] = {
         "state": "state", "county": "county", "zip_code": "zip_code",
         "metro_area": "metro_area", "transaction_date": "transaction_date",
         "project_id": "project_id", "property_id": "property_id",
-        "vendor": "vendor", "quantity": "quantity", "source_type": "source_type",
+        "vendor": "vendor", "quantity": "quantity", "unit": "unit",
+        "room": "room", "system": "system", "source_type": "source_type",
         "source_name": "source_name", "validation_status": "validation_status",
     },
     "canonical_dataset": {
@@ -101,7 +105,8 @@ COLUMN_CROSSWALK: dict[str, dict[str, str]] = {
         "state": "state", "county": "county", "zip_code": "zip_code",
         "metro_area": "metro_area", "transaction_date": "transaction_date",
         "project_id": "project_id", "property_id": "property_id",
-        "vendor_id": "vendor", "source_type": "source_type",
+        "vendor_id": "vendor", "cost_unit": "unit", "quantity": "quantity",
+        "room": "room", "system": "system", "source_type": "source_type",
     },
 }
 
@@ -118,4 +123,8 @@ def normalize_transactions(df: pd.DataFrame, source: str) -> pd.DataFrame:
             out[col] = None
     out = out[CANONICAL_COLUMNS]
     out["amount"] = pd.to_numeric(out["amount"], errors="coerce")
+    out["quantity"] = pd.to_numeric(out["quantity"], errors="coerce")
+    # Derive per-unit cost where a positive quantity is present and none was given.
+    derived_unit_cost = out["amount"] / out["quantity"].where(out["quantity"] > 0)
+    out["unit_cost"] = pd.to_numeric(out["unit_cost"], errors="coerce").fillna(derived_unit_cost)
     return out

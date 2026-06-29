@@ -14,6 +14,7 @@ import pandas as pd
 from realbooks_cost_model.reconciliation.diagnostics import (
     diagnose_duplicates,
     summarize_diagnostics,
+    withheld_duplicate_ids,
 )
 from realbooks_cost_model.reconciliation.expense_reconciliation import (
     STATUS_AGGREGATE,
@@ -67,6 +68,8 @@ def _render_report(ledger: pd.DataFrame, k5: pd.DataFrame, canon: pd.DataFrame,
 
     enriched = ledger.loc[ledger.match_status == STATUS_EXACT, "matched_k5_transaction_id"].nunique()
     new_rows = int((ledger.match_status == STATUS_NEW).sum())
+    appended = len(canon) - len(k5)            # extract-unique rows actually kept
+    withheld = new_rows - appended             # withheld as high-confidence duplicates
     n_exact = int(by.loc[STATUS_EXACT, "rows"])
     n_probable = int(by.loc[STATUS_PROBABLE, "rows"])
     exact_d, prob_d = _dollars(ledger, STATUS_EXACT), _dollars(ledger, STATUS_PROBABLE)
@@ -121,9 +124,11 @@ def _render_report(ledger: pd.DataFrame, k5: pd.DataFrame, canon: pd.DataFrame,
         "## Canonical dataset impact (multi-year)",
         "",
         f"- Canonical rows before: **{len(k5)}** (K5 base).",
-        f"- Canonical rows after: **{len(canon)}** (= {len(k5)} + {new_rows} extract-unique).",
+        f"- Canonical rows after: **{len(canon)}** (= {len(k5)} + {appended} appended; "
+        f"{withheld} extract-unique rows withheld as high-confidence duplicates).",
         f"- Existing K5 transactions enriched: **{enriched}**.",
-        f"- Transactions unique to current extract (appended): **{new_rows}**.",
+        f"- Transactions unique to current extract (appended): **{appended}**.",
+        f"- Extract-unique rows withheld as duplicates (high-severity diagnostics): **{withheld}**.",
         "",
         "## Counts and dollars by year (report before modeling)",
         "",
@@ -147,12 +152,13 @@ def _render_report(ledger: pd.DataFrame, k5: pd.DataFrame, canon: pd.DataFrame,
         "",
         "## Duplicate diagnostics (beyond exact matches)",
         "",
-        "Advisory scan of the extract-unique rows for NON-exact duplicates of "
-        "existing K5 charges — tax/rounding, split receipts, refunds, and "
-        "many-to-one. These flag rows for review before they are trusted as new "
-        "truth; they do **not** change the classification above. Group-sum split "
-        "matches are strong signal; pairwise sums are weaker and may be "
-        "coincidental — each carries its own evidence string in the diagnostics CSV.",
+        "Scan of the extract-unique rows for NON-exact duplicates of existing K5 "
+        "charges — tax/rounding, split receipts, refunds, and many-to-one. "
+        "**High**-severity findings (group-sum split receipts, tax/rounding, "
+        "refunds) are **withheld from the canonical dataset** above as "
+        "double-counts; **low**-severity findings (coincidence-prone pairwise "
+        "sums, many-to-one contention) are flagged for review only. Each finding "
+        "carries its own evidence string in the diagnostics CSV.",
         "",
         (diag_summary.to_markdown(index=False) if len(diag_summary)
          else "_No duplicate diagnostics flagged._"),
@@ -176,8 +182,9 @@ def main() -> None:
 
     ledger = build_reconciliation_ledger(k5, expense, crosswalk)
     assert len(ledger) == len(expense), "every expense row must appear once in the ledger"
-    canonical = build_canonical_transactions(k5, expense, ledger)
     diagnostics = diagnose_duplicates(k5, expense, crosswalk, ledger)
+    withheld = withheld_duplicate_ids(diagnostics)
+    canonical = build_canonical_transactions(k5, expense, ledger, withheld_row_ids=withheld)
 
     ledger.to_csv(LEDGER_PATH, index=False)
     canonical.to_csv(CANON_PATH, index=False)
@@ -188,7 +195,8 @@ def main() -> None:
 
     print(ledger["match_status"].value_counts().to_string())
     print(f"\nLedger      -> {LEDGER_PATH} ({len(ledger)} rows)")
-    print(f"Canonical   -> {CANON_PATH} ({len(k5)} -> {len(canonical)} rows)")
+    print(f"Canonical   -> {CANON_PATH} ({len(k5)} -> {len(canonical)} rows, "
+          f"{len(withheld)} duplicates withheld)")
     print(f"Diagnostics -> {DIAGNOSTICS_PATH} ({len(diagnostics)} flagged)")
     print(f"Report      -> {REPORT_PATH}")
 
