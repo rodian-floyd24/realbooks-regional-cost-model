@@ -92,9 +92,9 @@ docs/**/*.log
 .vscode/
 .idea/
 
-# Model artifacts
-models/
-artifacts/
+# Model artifacts (root-level only; do NOT ignore the src/.../models package)
+/models/
+/artifacts/
 
 # Test, type-check, and coverage outputs
 .pytest_cache/
