@@ -6,6 +6,7 @@ from pydantic import ValidationError
 
 from realbooks_cost_model.data.loaders import load_transactions_csv
 from realbooks_cost_model.data.schema import RehabTransaction
+from realbooks_cost_model.external.source_catalog import assert_records_respect_catalog
 from realbooks_cost_model.features.build_features import add_region_id, basic_cleaning
 
 
@@ -17,7 +18,14 @@ def build_training_dataframe(raw_df: pd.DataFrame) -> pd.DataFrame:
     1. Apply conservative cleaning.
     2. Validate rows against the provisional transaction schema.
     3. Add static `region_id`.
+    4. If rows carry external-source provenance (a ``cost_role`` column),
+       enforce the scope-first guardrail so non-observed roles (parcels, BLS
+       wages/indices, benchmarks, market context, taxonomy) can never enter the
+       training targets. Legacy receipt rows without a ``cost_role`` column are
+       treated as observed transactions and pass unchanged.
     """
+    _guard_training_targets(raw_df)
+
     cleaned = basic_cleaning(raw_df)
     validated = _validate_transactions(cleaned)
 
@@ -58,6 +66,20 @@ def _validate_transactions(df: pd.DataFrame) -> pd.DataFrame:
         records.append(transaction.model_dump())
 
     return pd.DataFrame.from_records(records)
+
+
+def _guard_training_targets(df: pd.DataFrame) -> None:
+    """Reject ineligible cost roles when provenance is attached.
+
+    No-op for legacy receipt datasets that have no ``cost_role`` column.
+    """
+    if "cost_role" not in df.columns:
+        return
+    records = [
+        {key: _empty_to_none(value) for key, value in row.items()}
+        for row in df.to_dict(orient="records")
+    ]
+    assert_records_respect_catalog(records)
 
 
 def _empty_to_none(value: Any) -> Any:

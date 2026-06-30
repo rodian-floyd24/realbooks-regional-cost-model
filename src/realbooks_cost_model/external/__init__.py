@@ -28,6 +28,37 @@ from realbooks_cost_model.external.state_variance import (
     central_benchmark_price,
     summarize_state_benchmark_variance,
 )
+from realbooks_cost_model.external.source_provenance import (
+    CostRole,
+    IngestionWave,
+    SourceType,
+    TrainingEligibility,
+    assert_no_ineligible_training_targets,
+    infer_training_eligibility,
+    is_observed_cost_role,
+    may_enter_feature_matrix,
+    may_enter_training_targets,
+    requires_bias_adjustment,
+)
+from realbooks_cost_model.external.source_catalog import (
+    CandidateSource,
+    assert_promotion_recorded,
+    assert_records_respect_catalog,
+    catalog_source_eligibility,
+    get_candidate_sources,
+    get_sources_by_cost_role,
+    get_sources_by_wave,
+    get_training_eligible_sources,
+    promoted_source_ids,
+    validate_source_catalog,
+)
+from realbooks_cost_model.external.temporal_normalization import (
+    GENERIC_MATERIAL_GROUP,
+    MATERIAL_GROUPS,
+    compute_ppi_adjustment_factor,
+    infer_material_group_from_category_or_description,
+    normalize_cost_to_reference_period,
+)
 
 __all__ = [
     "ANGIES_LIST_MANUAL_COLLECTION_COLUMNS",
@@ -44,4 +75,30 @@ __all__ = [
     "StateBenchmarkVariance",
     "central_benchmark_price",
     "summarize_state_benchmark_variance",
+    # Scope-first external data-source strategy layer.
+    "CostRole",
+    "IngestionWave",
+    "SourceType",
+    "TrainingEligibility",
+    "assert_no_ineligible_training_targets",
+    "infer_training_eligibility",
+    "is_observed_cost_role",
+    "may_enter_feature_matrix",
+    "may_enter_training_targets",
+    "requires_bias_adjustment",
+    "CandidateSource",
+    "assert_promotion_recorded",
+    "assert_records_respect_catalog",
+    "catalog_source_eligibility",
+    "get_candidate_sources",
+    "get_sources_by_cost_role",
+    "get_sources_by_wave",
+    "get_training_eligible_sources",
+    "promoted_source_ids",
+    "validate_source_catalog",
+    "GENERIC_MATERIAL_GROUP",
+    "MATERIAL_GROUPS",
+    "compute_ppi_adjustment_factor",
+    "infer_material_group_from_category_or_description",
+    "normalize_cost_to_reference_period",
 ]
