@@ -96,7 +96,9 @@ python -m compileall src tests
 ```bash
 streamlit run app/demo_streamlit_app.py     # K5-only demo UI
 python examples/demo_realbooks_mvp_estimator.py
-python scripts/estimate_k5_cost.py --service-category repairs_maintenance --zip-code 34231
+python scripts/estimate_k5_cost.py \
+  --input data/processed/k5_2023_historical_transactions_cleaned.csv \
+  --service-category repairs_maintenance --zip-code 34231
 ```
 
 The demo requires the cleaned K5 dataset at
