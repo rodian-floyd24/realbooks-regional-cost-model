@@ -39,6 +39,13 @@ BUILT_PROVISIONAL = "built_provisional"
 UNAVAILABLE = "unavailable"
 RESEARCH_ONLY = "research_only"
 WEAK_PROXY = "available_weak_proxy"
+LOAD_BEARING = "LOAD_BEARING"
+NON_LOAD_BEARING = "NON_LOAD_BEARING"
+
+# REVIEW: require real within-scope variation in at least 3 scope cells. A single
+# accidental off-year or sparse category cannot make a sourced index load-bearing.
+INFORMATIVENESS_VARIANCE_FLOOR = 1e-8
+INFORMATIVENESS_MIN_GROUPS = 3
 
 ADMIN_LOCATION_SOURCE = "administrative location (ZIP/county/CBSA/state)"
 
@@ -81,6 +88,11 @@ class MechanismProfile:
     feature_column: str | None
     missingness_pct: float | None
     notes: str
+    information_status: str | None = None
+    informative_group_count: int | None = None
+    overall_distinct_values: int | None = None
+    overall_variance: float | None = None
+    variance_floor: float | None = None
 
     def to_dict(self) -> dict:
         return {
@@ -91,8 +103,79 @@ class MechanismProfile:
             "freshness": self.freshness,
             "feature_column": self.feature_column or "",
             "missingness_pct": (round(self.missingness_pct, 2) if self.missingness_pct is not None else None),
+            "information_status": self.information_status or "",
+            "informative_group_count": self.informative_group_count,
+            "overall_distinct_values": self.overall_distinct_values,
+            "overall_variance": (
+                round(self.overall_variance, 10) if self.overall_variance is not None else None
+            ),
+            "variance_floor": self.variance_floor,
             "notes": self.notes,
         }
+
+
+@dataclass
+class InformativenessResult:
+    feature_column: str
+    information_status: str
+    informative_group_count: int
+    overall_distinct_values: int
+    overall_variance: float
+    variance_floor: float
+    group_col: str
+
+
+def classify_index_informativeness(
+    df: pd.DataFrame,
+    feature_column: str,
+    *,
+    group_col: str = s1.CATEGORY_KEY,
+    variance_floor: float = INFORMATIVENESS_VARIANCE_FLOOR,
+    min_informative_groups: int = INFORMATIVENESS_MIN_GROUPS,
+) -> InformativenessResult:
+    """Classify whether a sourced index carries enough within-scope signal.
+
+    Sourced does not mean informative. An index is load-bearing only if it clears
+    a within-group variance floor in at least ``min_informative_groups`` scope
+    cells. This prevents constant/provisional columns from being used as
+    mechanism evidence merely because they have provenance.
+    """
+    if feature_column not in df.columns:
+        raise KeyError(feature_column)
+    if group_col not in df.columns:
+        raise KeyError(group_col)
+    series = pd.to_numeric(df[feature_column], errors="coerce")
+    overall_variance = float(series.var(skipna=True)) if series.notna().any() else 0.0
+    distinct = int(series.nunique(dropna=True))
+    informative = 0
+    for _, group in df.assign(_feature=series).dropna(subset=["_feature"]).groupby(group_col):
+        values = group["_feature"].astype(float)
+        variance = float(values.var()) if len(values) > 1 else 0.0
+        if variance > variance_floor:
+            informative += 1
+    status = LOAD_BEARING if informative >= min_informative_groups else NON_LOAD_BEARING
+    return InformativenessResult(
+        feature_column=feature_column,
+        information_status=status,
+        informative_group_count=informative,
+        overall_distinct_values=distinct,
+        overall_variance=overall_variance,
+        variance_floor=variance_floor,
+        group_col=group_col,
+    )
+
+
+def annotate_informativeness(enriched: pd.DataFrame, profiles: list[MechanismProfile]) -> None:
+    """Populate information-status fields on built mechanism profiles in place."""
+    for profile in profiles:
+        if profile.build_status not in (BUILT, BUILT_PROVISIONAL) or not profile.feature_column:
+            continue
+        result = classify_index_informativeness(enriched, profile.feature_column)
+        profile.information_status = result.information_status
+        profile.informative_group_count = result.informative_group_count
+        profile.overall_distinct_values = result.overall_distinct_values
+        profile.overall_variance = result.overall_variance
+        profile.variance_floor = result.variance_floor
 
 
 # ---------------------------------------------------------------------------
@@ -272,6 +355,7 @@ def build_geography_mechanisms(df: pd.DataFrame) -> MechanismRegistry:
     enriched["demand_pressure_index"] = demand
 
     profiles = [p_labor, p_material, p_demand, *_unavailable_profiles()]
+    annotate_informativeness(enriched, profiles)
     warnings = [
         f"{p.name}: {p.build_status}" for p in profiles if p.build_status in (UNAVAILABLE, RESEARCH_ONLY)
     ]
@@ -291,7 +375,16 @@ def write_stage5_report(registry: MechanismRegistry, output_dir: str | Path) -> 
     registry.profile_table.to_csv(table_path, index=False)
 
     pt = registry.profile_table
-    cols = ["mechanism", "build_status", "source", "resolution", "freshness", "missingness_pct"]
+    cols = [
+        "mechanism",
+        "build_status",
+        "information_status",
+        "informative_group_count",
+        "source",
+        "resolution",
+        "freshness",
+        "missingness_pct",
+    ]
     lines = ["| " + " | ".join(cols) + " |", "| " + " | ".join("---" for _ in cols) + " |"]
     for _, r in pt.iterrows():
         lines.append("| " + " | ".join(str(r[c]) for c in cols) + " |")
@@ -314,6 +407,9 @@ No empty scientific-looking columns; nothing backfilled with admin labels.
 ## Guarantees
 
 - `labor_cost_index` and `material_cost_index` are built, sourced, and provenance-stamped.
+- Built index columns are classified as `LOAD_BEARING` or `NON_LOAD_BEARING`
+  using within-scope variance evidence; sourced-and-wired is not treated as
+  informative by default.
 - No built mechanism column equals administrative location (asserted: each is a
   numeric, non-admin-sourced index; labor varies within county by trade).
 - `permit_cost` and `permit_friction` are DISTINCT symbols; friction is research-only
