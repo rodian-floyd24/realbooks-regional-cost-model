@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+import subprocess
 import sys
 from typing import Any
 
@@ -33,11 +34,13 @@ for path in (PROJECT_ROOT, SRC_ROOT):
         sys.path.insert(0, str(path))
 
 from realbooks_cost_model.geo.zones import assign_provisional_region_zone  # noqa: E402
+from realbooks_cost_model.external.florida_multi_metro.source_registry import get_sources  # noqa: E402
 from realbooks_cost_model.modeling.grouped_estimator import GroupedMedianEstimator  # noqa: E402
 from realbooks_cost_model.reporting.demo_formatter import (  # noqa: E402
     format_currency,
     format_estimator_result,
 )
+from realbooks_cost_model.taxonomy.rehab_taxonomy import CATEGORY_TO_SYSTEM_GROUP  # noqa: E402
 
 # K5/Florida MVP market configuration. Defined locally so this app does not
 # depend on any synthetic-demo module.
@@ -49,6 +52,39 @@ DATA_SETUP_HINT = (
     "k5_2023_historical_transactions_cleaned.csv`. Generate it with "
     "`python scripts/prepare_k5_historical_transactions.py` (only CSV files under "
     "`data/processed/` are accepted)."
+)
+CURRENT_BRANCH_FALLBACK = "feat/florida-multi-metro-support"
+CURRENT_VALIDATION_RESULT = "1043 passed, 8 skipped, 68 warnings"
+FLORIDA_SUPPORT_GATE = (
+    "3 metros, 150 qualifying residential rehab-like permit benchmarks, "
+    "30 per metro, 5 scopes, and 12 months coverage"
+)
+MODEL_STATUS_ROWS = (
+    {
+        "Area": "Primary conservative method",
+        "Current state": "service_category_median remains strongest defensible baseline",
+        "Evidence": "Grouped property MAE about $440.83",
+    },
+    {
+        "Area": "Credibility-weighted geography",
+        "Current state": "Useful diagnostic/fallback, not promoted as more accurate",
+        "Evidence": "Grouped MAE about $452.03; repeated-split lift inconclusive",
+    },
+    {
+        "Area": "LightGBM primary model",
+        "Current state": "Not promoted",
+        "Evidence": "Hard-split MASE improvement -2.67%; 0/4 hard splits improved",
+    },
+    {
+        "Area": "Florida multi-metro support",
+        "Current state": "Governed scaffold complete; data support not complete",
+        "Evidence": "All six sources are non-training; committed fixtures do not meet support gate",
+    },
+    {
+        "Area": "Taxonomy control",
+        "Current state": "Controlled rollups required before new items become model targets",
+        "Evidence": "Raw labels preserved for audit; model defaults to controlled_category",
+    },
 )
 
 
@@ -183,16 +219,17 @@ def build_data_scenarios(observations: pd.DataFrame, count: int = 3) -> list[tup
 # ----------------------------------------------------------------------------
 def main() -> None:
     """Render the Aaron-facing K5 demo UI."""
-    st.set_page_config(page_title="RealBooks — Aaron's K5 Demo", layout="centered")
-    st.title("RealBooks Regional Cost Model — Aaron's K5 Demo")
+    st.set_page_config(page_title="RealBooks — Current Model State", layout="wide")
+    st.title("RealBooks Regional Cost Model — Current State")
     st.write(
-        "Explainable rehab-cost estimates built **only** from your K5 2023 transaction "
-        "history — with support count, fallback path, credibility weight, and warnings."
+        "Explainable rehab-cost estimates built from Aaron's K5 2023 transaction "
+        "history, with the current validation status, Florida multi-metro scaffold, "
+        "and rehab taxonomy controls shown alongside the estimator."
     )
     st.warning(
-        "Auditable MVP demo, not production forecasting software. Sarasota pricing zones "
-        "are provisional until geography improves holdout validation, and credibility "
-        "weights are engineering priors, not validated estimates."
+        "Auditable MVP demo, not production forecasting software. The service-category "
+        "baseline remains the strongest defensible method; geography and external public "
+        "sources are provisional context/benchmark inputs until they clear validation gates."
     )
 
     _initialize_state()
@@ -212,6 +249,7 @@ def main() -> None:
     observations = build_observations(df)
     categories = sorted(observations["item_category"].dropna().astype(str).unique())
 
+    _render_current_state_dashboard(df)
     _render_data_overview(df)
     _render_scenario_buttons(observations)
 
@@ -248,6 +286,9 @@ def _initialize_state() -> None:
 
 def _render_sidebar() -> str:
     st.sidebar.header("Demo settings")
+    git_state = _current_git_state()
+    st.sidebar.caption(f"Branch: `{git_state['branch']}` · Commit: `{git_state['commit']}`")
+    st.sidebar.caption(f"Validation: {CURRENT_VALIDATION_RESULT}")
     st.sidebar.caption("Source: Aaron's K5 2023 transactions. No synthetic data is used.")
     with st.sidebar.expander("Advanced data source"):
         return st.text_input(
@@ -255,6 +296,54 @@ def _render_sidebar() -> str:
             value=DEFAULT_K5_PROCESSED_PATH,
             key="k5_processed_csv_path",
             help="Only CSV files under data/processed/ are allowed.",
+        )
+
+
+def _render_current_state_dashboard(df: pd.DataFrame) -> None:
+    summary = summarize_k5_data(df)
+    st.subheader("Current repo state")
+    status_columns = st.columns(4)
+    status_columns[0].metric("K5 rows", f"{summary['transactions']:,}")
+    status_columns[1].metric("Full test suite", CURRENT_VALIDATION_RESULT.split(",")[0])
+    status_columns[2].metric("Primary method", "Category baseline")
+    status_columns[3].metric("FL source support", "Scaffolded")
+
+    tabs = st.tabs(["Model status", "Florida sources", "Taxonomy controls"])
+    with tabs[0]:
+        st.table(pd.DataFrame(MODEL_STATUS_ROWS))
+        st.caption(
+            "No geographic zone, LightGBM model, or external benchmark source is currently "
+            "promoted above the conservative service-category baseline."
+        )
+
+    with tabs[1]:
+        sources = pd.DataFrame(
+            [
+                {
+                    "Source": source.source_id,
+                    "Role": source.cost_role.value,
+                    "Fetch": source.fetch_status.value,
+                    "Training label": "No",
+                    "Support status": "not_started",
+                }
+                for source in get_sources()
+            ]
+        )
+        st.table(sources)
+        st.caption(f"Minimum support gate before promotion: {FLORIDA_SUPPORT_GATE}.")
+
+    with tabs[2]:
+        st.markdown(
+            """
+Raw permit scopes, receipt descriptions, vendor text, and cost-guide labels are preserved for audit, but they do **not** become unlimited model targets.
+
+Required rollup: `system_group -> controlled_category -> controlled_subcategory -> item_label`
+            """
+        )
+        st.table(_controlled_category_table())
+        st.caption(
+            "Default model target is controlled_category. Subcategories require support; "
+            "raw item labels require explicit whitelist promotion and repeated support."
         )
 
 
@@ -325,7 +414,7 @@ def _render_explainers() -> None:
 
 
 def _render_three_tier_model() -> None:
-    with st.expander("Three-Tier Model"):
+    with st.expander("Three-Tier Model / Current Baseline"):
         st.markdown(
             """
 **Level 1: Seed Data**
@@ -343,17 +432,23 @@ Future investor-specific adjustment layer. Personalization should wait until the
 **Credibility Transition**
 
 The credibility transition determines when live transaction evidence is strong enough to outweigh seed or fallback assumptions.
+
+**Current decision**
+
+The service-category median remains the conservative primary baseline. The credibility-weighted and geography-aware layers are useful because they expose support count, fallback path, and warnings, but they have not proven better out-of-sample accuracy yet.
             """
         )
 
 
 def _render_geographic_validation() -> None:
-    with st.expander("Geographic Validation"):
+    with st.expander("Geographic / Model Validation"):
         st.markdown(
             """
 Current Sarasota zones are provisional. ZIP/county/CBSA relationships are being validated, and sparse ZIPs can inherit from broader or nearby credible geography.
 
 Geography should only be promoted if it improves holdout validation over the Service-Category Baseline. Current validation indicates the service-category baseline remains the strongest primary method, with geography best treated as a support-aware fallback and diagnostic feature.
+
+The Stage 4 LightGBM primary model did not promote: it was worse than the Stage 3 baseline across hard splits, with average hard-split MASE improvement of -2.67%.
             """
         )
 
@@ -388,6 +483,10 @@ Recommendation: Recommended for current MVP.
 Pros: More flexible after sufficient data volume and could discover cost-similar regions.
 
 Cons: Premature with sparse transaction support, harder to explain, risk of unstable clusters, and should wait until the baseline and validation framework are stronger.
+
+**Immediate next branch**
+
+`feat/florida-municipal-permit-fixtures`: add small permitted fixture samples and additional municipal permit adapters, then run the support gate. All source labels must map into the controlled rehab taxonomy instead of creating one-off model categories.
             """
         )
 
@@ -484,6 +583,48 @@ def _load_geographic_recommendation(recommendations_path: Path) -> str:
         return "Service-category baseline remains strongest; provisional zones need review before promotion."
 
     return default
+
+
+def _current_git_state() -> dict[str, str]:
+    """Return the local branch/commit for display, with safe fallbacks."""
+
+    return {
+        "branch": _run_git_value(["rev-parse", "--abbrev-ref", "HEAD"], CURRENT_BRANCH_FALLBACK),
+        "commit": _run_git_value(["rev-parse", "--short", "HEAD"], "unknown"),
+    }
+
+
+def _run_git_value(args: list[str], fallback: str) -> str:
+    try:
+        result = subprocess.run(
+            ["git", *args],
+            cwd=PROJECT_ROOT,
+            check=True,
+            capture_output=True,
+            text=True,
+            timeout=2,
+        )
+    except (OSError, subprocess.CalledProcessError, subprocess.TimeoutExpired):
+        return fallback
+    return result.stdout.strip() or fallback
+
+
+def _controlled_category_table() -> pd.DataFrame:
+    rows = [
+        {
+            "System group": system_group,
+            "Controlled categories": ", ".join(categories),
+        }
+        for system_group, categories in _categories_by_system_group().items()
+    ]
+    return pd.DataFrame(rows)
+
+
+def _categories_by_system_group() -> dict[str, list[str]]:
+    grouped: dict[str, list[str]] = {}
+    for category, system_group in sorted(CATEGORY_TO_SYSTEM_GROUP.items()):
+        grouped.setdefault(system_group, []).append(category)
+    return dict(sorted(grouped.items()))
 
 
 if __name__ == "__main__":

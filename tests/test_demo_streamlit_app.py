@@ -18,6 +18,8 @@ get_k5_service_categories = demo_streamlit_app.get_k5_service_categories
 load_k5_raw = demo_streamlit_app.load_k5_raw
 build_observations = demo_streamlit_app.build_observations
 build_data_scenarios = demo_streamlit_app.build_data_scenarios
+controlled_category_table = demo_streamlit_app._controlled_category_table
+current_git_state = demo_streamlit_app._current_git_state
 
 
 def _k5_data_available() -> bool:
@@ -35,6 +37,17 @@ def test_synthetic_data_path_is_removed():
     assert not hasattr(demo_streamlit_app, "estimate_demo_query")
     assert not hasattr(demo_streamlit_app, "SYNTHETIC_MODE")
     assert not hasattr(demo_streamlit_app, "DATA_SOURCE_OPTIONS")
+
+
+def test_current_state_helpers_expose_taxonomy_and_git_state():
+    category_table = controlled_category_table()
+    assert {"System group", "Controlled categories"} <= set(category_table.columns)
+    assert category_table["Controlled categories"].str.contains("roofing").any()
+    assert category_table["Controlled categories"].str.contains("other_review").any()
+
+    git_state = current_git_state()
+    assert git_state["branch"]
+    assert git_state["commit"]
 
 
 def test_missing_k5_processed_file_returns_none_without_fallback():
