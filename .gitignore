@@ -92,9 +92,11 @@ docs/**/*.log
 .vscode/
 .idea/
 
-# Model artifacts
-models/
-artifacts/
+# Model artifacts (root-level output dirs ONLY — anchored so the src package
+# `src/realbooks_cost_model/models/` is never swallowed again; see ADR / memory
+# "models package gitignore gotcha").
+/models/
+/artifacts/
 
 # Test, type-check, and coverage outputs
 .pytest_cache/
