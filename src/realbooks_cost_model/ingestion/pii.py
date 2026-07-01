@@ -35,11 +35,11 @@ _LAST4_RE = re.compile(
 )
 # Auth / approval / reference codes.
 _AUTH_RE = re.compile(
-    r"(?ix)\b(?:auth(?:orization)?|approval|appr|ref(?:erence)?)\s*(?:code|no\.?|#|:)?\s*[:#]?\s*([a-z0-9]{4,12})\b"
+    r"(?ix)\b(?:auth(?:orization)?|approval|appr|ref(?:erence)?)\s*(?:code|no\.?|\#|:)?\s*[:#]?\s*([a-z0-9]{4,12})\b"
 )
 # Routing/account numbers labelled as such.
 _ACCT_RE = re.compile(
-    r"(?ix)\b(?:routing|aba|account|acct)\s*(?:number|no\.?|#|:)?\s*[:#]?\s*(\d{6,17})\b"
+    r"(?ix)\b(?:routing|aba|account|acct)\s*(?:number|no\.?|\#|:)?\s*[:#]?\s*(\d{6,17})\b"
 )
 
 
