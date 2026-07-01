@@ -45,6 +45,11 @@ data/reference/*
 # Small, non-private reference/crosswalk files are tracked deliberately.
 !data/reference/*.csv
 !data/reference/*.json
+!data/reference/README.md
+# Local derived prompt inventory; contains private/provisional data and is
+# regenerated from ignored data/raw, data/processed, and data/external inputs.
+data/reference/cost_to_renovate_national_project_priors.csv
+data/reference/cost_to_renovate_state_multiplier_priors.csv
 
 # Private local artifacts (meeting notes, personal exports): never tracked
 data/private/
@@ -59,6 +64,7 @@ archive/
 outputs/figures/*
 outputs/tables/*
 outputs/reports/*
+outputs/canonical_expenses/*
 !outputs/figures/.gitkeep
 !outputs/tables/.gitkeep
 !outputs/reports/.gitkeep
