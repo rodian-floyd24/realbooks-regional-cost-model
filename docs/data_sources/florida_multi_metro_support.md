@@ -67,6 +67,21 @@ the governed path for measuring support. The next research step is to collect
 permitted, small, reviewable fixture samples by metro/source and run the support
 report against those normalized rows.
 
+## Taxonomy Control
+
+External sources must not create an unbounded rehab-item vocabulary. Permit work
+types, source descriptions, cost-guide labels, receipt descriptions, and vendor
+line items should be preserved as raw audit fields, then rolled up to the
+controlled rehab hierarchy:
+
+`system_group -> controlled_category -> controlled_subcategory -> item_label`
+
+The default model-safe target is `controlled_category`. Subcategories require
+support and clear parentage. Raw item labels are never default model targets;
+they require explicit whitelist promotion and repeated support. Unknown,
+bundled, mixed-scope, or one-off labels should route to manual review or
+`other_review`, not become new categories.
+
 ## Commands
 
 ```bash
