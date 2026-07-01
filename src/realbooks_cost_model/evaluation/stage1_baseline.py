@@ -121,20 +121,23 @@ def predict_baseline(
 
 
 # ---------------------------------------------------------------------------
-# Metric stack (MAE primary; MAPE deprecated-secondary with a logged warning)
+# Metric stack (MAE primary; MASE scale-normalized; MAPE banned by v2 prompt)
 # ---------------------------------------------------------------------------
 def stage1_metrics(
     actual: np.ndarray, predicted: np.ndarray, *, tail_threshold: float | None = None
 ) -> dict[str, float]:
     """The Stage-1 headline metric stack.
 
-    MAE on dollar cost, MAE on log-cost, median absolute error, signed bias,
-    underestimation rate, and high-cost-tail miss rate. MAPE is computed only as a
-    deprecated secondary (see :func:`deprecated_mape`) and is never the headline.
+    MAE on dollar cost, MASE-style normalized MAE, MAE on log-cost, median
+    absolute error, signed bias, underestimation rate, and high-cost-tail miss
+    rate. MAPE is intentionally absent; the v2 reliability loop bans it for this
+    right-skewed cost data.
     """
     a = np.asarray(actual, dtype=float)
     p = np.asarray(predicted, dtype=float)
     base = sv.compute_metrics(a, p)  # reuse: mae, log_mae, median_absolute_error, bias
+    scale = float(np.mean(np.abs(a - np.median(a)))) if a.size else float("nan")
+    mase = float(base["mae"] / scale) if scale and np.isfinite(scale) else float("nan")
 
     under = float(np.mean(p < a)) if a.size else float("nan")
 
@@ -148,6 +151,7 @@ def stage1_metrics(
     return {
         "n": float(a.size),
         "mae_dollar": base["mae"],
+        "mase_cost": mase,
         "mae_log_cost": base["log_mae"],
         "median_error": base["median_absolute_error"],
         "signed_bias": base["bias"],
@@ -155,18 +159,6 @@ def stage1_metrics(
         "high_cost_tail_miss_rate": tail_miss,
         "high_cost_tail_threshold": tail_threshold,
     }
-
-
-def deprecated_mape(actual: np.ndarray, predicted: np.ndarray) -> tuple[float, list[str]]:
-    """MAPE — DEPRECATED secondary only. Returns (mape_pct, warnings)."""
-    mape, n_used = gv._safe_mape(np.asarray(actual, float), np.asarray(predicted, float))
-    warning = (
-        "MAPE is a DEPRECATED secondary metric for this skewed cost data and must "
-        "not be used as a headline (computed on "
-        f"{n_used} rows with actual >= ${gv.MAPE_MIN_ACTUAL:.0f})."
-    )
-    return mape, [warning]
-
 
 # ---------------------------------------------------------------------------
 # Frame prep + split building (reuse grouped_validation builders)
@@ -222,7 +214,6 @@ def _build_splits(work: pd.DataFrame) -> tuple[dict[str, list[tuple[np.ndarray, 
 class Stage1Result:
     by_mode: pd.DataFrame            # one row per (mode) pooled metric
     optimism_gap: pd.DataFrame       # grouped MAE - random MAE per mode
-    mape_secondary: dict[str, float]
     warnings: list[str] = field(default_factory=list)
     n_rows: int = 0
     project_held_out_available: bool = gov.PROJECT_HELD_OUT_AVAILABLE
@@ -294,19 +285,6 @@ def run_stage1(
     ]
     optimism_gap = pd.DataFrame(gap_rows)
 
-    # MAPE deprecated-secondary (logged warning), computed on the hardest split.
-    hardest = max(
-        (r for r in rows if r["mode"] != gv.MODE_RANDOM),
-        key=lambda r: r["mae_dollar"],
-        default=None,
-    )
-    mape_secondary: dict[str, float] = {}
-    if hardest is not None:
-        a, p = pooled_actual_pred[hardest["mode"]]
-        mape, mwarn = deprecated_mape(np.asarray(a, float), np.asarray(p, float))
-        mape_secondary = {"mode": hardest["mode"], "mape_pct": mape}
-        warnings.extend(mwarn)
-
     if not gov.PROJECT_HELD_OUT_AVAILABLE:
         warnings.append(
             "project_held_out NOT run: project_id is empty in this export (a DATA "
@@ -316,7 +294,6 @@ def run_stage1(
     return Stage1Result(
         by_mode=by_mode,
         optimism_gap=optimism_gap,
-        mape_secondary=mape_secondary,
         warnings=warnings,
         n_rows=int(len(work)),
     )
@@ -342,7 +319,7 @@ def write_stage1_report(result: Stage1Result, output_dir: str | Path) -> Path:
     out.mkdir(parents=True, exist_ok=True)
     path = out / "stage1_baseline_summary.md"
     mode_cols = [
-        "mode", "n", "mae_dollar", "mae_log_cost", "median_error", "signed_bias",
+        "mode", "n", "mae_dollar", "mase_cost", "mae_log_cost", "median_error", "signed_bias",
         "underestimation_rate", "high_cost_tail_miss_rate",
     ]
     content = f"""# Stage 1 — Honest Baseline Under Hard Splits
@@ -366,10 +343,6 @@ Positive gap = the grouped/temporal split is harder than a random split, i.e. th
 random split leaks entity/time structure and overstates accuracy.
 
 {_md(result.optimism_gap, ["mode", "random_mae", "grouped_mae", "optimism_gap"]) if not result.optimism_gap.empty else "n/a"}
-
-## MAPE (DEPRECATED secondary — not a headline)
-
-{f"MAPE on the hardest split ({result.mape_secondary.get('mode')}): {result.mape_secondary.get('mape_pct', float('nan')):.1f}%" if result.mape_secondary else "n/a"}
 
 ## Warnings
 

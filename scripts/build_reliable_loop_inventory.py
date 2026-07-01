@@ -21,6 +21,7 @@ does not reconstruct the Cost To Renovate ZIP Cartesian expansion as evidence.
 
 from __future__ import annotations
 
+import math
 from pathlib import Path
 
 import pandas as pd
@@ -63,6 +64,7 @@ def build_transactions() -> pd.DataFrame:
         raise ValueError(f"canonical transactions contain {bad} non-positive/missing amounts")
     df["scope_tier"] = df["service_category"]
     df["realized_cost"] = amount
+    df["log_realized_cost"] = amount.map(math.log)
     df["economic_date"] = df.get("canonical_event_date", df.get("transaction_date"))
     df["time_block"] = pd.to_datetime(df["economic_date"], errors="coerce").dt.to_period("Q").astype("string")
     df["training_role"] = "ground_truth_label"
@@ -71,12 +73,28 @@ def build_transactions() -> pd.DataFrame:
 
 def build_receipt_lines() -> pd.DataFrame:
     df = _read_csv(RECEIPT_LINES).copy()
+    reconciliation = _read_csv(RECONCILIATION)[
+        [
+            "source_expense_row_id",
+            "match_status",
+            "line_item_truth_eligible",
+            "review_required",
+        ]
+    ]
     fallback_ids = pd.Series(df.index.astype(str), index=df.index)
     df["receipt_line_id"] = df["transaction_id"].fillna(fallback_ids)
     df["canonical_amount"] = pd.to_numeric(df["amount"], errors="coerce")
-    df["training_role"] = df["eligible_for_training_truth"].astype(str).str.lower().map(
+    df = df.merge(
+        reconciliation,
+        how="left",
+        left_on="receipt_line_id",
+        right_on="source_expense_row_id",
+        validate="one_to_one",
+    )
+    df["training_role"] = df["line_item_truth_eligible"].astype(str).str.lower().map(
         {"true": "candidate_ground_truth_label", "false": "not_training_eligible"}
     ).fillna("not_training_eligible")
+    df["eligible_for_training_truth_resolved"] = df["training_role"].eq("candidate_ground_truth_label")
     df["grain_note"] = df["grain"].fillna("expense_report_line_or_category")
     return df
 

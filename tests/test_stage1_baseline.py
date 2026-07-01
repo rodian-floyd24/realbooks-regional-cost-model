@@ -3,7 +3,7 @@
 Acceptance criteria encoded here:
 - All accepted grouped/temporal splits implemented; no group spans a split.
 - Project-held-out is NOT run (data limitation), and that is recorded.
-- Full metric stack reported; MAPE is a deprecated secondary with a logged warning.
+- Full metric stack reported; MASE is present and MAPE is absent.
 - Random-CV-vs-grouped-CV gap reported.
 - Baseline reproducible from a pinned seed + feature_version.
 """
@@ -83,18 +83,20 @@ def test_time_split_is_chronological():
 def test_metric_stack_present():
     res = s1.run_stage1(_synthetic())
     required = {
-        "mae_dollar", "mae_log_cost", "median_error", "signed_bias",
+        "mae_dollar", "mase_cost", "mae_log_cost", "median_error", "signed_bias",
         "underestimation_rate", "high_cost_tail_miss_rate",
     }
     assert required <= set(res.by_mode.columns)
     assert res.by_mode["mae_dollar"].notna().all()
+    assert res.by_mode["mase_cost"].notna().all()
 
 
-def test_mape_is_deprecated_secondary_with_warning():
+def test_mape_is_absent_from_metrics_warnings_and_report(tmp_path):
     res = s1.run_stage1(_synthetic())
-    assert any("MAPE is a DEPRECATED secondary" in w for w in res.warnings)
-    # MAPE must not be in the headline metric table.
     assert not any("mape" in c.lower() for c in res.by_mode.columns)
+    assert not any("mape" in w.lower() for w in res.warnings)
+    report = s1.write_stage1_report(res, tmp_path).read_text()
+    assert "mape" not in report.lower()
 
 
 def test_high_cost_tail_miss_rate_in_unit_interval():
