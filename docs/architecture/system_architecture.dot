@@ -1,0 +1,83 @@
+digraph realbooks_architecture {
+  rankdir=TB;
+  compound=true;
+  fontname="Helvetica";
+  node [fontname="Helvetica", fontsize=11, shape=box, style="rounded,filled", margin="0.18,0.09"];
+  edge [fontname="Helvetica", fontsize=9, color="#555555"];
+  labelloc="t";
+  label=<<b>RealBooks Regional Cost Model — System Architecture</b><br/><font point-size="10">Receipt-driven reinforcement loop · synthetic data lane · storage · training · serving (July 2026)</font>>;
+
+  subgraph cluster_sources {
+    label=<<b>Real Data Sources</b>>; style="rounded,filled"; fillcolor="#eef4fb"; color="#7f9fc4";
+    k5 [label="K5 2023 transactions\n(Aaron's Excel source of truth,\n1,169 cleaned rows)", fillcolor="#d6e4f5"];
+    receipts [label="Expensify receipt reports\n(receipt images + invoices)", fillcolor="#d6e4f5"];
+    external [label="External benchmarks\nAngi cost guide · cost-to-renovate CSVs\nZIP-level multipliers · BLS OEWS/PPI · Zillow ZHVI", fillcolor="#d6e4f5"];
+  }
+
+  subgraph cluster_synth {
+    label=<<b>Synthetic Data Lane (planned — always labeled synthetic)</b>>; style="rounded,filled,dashed"; fillcolor="#fdf3e3"; color="#c9a15a";
+    prompts [label="Prompt collection\n(RealBooks book data model +\nnational averages)", fillcolor="#fae6c3"];
+    gen [label="AI generation\ntop-50 metro extrapolation", fillcolor="#fae6c3"];
+    sverify [label="Group verification gate\n(bounds / realism review\nbefore any training)", fillcolor="#fae6c3"];
+    prompts -> gen -> sverify;
+  }
+
+  subgraph cluster_ingest {
+    label=<<b>Ingestion &amp; Validation</b>  (pandas · pydantic · openpyxl)>; style="rounded,filled"; fillcolor="#eefbf0"; color="#7fb98a";
+    cv [label="Computer-vision receipt parse\nSKU / parts extraction →\nReportExtraction JSON intermediate", fillcolor="#d3f0d9"];
+    triage [label="Receipt triage audit table\ningestion/receipt_triage.py\nPII scrub · provenance stamp ·\ndefaults needs_manual_review", fillcolor="#d3f0d9"];
+    review [label="Human review\n(triage approval)", shape=hexagon, fillcolor="#f5f5c8"];
+    recon [label="Reconciliation & promotion\nreconciliation/pipeline.py\ndedup vs K5 · ground-truth provenance\n(~$5.5k discrepancy under review)", fillcolor="#d3f0d9"];
+    xlsx [label="Workbook & external ingestion\ningestion/xlsx_reader ·\nseed/external_ingestion", fillcolor="#d3f0d9"];
+  }
+
+  subgraph cluster_storage {
+    label=<<b>Data Storage</b>  (versioned CSV/JSON artifacts in repo)>; style="rounded,filled"; fillcolor="#f3eefb"; color="#a08ac4";
+    raw [label="data/raw\nprivate workbooks", fillcolor="#e4d9f5"];
+    processed [label="data/processed\nk5 cleaned · modeling_dataset.csv", fillcolor="#e4d9f5"];
+    reference [label="data/reference\nZIP/county/CBSA crosswalks ·\nzone mappings · category crosswalk", fillcolor="#e4d9f5"];
+    canonical [label="outputs/canonical_expenses\ntransactions · receipt_lines ·\nreconciliation report", fillcolor="#e4d9f5"];
+    synthstore [label="Synthetic training store\nlabeled synthetic=true\nEXCLUDED from production data", style="rounded,filled,dashed", fillcolor="#f5ead9"];
+  }
+
+  subgraph cluster_training {
+    label=<<b>Training &amp; Evaluation</b>  (pandas · scikit-learn · LightGBM · scipy)>; style="rounded,filled"; fillcolor="#fbeeee"; color="#c48a8a";
+    features [label="Feature build\npipelines/build_modeling_dataset ·\nfeatures/", fillcolor="#f5d9d9"];
+    baseline [label="Service-category median baseline\nmodels/ — CANONICAL method", fillcolor="#f5d9d9", penwidth=2];
+    lgbm [label="LightGBM benchmark\nstage 4 — experimental only", style="rounded,filled,dashed", fillcolor="#f5e3e3"];
+    eval [label="Evaluation & promotion gates\nevaluation/ · out-of-sample tests ·\ncalibration artifacts", shape=hexagon, fillcolor="#f5f5c8"];
+  }
+
+  subgraph cluster_serving {
+    label=<<b>Serving</b>  (streamlit demo · CLI)>; style="rounded,filled"; fillcolor="#e8f7fa"; color="#6aaebc";
+    resolver [label="Canonical resolver\npricing.resolve_price_for_location\nfallback: ZIP → nearest ZIP → zone →\ncounty → CBSA → state → category baseline\n+ credibility blend + fallback trace", fillcolor="#c9ecf2", penwidth=2];
+    demo [label="Streamlit demo app ·\nestimate_k5_cost.py CLI", fillcolor="#c9ecf2"];
+  }
+
+  projects [label="Completed rehab projects\n(field reality)", shape=ellipse, fillcolor="#fde2ea"];
+
+  // Real data flow
+  k5 -> xlsx; external -> xlsx;
+  xlsx -> raw [style=invis]; xlsx -> processed; xlsx -> reference;
+  receipts -> cv -> triage -> review -> recon;
+  processed -> recon [label="K5 dedup basis"];
+  recon -> canonical;
+
+  // Synthetic lane
+  sverify -> synthstore [style=dashed];
+
+  // Training
+  processed -> features; reference -> features; canonical -> features [label="scope ground truth"];
+  synthstore -> features [style=dashed, label="training only"];
+  features -> baseline; features -> lgbm [style=dashed];
+  baseline -> eval; lgbm -> eval [style=dashed];
+  eval -> baseline [label="promotion gate:\nonly winners serve", style=dashed, color="#996600"];
+
+  // Serving
+  baseline -> resolver; reference -> resolver [label="geo fallback\nhierarchy"];
+  resolver -> demo;
+
+  // Reinforcement feedback loop
+  demo -> projects [label="estimates guide\nrehab budgets", color="#b03060", penwidth=1.6];
+  projects -> receipts [label="new receipts & invoices\n(REINFORCEMENT LOOP)", color="#b03060", penwidth=1.6, fontcolor="#b03060"];
+}
