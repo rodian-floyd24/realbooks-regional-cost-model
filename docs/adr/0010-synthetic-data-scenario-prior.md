@@ -62,9 +62,17 @@ Generate for gaps, not everywhere: Tier 1 fills Florida focus metros
 real support (cells with >= 50 real rows are skipped); Tier 2 provides sparse
 national scenario coverage (top-50 metros x seven core scopes). Hard
 constraints validated on every run (`scripts/verify_synthetic_data.py`): line
-totals reconcile to the cent, no non-positive costs, amounts inside outer
-bounds around the extrapolated central cost, no receipt-evidence columns, and a
-distance-to-closest-record leakage check against real amounts.
+totals reconcile to the cent, no non-positive costs, amounts inside
+**category-specific ratio bounds** (one shared table, `CATEGORY_RATIO_BOUNDS`,
+clips at generation and re-verifies afterward — tight for scope-driven installs
+like flooring, wide for emergency-prone trades like plumbing) plus a coarse
+outer rail, no receipt-evidence columns, **whole-dollar amounts** (real
+receipts carry cents, so exact clones are structurally impossible), a
+stratified (category, state, amount) exact-clone check, and a memorization
+check that fails if synthetic amounts sit closer to real amounts than a seeded
+chance baseline predicts. The gap plan currently generates only where real
+support < 50 rows, so synthetic and real rows share no strata at all; the
+clone and memorization checks activate automatically if that ever changes.
 
 ## Promotion rule
 

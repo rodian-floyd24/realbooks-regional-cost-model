@@ -8,10 +8,24 @@ Cost formula per synthetic transaction::
                    x finish_tier_factor          (budget 0.80 / standard 1.00 / premium 1.35)
                    x quantity_factor             (1.0 in v2, job grain; reserved hook)
                    x property_complexity_factor  (simple 0.90 / typical 1.00 / complex 1.20)
-                   x exp(noise)                  (lognormal, sigma=0.25)
+                   x exp(noise)                  (lognormal, sigma=0.25, clipped at 3 sigma)
 
 Numeric values come only from priors, multipliers, and seeded sampled
 distributions — never from an LLM.
+
+Two hard quality/anti-leakage constraints (review feedback, 2026-07-07):
+
+* **Category-specific ratio bounds** (``CATEGORY_RATIO_BOUNDS``): the total
+  ratio of amount to extrapolated central cost (prior x state multiplier) is
+  clipped per category. Emergency-prone repair trades (plumbing, electrical,
+  septic) get a wide envelope; scope-driven installs (flooring, painting,
+  drywall) get a tight one — a 5x flooring install is generator noise, not
+  scope, and is not allowed to exist. The verifier imports this same table,
+  so generation and verification cannot drift apart.
+* **Whole-dollar amounts**: synthetic transaction amounts are rounded to
+  whole dollars, away from receipt-style cents. Real K5/receipt amounts carry
+  cents, so a synthetic row can never exactly clone a real amount, and
+  synthetic rows stay visually distinguishable in any mixed view.
 
 Gap targeting (generate for gaps, not everywhere):
 
@@ -54,6 +68,30 @@ FINISH_TIERS = {"budget": 0.80, "standard": 1.00, "premium": 1.35}
 COMPLEXITY = {"simple": 0.90, "typical": 1.00, "complex": 1.20}
 CATEGORY_FACTOR = 1.0  # reserved hook
 QUANTITY_FACTOR = 1.0  # reserved hook (job grain)
+
+# Category-specific bounds on amount / (prior x state multiplier), applied as a
+# hard clip at generation time and re-verified by scripts/verify_synthetic_data.py.
+# Wide = emergency/repair variance is real scope; tight = variance would be noise.
+DEFAULT_RATIO_BOUNDS = (0.25, 4.00)
+CATEGORY_RATIO_BOUNDS: dict[str, tuple[float, float]] = {
+    # emergency-prone repair trades: wide envelope
+    "plumbing": (0.30, 4.00),
+    "electrical": (0.30, 4.00),
+    "septic_sewer": (0.30, 4.00),
+    "hvac": (0.30, 3.50),
+    "roofing": (0.30, 3.50),
+    "water_heater": (0.35, 3.00),
+    # multi-trade room scopes: moderate
+    "kitchen": (0.35, 3.00),
+    "bathroom": (0.35, 3.00),
+    # scope-driven installs: tight — big deviations mean noise, not scope
+    "flooring": (0.40, 2.50),
+    "painting": (0.40, 2.50),
+    "drywall_plaster": (0.40, 2.50),
+    "windows_doors": (0.40, 2.50),
+    "cabinets_countertops": (0.40, 2.50),
+    "appliances_fixtures": (0.40, 2.50),
+}
 
 # Map modeling-dataset item_category -> controlled taxonomy, for gap detection.
 REAL_CATEGORY_MAP = {
@@ -202,19 +240,29 @@ def generate(seed: int = DEFAULT_SEED) -> tuple[
             skipped.append(cat)
             continue
         state_mult = float(multipliers[state])
+        lo, hi = CATEGORY_RATIO_BOUNDS.get(cat, DEFAULT_RATIO_BOUNDS)
         for _ in range(n_rows):
             finish = tier_names[rng.integers(0, 3)]
             cx = cx_names[rng.integers(0, 3)]
-            amount = round(
-                prior.median_cost
-                * state_mult
-                * CATEGORY_FACTOR
+            noise = float(
+                np.exp(
+                    np.clip(
+                        rng.normal(0.0, LOGNORMAL_SIGMA),
+                        -3 * LOGNORMAL_SIGMA,
+                        3 * LOGNORMAL_SIGMA,
+                    )
+                )
+            )
+            ratio = (
+                CATEGORY_FACTOR
                 * FINISH_TIERS[finish]
                 * QUANTITY_FACTOR
                 * COMPLEXITY[cx]
-                * float(rng.lognormal(0.0, LOGNORMAL_SIGMA)),
-                2,
+                * noise
             )
+            ratio = min(max(ratio, lo), hi)  # category-specific hard clip
+            # Whole-dollar rounding: real receipts carry cents, synthetic never does.
+            amount = float(round(prior.median_cost * state_mult * ratio))
             txn_id = f"SYNTXN-{tid:06d}"
             common = dict(
                 synthetic_generator_version=GENERATOR_VERSION,
@@ -273,6 +321,10 @@ def generate(seed: int = DEFAULT_SEED) -> tuple[
             "finish_tier_factor x quantity_factor x property_complexity_factor x exp(noise)"
         ),
         "lognormal_sigma": LOGNORMAL_SIGMA,
+        "noise_clip_sigma": 3,
+        "amount_rounding": "whole_dollar_anti_leakage",
+        "default_ratio_bounds": list(DEFAULT_RATIO_BOUNDS),
+        "category_ratio_bounds": {k: list(v) for k, v in sorted(CATEGORY_RATIO_BOUNDS.items())},
         "real_support_threshold": REAL_SUPPORT_THRESHOLD,
         "n_transactions": len(txns),
         "n_receipt_lines": len(lines),

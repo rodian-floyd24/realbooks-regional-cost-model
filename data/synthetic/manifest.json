@@ -7,6 +7,70 @@
   "eligible_as_training_observation": false,
   "cost_formula": "national_scope_prior x state_multiplier x category_factor x finish_tier_factor x quantity_factor x property_complexity_factor x exp(noise)",
   "lognormal_sigma": 0.25,
+  "noise_clip_sigma": 3,
+  "amount_rounding": "whole_dollar_anti_leakage",
+  "default_ratio_bounds": [
+    0.25,
+    4.0
+  ],
+  "category_ratio_bounds": {
+    "appliances_fixtures": [
+      0.4,
+      2.5
+    ],
+    "bathroom": [
+      0.35,
+      3.0
+    ],
+    "cabinets_countertops": [
+      0.4,
+      2.5
+    ],
+    "drywall_plaster": [
+      0.4,
+      2.5
+    ],
+    "electrical": [
+      0.3,
+      4.0
+    ],
+    "flooring": [
+      0.4,
+      2.5
+    ],
+    "hvac": [
+      0.3,
+      3.5
+    ],
+    "kitchen": [
+      0.35,
+      3.0
+    ],
+    "painting": [
+      0.4,
+      2.5
+    ],
+    "plumbing": [
+      0.3,
+      4.0
+    ],
+    "roofing": [
+      0.3,
+      3.5
+    ],
+    "septic_sewer": [
+      0.3,
+      4.0
+    ],
+    "water_heater": [
+      0.35,
+      3.0
+    ],
+    "windows_doors": [
+      0.4,
+      2.5
+    ]
+  },
   "real_support_threshold": 50,
   "n_transactions": 1648,
   "n_receipt_lines": 3499,
