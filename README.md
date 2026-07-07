@@ -9,6 +9,8 @@ RealBooks.
 
 The original planning brief lives in [docs/project_brief.md](docs/project_brief.md);
 a guided tour of the codebase is in [docs/archive/repo_learning_guide.md](docs/archive/repo_learning_guide.md).
+The system architecture diagram (data flow, feedback loops, storage, serving) is
+in [docs/architecture/system_architecture.md](docs/architecture/system_architecture.md).
 
 ---
 
@@ -73,6 +75,7 @@ top-level convenience import. `models/` is baseline/evaluation support, and
 | `modeling/` — 3-tier blend, grouped median | Legacy/support | Documented non-canonical (ADR 0001) |
 | `models/baseline.py` (RandomForest) | **Experimental** | Fenced; never used for quotes |
 | `geo/clustering.py`, `geo/zone_design.py`, `geo/candidate_pricing_zones.py`, `analysis/` | **Experimental** | Zone-candidate research and diagnostics |
+| `synthetic/` + `data/synthetic/` | **Scenario prior** | Labeled synthetic coverage/cold-start data (ADR 0010); never production ground truth, never evaluation data, currently in no training path |
 | `app/`, `examples/` | Demo | Illustrations, not production |
 
 ## 4. Install
@@ -117,6 +120,15 @@ python scripts/validate_statistical_performance.py
 python scripts/validate_geographic_pricing_resolution.py
 python scripts/evaluate_zone_candidates.py
 python scripts/generate_expert_demo_briefing.py
+```
+
+Synthetic scenario-prior lane (deterministic; see `data/synthetic/README.md`
+and ADR 0010):
+
+```bash
+python scripts/generate_synthetic_training_data.py   # regenerate (byte-identical)
+python scripts/verify_synthetic_data.py              # group-review checks
+python scripts/evaluate_synthetic_training_arms.py   # promotion rule (real-only eval)
 ```
 
 Markdown summaries under `reports/` are tracked as decision evidence;
@@ -178,6 +190,7 @@ reconciliation.
 - `docs/` — `architecture/`, `adr/`, `methodology/`, `stakeholder/`,
   `reports/` (engineering phase reports), `planning/`
 - `data/templates/`, `data/reference/` — tracked templates and small reference files
+- `data/synthetic/` — labeled synthetic scenario priors (tracked; ADR 0010)
 - `reports/` — generated evidence (markdown tracked, tables/figures regenerated)
 
 ## 10. Data rules

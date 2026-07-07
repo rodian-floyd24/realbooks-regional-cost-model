@@ -1,5 +1,8 @@
 # Architecture
 
+> Visual system diagram (data flow, feedback loops, storage, serving):
+> [architecture/system_architecture.md](architecture/system_architecture.md)
+
 ## Conceptual separation
 
 | Concern | Where | Contract |
