@@ -196,7 +196,10 @@ reconciliation.
 ## 10. Data rules
 
 - ZIP codes are identifiers, **strings always** (leading zeros preserved).
-- No scraping; external benchmarks enter only via manual-collection templates.
+- Live scraping of legally accessible public sources is allowed and encouraged
+  (rate-limited, provenance-stamped, `benchmark_prior` role only — see
+  `AGENTS.md` Data Policy); manual-collection templates remain available for
+  sources that resist automation.
 - Provider/listing geography is diagnostic and never changes a price.
 - New data must pass validation before it can influence any estimate.
 - See `AGENTS.md` for the full guardrail list.

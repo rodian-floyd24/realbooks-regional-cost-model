@@ -19,7 +19,20 @@ The current phase is research/prototype work. Prefer simple, explainable, open-s
 
 ## Data Policy
 
-- Do not include scraped data unless it is legally and contractually permitted.
+- **Actively acquire external data.** Real project data is limited (~1.2k
+  modeling rows), so live scraping and API pulls of public pricing, cost-guide,
+  permit, wage, and housing data are allowed and encouraged. Prefer more
+  sources over fewer; a thin source that adds regional coverage is worth
+  ingesting.
+- Scraped/pulled data must be legally accessible: respect robots.txt and site
+  terms, use rate limiting and a descriptive User-Agent, and never bypass
+  access controls, paywalls, or CAPTCHAs.
+- Every scraped row gets provenance stamping (source name, URL, retrieval
+  date) and enters as `benchmark_prior` — never as observed transaction truth
+  without explicit promotion through validation.
+- Build scrapers as resilient adapters (see `geo/providers/`,
+  `external/cost_to_renovate_scraper.py`): warnings-not-exceptions on failure,
+  recorded-fixture tests so the default suite stays offline.
 - Use synthetic or manually created sample data in tests.
 - Keep raw data in `data/raw/` and processed outputs in `data/processed/`.
 - Store stable lookup/reference files in `data/reference/`.
@@ -36,7 +49,8 @@ The current phase is research/prototype work. Prefer simple, explainable, open-s
 
 ## Current Guardrails
 
-- Do not scrape live websites yet.
+- Live scraping IS allowed (see Data Policy) — rate-limited, provenance-stamped,
+  benchmark-role only.
 - Do not bypass access controls.
 - Do not add real user data.
 - Do not add credentials.
