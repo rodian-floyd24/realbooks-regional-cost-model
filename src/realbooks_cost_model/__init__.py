@@ -20,7 +20,7 @@ Other estimators in this package are supporting or legacy components:
 - ``modeling``  : legacy grouped-median prototype kept for older demos/tests.
                   New code should not depend on it.
 
-See ``docs/archive/code-audit-and-refactor-plan.md`` for the canonical-vs-legacy map.
+See ``docs/architecture/estimator_surface.md`` and ADR 0001 for the canonical-vs-legacy map.
 """
 
 from __future__ import annotations

@@ -5,7 +5,7 @@ benchmark to sanity-check the transparent estimators against. It is deliberately
 not exported from ``models/__init__.py`` and must not be used to produce quoted
 estimates: the project's canonical philosophy is transparent, auditable,
 credibility-weighted fallback (see ``pricing.resolve_price_for_location`` and
-``docs/archive/code-audit-and-refactor-plan.md``), not an opaque ensemble model. Keep
+``docs/architecture/estimator_surface.md``), not an opaque ensemble model. Keep
 this fenced off so a RandomForest output is never mistaken for the MVP estimate.
 """
 

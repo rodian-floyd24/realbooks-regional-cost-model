@@ -3,7 +3,7 @@
 - **Status:** Proposed (awaiting team sign-off)
 - **Date:** 2026-06-08
 - **Deciders:** RealBooks engineering + Aaron / Michael / Olga (project owners)
-- **Related:** `docs/archive/code-audit-and-refactor-plan.md`, `docs/archive/phase0-reconciliation.md`, `src/realbooks_cost_model/geo/zones.py`, `tests/test_zones.py`, ADR 0001
+- **Related:** `docs/archive/code-audit-and-refactor-plan.md`, `docs/archive/phase0-reconciliation.md` (local archive, not tracked), `src/realbooks_cost_model/geo/zones.py`, `tests/test_zones.py`, ADR 0001
 
 ## Context
 

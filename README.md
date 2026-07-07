@@ -2,7 +2,9 @@
 
 Auditable MVP for estimating real-estate rehab/repair costs by service category
 and geography, built on Aaron's K5 2023 Sarasota transaction history
-(1,169 cleaned records). Florida-first, ZIP-based static pricing now, with an
+(1,169 cleaned source records; all current row counts and what each one means
+live in [data/DATA_SNAPSHOT.md](data/DATA_SNAPSHOT.md)). Florida-first,
+ZIP-based static pricing now, with an
 evidence-gated path toward dynamic clustering once data supports it. The likely
 product connection is the Dollar Bill AI general contractor workflow inside
 RealBooks.
@@ -47,7 +49,6 @@ returns support counts, confidence, warnings, and a full fallback trace.
   phase-1 strategy requires.
 - **Dynamic clustering is a next-step research path, not canonical.** Candidate
   zones (including "Candidate C") have not met the promotion criteria; see
-  `docs/archive/candidate_c_tracking.md` and
   `reports/zone_candidate_evaluation_summary.md`.
 - Credibility weights are engineering priors, not learned parameters; estimates
   are directional, not production quotes.

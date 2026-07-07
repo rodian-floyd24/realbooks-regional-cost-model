@@ -107,7 +107,7 @@ ZONE_REGISTRY: tuple[ZoneVocabularyEntry, ...] = (
         intended_use="Experimental candidate evaluated by the zone-design study; leading directional candidate only.",
         canonical_for_pricing=False,
         is_geographic_pricing_zone=True,
-        notes="Experimental. Failed promotion criteria; not used by the resolver or demo. See docs/archive/candidate_c_tracking.md.",
+        notes="Experimental. Failed promotion criteria; not used by the resolver or demo. See reports/zone_candidate_evaluation_summary.md.",
     ),
     ZoneVocabularyEntry(
         registry_id="diagnostic_clusters",

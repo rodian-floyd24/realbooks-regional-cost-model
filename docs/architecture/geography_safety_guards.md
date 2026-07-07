@@ -27,7 +27,7 @@ validation.**
 
 - `geo/zone_design.py` — **experimental** (Candidate C and diagnostic clusters). Not canonical; not in resolver/demo.
 - `geo/clustering.py` — **exploratory/diagnostic**. Acceptable only as diagnostics or a future *train-only* pipeline; cost-derived clusters are a leakage risk if promoted.
-- Candidate C (`REVISED_MARKET_ZONE_CANDIDATE`) — **experimental**; leading directional candidate that failed promotion criteria. See `docs/archive/candidate_c_tracking.md`.
+- Candidate C (`REVISED_MARKET_ZONE_CANDIDATE`) — **experimental**; leading directional candidate that failed promotion criteria. See `reports/zone_candidate_evaluation_summary.md`.
 - Provider geography — **market-supply context only**; never affects price.
 - Crosswalk validation — **administrative/reference validation only**, not pricing validation.
 

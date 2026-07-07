@@ -5,7 +5,7 @@ The canonical, auditable estimation entry point is
 ``realbooks_cost_model.pricing.resolve_price_for_location``. The functions here
 (seed/external/live blending, the grouped-median prototype) remain for the
 3-tier blend demos and existing tests; new code should prefer the pricing
-resolver. See ``docs/archive/code-audit-and-refactor-plan.md`` and ``docs/methodology/CREDIBILITY.md``.
+resolver. See ADR 0001 (``docs/adr/0001-modeling-package-disposition.md``) and ``docs/methodology/CREDIBILITY.md``.
 """
 
 from realbooks_cost_model.modeling.cost_estimator import (
