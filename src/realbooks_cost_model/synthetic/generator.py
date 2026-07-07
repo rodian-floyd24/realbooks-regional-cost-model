@@ -262,7 +262,14 @@ def generate(seed: int = DEFAULT_SEED) -> tuple[
             )
             ratio = min(max(ratio, lo), hi)  # category-specific hard clip
             # Whole-dollar rounding: real receipts carry cents, synthetic never does.
-            amount = float(round(prior.median_cost * state_mult * ratio))
+            central = prior.median_cost * state_mult
+            amount = float(round(central * ratio))
+            # Round INWARD if whole-dollar rounding nudged the amount past a
+            # bound, so the verifier can enforce bounds with zero tolerance.
+            if amount < central * lo:
+                amount = float(np.ceil(central * lo))
+            elif amount > central * hi:
+                amount = float(np.floor(central * hi))
             txn_id = f"SYNTXN-{tid:06d}"
             common = dict(
                 synthetic_generator_version=GENERATOR_VERSION,

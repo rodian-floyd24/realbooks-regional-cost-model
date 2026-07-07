@@ -80,10 +80,9 @@ def main() -> None:
     ratio = txn["amount"] / central
     lo = txn["service_category"].map(lambda c: CATEGORY_RATIO_BOUNDS.get(c, DEFAULT_RATIO_BOUNDS)[0])
     hi = txn["service_category"].map(lambda c: CATEGORY_RATIO_BOUNDS.get(c, DEFAULT_RATIO_BOUNDS)[1])
-    # Whole-dollar rounding can nudge a clipped ratio just past its bound; allow
-    # the rounding slack of $0.50 relative to central cost.
-    slack = 0.5 / central
-    in_bounds = (ratio >= lo - slack) & (ratio <= hi + slack)
+    # Zero tolerance: the generator rounds whole-dollar amounts INWARD, so any
+    # out-of-bounds ratio is a generator bug, not rounding noise.
+    in_bounds = (ratio >= lo) & (ratio <= hi)
     worst = (
         txn.assign(ratio=ratio)
         .groupby("service_category")["ratio"]
