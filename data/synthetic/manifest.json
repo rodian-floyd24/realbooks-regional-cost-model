@@ -1,0 +1,24 @@
+{
+  "generator_version": "v2",
+  "generation_method": "parametric_rule_constrained",
+  "seed": 20260707,
+  "adr": "docs/adr/0010-synthetic-data-scenario-prior.md",
+  "model_role": "synthetic_scenario_prior",
+  "eligible_as_training_observation": false,
+  "cost_formula": "national_scope_prior x state_multiplier x category_factor x finish_tier_factor x quantity_factor x property_complexity_factor x exp(noise)",
+  "lognormal_sigma": 0.25,
+  "real_support_threshold": 50,
+  "n_transactions": 1648,
+  "n_receipt_lines": 3499,
+  "tiers": {
+    "gap_fill_florida": 360,
+    "national_scenario_coverage": 1288
+  },
+  "categories_skipped_no_prior": [],
+  "inputs": [
+    "data/reference/cost_to_renovate_national_project_priors.csv",
+    "data/reference/cost_to_renovate_state_multiplier_priors.csv",
+    "data/reference/rehab_category_crosswalk.csv",
+    "data/processed/modeling_dataset.csv"
+  ]
+}

@@ -20,15 +20,19 @@ use "feedback loop" throughout to avoid implying otherwise. The canonical
 estimation method remains the service-category median baseline; LightGBM is an
 experimental benchmark only (see [`estimator_surface.md`](estimator_surface.md)).
 
-## Synthetic data policy (binding)
+## Synthetic data policy (binding — see ADR 0010)
 
-Per the 2026-07-01 decision: synthetic rows exist only because real-world project
-data is limited. They must (1) carry a `synthetic=true` label at all times,
-(2) pass group verification for realistic bounds *before* any training use, and
-(3) **never be promoted to production ground truth** — the reconciliation/promotion
-path in `reconciliation/` is reserved for observed receipts and K5 transactions.
-Synthetic rows may only ever reach the training feature build, and must be
-excludable from any store by their label at any time.
+Per the 2026-07-01 decision and
+[ADR 0010](../adr/0010-synthetic-data-scenario-prior.md): synthetic data is a
+**scenario prior** for coverage and cold-start testing, not transaction truth.
+Rows must (1) carry a `synthetic=true` label at all times (type-enforced by
+`synthetic/schemas.py`), (2) pass group verification *before* any training use,
+and (3) **never be promoted to production ground truth** — the
+reconciliation/promotion path in `reconciliation/` is reserved for observed
+receipts and K5 transactions, and the modeling contract structurally rejects
+`source_type='synthetic'`. Synthetic rows may enter training only as an
+experiment arm that beats the real-only baseline on held-out real data
+(`scripts/evaluate_synthetic_training_arms.py`); evaluation is always real-only.
 
 ## Diagram
 

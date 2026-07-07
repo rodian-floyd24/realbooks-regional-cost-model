@@ -1,0 +1,103 @@
+# ADR 0010 — Synthetic Data Is a Scenario Prior, Not Transaction Truth
+
+Date: 2026-07-07
+Status: accepted
+Context: 2026-07-01 check-in decision (synthetic data strategy); review feedback
+on the synthetic lane design.
+
+## Decision
+
+Synthetic data in this project is a **labeled, constrained, auditable scenario
+layer** used for coverage, cold-start testing, and controlled experiments. Real
+receipts and invoices remain the only production ground truth. Synthetic rows
+may enter model training only as an experiment arm, and only after the
+promotion rule below is satisfied on held-out **real** data.
+
+We deliberately do not train a learned generator (CTGAN or similar) on our real
+data: with ~1.2k modeling rows and <100 canonical receipt rows, a learned
+generator would memorize assumptions and clone rare records. Instead we use a
+**parametric, rule-constrained generator**
+(`src/realbooks_cost_model/synthetic/generator.py`):
+
+```text
+synthetic_cost = national_scope_prior
+               x state_or_metro_multiplier
+               x category_factor
+               x finish_tier_factor
+               x quantity_factor
+               x property_complexity_factor
+               x exp(lognormal noise)
+```
+
+Numeric values come only from priors, multipliers, and seeded distributions.
+LLMs may be used for scope descriptions, category aliases, or prompt templates
+— never for numeric costs.
+
+## Epistemic labeling (type-enforced)
+
+Every synthetic row carries, enforced by pydantic `Literal` types
+(`synthetic/schemas.py`) so unlabeled rows cannot be constructed:
+
+```text
+synthetic = true
+synthetic_generator_version, synthetic_generation_method, synthetic_seed
+source_prior_ids                         (traceable to specific priors)
+observed_transaction = false
+eligible_as_training_observation = false
+model_role = synthetic_scenario_prior
+verification_status = pending | approved | rejected
+```
+
+Three structural guards beyond the labels: (1) `source_type='synthetic'` is not
+in the modeling contract's allowed set, so synthetic rows are rejected from the
+production dataset by existing validation; (2) the synthetic schemas have no
+receipt-evidence fields, so a synthetic row cannot claim receipt provenance;
+(3) synthetic data lives only in `data/synthetic/`, never in `data/processed/`
+or `outputs/canonical_expenses/`.
+
+## Generation policy
+
+Generate for gaps, not everywhere: Tier 1 fills Florida focus metros
+(Sarasota/Venice/Bradenton home market plus major FL metros) for scopes lacking
+real support (cells with >= 50 real rows are skipped); Tier 2 provides sparse
+national scenario coverage (top-50 metros x seven core scopes). Hard
+constraints validated on every run (`scripts/verify_synthetic_data.py`): line
+totals reconcile to the cent, no non-positive costs, amounts inside outer
+bounds around the extrapolated central cost, no receipt-evidence columns, and a
+distance-to-closest-record leakage check against real amounts.
+
+## Promotion rule
+
+Evaluation is **real-only**: project-grouped held-out splits (vendor- and
+time-held-out splits as data allows). Never evaluate on synthetic.
+
+| Arm | Training data                  | Test data     | Role            |
+|-----|--------------------------------|---------------|-----------------|
+| A   | real only                      | real held-out | baseline        |
+| B   | synthetic only                 | real held-out | diagnostic only |
+| C   | real + synthetic (low weight)  | real held-out | candidate       |
+| D   | real + synthetic (high weight) | real held-out | usually risky   |
+
+An arm may be promoted over A only if ALL hold: MAE improves; calibration does
+not worsen; large-job error does not worsen; small-job error does not worsen;
+no category-level collapse (>10% category MAE regression); synthetic rows
+remain traceable and removable. Run:
+`python scripts/evaluate_synthetic_training_arms.py` →
+`reports/synthetic_training_arms.md`.
+
+First evaluation (2026-07-07, seed 20260707): arms C and D both **failed**
+promotion (MAE did not improve; large-job MAE worsened; D also collapsed
+`plumbing_repair`). Synthetic rows are therefore not in any training path.
+
+## Group verification
+
+Rows stay `verification_status=pending` until Aaron, Michael, and Raymond
+review `reports/synthetic_data_verification.md`. Approval admits rows to
+experiment arms only — it never promotes them to ground truth.
+
+## Consequences
+
+Synthetic data gives us regional coverage scenarios and cold-start tests
+without pretending we have thousands of real rehab transactions. It cannot
+create real geographic signal; only receipts can. Diagnostics may later adopt
+SDV/SDMetrics (column shapes, pair trends, privacy metrics) if the lane grows.
