@@ -1,7 +1,7 @@
 """Stage-0 data-trust contract for the canonical modeling frame.
 
 This is the frame-level half of the validation strategy confirmed in
-``STAGE0_GROUNDING.md`` (decision A): **Pandera** enforces the cross-row /
+``docs/archive/reliability_loop/STAGE0_GROUNDING.md`` (decision A): **Pandera** enforces the cross-row /
 DataFrame invariants here, while **Pydantic** (``data/transaction_schema.py``,
 ``data/provenance.py``) keeps owning per-row field schemas. The two layers do
 not overlap; this module never re-validates a single field Pydantic already
@@ -18,7 +18,7 @@ prompt §3 that are *frame-level* (a single row cannot self-attest to them):
         trusted as event time.
 - §3.3  One canonical asset link per row, OR an ``unresolved_provenance`` flag.
         (Repo reality: the asset key is ``property_id``; ``project_id`` is empty
-        in the K5 export — see STAGE0_GROUNDING.md REVIEW flags.)
+        in the K5 export — see docs/archive/reliability_loop/STAGE0_GROUNDING.md REVIEW flags.)
 - §3.4  Geography is derived from asset location. Each asset resolves to a single
         ZIP/county; rows that resolve only to state get ``unresolved_geography``.
 - §3.5  No benchmark-labeled row enters the observed-transaction training frame.
@@ -64,7 +64,7 @@ UNRESOLVED_GEOGRAPHY_COLUMN = "unresolved_geography"
 
 # §3.5 — the observed-transaction training frame may only contain RealBooks-internal
 # rows. The K5 canonical export uses this vocabulary (NOT the provenance enum's
-# ``realbooks_transaction`` — see STAGE0_GROUNDING.md). Any ``benchmark`` /
+# ``realbooks_transaction`` — see docs/archive/reliability_loop/STAGE0_GROUNDING.md). Any ``benchmark`` /
 # ``*_context`` / public-source value is forbidden in the training frame.
 REALBOOKS_INTERNAL_SOURCE_TYPES = frozenset({"live_transaction", "internal_realbooks"})
 

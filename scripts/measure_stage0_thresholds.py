@@ -1,5 +1,5 @@
 """Stage-0 step 5: measure the real per-cell calibration-mass distribution and
-emit ``STAGE0_THRESHOLDS.md`` with *proposed* (not frozen) downstream thresholds.
+emit ``docs/archive/reliability_loop/STAGE0_THRESHOLDS.md`` with *proposed* (not frozen) downstream thresholds.
 
 Run:  PYTHONPATH=src python scripts/measure_stage0_thresholds.py
 
@@ -16,7 +16,7 @@ import pandas as pd
 from realbooks_cost_model.data import modeling_contract as mc
 
 CANONICAL_CSV = Path("data/processed/k5_canonical_transactions.csv")
-OUTPUT_MD = Path("STAGE0_THRESHOLDS.md")
+OUTPUT_MD = Path("docs/archive/reliability_loop/STAGE0_THRESHOLDS.md")
 THRESHOLDS = (30, 50, 100)
 
 

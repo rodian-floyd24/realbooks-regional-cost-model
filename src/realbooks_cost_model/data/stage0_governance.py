@@ -1,6 +1,6 @@
 """Frozen Stage-0 governance constants (human-confirmed 2026-06-30).
 
-These values were *proposed* in ``STAGE0_THRESHOLDS.md`` from the measured
+These values were *proposed* in ``docs/archive/reliability_loop/STAGE0_THRESHOLDS.md`` from the measured
 per-cell calibration-mass distribution, then **frozen by explicit human approval**
 (reliability prompt §2.4 / §6 Stage 0 step 5). Downstream stages — Stage 1
 splits and Stage 3 conditional/time-aware intervals — consume these constants

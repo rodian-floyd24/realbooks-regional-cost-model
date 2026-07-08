@@ -113,3 +113,6 @@ htmlcov/
 .cache/
 *.geojson
 shapefiles/
+
+# Local handoff artifacts (meeting PDFs etc.); see /*.pdf rule above
+/output/
