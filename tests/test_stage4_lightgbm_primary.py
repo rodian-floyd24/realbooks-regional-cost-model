@@ -6,11 +6,20 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
+import pytest
 
 from realbooks_cost_model.evaluation import grouped_validation as gv
 from realbooks_cost_model.evaluation import stage4_lightgbm_primary as s4
+from realbooks_cost_model.features import geography_mechanisms as gm
 
 CANONICAL_PROMPT_CSV = Path("outputs/canonical_expenses/transactions.csv")
+
+# run_stage4 builds geography mechanisms, which read the gitignored OEWS
+# labor index even for synthetic input frames (CI checkout lacks it).
+pytestmark = pytest.mark.skipif(
+    not Path(gm.OEWS_INDEX_PATH).exists(),
+    reason="gitignored OEWS labor index not present (CI checkout)",
+)
 
 
 def _synthetic() -> pd.DataFrame:

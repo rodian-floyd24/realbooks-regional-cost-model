@@ -19,6 +19,13 @@ from realbooks_cost_model.features import geography_mechanisms as s5
 
 CANONICAL_CSV = Path("data/processed/k5_canonical_transactions.csv")
 
+# build_geography_mechanisms reads the gitignored OEWS labor index; without it
+# every test in this module errors in the shared fixture (CI checkout).
+pytestmark = pytest.mark.skipif(
+    not Path(s5.OEWS_INDEX_PATH).exists(),
+    reason="gitignored OEWS labor index not present (CI checkout)",
+)
+
 
 def _frame() -> pd.DataFrame:
     if CANONICAL_CSV.exists():

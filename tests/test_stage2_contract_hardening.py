@@ -5,12 +5,19 @@ from __future__ import annotations
 from pathlib import Path
 
 import pandas as pd
+import pytest
 
 from realbooks_cost_model.data import modeling_contract as mc
 from realbooks_cost_model.evaluation import grouped_validation as gv
 from realbooks_cost_model.features import geography_mechanisms as gm
 
 CANONICAL_CSV = Path("data/processed/k5_canonical_transactions.csv")
+OEWS_CSV = Path(gm.OEWS_INDEX_PATH)
+
+requires_private_data = pytest.mark.skipif(
+    not (CANONICAL_CSV.exists() and OEWS_CSV.exists()),
+    reason="gitignored processed data not present (CI checkout)",
+)
 
 
 def _frame() -> pd.DataFrame:
@@ -25,6 +32,7 @@ def test_modeling_schema_is_reviewable_pandera_object():
     assert len(schema.checks) >= 4
 
 
+@requires_private_data
 def test_real_index_informativeness_statuses_are_explicit():
     registry = gm.build_geography_mechanisms(_frame())
     profiles = {p.name: p for p in registry.profiles}
