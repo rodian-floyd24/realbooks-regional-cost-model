@@ -26,10 +26,10 @@ fallback) and `credibility_weighted_zone` (credibility-weighted blend, `w=n/(n+2
 
 | candidate | credibility_mae | baseline_mae | improvement_pct | pct_rows_improved | pct_splits_improved | ci_low | ci_high | overall_status |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| A_provisional_four_zone | 408.33 | 408.76 | 0.11 | 34.97 | 61.00 | -0.70 | 1.62 | provisional |
-| B_static_coarse | 406.38 | 408.76 | 0.58 | 34.32 | 68.00 | 0.95 | 3.60 | provisional |
-| C_revised_market | 408.29 | 408.76 | 0.12 | 38.29 | 60.00 | -0.89 | 1.82 | provisional |
-| D_diagnostic_clusters | 410.38 | 408.76 | -0.39 | 38.76 | 46.00 | -2.51 | -0.63 | underperforms_baseline |
+| A_provisional_four_zone | 408.33 | 408.76 | 0.11 | 34.97 | 61.00 | -0.67 | 1.55 | provisional |
+| B_static_coarse | 406.38 | 408.76 | 0.58 | 34.32 | 68.00 | 1.03 | 3.59 | provisional |
+| C_revised_market | 408.29 | 408.76 | 0.12 | 38.29 | 60.00 | -0.84 | 1.80 | provisional |
+| D_diagnostic_clusters | 410.38 | 408.76 | -0.39 | 38.76 | 46.00 | -2.52 | -0.64 | underperforms_baseline |
 
 ## Key questions
 
