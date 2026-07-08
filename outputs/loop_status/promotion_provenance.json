@@ -12,7 +12,7 @@
   ],
   "phases": {
     "stage0_grounding": {"status": "COMPLETE", "delta": "outputs/loop_status/preflight_delta.md"},
-    "phase1_stabilize": {"status": "PENDING"},
+    "phase1_stabilize": {"status": "REPO_STABILIZED", "audit": "outputs/loop_status/phase1_falsifiability_audit.md", "diagnose_patch_cycles": 2},
     "phase2_refined_category": {"status": "PENDING"},
     "phase3_purchase_channel": {"status": "PENDING"},
     "phase4_backfill_gate": {"status": "PENDING"},
