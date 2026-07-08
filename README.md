@@ -9,6 +9,9 @@ evidence-gated path toward dynamic clustering once data supports it. The likely
 product connection is the Dollar Bill AI general contractor workflow inside
 RealBooks.
 
+The current-state model card — what the estimator is, what the data supports,
+and the binding no-promotion / data-first policies — is
+[docs/MODEL_CARD.md](docs/MODEL_CARD.md).
 The original planning brief lives in [docs/project_brief.md](docs/project_brief.md);
 a guided tour of the codebase is in [docs/archive/repo_learning_guide.md](docs/archive/repo_learning_guide.md).
 The system architecture diagram (data flow, feedback loops, storage, serving) is

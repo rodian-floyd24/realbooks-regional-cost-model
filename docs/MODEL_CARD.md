@@ -1,0 +1,78 @@
+# Model Card — RealBooks Regional Cost Model (current state)
+
+Last updated: 2026-07-08. Regenerate the numbers cited here from
+`reports/` and `data/DATA_SNAPSHOT.md`; do not hand-edit them elsewhere.
+
+## What this is
+
+An auditable decision-support estimator for real-estate rehab/repair costs
+by service category and location (ZIP). Given a category and ZIP, the
+canonical path (`realbooks_cost_model.pricing.resolve_price_for_location`)
+walks a documented geographic fallback hierarchy (ZIP → nearest credible
+ZIP → zone → county → CBSA → state → category baseline), enforces minimum
+support at every tier, blends local medians toward the category baseline
+with a credibility weight `w = n/(n+25)`, and returns support counts,
+confidence, warnings, and a full fallback trace.
+
+**It is not** a production pricing engine, a trained ML artifact, a source
+of contractor quotes, or a validated regional pricing model. Estimates are
+directional planning figures.
+
+## Training/evaluation data
+
+- **1,169** cleaned real transactions (K5 2023, Sarasota-metro, single
+  year), 16 service categories. Median $138, mean $599, max $15,000 —
+  right-skewed accounting **line items**, not job-level quotes.
+- 46% of rows sit in one catch-all category (`repairs_maintenance`).
+- Synthetic scenario priors (1,648 rows) exist for coverage/demo/stress
+  roles only; they are structurally excluded from training, evaluation,
+  support counts, and credibility weights (ADR 0010,
+  `docs/methodology/ml_readiness_real_modeling_table.md`).
+
+## Current performance (out of sample)
+
+Protocol: `docs/EVALUATION_PROTOCOL.md` — 100 repeated stratified 80/20
+splits plus grouped (property/vendor/time/ZIP held-out) validation,
+MAE primary, bootstrap 95% CIs, paired against the service-category
+median baseline.
+
+- **The service-category median is the strongest method** under grouped
+  validation (MAE ≈ $441). Geographic fallback and credibility-weighted
+  variants do not beat it (CIs straddle zero).
+- Best R² on random splits is ≈ 0.09: beyond the category median, current
+  features explain essentially no cost variance.
+- No segment, zone, or enrichment feature has met the promotion bar
+  (≥25 held-out obs, ≥5% MAE improvement, ≥70% of splits, CI > 0).
+
+## Known limitations
+
+1. **Single metro, single year.** Geographic price variation is
+   confounded and underpowered; seasonality/trend are unlearnable.
+2. **Line-item grain.** Amounts are bookkeeping entries; the product
+   question (quote a job) lives at job/scope grain.
+3. **Accounting taxonomy.** Categories are chart-of-accounts buckets, not
+   scope definitions; model quality is bounded by label semantics.
+4. **Engineering priors.** Credibility `k=25` and `min_support=5` are
+   chosen constants, not learned (sensitivity:
+   `reports/sensitivity_sweep_summary.md`).
+
+## Binding policies
+
+- **Geography is not promotable on current evidence.** No pricing zone may
+  be described or configured as validated until multi-metro evidence
+  clears the promotion bar out of sample — concretely, real transaction
+  support in ≥2 distinct FL metros for the segment in question, plus human
+  review. Enforced by `tests/test_geography_promotion_policy.py` and the
+  zone registry status vocabulary.
+- **Data acquisition outranks modeling.** The next accuracy gain comes
+  from more/better real rows (a second metro, receipt promotion, scope
+  fields: quantity, unit, finish level), not from a fancier estimator.
+  New modeling work should be justified against this default.
+- **No overclaiming.** Null results are reported plainly; thresholds are
+  strengthen-only; synthetic rows never masquerade as observations.
+
+## Intended use / users
+
+Internal MVP decision support for RealBooks (Projects + Dollar Bill AI
+contractor workflow). Outputs require human review by people familiar
+with renovation pricing before any customer-facing use.
