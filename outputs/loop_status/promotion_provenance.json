@@ -1,0 +1,23 @@
+{
+  "loop": "promotion_and_provenance",
+  "spec": "docs/prompts/promotion_and_provenance_loop.md",
+  "branch": "feat/promotion-provenance-loop",
+  "base": "main@56d9303",
+  "started": "2026-07-08",
+  "operator_overrides": [
+    "no ADR authoring or acceptance (Phase 4)",
+    "enable_vendor_class_backfill must not be set",
+    "Phase 4 runs as verified no-op -> GATE_CLOSED",
+    "max 3 diagnose-patch cycles per stage, then structured BLOCKED"
+  ],
+  "phases": {
+    "stage0_grounding": {"status": "COMPLETE", "delta": "outputs/loop_status/preflight_delta.md"},
+    "phase1_stabilize": {"status": "PENDING"},
+    "phase2_refined_category": {"status": "PENDING"},
+    "phase3_purchase_channel": {"status": "PENDING"},
+    "phase4_backfill_gate": {"status": "PENDING"},
+    "phase5_provenance_split": {"status": "PENDING"},
+    "phase6_product_contract": {"status": "PENDING"},
+    "phase7_collection_loop": {"status": "PENDING"}
+  }
+}
