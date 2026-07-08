@@ -10,7 +10,11 @@ from realbooks_cost_model.external.source_catalog import assert_records_respect_
 from realbooks_cost_model.features.build_features import add_region_id, basic_cleaning
 
 
-def build_training_dataframe(raw_df: pd.DataFrame) -> pd.DataFrame:
+def build_training_dataframe(
+    raw_df: pd.DataFrame,
+    *,
+    allow_synthetic_experiment_arm: bool = False,
+) -> pd.DataFrame:
     """
     Build a cleaned, validated, region-assigned training dataframe.
 
@@ -23,7 +27,12 @@ def build_training_dataframe(raw_df: pd.DataFrame) -> pd.DataFrame:
        wages/indices, benchmarks, market context, taxonomy) can never enter the
        training targets. Legacy receipt rows without a ``cost_role`` column are
        treated as observed transactions and pass unchanged.
+    5. Reject ``source_type='synthetic'`` rows (ADR 0010). Synthetic scenario
+       priors may enter training only through an explicit experiment arm
+       (``allow_synthetic_experiment_arm=True``, as used by
+       ``scripts/evaluate_synthetic_training_arms.py``) — never the default path.
     """
+    _guard_synthetic_rows(raw_df, allow_synthetic_experiment_arm)
     _guard_training_targets(raw_df)
 
     cleaned = basic_cleaning(raw_df)
@@ -66,6 +75,21 @@ def _validate_transactions(df: pd.DataFrame) -> pd.DataFrame:
         records.append(transaction.model_dump())
 
     return pd.DataFrame.from_records(records)
+
+
+def _guard_synthetic_rows(df: pd.DataFrame, allow_synthetic_experiment_arm: bool) -> None:
+    """Block synthetic scenario-prior rows from the default training path (ADR 0010)."""
+    if "source_type" not in df.columns:
+        return
+    source_type = df["source_type"].fillna("").astype(str).str.strip().str.lower()
+    n_synthetic = int((source_type == "synthetic").sum())
+    if n_synthetic and not allow_synthetic_experiment_arm:
+        raise ValueError(
+            f"{n_synthetic} synthetic scenario-prior rows in the training input. "
+            "Synthetic rows are not eligible training observations (ADR 0010); "
+            "pass allow_synthetic_experiment_arm=True only for an explicit, "
+            "real-holdout-evaluated experiment arm."
+        )
 
 
 def _guard_training_targets(df: pd.DataFrame) -> None:

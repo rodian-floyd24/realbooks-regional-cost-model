@@ -27,6 +27,19 @@ GEO_COLUMNS = {
     "state": ("state",),
 }
 
+# Source types that are priors/assumptions, not observed transaction evidence.
+# They must never increase support counts, credibility weight, or geography
+# validation in the canonical pricing resolver (ADR 0010 for synthetic).
+NON_OBSERVED_SOURCE_TYPES = frozenset({"seed", "synthetic"})
+
+
+def exclude_non_observed_sources(df: pd.DataFrame) -> pd.DataFrame:
+    """Drop seed/synthetic rows so only observed transactions carry evidence."""
+    if "source_type" not in df.columns:
+        return df
+    source_type = df["source_type"].fillna("").astype(str).str.strip().str.lower()
+    return df[~source_type.isin(NON_OBSERVED_SOURCE_TYPES)]
+
 
 def build_geographic_support_table(
     transactions: pd.DataFrame,
@@ -62,11 +75,10 @@ def build_geographic_support_table(
         return pd.DataFrame(columns=output_columns)
     df[cost_col] = pd.to_numeric(df[cost_col], errors="coerce")
     df = df[df[cost_col].notna() & (df[cost_col] >= 0)]
-    if "source_type" in df.columns:
-        # Seed-pricing rows are priors, not live transaction evidence. They must
-        # never increase support counts used by the canonical pricing resolver.
-        source_type = df["source_type"].fillna("").astype(str).str.strip().str.lower()
-        df = df[source_type != "seed"]
+    # Seed-pricing and synthetic scenario-prior rows are priors, not live
+    # transaction evidence. They must never increase support counts used by
+    # the canonical pricing resolver.
+    df = exclude_non_observed_sources(df)
     df["service_category"] = df["service_category"].map(_normalize_category)
     df = df[df["service_category"].notna()]
     df = _normalize_transaction_zips(df)

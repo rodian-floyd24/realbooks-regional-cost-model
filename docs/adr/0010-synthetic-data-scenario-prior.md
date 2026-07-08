@@ -74,6 +74,30 @@ chance baseline predicts. The gap plan currently generates only where real
 support < 50 rows, so synthetic and real rows share no strata at all; the
 clone and memorization checks activate automatically if that ever changes.
 
+## Scenario-prior resolver fallback
+
+The pricing resolver walks this hierarchy (`pricing/geographic_pricing_resolution.py`):
+
+1. **Real transaction support** (zip → nearest_zip → zone → county → cbsa →
+   state) — primary empirical estimator, credibility-weighted.
+2. **Real service-category baseline** — geography not credible; category
+   median of observed transactions. (External benchmark priors are fused at
+   the modeling layer, `modeling/benchmark_fusion.py`, behind their own
+   promotion gate — the resolver does not walk them.)
+3. **Synthetic scenario prior** — only when zero real support exists for the
+   category, and only when the labeled synthetic frame is passed explicitly.
+
+A synthetic-backed result can never masquerade as a normal prediction: the
+payload carries `estimate_source=synthetic_scenario_prior`, `confidence=low`,
+`estimate_use_tier=planning_only`, `support_count=0`,
+`credibility_weight=0.0`, a `SYNTHETIC_SCENARIO_PRIOR_USED` /
+`PLANNING_RANGE_ONLY_NOT_QUOTE` structured warning pair, and a fallback-trace
+entry naming the tier. Support tables exclude seed/synthetic rows
+structurally (`pricing/geographic_support.py::exclude_non_observed_sources`),
+so synthetic rows can never raise real support counts, credibility weights,
+or geography validation status. Guardrail tests:
+`tests/test_synthetic_separation_guardrails.py`.
+
 ## Promotion rule
 
 Evaluation is **real-only**: project-grouped held-out splits (vendor- and

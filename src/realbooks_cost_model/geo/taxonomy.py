@@ -31,6 +31,7 @@ class GeoEntityType(StrEnum):
     RESOLVER_FALLBACK = "resolver_fallback"
     DIAGNOSTIC_CLUSTER = "diagnostic_cluster"
     SERVICE_CATEGORY_BASELINE = "service_category_baseline"
+    SYNTHETIC_SCENARIO_PRIOR = "synthetic_scenario_prior"
     UNKNOWN = "unknown"
 
 
@@ -77,6 +78,7 @@ class GeoEvidenceSource(StrEnum):
     HUMAN_ZONE_DESIGN = "human_zone_design"
     STATISTICAL_VALIDATION = "statistical_validation"
     RESOLVER_TRACE = "resolver_trace"
+    SYNTHETIC_SCENARIO_PRIOR = "synthetic_scenario_prior"
     UNKNOWN = "unknown"
 
 
@@ -143,6 +145,9 @@ RESOLVER_GEO_LEVEL_PRICING_ROLES: dict[str, GeoPricingRole] = {
     "cbsa": GeoPricingRole.RESOLVER_FALLBACK_INPUT,
     "state": GeoPricingRole.RESOLVER_FALLBACK_INPUT,
     "service_category_baseline": GeoPricingRole.BASELINE_ONLY,
+    # Synthetic scenario priors carry no geographic pricing signal; the
+    # estimate is a planning range, never a pricing-grade geography result.
+    "synthetic_scenario_prior": GeoPricingRole.NOT_FOR_PRICING,
     "unresolved": GeoPricingRole.NOT_FOR_PRICING,
 }
 

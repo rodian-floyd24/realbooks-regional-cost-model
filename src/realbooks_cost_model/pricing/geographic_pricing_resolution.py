@@ -21,7 +21,12 @@ from realbooks_cost_model.pricing.credibility import (
     compute_credibility_breakdown,
     compute_credibility_weight,
 )
-from realbooks_cost_model.pricing.geographic_support import SupportThresholds, build_geographic_support_table, get_support_for_geo
+from realbooks_cost_model.pricing.geographic_support import (
+    SupportThresholds,
+    build_geographic_support_table,
+    exclude_non_observed_sources,
+    get_support_for_geo,
+)
 from realbooks_cost_model.pricing.resolution import GeographicPricingResolution
 
 
@@ -37,8 +42,8 @@ DEFAULT_MIN_SUPPORT_CONFIG = {
 
 # Deterministic version metadata for reproducibility/auditability. These are
 # hand-maintained constants; bump them when the corresponding logic changes.
-RESOLVER_VERSION = "1.1.0"
-PRICING_SCHEMA_VERSION = "1.1.0"
+RESOLVER_VERSION = "1.2.0"
+PRICING_SCHEMA_VERSION = "1.2.0"
 GEO_TAXONOMY_VERSION = "1.0.0"
 SUPPORT_THRESHOLD_VERSION = "1.0.0"
 # No data snapshot date is plumbed through the resolver inputs yet; emit None
@@ -59,11 +64,32 @@ def resolve_price_for_location(
     zone_validation_results: pd.DataFrame | list[dict[str, Any]] | None = None,
     enable_provisionally_validated_zones: bool = False,
     enrichment: object | None = None,
+    synthetic_scenario_priors: pd.DataFrame | None = None,
 ) -> dict[str, Any]:
     """Resolve one auditable geographic pricing result for a service and ZIP.
 
+    Fallback hierarchy (ADR 0010):
+
+    1. Real transaction support (zip → nearest_zip → zone → county → cbsa →
+       state) — primary empirical estimator, credibility-weighted.
+    2. Real service-category baseline — geography not credible, category
+       median of observed transactions.
+    3. Synthetic scenario prior — only when NO real support exists for the
+       category at all, and only if ``synthetic_scenario_priors`` is passed
+       explicitly. The result is labeled ``estimate_source=
+       synthetic_scenario_prior``, ``confidence=low``, planning-range only.
+       (External benchmark priors are fused at the modeling layer — see
+       ``modeling/benchmark_fusion.py`` — not walked by this resolver.)
+
     Provider/listing geolocation support is summarized only as diagnostics. It
     never affects support counts, selected geography, or final estimate.
+
+    ``synthetic_scenario_priors`` accepts the ADR 0010 synthetic transactions
+    frame (``data/synthetic/synthetic_transactions_v2.csv``). Rows must carry
+    ``model_role=synthetic_scenario_prior`` labels or the call raises: real
+    data cannot be smuggled in as a prior, and unlabeled synthetic data cannot
+    enter the fallback. Synthetic rows never contribute to support counts,
+    credibility weight, or geography validation.
 
     ``enrichment`` optionally accepts a ``geo.schemas.GeoEnrichmentResult``
     (or its ``model_dump()`` dict). Enrichment is attached as **context
@@ -82,6 +108,7 @@ def resolve_price_for_location(
         min_support_config=min_support_config,
         zone_validation_results=zone_validation_results,
         enable_provisionally_validated_zones=enable_provisionally_validated_zones,
+        synthetic_scenario_priors=synthetic_scenario_priors,
     )
     return _attach_enrichment_context(payload, enrichment)
 
@@ -139,8 +166,9 @@ def _resolve_price_core(
     min_support_config: dict | None = None,
     zone_validation_results: pd.DataFrame | list[dict[str, Any]] | None = None,
     enable_provisionally_validated_zones: bool = False,
+    synthetic_scenario_priors: pd.DataFrame | None = None,
 ) -> dict[str, Any]:
-    """Core resolver: the unchanged pre-enrichment fallback walk."""
+    """Core resolver: the real-support fallback walk plus the labeled synthetic tier."""
     config = {**DEFAULT_MIN_SUPPORT_CONFIG, **(min_support_config or {})}
     service = str(service_category).strip().lower()
     warnings: list[str] = []
@@ -164,6 +192,20 @@ def _resolve_price_core(
     )
 
     if baseline is None:
+        # No real support of any kind for this category: last-resort synthetic
+        # scenario-prior fallback (ADR 0010), or an honest unresolved result.
+        synthetic_result = _synthetic_scenario_prior_resolution(
+            synthetic_scenario_priors,
+            service=service,
+            state=_geo_id("state", reference_row),
+            input_zip=zip_code,
+            normalized_zip=normalized_zip,
+            warnings=warnings,
+            coordinate_metadata=coordinate_metadata,
+            fallback_trace=fallback_trace,
+        )
+        if synthetic_result is not None:
+            return _payload(synthetic_result, fallback_trace, provider_summary, geography_stack)
         result = GeographicPricingResolution(
             input_zip=str(zip_code),
             normalized_zip=normalized_zip,
@@ -399,6 +441,128 @@ def _resolution(
     )
 
 
+SYNTHETIC_PRIOR_WARNINGS = (
+    "Synthetic scenario prior used: no real transaction or benchmark support "
+    "is available for this category and geography.",
+    "This estimate is a planning range only, not a quote. It is not based on "
+    "observed transaction support (ADR 0010).",
+)
+
+
+def _validate_synthetic_priors(priors: pd.DataFrame) -> None:
+    """Reject frames that are not the labeled ADR 0010 synthetic lane.
+
+    Two failure modes are blocked symmetrically: real data smuggled in as a
+    prior (labels absent/wrong), and synthetic data with its epistemic labels
+    stripped.
+    """
+    if "model_role" not in priors.columns or not (
+        priors["model_role"].astype(str) == "synthetic_scenario_prior"
+    ).all():
+        raise ValueError(
+            "synthetic_scenario_priors rows must all carry "
+            "model_role='synthetic_scenario_prior' (ADR 0010)."
+        )
+    if "source_type" in priors.columns and not (
+        priors["source_type"].astype(str).str.lower() == "synthetic"
+    ).all():
+        raise ValueError(
+            "synthetic_scenario_priors rows must all carry source_type='synthetic'."
+        )
+    if "observed_transaction" in priors.columns and priors["observed_transaction"].any():
+        raise ValueError(
+            "synthetic_scenario_priors rows must all carry observed_transaction=false."
+        )
+
+
+def _synthetic_scenario_prior_resolution(
+    priors: pd.DataFrame | None,
+    service: str,
+    state: str | None,
+    input_zip: str | int,
+    normalized_zip: str | None,
+    warnings: list[str],
+    coordinate_metadata: dict[str, Any],
+    fallback_trace: list[dict[str, Any]],
+) -> GeographicPricingResolution | None:
+    """Last-resort scenario-prior fallback; fires only with zero real support.
+
+    Returns None (→ honest unresolved payload) when no labeled priors are
+    supplied or none match the category. support_count stays 0 and
+    credibility_weight stays 0.0: synthetic rows never count as real support.
+    """
+    if priors is None or priors.empty:
+        fallback_trace.append(
+            _trace("synthetic_scenario_prior", None, {}, "skipped", "no_synthetic_priors_supplied")
+        )
+        return None
+    _validate_synthetic_priors(priors)
+
+    rows = priors[priors["service_category"].astype(str).str.lower() == service]
+    prior_scope = "category_state" if state else "category_national"
+    if state and "state" in rows.columns:
+        state_rows = rows[rows["state"].astype(str).str.upper() == str(state).upper()]
+        if state_rows.empty:
+            prior_scope = "category_national"
+        else:
+            rows = state_rows
+    if rows.empty:
+        fallback_trace.append(
+            _trace("synthetic_scenario_prior", service, {}, "rejected", "no_matching_synthetic_prior")
+        )
+        return None
+
+    amounts = pd.to_numeric(rows["amount"], errors="coerce").dropna()
+    amounts = amounts[amounts > 0]
+    if amounts.empty:
+        fallback_trace.append(
+            _trace("synthetic_scenario_prior", service, {}, "rejected", "no_matching_synthetic_prior")
+        )
+        return None
+
+    estimate = float(amounts.median())
+    q1, q3 = amounts.quantile(0.25), amounts.quantile(0.75)
+    fallback_trace.append(
+        _trace("synthetic_scenario_prior", service, {}, "accepted", "no_real_or_benchmark_support")
+    )
+    return GeographicPricingResolution(
+        input_zip=str(input_zip),
+        normalized_zip=normalized_zip,
+        service_category=service,
+        selected_geo_level="synthetic_scenario_prior",
+        selected_geo_id=service,
+        selected_geo_label=f"Synthetic scenario prior ({prior_scope})",
+        assignment_method="synthetic_scenario_prior_fallback",
+        support_count=0,  # real support only; synthetic rows never count
+        baseline_estimate=None,
+        local_estimate=None,
+        final_estimate=estimate,
+        credibility_weight=0.0,
+        confidence="low",
+        warnings=[*warnings, *SYNTHETIC_PRIOR_WARNINGS],
+        metadata={
+            "coordinate": coordinate_metadata,
+            "provider_geo_ignored": True,
+            "synthetic_prior": {
+                "model_role": "synthetic_scenario_prior",
+                "prior_scope": prior_scope,
+                "state": state,
+                "synthetic_row_count": int(len(amounts)),
+                "use": "planning_range_only_not_quote",
+            },
+            "support_diagnostics": {
+                "support_count": 0,
+                "min_support": 1,
+                "median_cost": estimate,
+                "iqr_cost": _safe_float(q3 - q1),
+                "std_cost": _safe_float(amounts.std(ddof=1)) if len(amounts) > 1 else 0.0,
+                "cost_cv": None,
+                "recency_days": None,
+            },
+        },
+    )
+
+
 def _payload(
     result: GeographicPricingResolution,
     fallback_trace: list[dict[str, Any]],
@@ -540,6 +704,8 @@ def _geographic_source(geo_level: str) -> GeoEvidenceSource:
         return GeoEvidenceSource.ADMIN_CROSSWALK
     if geo_level == "service_category_baseline":
         return GeoEvidenceSource.RESOLVER_TRACE
+    if geo_level == "synthetic_scenario_prior":
+        return GeoEvidenceSource.SYNTHETIC_SCENARIO_PRIOR
     return GeoEvidenceSource.UNKNOWN
 
 
@@ -550,7 +716,8 @@ def _geo_validation_status(geo_level: str) -> GeoValidationStatus:
         return GeoValidationStatus.CROSSWALK_VALIDATED
     if geo_level == "zone":
         return GeoValidationStatus.EXPERIMENTAL
-    if geo_level == "service_category_baseline":
+    if geo_level in {"service_category_baseline", "synthetic_scenario_prior"}:
+        # Synthetic priors never validate geography (ADR 0010).
         return GeoValidationStatus.UNRESOLVED
     return GeoValidationStatus.UNKNOWN
 
@@ -564,6 +731,7 @@ def _geo_entity_type(geo_level: str) -> GeoEntityType:
         "cbsa": GeoEntityType.CBSA,
         "state": GeoEntityType.STATE,
         "service_category_baseline": GeoEntityType.SERVICE_CATEGORY_BASELINE,
+        "synthetic_scenario_prior": GeoEntityType.SYNTHETIC_SCENARIO_PRIOR,
     }.get(geo_level, GeoEntityType.UNKNOWN)
 
 
@@ -576,6 +744,7 @@ def _geo_precision(geo_level: str) -> GeoPrecision:
         "cbsa": GeoPrecision.CBSA,
         "state": GeoPrecision.STATE,
         "service_category_baseline": GeoPrecision.SERVICE_CATEGORY,
+        "synthetic_scenario_prior": GeoPrecision.SERVICE_CATEGORY,
     }.get(geo_level, GeoPrecision.UNKNOWN)
 
 
@@ -584,7 +753,7 @@ def _geo_pricing_role(geo_level: str) -> GeoPricingRole:
         return GeoPricingRole.CANDIDATE_FEATURE
     if geo_level == "service_category_baseline":
         return GeoPricingRole.BASELINE_ONLY
-    if geo_level == "unresolved":
+    if geo_level in {"unresolved", "synthetic_scenario_prior"}:
         return GeoPricingRole.NOT_FOR_PRICING
     return GeoPricingRole.FALLBACK_LEVEL
 
@@ -634,7 +803,9 @@ def _baseline_estimate(service: str, transactions: pd.DataFrame, baseline_estima
     cost_col = "observed_cost" if "observed_cost" in transactions.columns else "amount" if "amount" in transactions.columns else None
     if cost_col is None:
         return None
-    rows = transactions[transactions["service_category"].astype(str).str.lower() == service].copy()
+    # Seed/synthetic prior rows must not move the real category baseline.
+    observed = exclude_non_observed_sources(transactions)
+    rows = observed[observed["service_category"].astype(str).str.lower() == service].copy()
     rows[cost_col] = pd.to_numeric(rows[cost_col], errors="coerce")
     rows = rows[rows[cost_col].notna() & (rows[cost_col] >= 0)]
     if rows.empty:
@@ -802,6 +973,8 @@ _WARNING_CODE_RULES: tuple[tuple[str, str, str], ...] = (
     ("no zone-validation", "ZONE_VALIDATION_NOT_SUPPLIED", "warning"),
     ("Geography was not credible", "SERVICE_BASELINE_USED", "warning"),
     ("No estimate available", "NO_BASELINE_AVAILABLE", "error"),
+    ("Synthetic scenario prior used", "SYNTHETIC_SCENARIO_PRIOR_USED", "warning"),
+    ("planning range only, not a quote", "PLANNING_RANGE_ONLY_NOT_QUOTE", "warning"),
 )
 
 _LEVEL_WARNING_CODES = {
@@ -809,6 +982,7 @@ _LEVEL_WARNING_CODES = {
     "cbsa": ("CBSA_FALLBACK_USED", "warning"),
     "state": ("STATE_FALLBACK_USED", "warning"),
     "service_category_baseline": ("SERVICE_BASELINE_USED", "warning"),
+    "synthetic_scenario_prior": ("SYNTHETIC_SCENARIO_PRIOR_USED", "warning"),
 }
 
 
@@ -942,7 +1116,7 @@ def _estimate_use_tier(payload: dict[str, Any]) -> str:
     stale = recency is not None and recency > 365
     high_variance = cost_cv is not None and cost_cv > 1.0
 
-    if level == "service_category_baseline":
+    if level in {"service_category_baseline", "synthetic_scenario_prior"}:
         return "planning_only"
     if (level in {"zip", "nearest_zip"} and support_count >= 25 and weight >= 0.65
             and not high_variance and not stale):
@@ -952,6 +1126,17 @@ def _estimate_use_tier(payload: dict[str, Any]) -> str:
     if weight > 0:
         return "planning_only"
     return "insufficient_evidence"
+
+
+def _estimate_source(payload: dict[str, Any]) -> str:
+    """Provenance of the final estimate, so a synthetic-backed number can never
+    masquerade as a normal prediction downstream."""
+    level = payload.get("selected_geo_level")
+    if level == "synthetic_scenario_prior":
+        return "synthetic_scenario_prior"
+    if payload.get("final_estimate") is None:
+        return "none"
+    return "real_transaction_support"
 
 
 def _augment_payload(payload: dict[str, Any]) -> None:
@@ -967,6 +1152,7 @@ def _augment_payload(payload: dict[str, Any]) -> None:
         payload["warning_codes"] = [item["code"] for item in structured]
         payload.update(_prediction_interval(payload))
         payload["estimate_use_tier"] = _estimate_use_tier(payload)
+        payload["estimate_source"] = _estimate_source(payload)
         payload["credibility_breakdown"] = (payload.get("metadata") or {}).get("credibility_breakdown")
     except Exception as exc:  # pragma: no cover - defensive, must not break pricing
         payload["augmentation_error"] = f"{type(exc).__name__}: {exc}"

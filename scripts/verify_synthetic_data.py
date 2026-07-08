@@ -239,6 +239,9 @@ def main() -> None:
     ]
     OUT.write_text("\n".join(md) + "\n")
     print(f"wrote {OUT} — {'ALL CHECKS PASS' if ok_all else 'FAILURES PRESENT'}")
+    if not ok_all:
+        # Non-zero exit so CI and pre-commit hooks can gate on this verifier.
+        sys.exit(1)
 
 
 if __name__ == "__main__":

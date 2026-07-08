@@ -18,6 +18,7 @@ GEO_LEVELS = {
     "state",
     "regional",
     "service_category_baseline",
+    "synthetic_scenario_prior",
     "unresolved",
 }
 CONFIDENCE_LEVELS = {"high", "medium", "low", "none"}

@@ -17,12 +17,17 @@ from __future__ import annotations
 
 from typing import Literal
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 VerificationStatus = Literal["pending", "approved", "rejected"]
 
 
 class _SyntheticBase(BaseModel):
+    # extra="forbid": receipt-evidence fields (receipt_evidence_status,
+    # report_id, ...) are not merely absent — attaching one raises, so a
+    # synthetic row can never silently carry fake evidence labels.
+    model_config = ConfigDict(extra="forbid")
+
     synthetic: Literal[True] = True
     synthetic_generator_version: str
     synthetic_generation_method: Literal["parametric_rule_constrained"] = (
