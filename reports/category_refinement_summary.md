@@ -4,7 +4,7 @@ _Auditable MVP · out-of-sample validation · directional estimates · provision
 
 ## Executive summary
 
-**Conclusion (Case B): Refined categories improve out-of-sample prediction and Candidate C looks marginally more promising, but still fails the promotion criteria. Continue tracking Candidate C and re-run as more data arrives. ADR 0002 remains Option A.**
+**Conclusion (Case B): Refined categories improve out-of-sample prediction and a zone candidate looks marginally better under refined categories, but still fails the promotion criteria. Keep tracking Candidate C (the designated leading experimental vocabulary) and re-run as more data arrives. ADR 0002 remains Option A.**
 
 This study tests whether a support-aware **refined service category** (built only
 from `service_category` x `sub_category`, known before cost is observed) reduces
@@ -16,13 +16,13 @@ Candidate C remains **experimental and non-canonical**.
 ## Key questions
 
 1. **Which broad categories are internally heterogeneous?** repairs_maintenance, landscaping, contractor_labor
-2. **Does `sub_category` improve prediction?** Refined (sub-category-based) MAE $408.61 vs original $440.09 (7.15% improvement); bootstrap 95% CI [27.53, 35.04] — supported (CI above zero).
+2. **Does `sub_category` improve prediction?** Refined (sub-category-based) MAE $408.61 vs original $440.09 (7.15% improvement); bootstrap 95% CI [27.74, 35.10] — supported (CI above zero).
 3. **Do refined categories reduce out-of-sample MAE?** Yes, and it is statistically supported.
 4. **Which refined categories have enough support (>= 25)?** repairs_general_materials, landscaping, labor_general_contractor, utilities_electric, utilities, repairs_other, labor_handyman, pest_control
 5. **Which refined categories are too sparse?** repairs_maintenance, furnishings, hvac, contractor_labor, plumbing, pool_service, debris_removal, inspections, electrical, fees_permits, septic, sealing
 6. **Does Candidate C perform better after refinement?** Best refined-category zone candidate: B_static_coarse (0.58% vs refined baseline); still no candidate meets promotion criteria.
 7. **Does geography become more useful after controlling for refined category?** Geography looks somewhat more useful after controlling for refined category, but remains within noise.
-8. **Is convergence still unjustified / reopen ADR 0002?** Refined categories improve out-of-sample prediction and Candidate C looks marginally more promising, but still fails the promotion criteria. Continue tracking Candidate C and re-run as more data arrives. ADR 0002 remains Option A.
+8. **Is convergence still unjustified / reopen ADR 0002?** Refined categories improve out-of-sample prediction and a zone candidate looks marginally better under refined categories, but still fails the promotion criteria. Keep tracking Candidate C (the designated leading experimental vocabulary) and re-run as more data arrives. ADR 0002 remains Option A.
 
 ## Category heterogeneity (broad categories)
 
@@ -43,7 +43,7 @@ Candidate C remains **experimental and non-canonical**.
 
 Paired refined-vs-original: mean per-row MAE improvement $31.48
 (median $0.00); 40.7% of rows improved;
-bootstrap 95% CI [27.53, 35.04].
+bootstrap 95% CI [27.74, 35.10].
 
 ## By original category (where refinement helps)
 

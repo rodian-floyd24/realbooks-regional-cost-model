@@ -41,8 +41,15 @@ median baseline.
   variants do not beat it (CIs straddle zero).
 - Best R² on random splits is ≈ 0.09: beyond the category median, current
   features explain essentially no cost variance.
-- No segment, zone, or enrichment feature has met the promotion bar
-  (≥25 held-out obs, ≥5% MAE improvement, ≥70% of splits, CI > 0).
+- No *geographic* segment, zone, or enrichment feature has met the
+  promotion bar (≥25 held-out obs, ≥5% MAE improvement, ≥70% of splits,
+  CI > 0).
+- One taxonomy candidate has: the sub_category-based
+  `refined_service_category` vocabulary clears all statistical criteria
+  and survives grouped validation in every mode
+  (`reports/repairs_maintenance_split_summary.md`). Status:
+  `meets_statistical_criteria_pending_review` — awaiting human sign-off,
+  not yet in the canonical path.
 
 ## Known limitations
 
