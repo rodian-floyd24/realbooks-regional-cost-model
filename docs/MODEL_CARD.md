@@ -60,8 +60,10 @@ median baseline.
 3. **Accounting taxonomy.** Categories are chart-of-accounts buckets, not
    scope definitions; model quality is bounded by label semantics.
 4. **Engineering priors.** Credibility `k=25` and `min_support=5` are
-   chosen constants, not learned (sensitivity:
-   `reports/sensitivity_sweep_summary.md`).
+   chosen constants, not learned. Sensitivity is swept and stable:
+   `reports/support_sensitivity_summary.md` (k × min_support, STABLE
+   NEGATIVE for geography) and `reports/seed_sensitivity_summary.md`
+   (5 seeds, STABLE NULL).
 
 ## Binding policies
 
