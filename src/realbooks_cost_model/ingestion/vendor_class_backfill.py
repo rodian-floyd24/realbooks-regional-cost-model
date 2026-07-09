@@ -118,11 +118,14 @@ def apply_vendor_class_backfill(
         (out["purchase_channel_source"] == PurchaseChannelSource.operator_entered.value)
         & (out["purchase_channel"] != PurchaseChannel.unknown.value)
     )
-    classes = out[vendor_col].map(lambda v: vendor_class(v, threshold))
-    classified = classes.map(lambda c: c != PurchaseChannel.unknown)
+    # Work in plain value-strings inside the frame: pandas versions differ in
+    # whether str-Enum instances survive Series construction (newer pandas
+    # coerces them to str, which broke `.value` access in CI).
+    classes = out[vendor_col].map(lambda v: vendor_class(v, threshold).value)
+    classified = classes != PurchaseChannel.unknown.value
     to_fill = classified & ~operator_answered
 
-    out.loc[to_fill, "purchase_channel"] = classes[to_fill].map(lambda c: c.value)
+    out.loc[to_fill, "purchase_channel"] = classes[to_fill]
     out.loc[to_fill, "purchase_channel_source"] = PurchaseChannelSource.vendor_class_backfill.value
     return out
 
