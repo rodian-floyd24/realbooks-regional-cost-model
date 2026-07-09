@@ -54,3 +54,21 @@ def test_interval_coverage_is_out_of_fold_and_sane() -> None:
     summary = ps.summarize_interval(_frame(500, 0))
     assert summary["n"] == 500
     assert 0.6 <= summary["coverage"] <= 0.95  # 80% nominal, honest out-of-fold
+
+
+def test_unanswered_rows_never_fabricate_an_operator_stratum() -> None:
+    """Schema-default rows (source=operator_entered, channel=unknown) carry
+    no channel answer; they must not count toward the operator stratum
+    (ADR 0011 condition-4 contrast is between ANSWERED rows)."""
+    frame = _frame(0, 40)
+    unanswered = pd.DataFrame({
+        "amount": [100.0] * 400,
+        ps.SOURCE_COLUMN: [ps.OPERATOR] * 400,
+    })
+    frame["purchase_channel"] = "retail_materials"
+    unanswered["purchase_channel"] = "unknown"
+    report = ps.provenance_split_report(pd.concat([frame, unanswered], ignore_index=True))
+    assert report[ps.OPERATOR]["n"] == 0
+    assert report[ps.BACKFILL]["n"] == 40
+    assert report["excluded_unanswered_rows"] == 400
+    assert report["comparison"] == ps.UNDERPOWERED

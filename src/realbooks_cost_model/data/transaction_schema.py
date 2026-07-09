@@ -123,10 +123,10 @@ class PurchaseChannelSource(str, Enum):
     """Provenance of a purchase_channel value, first-class and mandatory.
 
     Forward intake writes ``operator_entered``. ``vendor_class_backfill``
-    exists in the vocabulary so provenance is expressible, but NOTHING may
-    write it until the vendor-class-backfill human gate (spec Phase 4) is
-    approved by a named signer — that path is currently a verified no-op
-    (GATE_CLOSED; see outputs/loop_status/promotion_provenance.json).
+    may be written by exactly one producer — the ADR-0011-reviewed ETL
+    (``ingestion/vendor_class_backfill.py``) — under the five binding
+    conditions of ADR 0011 (Accepted, Aaron, 2026-07-09). Enforced by
+    ``tests/test_vendor_backfill_gate.py``.
     """
 
     operator_entered = "operator_entered"

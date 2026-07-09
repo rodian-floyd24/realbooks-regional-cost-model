@@ -1,25 +1,27 @@
 {
   "generated": "2026-07-09",
-  "dataset": "k5_2023_historical_transactions_cleaned.csv",
+  "dataset": "data/processed/k5_2023_with_purchase_channel.csv",
+  "note": "post ADR-0011 backfill",
   "operator_entered": {
-    "n": 1169,
-    "median": 138.06,
-    "interval": [
-      29.37,
-      1725.15
-    ],
-    "coverage": 0.797
-  },
-  "vendor_class_backfill": {
     "n": 0,
     "median": null,
     "interval": null,
     "coverage": null
   },
+  "vendor_class_backfill": {
+    "n": 761,
+    "median": 120.0,
+    "interval": [
+      23.81,
+      837.9
+    ],
+    "coverage": 0.798
+  },
   "comparison": "UNDERPOWERED",
   "min_n": 25,
+  "excluded_unanswered_rows": 408,
   "needed_to_compare": {
-    "operator_entered": 0,
-    "vendor_class_backfill": 25
+    "operator_entered": 25,
+    "vendor_class_backfill": 0
   }
 }

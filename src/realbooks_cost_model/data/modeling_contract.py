@@ -382,9 +382,9 @@ def modeling_frame_schema() -> DataFrameSchema:
             # Phase 3 (promotion & provenance loop): purchase channel is
             # optional at frame level (historical frames lack it) but when
             # present it must use the controlled coarse-class vocabulary and
-            # carry first-class provenance. Nothing may write
-            # 'vendor_class_backfill' while the Phase-4 human gate is closed;
-            # the value stays in the vocabulary so provenance is expressible.
+            # carry first-class provenance. 'vendor_class_backfill' may be
+            # produced only by the ADR-0011 ETL (Accepted 2026-07-09);
+            # enforced by tests/test_vendor_backfill_gate.py.
             "purchase_channel": Column(
                 str,
                 Check.isin(sorted(VALID_PURCHASE_CHANNELS)),

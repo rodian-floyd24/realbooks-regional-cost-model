@@ -77,6 +77,16 @@ def provenance_split_report(df: pd.DataFrame, min_n: int = DEFAULT_MIN_N,
         work[SOURCE_COLUMN] = OPERATOR  # record-boundary default; gate closed
     work[SOURCE_COLUMN] = work[SOURCE_COLUMN].fillna(OPERATOR)
 
+    # The operator-vs-backfill contrast (ADR 0011 condition 4) is between
+    # ANSWERED rows: a row whose purchase_channel is `unknown` carries no
+    # channel answer — counting schema-default rows as "operator entered"
+    # would fabricate an operator stratum. Excluded rows are reported.
+    excluded_unanswered = 0
+    if "purchase_channel" in work.columns:
+        unanswered = work["purchase_channel"].fillna("unknown").astype(str) == "unknown"
+        excluded_unanswered = int(unanswered.sum())
+        work = work[~unanswered]
+
     out: dict[str, Any] = {}
     for src in (OPERATOR, BACKFILL):
         out[src] = summarize_interval(work[work[SOURCE_COLUMN] == src], cost_col)
@@ -87,6 +97,7 @@ def provenance_split_report(df: pd.DataFrame, min_n: int = DEFAULT_MIN_N,
     both_ready = all(out[s]["n"] >= min_n for s in (OPERATOR, BACKFILL))
     out["comparison"] = compare(out, tolerance) if both_ready else UNDERPOWERED
     out["min_n"] = min_n
+    out["excluded_unanswered_rows"] = excluded_unanswered
     if not both_ready:
         out["needed_to_compare"] = {
             s: max(0, min_n - out[s]["n"]) for s in (OPERATOR, BACKFILL)

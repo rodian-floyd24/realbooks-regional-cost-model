@@ -1,19 +1,19 @@
-"""Phase-4 guardrails: the vendor-class backfill gate is CLOSED (verified no-op).
+"""Vendor-class backfill gate guardrails (ADR 0011 enforcement).
 
-Operator instruction (promotion & provenance loop run, 2026-07-08/09): the
-agent must not author/accept the backfill ADR and must not create or set
-`enable_vendor_class_backfill`. These tests verify the path is a structural
-no-op and keep it that way until a named human approval is recorded:
+History: the gate was CLOSED as a verified structural no-op
+(promotion & provenance loop, 2026-07-08/09). On 2026-07-09 ADR 0011 was
+**Accepted (Aaron)** — Outcome A, allow-under-strict-conditions — and this
+test was amended in the SAME change (ADR 0011 condition 5). The amended
+enforcement:
 
-1. no backfill feature flag exists anywhere in src/;
-2. nothing in src/ writes the `vendor_class_backfill` provenance value —
-   it may appear only as vocabulary (enum / pandera literal / docstrings);
-3. the canonical estimator is vendor-blind: removing vendor identifier
-   columns from the transactions frame cannot change any estimate;
-4. the loop status record says the gate is closed.
-
-If a future change makes one of these fail, that is the gate OPENING — do
-not weaken this test; record the named human approval first.
+1. no backfill feature flag exists anywhere in src/ (the recording
+   mechanism is the ADR status + this test, never a flag);
+2. exactly ONE producer of `vendor_class_backfill` provenance is permitted:
+   `ingestion/vendor_class_backfill.py` (ADR 0011 condition 3) — any other
+   producer still fails this test;
+3. the canonical estimator remains vendor-blind (ADR 0011 condition 1);
+4. the producer allowance is valid only while ADR 0011's status is
+   Accepted — if the ADR is ever reverted, the allowance dies with it.
 """
 
 from __future__ import annotations
@@ -31,6 +31,10 @@ STATUS_JSON = Path("outputs/loop_status/promotion_provenance.json")
 
 BACKFILL_VALUE = "vendor_class_backfill"
 SOURCE_FIELD = "purchase_channel_source"
+
+# ADR 0011 condition 3: the reviewed ETL module and nothing else.
+ADR_0011 = Path("docs/adr/0011-historical-vendor-class-backfill-governance.md")
+ALLOWED_PRODUCER = Path("src/realbooks_cost_model/ingestion/vendor_class_backfill.py")
 
 
 def test_no_backfill_feature_flag_exists() -> None:
@@ -78,16 +82,17 @@ def _produces_backfill(tree: ast.AST) -> list[int]:
     return hits
 
 
-def test_nothing_writes_vendor_class_backfill() -> None:
-    """No code in src/ may PRODUCE backfilled provenance (assign the
-    backfill value to purchase_channel_source) while the gate is closed.
-    The enum member definition in transaction_schema.py is the single
-    allowed vocabulary anchor."""
+def test_only_the_adr_0011_etl_produces_backfill() -> None:
+    """Exactly one producer of backfilled provenance is permitted — the
+    ADR-0011-reviewed ETL module. Any other producer fails. The enum member
+    definition in transaction_schema.py is the single vocabulary anchor."""
     offenders = []
     for path in SRC.rglob("*.py"):
         text = path.read_text(encoding="utf-8")
         if BACKFILL_VALUE not in text:
             continue
+        if path == ALLOWED_PRODUCER:
+            continue  # ADR 0011 condition 3: the one reviewed producer
         hits = _produces_backfill(ast.parse(text))
         if path.name == "transaction_schema.py":
             # the enum member `vendor_class_backfill = "vendor_class_backfill"`
@@ -95,7 +100,21 @@ def test_nothing_writes_vendor_class_backfill() -> None:
             hits = [h for h in hits if "PurchaseChannelSource" not in text.splitlines()[h - 1]]
         if hits:
             offenders.append((str(path), hits))
-    assert not offenders, f"backfilled provenance produced while gate closed: {offenders}"
+    assert not offenders, f"backfilled provenance produced outside the ADR 0011 ETL: {offenders}"
+
+
+def test_producer_allowance_requires_accepted_adr() -> None:
+    """The ALLOWED_PRODUCER exemption above is valid only while ADR 0011 is
+    Accepted. If the ADR is reverted or removed, this test fails and the
+    exemption must be deleted in the same change."""
+    assert ADR_0011.exists(), "ADR 0011 missing but its producer allowance is live"
+    status = [l for l in ADR_0011.read_text(encoding="utf-8").splitlines()
+              if l.strip().startswith("- **Status:**")][0]
+    assert "Accepted" in status, (
+        "ADR 0011 is not Accepted; remove the ALLOWED_PRODUCER exemption and "
+        "the ETL module, or restore the accepted status via a reviewed change."
+    )
+    assert ALLOWED_PRODUCER.exists()
 
 
 def _tx_with_vendors() -> pd.DataFrame:

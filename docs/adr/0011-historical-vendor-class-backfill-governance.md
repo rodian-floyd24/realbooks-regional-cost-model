@@ -1,8 +1,11 @@
 # ADR 0011 — Governance of historical vendor-class backfill for `purchase_channel`
 
-- **Status:** Proposed — **DRAFT, awaiting human decision (Aaron)**. This draft
-  presents both outcomes and pre-decides neither. A drafted ADR is not an
-  accepted ADR; nothing in the repo may treat it as approval.
+- **Status:** **Accepted (Aaron, 2026-07-09)** — decision relayed in-session by
+  Raymond. **Outcome A (ALLOW under strict conditions)** adopted verbatim;
+  all five conditions are binding. Recorded in the same change that amends
+  the enforcement guards, per condition 5. The permitted producer is exactly
+  `src/realbooks_cost_model/ingestion/vendor_class_backfill.py` and nothing
+  else; the ETL itself refuses to run unless this status line reads Accepted.
 - **Date:** 2026-07-09
 - **Deciders:** Aaron (governance sign-off); Olga (data contract); Michael (review)
 - **Related:** ADR 0004 (job-scope residualization — contains the original

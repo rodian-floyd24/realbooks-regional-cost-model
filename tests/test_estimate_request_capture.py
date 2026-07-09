@@ -77,6 +77,7 @@ def test_captured_actuals_feed_provenance_split(tmp_path) -> None:
     for i in range(30):
         store.append(EstimateRequestRecord(
             request_date=date(2026, 7, 9), input_scope_fields=_scope_json(),
+            purchase_channel="contracted_service",  # answered — unanswered rows don't count
             actual_invoice_amount=100.0 + i))
     frame = store.load()
     actuals = frame[frame["actual_invoice_amount"].notna()].rename(
