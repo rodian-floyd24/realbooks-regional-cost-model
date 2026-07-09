@@ -10,6 +10,13 @@
     "Phase 4 runs as verified no-op -> GATE_CLOSED",
     "max 3 diagnose-patch cycles per stage, then structured BLOCKED"
   ],
+  "terminal": {
+    "suite": "1115 passed, 8 skipped (full local run, 2026-07-09)",
+    "adr_0004_state": "not authored per operator override; GATE_CLOSED; human decision pending; future backfill ADR would be 0011",
+    "merge_condition": "green suite on merged branch + green CI on RealBooks-Inc",
+    "total_diagnose_patch_cycles": {"phase1": 2, "phase2": 1, "phase6": 2, "merge_prep": 2},
+    "no_invariant_relaxed": true
+  },
   "phases": {
     "stage0_grounding": {"status": "COMPLETE", "delta": "outputs/loop_status/preflight_delta.md"},
     "phase1_stabilize": {"status": "REPO_STABILIZED", "audit": "outputs/loop_status/phase1_falsifiability_audit.md", "diagnose_patch_cycles": 2},
