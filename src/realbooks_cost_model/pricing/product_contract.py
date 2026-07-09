@@ -159,6 +159,12 @@ def product_estimate(
         "manual_review_recommended": bool(review_reasons),
         "manual_review_reasons": review_reasons,
         "warnings": warnings,
+        "resolver": {
+            "selected_geo_level": payload.get("selected_geo_level"),
+            "support_count": payload.get("support_count"),
+            "credibility_weight": payload.get("credibility_weight"),
+            "estimate_source": payload.get("estimate_source"),
+        },
         "scope_echo": {
             "service_category": service, "sub_category": sub_category,
             "purchase_channel": purchase_channel, "quantity": quantity,
