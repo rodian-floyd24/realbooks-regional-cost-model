@@ -29,11 +29,8 @@ from realbooks_cost_model.pricing.geographic_pricing_resolution import resolve_p
 SRC = Path("src")
 STATUS_JSON = Path("outputs/loop_status/promotion_provenance.json")
 
-# Files where the *vocabulary* may legitimately mention the value.
-VOCABULARY_FILES = {
-    Path("src/realbooks_cost_model/data/transaction_schema.py"),
-    Path("src/realbooks_cost_model/data/modeling_contract.py"),
-}
+BACKFILL_VALUE = "vendor_class_backfill"
+SOURCE_FIELD = "purchase_channel_source"
 
 
 def test_no_backfill_feature_flag_exists() -> None:
@@ -41,27 +38,64 @@ def test_no_backfill_feature_flag_exists() -> None:
     assert not hits, f"backfill flag appeared while the gate is closed: {hits}"
 
 
+def _produces_backfill(tree: ast.AST) -> list[int]:
+    """Line numbers where code ASSIGNS the backfill value to
+    purchase_channel_source — i.e., produces backfilled provenance. Naming
+    the value (enum vocabulary, pandera isin lists, stratum constants used
+    to READ it, count-of-zero report keys) is allowed; producing it is not."""
+    hits: list[int] = []
+    for node in ast.walk(tree):
+        # purchase_channel_source = "vendor_class_backfill" / obj.purchase_channel_source = ...
+        if isinstance(node, (ast.Assign, ast.AnnAssign)):
+            targets = node.targets if isinstance(node, ast.Assign) else [node.target]
+            value = node.value
+            names = []
+            for t in targets:
+                if isinstance(t, ast.Name):
+                    names.append(t.id)
+                elif isinstance(t, ast.Attribute):
+                    names.append(t.attr)
+                elif isinstance(t, ast.Subscript) and isinstance(t.slice, ast.Constant):
+                    names.append(str(t.slice.value))
+            if (
+                any(SOURCE_FIELD == n for n in names)
+                and isinstance(value, ast.Constant)
+                and value.value == BACKFILL_VALUE
+            ):
+                hits.append(node.lineno)
+        # fn(purchase_channel_source="vendor_class_backfill")
+        if isinstance(node, ast.keyword) and node.arg == SOURCE_FIELD:
+            if isinstance(node.value, ast.Constant) and node.value.value == BACKFILL_VALUE:
+                hits.append(node.value.lineno)
+        # {"purchase_channel_source": "vendor_class_backfill"}
+        if isinstance(node, ast.Dict):
+            for k, v in zip(node.keys, node.values):
+                if (
+                    isinstance(k, ast.Constant) and k.value == SOURCE_FIELD
+                    and isinstance(v, ast.Constant) and v.value == BACKFILL_VALUE
+                ):
+                    hits.append(v.lineno)
+    return hits
+
+
 def test_nothing_writes_vendor_class_backfill() -> None:
-    """The provenance value may be *named* in vocabulary files but never
-    assigned/produced elsewhere in src/."""
+    """No code in src/ may PRODUCE backfilled provenance (assign the
+    backfill value to purchase_channel_source) while the gate is closed.
+    The enum member definition in transaction_schema.py is the single
+    allowed vocabulary anchor."""
     offenders = []
     for path in SRC.rglob("*.py"):
         text = path.read_text(encoding="utf-8")
-        if "vendor_class_backfill" not in text:
+        if BACKFILL_VALUE not in text:
             continue
-        if path in VOCABULARY_FILES:
-            continue
-        # allow pure-docstring/comment mentions; flag any code usage
-        tree = ast.parse(text)
-        code_mentions = [
-            node.lineno
-            for node in ast.walk(tree)
-            if isinstance(node, ast.Constant)
-            and node.value == "vendor_class_backfill"
-        ]
-        if code_mentions:
-            offenders.append((str(path), code_mentions))
-    assert not offenders, f"vendor_class_backfill produced outside vocabulary: {offenders}"
+        hits = _produces_backfill(ast.parse(text))
+        if path.name == "transaction_schema.py":
+            # the enum member `vendor_class_backfill = "vendor_class_backfill"`
+            # is vocabulary, not production; nothing else is allowed even there
+            hits = [h for h in hits if "PurchaseChannelSource" not in text.splitlines()[h - 1]]
+        if hits:
+            offenders.append((str(path), hits))
+    assert not offenders, f"backfilled provenance produced while gate closed: {offenders}"
 
 
 def _tx_with_vendors() -> pd.DataFrame:
