@@ -11,11 +11,18 @@ GroupedMedianEstimator entry points — which Stage 3 removed by mandate.)
 
 from __future__ import annotations
 
+from importlib.util import module_from_spec, spec_from_file_location
 from pathlib import Path
 
 import pandas as pd
 
-import app.demo_streamlit_app as demo
+# Load by file path: the repo root is not importable as a package on a CI
+# checkout (pytest pythonpath is ["src"] only).
+_APP_PATH = Path(__file__).resolve().parents[1] / "app" / "demo_streamlit_app.py"
+_spec = spec_from_file_location("demo_streamlit_app_converged", _APP_PATH)
+assert _spec is not None and _spec.loader is not None
+demo = module_from_spec(_spec)
+_spec.loader.exec_module(demo)
 
 APP_DIR = Path("app")
 
