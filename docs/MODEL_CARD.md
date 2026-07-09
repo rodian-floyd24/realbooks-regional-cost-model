@@ -44,12 +44,18 @@ median baseline.
 - No *geographic* segment, zone, or enrichment feature has met the
   promotion bar (≥25 held-out obs, ≥5% MAE improvement, ≥70% of splits,
   CI > 0).
-- One taxonomy candidate has: the sub_category-based
-  `refined_service_category` vocabulary clears all statistical criteria
-  and survives grouped validation in every mode
-  (`reports/repairs_maintenance_split_summary.md`). Status:
-  `meets_statistical_criteria_pending_review` — awaiting human sign-off,
-  not yet in the canonical path.
+- One taxonomy candidate cleared and is **promoted**: the
+  sub_category-based `refined_service_category` vocabulary passes all
+  statistical criteria on a fresh protocol run and survives grouped
+  validation in every mode (`reports/repairs_maintenance_split_summary.md`,
+  `outputs/loop_status/refined_category_protocol.json`). Promotion was
+  authorized by the promotion & provenance loop's AUTO_GATE (Decision A,
+  `docs/prompts/promotion_and_provenance_loop.md`): when a caller supplies
+  `sub_category`, the resolver's baseline is the refined-category median
+  (support ≥ 30 real observed rows; honest fallback to the broad category
+  otherwise, with the reason recorded in `metadata.baseline_taxonomy`).
+  Geography remains non-promoted; it still only adjusts around this
+  baseline (ADR 0006).
 
 ## Known limitations
 

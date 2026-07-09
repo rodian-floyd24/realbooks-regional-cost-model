@@ -37,21 +37,17 @@ from realbooks_cost_model.evaluation import statistical_validation as sv
 
 UNKNOWN = "unknown"
 
-# Controlled refined-label vocabulary (derived from service_category x sub_category).
-_REPAIRS_SUB = {
-    "general_materials": "repairs_general_materials",
-    "flooring_materials": "repairs_flooring_materials",
-    "kitchen_bath_materials": "repairs_kitchen_bath_materials",
-}
-_CONTRACTOR_SUB = {
-    "general_contractor": "labor_general_contractor",
-    "handyman": "labor_handyman",
-}
-_UTILITIES_SUB = {
-    "electric": "utilities_electric",
-    "water": "utilities_water",
-    "municipal": "utilities_municipal",
-}
+# The refined-label vocabulary was promoted to the canonical lane
+# (taxonomy/refined_categories.py) after clearing the promotion protocol;
+# this module re-exports it so existing analysis callers are unchanged.
+from realbooks_cost_model.taxonomy.refined_categories import (  # noqa: F401
+    _CONTRACTOR_SUB,
+    _REPAIRS_SUB,
+    _UTILITIES_SUB,
+    attach_refined_category,
+    base_refined_label as _base_refined_label,
+    propose_refined_category_labels,
+)
 
 # Support thresholds for the ZIP gap analysis (per spec).
 SUPPORT_GAP_BUCKETS = ("unusable(n<5)", "very_weak(5-9)", "weak_exploratory(10-24)",
@@ -181,43 +177,6 @@ def _diagnostic_amount_bucket(amount: pd.Series) -> pd.Series:
         return pd.qcut(amount, q=4, labels=labels, duplicates="drop").astype("object").fillna(UNKNOWN)
     except ValueError:
         return pd.Series([UNKNOWN] * len(amount), index=amount.index)
-
-
-# ---------------------------------------------------------------------------
-# Refined category taxonomy (support-aware, prediction-time-safe)
-# ---------------------------------------------------------------------------
-def _base_refined_label(category: str, sub: str | float) -> str:
-    s = sub.lower() if isinstance(sub, str) else ""
-    if category == "repairs_maintenance":
-        return _REPAIRS_SUB.get(s, "repairs_other")
-    if category == "contractor_labor":
-        return _CONTRACTOR_SUB.get(s, "labor_specialty_trade")
-    if category == "utilities":
-        return _UTILITIES_SUB.get(s, "utilities_other")
-    return category
-
-
-def propose_refined_category_labels(df: pd.DataFrame, category_col: str = "service_category",
-                                    sub_col: str = "sub_category", min_support: int = 30) -> pd.Series:
-    """Deterministic refined labels from category x sub_category, support-aware.
-
-    Refined labels with fewer than ``min_support`` rows collapse back to the broad
-    ``service_category`` so the taxonomy never introduces sparse labels. Uses only
-    pre-observation fields (no amount), so it is safe for out-of-sample baselines.
-    """
-    cat = df[category_col].astype("string").str.lower()
-    sub = df[sub_col] if sub_col in df.columns else pd.Series([pd.NA] * len(df), index=df.index)
-    base = pd.Series([_base_refined_label(c, s) for c, s in zip(cat, sub)], index=df.index)
-    counts = base.value_counts()
-    sparse = {label for label, n in counts.items() if n < min_support}
-    return pd.Series([cat.iloc[i] if base.iloc[i] in sparse else base.iloc[i] for i in range(len(base))],
-                     index=df.index, name="refined_service_category")
-
-
-def attach_refined_category(df: pd.DataFrame, min_support: int = 30) -> pd.DataFrame:
-    out = df.copy()
-    out["refined_service_category"] = propose_refined_category_labels(out, min_support=min_support)
-    return out
 
 
 # ---------------------------------------------------------------------------
