@@ -1,6 +1,6 @@
 """Vendor-class backfill ETL — the ONE producer permitted by ADR 0011.
 
-ADR 0011 (Accepted, Aaron, 2026-07-09) allows historical vendor-class
+ADR 0011 (Accepted, Raymond, 2026-07-09) allows historical vendor-class
 backfill of ``purchase_channel`` as a temporary bridge, under five binding
 conditions. This module implements them:
 

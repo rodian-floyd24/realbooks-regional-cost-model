@@ -125,7 +125,7 @@ class PurchaseChannelSource(str, Enum):
     Forward intake writes ``operator_entered``. ``vendor_class_backfill``
     may be written by exactly one producer — the ADR-0011-reviewed ETL
     (``ingestion/vendor_class_backfill.py``) — under the five binding
-    conditions of ADR 0011 (Accepted, Aaron, 2026-07-09). Enforced by
+    conditions of ADR 0011 (Accepted, Raymond, 2026-07-09). Enforced by
     ``tests/test_vendor_backfill_gate.py``.
     """
 

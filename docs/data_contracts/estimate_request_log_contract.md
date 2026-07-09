@@ -1,6 +1,7 @@
 # Data Contract — Estimate-Request Log (PROVISIONAL)
 
-- **Status: PROVISIONAL — awaiting sign-off (Olga).** Until signed, the
+- **Status: PROVISIONAL — awaiting sign-off (Raymond; sole decision-maker,
+  no separate data-contract owner exists).** Until signed, the
   schema may be extended additively only; no field may be removed or
   repurposed. Enforcement: Pydantic v2 record boundary
   (`data/estimate_requests.py::EstimateRequestRecord`) → Pandera frame
@@ -43,7 +44,7 @@
 4. Unanswered `purchase_channel` stays `unknown`; unanswered rows are
    excluded from provenance-split strata (they are not operator answers).
 
-## Open questions for sign-off (Olga)
+## Open questions for sign-off (Raymond)
 
 - Retention/PII review of `input_scope_fields` free-text (`room_or_job_type`).
 - Whether `actual_source` needs a controlled vocabulary before Stage 5.

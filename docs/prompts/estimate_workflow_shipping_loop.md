@@ -5,6 +5,7 @@
 **Loop class:** staged executable loop, product-shipping (not modeling-promotion)
 **Canonical serving entry point:** `pricing.resolve_price_for_location()`
 **Author gate owners:** Aaron (ADR sign-off / governance), Olga (data contract sign-off), Michael (review), Sasha/Alexander (backend join path)
+**Gate-owner correction (2026-07-09):** no sign-off chain exists in practice — Raymond is the sole decision-maker for every gate above; the names are retained as originally drafted for traceability.
 
 ---
 

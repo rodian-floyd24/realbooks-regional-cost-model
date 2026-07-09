@@ -1,13 +1,17 @@
 # ADR 0011 — Governance of historical vendor-class backfill for `purchase_channel`
 
-- **Status:** **Accepted (Aaron, 2026-07-09)** — decision relayed in-session by
-  Raymond. **Outcome A (ALLOW under strict conditions)** adopted verbatim;
-  all five conditions are binding. Recorded in the same change that amends
-  the enforcement guards, per condition 5. The permitted producer is exactly
+- **Status:** **Accepted (Raymond, 2026-07-09)**. **Outcome A (ALLOW under
+  strict conditions)** adopted verbatim; all five conditions are binding.
+  Recorded in the same change that amends the enforcement guards, per
+  condition 5. The permitted producer is exactly
   `src/realbooks_cost_model/ingestion/vendor_class_backfill.py` and nothing
   else; the ETL itself refuses to run unless this status line reads Accepted.
+  *Governance correction (2026-07-09): there is no multi-person sign-off
+  chain on this project — Raymond is the decision-maker. An earlier revision
+  of this status line attributed the acceptance to Aaron via relay; that was
+  inaccurate and is corrected here.*
 - **Date:** 2026-07-09
-- **Deciders:** Aaron (governance sign-off); Olga (data contract); Michael (review)
+- **Decider:** Raymond (sole decision-maker for this repo's gates)
 - **Related:** ADR 0004 (job-scope residualization — contains the original
   vendor-identity inference gate; occupied and closed, not reopened here),
   ADR 0010 (synthetic scenario prior — the provenance-separation precedent),
@@ -85,7 +89,8 @@ Backfill is permitted as a **temporary bridge**, only with all of:
    beyond the recorded tolerance (median divergence > 15%), backfilled
    rows are down-weighted or dropped from any estimator path.
 5. **Named approval recorded here.** This ADR's status moves to
-   `Accepted (Aaron, <date>)` in the same change that amends the guards.
+   `Accepted (<decider>, <date>)` in the same change that amends the guards
+   (decided: Raymond, 2026-07-09).
 
 *Consequences:* the 478-row `general_materials` block becomes splittable
 retroactively (the strongest known taxonomy lever on the historical book);
@@ -116,7 +121,8 @@ and the modeling gain identified in
 
 ## Recording mechanism (explicit, per the shipping-loop spec)
 
-The answer is recorded by: (1) this ADR's status line, set by Aaron; and
+The answer is recorded by: (1) this ADR's status line, set by the
+decision-maker (Raymond); and
 (2) if Outcome A, a reviewed amendment to `tests/test_vendor_backfill_gate.py`
 scoping the producer allowance to the approved ETL module. There is no
 flag. The agent that drafted this ADR may do neither of those things.

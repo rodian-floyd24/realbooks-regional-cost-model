@@ -151,8 +151,14 @@ documented gap naming Sasha/Alexander's join-path work as the dependency.
 
 ## Stage log (post-grounding)
 
+*Governance correction (2026-07-09): there is no multi-person sign-off
+chain — Raymond is the sole decision-maker for this repo's gates. Named
+gate owners below (Aaron, Olga, Sasha/Alexander) come from the spec's
+author-gate table and are retained for traceability of what the spec
+said; every resolved decision was made by Raymond.*
+
 - **Stage 1:** ADR 0011 drafted → `AWAITING_HUMAN_GATE: ADR-0011 (Aaron)` →
-  **resolved: Accepted (Aaron, 2026-07-09)**, executed under its five
+  **resolved: Accepted (Raymond, 2026-07-09)**, executed under its five
   conditions (761/1169 rows backfilled; condition-4 trigger armed).
 - **Stage 2:** `STAGE_PASS: service` — `serving/estimate_service.py`,
   CI green at `a105b2f`.
@@ -169,7 +175,7 @@ documented gap naming Sasha/Alexander's join-path work as the dependency.
   (Olga)` — `serve_and_capture` appends exactly one validated record per
   served request (true event time, full payload, serve-time provenance);
   contract doc: `docs/data_contracts/estimate_request_log_contract.md`
-  (PROVISIONAL pending Olga).
+  (PROVISIONAL pending sign-off — Raymond).
 - **Stage 5:** holding — gate (a) resolved (ADR 0011); gate (b)
   preregistered actuals threshold not yet recorded/met; reconciliation
   stub pending the `project_id` join blocker (Sasha/Alexander).
