@@ -17,7 +17,11 @@ cost_role counts) and a ``fallback_level``.
 from __future__ import annotations
 
 import re
-from typing import Any, Optional
+from datetime import datetime  # noqa: F401 (serve_and_capture signature)
+from typing import TYPE_CHECKING, Any, Optional
+
+if TYPE_CHECKING:
+    from realbooks_cost_model.data.estimate_requests import EstimateRequestStore
 
 import pandas as pd
 import pandera.pandas as pa
@@ -208,6 +212,49 @@ def estimate_route(
         request, transactions, geo_reference, synthetic_scenario_priors
     )
     return response.model_dump()
+
+
+# ---------------------------------------------------------------------------
+# Stage-4 capture: EVERY served request produces exactly one validated log
+# record (G2: actual request granularity only — the location is logged
+# exactly as supplied, never expanded against any ZIP grid).
+# ---------------------------------------------------------------------------
+def serve_and_capture(
+    request: EstimateRequest,
+    transactions: pd.DataFrame,
+    geo_reference: pd.DataFrame,
+    store: "EstimateRequestStore",
+    ts_request: "datetime",
+    synthetic_scenario_priors: pd.DataFrame | None = None,
+) -> EstimateResponse:
+    """Serve one estimate and append exactly one capture record.
+
+    ``ts_request`` is the true event time supplied by the caller (timestamp
+    discipline: never substituted with the store-write time).
+    """
+    import json
+
+    from realbooks_cost_model.data.estimate_requests import EstimateRequestRecord
+
+    response = serve_estimate(
+        request, transactions, geo_reference, synthetic_scenario_priors
+    )
+    record = EstimateRequestRecord(
+        request_date=ts_request.date(),
+        ts_request=ts_request,
+        input_scope_fields=json.dumps(request.model_dump(mode="json"), sort_keys=True),
+        estimate_returned=response.predicted_cost,
+        estimate_low=response.range.low,
+        estimate_high=response.range.high,
+        confidence=response.confidence.level,
+        fallback_level=response.fallback_level,
+        manual_review_recommended=response.manual_review,
+        output_payload=json.dumps(response.model_dump(mode="json"), sort_keys=True),
+        provenance=json.dumps(response.provenance.model_dump(mode="json"), sort_keys=True),
+        purchase_channel=request.purchase_channel,
+    )
+    store.append(record)
+    return response
 
 
 # ---------------------------------------------------------------------------

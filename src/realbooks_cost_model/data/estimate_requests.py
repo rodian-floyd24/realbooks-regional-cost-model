@@ -17,7 +17,7 @@ from __future__ import annotations
 
 import json
 import uuid
-from datetime import date
+from datetime import date, datetime
 from pathlib import Path
 from typing import Any, Optional
 
@@ -37,12 +37,23 @@ VALID_CONFIDENCE_LEVELS = frozenset({"high", "medium", "low", "low-medium", "non
 
 
 class EstimateRequestRecord(BaseModel):
-    """One captured estimate request + (eventually) its real-world outcome."""
+    """One captured estimate request + (eventually) its real-world outcome.
+
+    **Data contract status: PROVISIONAL** — routed to Olga for sign-off
+    (docs/data_contracts/estimate_request_log_contract.md). Until signed,
+    fields may be extended additively only.
+
+    Timestamp discipline: ``ts_request`` is the TRUE event time of the
+    estimate request (when the user asked), never the store-write time —
+    the known batch-entry-timestamp defect class is exactly what this
+    distinction prevents. ``request_date`` is derived from it for grouping.
+    """
 
     model_config = ConfigDict(str_strip_whitespace=True)
 
     estimate_request_id: str = Field(default_factory=lambda: f"er_{uuid.uuid4().hex[:12]}")
     request_date: date
+    ts_request: Optional[datetime] = None  # true event time (see docstring)
 
     # input scope fields (JSON-encoded dict: service_category, sub_category,
     # purchase_channel, quantity, unit, finish_level, zip_code, ...)
@@ -56,9 +67,14 @@ class EstimateRequestRecord(BaseModel):
     fallback_level: Optional[str] = None
     manual_review_recommended: bool = False
 
+    # full served response + serve-time provenance (JSON-encoded; G4)
+    output_payload: Optional[str] = None
+    provenance: Optional[str] = None
+
     # the collection loop: human correction and observed outcome
     human_override: Optional[float] = Field(default=None, ge=0)
     actual_invoice_amount: Optional[float] = Field(default=None, ge=0)
+    actual_source: Optional[str] = None  # how the actual was obtained
     receipt_link: Optional[str] = None
     project_id: Optional[str] = None
     property_id: Optional[str] = None
@@ -84,6 +100,15 @@ class EstimateRequestRecord(BaseModel):
             raise ValueError("input_scope_fields must be a JSON object")
         return value
 
+    @field_validator("output_payload", "provenance")
+    @classmethod
+    def validate_optional_json(cls, value: Optional[str]) -> Optional[str]:
+        if value is None:
+            return None
+        if not isinstance(json.loads(value), dict):
+            raise ValueError("must be a JSON object")
+        return value
+
 
 def estimate_requests_frame_schema() -> DataFrameSchema:
     return DataFrameSchema(
@@ -102,6 +127,11 @@ def estimate_requests_frame_schema() -> DataFrameSchema:
             "purchase_channel_source": Column(
                 str, Check.isin([s.value for s in PurchaseChannelSource])
             ),
+            # Stage-4 capture fields (provisional contract, pending Olga):
+            "ts_request": Column(nullable=True, required=False),
+            "output_payload": Column(str, nullable=True, required=False),
+            "provenance": Column(str, nullable=True, required=False),
+            "actual_source": Column(str, nullable=True, required=False),
         },
         checks=[
             Check(

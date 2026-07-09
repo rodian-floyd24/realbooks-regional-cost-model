@@ -87,6 +87,46 @@ def test_captured_actuals_feed_provenance_split(tmp_path) -> None:
     assert report["comparison"] == ps.UNDERPOWERED  # backfill stratum empty: gate closed
 
 
+def test_serve_and_capture_one_record_with_event_time_and_payload(tmp_path) -> None:
+    """Stage-4 exit: every served request -> exactly one validated record,
+    carrying the true event time, the full response payload, and serve-time
+    provenance; the location is logged exactly as supplied (G2)."""
+    from datetime import datetime, timezone
+
+    from realbooks_cost_model.serving.estimate_service import (
+        EstimateRequest, serve_and_capture)
+
+    tx = pd.DataFrame([
+        {"service_category": "plumbing", "sub_category": None, "amount": 100.0 + i,
+         "zip_code": "34293", "source_type": "live_transaction"} for i in range(30)
+    ])
+    geo = pd.DataFrame([{"zip_code": "34293", "county_name": "Sarasota",
+                         "state": "FL"}])
+    store = EstimateRequestStore(tmp_path / "requests.csv")
+    ts = datetime(2026, 7, 9, 14, 30, tzinfo=timezone.utc)
+    request = EstimateRequest(location="34293", service_category="plumbing",
+                              purchase_channel="contracted_service")
+    response = serve_and_capture(request, tx, geo, store=store, ts_request=ts)
+
+    frame = store.load()
+    assert len(frame) == 1
+    row = frame.iloc[0]
+    assert pd.Timestamp(row["ts_request"]).tz_localize(None) == pd.Timestamp(ts).tz_localize(None)
+    inputs = json.loads(row["input_scope_fields"])
+    assert inputs["location"] == "34293"  # logged as supplied, no expansion
+    output = json.loads(row["output_payload"])
+    assert output["fallback_level"] == response.fallback_level
+    provenance = json.loads(row["provenance"])
+    assert provenance["source_type_counts"] == {"live_transaction": 30}
+    assert row["fallback_level"] == response.fallback_level
+
+    # a second serve appends a second, distinct record — exactly one each
+    serve_and_capture(request, tx, geo, store=store, ts_request=ts)
+    frame2 = store.load()
+    assert len(frame2) == 2
+    assert frame2["estimate_request_id"].is_unique
+
+
 def test_frame_schema_rejects_uncontrolled_channel() -> None:
     frame = pd.DataFrame([{
         "estimate_request_id": "er_x", "request_date": "2026-07-09",

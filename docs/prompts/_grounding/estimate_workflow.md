@@ -146,3 +146,30 @@ documented gap naming Sasha/Alexander's join-path work as the dependency.
 ## Status token
 
 `GROUNDING_MISMATCH: assertion 1`
+
+---
+
+## Stage log (post-grounding)
+
+- **Stage 1:** ADR 0011 drafted → `AWAITING_HUMAN_GATE: ADR-0011 (Aaron)` →
+  **resolved: Accepted (Aaron, 2026-07-09)**, executed under its five
+  conditions (761/1169 rows backfilled; condition-4 trigger armed).
+- **Stage 2:** `STAGE_PASS: service` — `serving/estimate_service.py`,
+  CI green at `a105b2f`.
+- **Stage 3:** `STAGE_PASS: demo` — demo converged: the
+  `GroupedMedianEstimator` bypass is removed, zero `models//modeling/`
+  estimator callers under `app/` (test-enforced), scope-first form,
+  ranges co-equal with points, manual-review banner, geography named as
+  an adjustment in plain language. **K5 CLI disposition (default
+  adopted):** `scripts/estimate_k5_cost.py` remains a known non-canonical
+  developer tool, tracked here; re-evaluation trigger — if it ever becomes
+  a user-facing serving surface, converge it onto the Stage-2 contract
+  first.
+- **Stage 4:** `STAGE_PASS: capture` + `AWAITING_HUMAN_GATE: log-contract
+  (Olga)` — `serve_and_capture` appends exactly one validated record per
+  served request (true event time, full payload, serve-time provenance);
+  contract doc: `docs/data_contracts/estimate_request_log_contract.md`
+  (PROVISIONAL pending Olga).
+- **Stage 5:** holding — gate (a) resolved (ADR 0011); gate (b)
+  preregistered actuals threshold not yet recorded/met; reconciliation
+  stub pending the `project_id` join blocker (Sasha/Alexander).

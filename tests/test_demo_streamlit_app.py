@@ -1,80 +1,99 @@
-from importlib.util import module_from_spec, spec_from_file_location
+"""Stage-3 exit criteria: demo convergence onto the canonical path.
+
+The spec's exit is threefold: (1) zero live `models//modeling/` estimator
+callers under app/; (2) the demo's numbers originate from the Stage-2
+contract only; (3) the three Stage-2 cases render with honest surfacing.
+Plus the design guard: scope leads, geography last.
+
+(This file previously guarded the pre-convergence demo surface —
+GroupedMedianEstimator entry points — which Stage 3 removed by mandate.)
+"""
+
+from __future__ import annotations
+
 from pathlib import Path
 
-import pytest
+import pandas as pd
+
+import app.demo_streamlit_app as demo
+
+APP_DIR = Path("app")
 
 
-PROJECT_ROOT = Path(__file__).resolve().parents[1]
-APP_PATH = PROJECT_ROOT / "app" / "demo_streamlit_app.py"
-
-spec = spec_from_file_location("demo_streamlit_app", APP_PATH)
-assert spec is not None
-assert spec.loader is not None
-demo_streamlit_app = module_from_spec(spec)
-spec.loader.exec_module(demo_streamlit_app)
-
-estimate_k5_query = demo_streamlit_app.estimate_k5_query
-get_k5_service_categories = demo_streamlit_app.get_k5_service_categories
-load_k5_raw = demo_streamlit_app.load_k5_raw
-build_observations = demo_streamlit_app.build_observations
-build_data_scenarios = demo_streamlit_app.build_data_scenarios
-controlled_category_table = demo_streamlit_app._controlled_category_table
-current_git_state = demo_streamlit_app._current_git_state
+def test_zero_bypass_estimator_callers_under_app() -> None:
+    """Spec exit: grep for GroupedMedianEstimator (and any models//modeling/
+    estimator import) under app/ returns zero live callers."""
+    offenders = []
+    for path in APP_DIR.rglob("*.py"):
+        text = path.read_text(encoding="utf-8")
+        for needle in ("GroupedMedianEstimator",
+                       "realbooks_cost_model.modeling",
+                       "realbooks_cost_model.models"):
+            if needle in text:
+                offenders.append((str(path), needle))
+    assert not offenders, f"demo bypass reappeared: {offenders}"
 
 
-def _k5_data_available() -> bool:
-    return get_k5_service_categories() is not None
+def test_docstring_declares_convergence_not_disclaimer() -> None:
+    doc = demo.__doc__ or ""
+    assert "resolve_price_for_location" in doc
+    assert "supporting layer, not the canonical" not in doc
 
 
-def test_app_exposes_k5_entry_points():
-    assert callable(estimate_k5_query)
-    assert callable(get_k5_service_categories)
-    assert callable(load_k5_raw)
+def test_scope_leads_geography_last_in_form() -> None:
+    text = Path("app/demo_streamlit_app.py").read_text(encoding="utf-8")
+    assert text.index("What is the job?") < text.index("Where is the property")
 
 
-def test_synthetic_data_path_is_removed():
-    # The demo runs only on Aaron's K5 transactions; no synthetic helpers remain.
-    assert not hasattr(demo_streamlit_app, "estimate_demo_query")
-    assert not hasattr(demo_streamlit_app, "SYNTHETIC_MODE")
-    assert not hasattr(demo_streamlit_app, "DATA_SOURCE_OPTIONS")
+def _tx(zip_code: str, n: int, sub: str | None = "general_materials") -> pd.DataFrame:
+    return pd.DataFrame([
+        {"service_category": "repairs_maintenance", "sub_category": sub,
+         "amount": 90.0 + i, "zip_code": zip_code, "county": "Sarasota",
+         "metro_area": "North Port-Sarasota-Bradenton", "state": "FL",
+         "source_type": "live_transaction"} for i in range(n)
+    ])
 
 
-def test_current_state_helpers_expose_taxonomy_and_git_state():
-    category_table = controlled_category_table()
-    assert {"System group", "Controlled categories"} <= set(category_table.columns)
-    assert category_table["Controlled categories"].str.contains("roofing").any()
-    assert category_table["Controlled categories"].str.contains("other_review").any()
-
-    git_state = current_git_state()
-    assert git_state["branch"]
-    assert git_state["commit"]
-
-
-def test_missing_k5_processed_file_returns_none_without_fallback():
-    missing_path = "data/processed/definitely_missing_k5_file.csv"
-
-    assert load_k5_raw(missing_path) is None
-    assert get_k5_service_categories(missing_path) is None
-    assert estimate_k5_query("34232", "painting", missing_path) is None
+def _run(tx: pd.DataFrame, tmp_path, **overrides):
+    from realbooks_cost_model.data.estimate_requests import EstimateRequestStore
+    store = EstimateRequestStore(tmp_path / "capture.csv")
+    kwargs = dict(service_category="repairs_maintenance", sub_category="general_materials",
+                  room_or_job_type=None, finish_tier=None, quantity=None,
+                  purchase_channel="retail_materials", location="34293", store=store)
+    kwargs.update(overrides)
+    return demo.run_estimate(tx, **kwargs), store
 
 
-def test_processed_path_outside_processed_dir_is_rejected():
-    # Path traversal / non-processed locations must not load.
-    assert load_k5_raw("README.md") is None
-    assert load_k5_raw("../secrets.csv") is None
+def test_case_a_well_supported_renders_range_and_no_banner(tmp_path) -> None:
+    response, store = _run(_tx("34293", 40), tmp_path)
+    assert response.fallback_level == "zip"
+    assert response.range.low is not None and response.range.low < response.range.high
+    assert not response.manual_review
+    assert len(store.load()) == 1  # capture wired: exactly one record
 
 
-@pytest.mark.skipif(not _k5_data_available(), reason="K5 cleaned data not present in this environment")
-def test_k5_estimate_contract_on_best_supported_scenario():
-    observations = build_observations(load_k5_raw())
-    scenarios = build_data_scenarios(observations, count=1)
-    assert scenarios, "expected at least one supported (ZIP, category) scenario in K5 data"
+def test_case_b_low_support_flags_review(tmp_path) -> None:
+    response, _ = _run(_tx("34293", 6), tmp_path)
+    assert response.manual_review
+    assert response.support.real_rows == 6
 
-    _, zip_code, service_category = scenarios[0]
-    result = estimate_k5_query(zip_code, service_category)
 
-    assert result is not None
-    assert {"estimate", "support", "warnings"} <= set(result)
-    assert result["estimate"]["predicted_cost"] is not None
-    assert result["support"]["support_count"] > 0
-    assert isinstance(result["support"]["fallback_path"], list)
+def test_case_c_geography_fallback_named_plainly(tmp_path) -> None:
+    # repairs support lives at 34293; 34240 exists in the data (hence the
+    # derived geo reference) only via another category -> county tier serves
+    other = pd.DataFrame([{
+        "service_category": "landscaping", "sub_category": None, "amount": 120.0,
+        "zip_code": "34240", "county": "Sarasota",
+        "metro_area": "North Port-Sarasota-Bradenton", "state": "FL",
+        "source_type": "live_transaction"}] * 3)
+    tx = pd.concat([_tx("34293", 25, sub=None), other], ignore_index=True)
+    response, _ = _run(tx, tmp_path, sub_category=None, location="34240")
+    assert response.fallback_level in {"nearest_zip", "zone", "county", "cbsa", "state"}
+    plain = demo.FALLBACK_LEVEL_PLAIN[response.fallback_level].lower()
+    assert "adjustment" in plain or "fallback" in plain
+
+
+def test_geo_reference_derived_from_data_only() -> None:
+    ref = demo.build_geo_reference(_tx("34293", 5))
+    assert list(ref["zip_code"]) == ["34293"]  # no grid expansion (G2)
+    assert set(ref.columns) == {"zip_code", "county_name", "cbsa_name", "state"}
