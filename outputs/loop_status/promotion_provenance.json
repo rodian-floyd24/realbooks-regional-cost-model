@@ -14,7 +14,7 @@
     "stage0_grounding": {"status": "COMPLETE", "delta": "outputs/loop_status/preflight_delta.md"},
     "phase1_stabilize": {"status": "REPO_STABILIZED", "audit": "outputs/loop_status/phase1_falsifiability_audit.md", "diagnose_patch_cycles": 2},
     "phase2_refined_category": {"status": "REFINED_CATEGORY_PROMOTED", "protocol": "outputs/loop_status/refined_category_protocol.json", "diagnose_patch_cycles": 1, "notes": "vocabulary moved analysis->taxonomy (canonical); resolver baseline refined-aware behind sub_category param; interpretation recorded: refined replaces the baseline geography blends toward (ADR 0006 kept geography as adjustment)"},
-    "phase3_purchase_channel": {"status": "PENDING"},
+    "phase3_purchase_channel": {"status": "PURCHASE_CHANNEL_WIRED", "diagnose_patch_cycles": 0, "notes": "PurchaseChannel + PurchaseChannelSource enums at pydantic record boundary (unknown-safe defaults, uncontrolled values raise), optional controlled columns at pandera frame level, vocabularies pinned together by test; forward intake writes operator_entered only"},
     "phase4_backfill_gate": {"status": "PENDING"},
     "phase5_provenance_split": {"status": "PENDING"},
     "phase6_product_contract": {"status": "PENDING"},
