@@ -116,3 +116,7 @@ shapefiles/
 
 # Local handoff artifacts (meeting PDFs etc.); see /*.pdf rule above
 /output/
+
+# Captured estimate requests: keep structure, ignore contents (private lane)
+outputs/estimate_requests/*
+!outputs/estimate_requests/.gitkeep

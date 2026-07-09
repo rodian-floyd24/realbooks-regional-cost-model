@@ -9,6 +9,7 @@ backward-compatible re-export shim.
 """
 
 from datetime import date
+from enum import Enum
 from typing import Optional
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
@@ -104,6 +105,40 @@ class RehabTransaction(BaseModel):
         return normalize_optional_zip_code(value)
 
 
+class PurchaseChannel(str, Enum):
+    """Coarse purchase-channel class (Phase 3, promotion & provenance loop).
+
+    A product intake field, answered in product terms: "Is this a retail
+    material purchase, a contracted service, or unknown?" The stored feature
+    is the coarse class only — never a vendor identifier. Unanswered or
+    ambiguous intake is ``unknown``, never a guessed class.
+    """
+
+    retail_materials = "retail_materials"
+    contracted_service = "contracted_service"
+    unknown = "unknown"
+
+
+class PurchaseChannelSource(str, Enum):
+    """Provenance of a purchase_channel value, first-class and mandatory.
+
+    Forward intake writes ``operator_entered``. ``vendor_class_backfill``
+    exists in the vocabulary so provenance is expressible, but NOTHING may
+    write it until the vendor-class-backfill human gate (spec Phase 4) is
+    approved by a named signer — that path is currently a verified no-op
+    (GATE_CLOSED; see outputs/loop_status/promotion_provenance.json).
+    """
+
+    operator_entered = "operator_entered"
+    vendor_class_backfill = "vendor_class_backfill"
+
+
+# The product-facing intake question for purchase_channel, in product terms.
+PURCHASE_CHANNEL_INTAKE_QUESTION = (
+    "Is this a retail material purchase, a contracted service, or unknown?"
+)
+
+
 class CanonicalTransaction(BaseModel):
     """
     Canonical modeling table schema for RealBooks MVP.
@@ -157,12 +192,30 @@ class CanonicalTransaction(BaseModel):
     interior_or_exterior: Optional[str] = None
     occupied_status: Optional[str] = None
 
+    # Purchase channel (Phase 3, promotion & provenance loop). Defaults keep
+    # historical rows validating unchanged; unanswered intake stays `unknown`.
+    purchase_channel: PurchaseChannel = PurchaseChannel.unknown
+    purchase_channel_source: PurchaseChannelSource = PurchaseChannelSource.operator_entered
+
     project_date: Optional[date] = None
 
     source_type: str
     source_name: str
     credibility_score: Optional[float] = None
     validation_status: str
+
+    @field_validator("purchase_channel", "purchase_channel_source", mode="before")
+    @classmethod
+    def default_blank_purchase_channel(cls, value: object, info) -> object:
+        # None / blank -> field default (unknown / operator_entered); anything
+        # else must be a controlled enum value (pydantic enforces membership).
+        if value is None or (isinstance(value, str) and not value.strip()):
+            return (
+                PurchaseChannel.unknown
+                if info.field_name == "purchase_channel"
+                else PurchaseChannelSource.operator_entered
+            )
+        return str(value).strip().lower() if isinstance(value, str) else value
 
     @field_validator("state", mode="before")
     @classmethod

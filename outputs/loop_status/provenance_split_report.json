@@ -1,0 +1,25 @@
+{
+  "generated": "2026-07-09",
+  "dataset": "k5_2023_historical_transactions_cleaned.csv",
+  "operator_entered": {
+    "n": 1169,
+    "median": 138.06,
+    "interval": [
+      29.37,
+      1725.15
+    ],
+    "coverage": 0.797
+  },
+  "vendor_class_backfill": {
+    "n": 0,
+    "median": null,
+    "interval": null,
+    "coverage": null
+  },
+  "comparison": "UNDERPOWERED",
+  "min_n": 25,
+  "needed_to_compare": {
+    "operator_entered": 0,
+    "vendor_class_backfill": 25
+  }
+}

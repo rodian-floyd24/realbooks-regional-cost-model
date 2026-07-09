@@ -28,6 +28,7 @@ from realbooks_cost_model.pricing.geographic_support import (
     get_support_for_geo,
 )
 from realbooks_cost_model.pricing.resolution import GeographicPricingResolution
+from realbooks_cost_model.taxonomy.refined_categories import refined_baseline_for_request
 
 
 DEFAULT_MIN_SUPPORT_CONFIG = {
@@ -65,6 +66,7 @@ def resolve_price_for_location(
     enable_provisionally_validated_zones: bool = False,
     enrichment: object | None = None,
     synthetic_scenario_priors: pd.DataFrame | None = None,
+    sub_category: str | None = None,
 ) -> dict[str, Any]:
     """Resolve one auditable geographic pricing result for a service and ZIP.
 
@@ -91,6 +93,12 @@ def resolve_price_for_location(
     enter the fallback. Synthetic rows never contribute to support counts,
     credibility weight, or geography validation.
 
+    ``sub_category`` optionally routes the baseline through the promoted
+    ``refined_service_category`` median (taxonomy/refined_categories.py) when
+    the refined label has >= 30 real observed rows; otherwise the broad
+    category median is used and the payload's ``metadata.baseline_taxonomy``
+    records why. Without ``sub_category`` the output is unchanged.
+
     ``enrichment`` optionally accepts a ``geo.schemas.GeoEnrichmentResult``
     (or its ``model_dump()`` dict). Enrichment is attached as **context
     metadata plus named warnings only** — it never changes support counts,
@@ -109,6 +117,7 @@ def resolve_price_for_location(
         zone_validation_results=zone_validation_results,
         enable_provisionally_validated_zones=enable_provisionally_validated_zones,
         synthetic_scenario_priors=synthetic_scenario_priors,
+        sub_category=sub_category,
     )
     return _attach_enrichment_context(payload, enrichment)
 
@@ -167,6 +176,7 @@ def _resolve_price_core(
     zone_validation_results: pd.DataFrame | list[dict[str, Any]] | None = None,
     enable_provisionally_validated_zones: bool = False,
     synthetic_scenario_priors: pd.DataFrame | None = None,
+    sub_category: str | None = None,
 ) -> dict[str, Any]:
     """Core resolver: the real-support fallback walk plus the labeled synthetic tier."""
     config = {**DEFAULT_MIN_SUPPORT_CONFIG, **(min_support_config or {})}
@@ -181,6 +191,18 @@ def _resolve_price_core(
 
     support_table = build_geographic_support_table(transactions, geo_reference=geo_reference, thresholds=_thresholds(config))
     baseline = _baseline_estimate(service, transactions, baseline_estimator)
+    # Promoted refined-category baseline (Phase 2, promotion & provenance
+    # loop): when the caller supplies sub_category and the refined label has
+    # sufficient real observed support, the baseline every tier blends toward
+    # (and tier-2 falls back to) is the refined median. Geography remains an
+    # adjustment around it (ADR 0006) — never the primary signal.
+    observed_for_refined = exclude_non_observed_sources(transactions) if not transactions.empty else transactions
+    refined_cost_col = "observed_cost" if "observed_cost" in transactions.columns else "amount"
+    baseline_taxonomy = refined_baseline_for_request(
+        service, sub_category, observed_for_refined, cost_col=refined_cost_col
+    )
+    if baseline_taxonomy["median"] is not None:
+        baseline = float(baseline_taxonomy["median"])
     provider_summary = _provider_geo_summary(provider_geo_support)
     coordinate_metadata = _coordinate_metadata(reference_row, warnings)
     zone_validation_lookup = _zone_validation_lookup(zone_validation_results)
@@ -205,7 +227,7 @@ def _resolve_price_core(
             fallback_trace=fallback_trace,
         )
         if synthetic_result is not None:
-            return _payload(synthetic_result, fallback_trace, provider_summary, geography_stack)
+            return _payload(synthetic_result, fallback_trace, provider_summary, geography_stack, baseline_taxonomy)
         result = GeographicPricingResolution(
             input_zip=str(zip_code),
             normalized_zip=normalized_zip,
@@ -223,7 +245,7 @@ def _resolve_price_core(
             warnings=[*warnings, "No estimate available."],
             metadata={"coordinate": coordinate_metadata, "provider_geo_ignored": True},
         )
-        return _payload(result, fallback_trace, provider_summary, geography_stack)
+        return _payload(result, fallback_trace, provider_summary, geography_stack, baseline_taxonomy)
 
     if normalized_zip:
         zip_support = get_support_for_geo(support_table, service, "zip", normalized_zip)
@@ -242,7 +264,7 @@ def _resolve_price_core(
                 metadata={"coordinate": coordinate_metadata},
                 config=config,
             )
-            return _payload(result, fallback_trace, provider_summary, geography_stack)
+            return _payload(result, fallback_trace, provider_summary, geography_stack, baseline_taxonomy)
         warnings.append("ZIP-level support below threshold.")
 
         inherited = find_nearest_zip_with_credible_support(
@@ -270,7 +292,7 @@ def _resolve_price_core(
                 metadata={"coordinate": coordinate_metadata, "inheritance": inherited},
                 config=config,
             )
-            return _payload(result, fallback_trace, provider_summary, geography_stack)
+            return _payload(result, fallback_trace, provider_summary, geography_stack, baseline_taxonomy)
         # Nearest-ZIP inheritance failed: record the rejection so the audit trace
         # reflects every fallback decision (previously this was unreachable code
         # after the return above and silently dropped from the trace).
@@ -330,7 +352,7 @@ def _resolve_price_core(
                 },
                 config=config,
             )
-            return _payload(result, fallback_trace, provider_summary, geography_stack)
+            return _payload(result, fallback_trace, provider_summary, geography_stack, baseline_taxonomy)
 
     baseline_support = get_support_for_geo(support_table, service, "service_category_baseline", service)
     fallback_trace.append(_trace("service_category_baseline", service, baseline_support, "accepted", "geography_not_credible"))
@@ -363,7 +385,7 @@ def _resolve_price_core(
             },
         },
     )
-    return _payload(result, fallback_trace, provider_summary, geography_stack)
+    return _payload(result, fallback_trace, provider_summary, geography_stack, baseline_taxonomy)
 
 
 def _resolution(
@@ -568,8 +590,11 @@ def _payload(
     fallback_trace: list[dict[str, Any]],
     provider_summary: dict[str, Any],
     geography_stack: object,
+    baseline_taxonomy: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     payload = result.model_dump()
+    if baseline_taxonomy is not None:
+        payload["metadata"] = {**(payload.get("metadata") or {}), "baseline_taxonomy": baseline_taxonomy}
     geography_metadata = geography_stack.to_dict()
     geography_metadata["fallback_trace"] = fallback_trace
     official = geography_metadata["official_geography"]

@@ -1,0 +1,30 @@
+{
+  "loop": "promotion_and_provenance",
+  "spec": "docs/prompts/promotion_and_provenance_loop.md",
+  "branch": "feat/promotion-provenance-loop",
+  "base": "main@56d9303",
+  "started": "2026-07-08",
+  "operator_overrides": [
+    "no ADR authoring or acceptance (Phase 4)",
+    "enable_vendor_class_backfill must not be set",
+    "Phase 4 runs as verified no-op -> GATE_CLOSED",
+    "max 3 diagnose-patch cycles per stage, then structured BLOCKED"
+  ],
+  "terminal": {
+    "suite": "1115 passed, 8 skipped (full local run, 2026-07-09)",
+    "adr_0004_state": "not authored per operator override; GATE_CLOSED; human decision pending; future backfill ADR would be 0011",
+    "merge_condition": "green suite on merged branch + green CI on RealBooks-Inc",
+    "total_diagnose_patch_cycles": {"phase1": 2, "phase2": 1, "phase6": 2, "merge_prep": 2},
+    "no_invariant_relaxed": true
+  },
+  "phases": {
+    "stage0_grounding": {"status": "COMPLETE", "delta": "outputs/loop_status/preflight_delta.md"},
+    "phase1_stabilize": {"status": "REPO_STABILIZED", "audit": "outputs/loop_status/phase1_falsifiability_audit.md", "diagnose_patch_cycles": 2},
+    "phase2_refined_category": {"status": "REFINED_CATEGORY_PROMOTED", "protocol": "outputs/loop_status/refined_category_protocol.json", "diagnose_patch_cycles": 1, "notes": "vocabulary moved analysis->taxonomy (canonical); resolver baseline refined-aware behind sub_category param; interpretation recorded: refined replaces the baseline geography blends toward (ADR 0006 kept geography as adjustment)"},
+    "phase3_purchase_channel": {"status": "PURCHASE_CHANNEL_WIRED", "diagnose_patch_cycles": 0, "notes": "PurchaseChannel + PurchaseChannelSource enums at pydantic record boundary (unknown-safe defaults, uncontrolled values raise), optional controlled columns at pandera frame level, vocabularies pinned together by test; forward intake writes operator_entered only"},
+    "phase4_backfill_gate": {"status": "GATE_CLOSED", "spec_token": "BACKFILL_GATED_PENDING_ADR", "diagnose_patch_cycles": 0, "notes": "operator override: no ADR authored, no ETL, no enable_vendor_class_backfill flag; verified no-op by tests/test_vendor_backfill_gate.py (no flag in src, nothing writes vendor_class_backfill, canonical estimator vendor-blind); loop continues on operator_entered rows only; a future backfill ADR would be 0011 (0004 is taken)"},
+    "phase5_provenance_split": {"status": "PROVENANCE_SPLIT_UNDERPOWERED", "report": "outputs/loop_status/provenance_split_report.json", "diagnose_patch_cycles": 0, "notes": "operator stratum n=1169, 80% interval [29.37, 1725.15], out-of-fold coverage 0.797; backfill stratum n=0 by construction (gate closed); comparison needs >=25 backfilled rows, which can only exist after a recorded human approval — feeds the backfill re-evaluation trigger"},
+    "phase6_product_contract": {"status": "PRODUCT_CONTRACT_LIVE", "diagnose_patch_cycles": 2, "notes": "pricing/product_contract.py: range+confidence+support(+channel counts)+fallback_level+warnings; manual-review lane (support/interval-width/large-job/unseen-category/unknown-channel/synthetic-only); job-grain intervals from project episodes only; public-language ban list lives in the test and scans product surfaces (module, demo app, README)"},
+    "phase7_collection_loop": {"status": "COLLECTION_LOOP_ARMED", "diagnose_patch_cycles": 0, "notes": "data/estimate_requests.py: EstimateRequestRecord (pydantic) + estimate_requests_frame_schema (pandera, unique ids, controlled channel vocab) + append-only store in the private outputs lane; record_from_product_estimate closes estimate->correction->actual->receipt->table; captured actuals proven to feed the phase-5 provenance split"}
+  }
+}

@@ -1,0 +1,41 @@
+{
+  "candidate": "refined_service_category",
+  "protocol": "docs/EVALUATION_PROTOCOL.md promotion bar",
+  "config": {
+    "n_splits": 100,
+    "seed": 42,
+    "test_size": 0.2,
+    "label_min_support": 30
+  },
+  "n_rows": 1169,
+  "n_refined_labels": 21,
+  "effect_mean_improvement_usd": 31.48,
+  "interval_bootstrap_95": [
+    28.11,
+    34.73
+  ],
+  "criteria": {
+    "held_out_n_per_split_min": {
+      "value": 233,
+      "bar": 25,
+      "pass": true
+    },
+    "mae_improvement_pct": {
+      "value": 7.13,
+      "bar": 5.0,
+      "pass": true
+    },
+    "pct_splits_improved": {
+      "value": 95.0,
+      "bar": 70.0,
+      "pass": true
+    },
+    "bootstrap_ci_above_zero": {
+      "ci_low": 28.11,
+      "ci_high": 34.73,
+      "pass": true
+    }
+  },
+  "clears_promotion_bar": true,
+  "status_note": "statistical criteria met; per protocol this is meets_statistical_criteria_pending_review \u2014 human review recorded separately"
+}

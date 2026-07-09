@@ -71,6 +71,11 @@ REALBOOKS_INTERNAL_SOURCE_TYPES = frozenset({"live_transaction", "internal_realb
 # §3.7 — controlled job_size vocabulary (non-cost size bucket).
 VALID_JOB_SIZES = ("small", "medium", "large")
 
+# Phase 3 purchase-channel vocabularies (kept as literals to avoid importing
+# the pydantic layer here; pinned to the enums by tests).
+VALID_PURCHASE_CHANNELS = frozenset({"retail_materials", "contracted_service", "unknown"})
+VALID_PURCHASE_CHANNEL_SOURCES = frozenset({"operator_entered", "vendor_class_backfill"})
+
 # §3.2 — date_quality_flag vocabulary.
 DATE_QUALITY_OK = "ok"
 DATE_QUALITY_SENTINEL = "batch_sentinel"
@@ -374,6 +379,24 @@ def modeling_frame_schema() -> DataFrameSchema:
             # §3.3 / §3.4 flags exist and are boolean.
             UNRESOLVED_PROVENANCE_COLUMN: Column(bool),
             UNRESOLVED_GEOGRAPHY_COLUMN: Column(bool),
+            # Phase 3 (promotion & provenance loop): purchase channel is
+            # optional at frame level (historical frames lack it) but when
+            # present it must use the controlled coarse-class vocabulary and
+            # carry first-class provenance. Nothing may write
+            # 'vendor_class_backfill' while the Phase-4 human gate is closed;
+            # the value stays in the vocabulary so provenance is expressible.
+            "purchase_channel": Column(
+                str,
+                Check.isin(sorted(VALID_PURCHASE_CHANNELS)),
+                required=False,
+                nullable=False,
+            ),
+            "purchase_channel_source": Column(
+                str,
+                Check.isin(sorted(VALID_PURCHASE_CHANNEL_SOURCES)),
+                required=False,
+                nullable=False,
+            ),
         },
         checks=[
             Check(_canonical_date_or_flag, error="§3.2 row lacks canonical date and date_quality_flag"),

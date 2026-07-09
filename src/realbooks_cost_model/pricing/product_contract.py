@@ -1,0 +1,195 @@
+"""Phase-6 product output contract (promotion & provenance loop).
+
+The product surface returns a **range with confidence, support, and
+warnings** — never a point estimate presented as a regional AI price. This
+module wraps the canonical resolver
+(`resolve_price_for_location`) and adds:
+
+- an empirical planning range (P10–P90 of the rows behind the baseline
+  level actually used, mirroring the Phase-5 interval convention);
+- a support block with `purchase_channel_source` counts (backfill is 0 by
+  construction while the Phase-4 gate is closed) and geography status;
+- a manual-review lane (`manual_review_recommended` + reasons);
+- job-grain intervals (Expected / Planning range / Confidence) from the
+  job-episode table, the grain rehab budgeting actually uses.
+
+Public-language guardrail: product copy may describe "Sarasota-informed
+rehab planning estimates with uncertainty ranges"; it may NOT make the
+banned validated-pricing claims until the geography guardrail clears
+(>=2 metros x >=100 real observed rows). The ban list and its scan live
+in tests/test_product_contract.py.
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+import numpy as np
+import pandas as pd
+
+from realbooks_cost_model.pricing.geographic_pricing_resolution import resolve_price_for_location
+from realbooks_cost_model.pricing.geographic_support import exclude_non_observed_sources
+from realbooks_cost_model.taxonomy.refined_categories import base_refined_label
+
+# ---------------------------------------------------------------------------
+# Public-language guardrail. The forbidden-claim list lives in
+# tests/test_product_contract.py (the enforcement point) so product surfaces
+# — including this module — never contain the banned phrasings at all.
+# ---------------------------------------------------------------------------
+ALLOWED_PUBLIC_DESCRIPTION = (
+    "Sarasota-informed rehab planning estimates with uncertainty ranges."
+)
+
+STANDARD_WARNINGS = (
+    "This is a planning estimate, not a contractor quote.",
+    "Regional pricing is not validated with the current dataset.",
+    "Large jobs may require manual review.",
+)
+
+# Manual-review thresholds (engineering constants, strengthen-only).
+MIN_SUPPORT_FOR_AUTO = 25
+MAX_INTERVAL_RATIO = 25.0       # high/low beyond this is "too wide"
+LARGE_JOB_THRESHOLD_USD = 10_000.0
+
+
+def _planning_range(rows: pd.Series) -> tuple[float, float] | None:
+    costs = pd.to_numeric(rows, errors="coerce").dropna()
+    costs = costs[costs >= 0]
+    if len(costs) < 5:
+        return None
+    q10, q90 = (float(x) for x in np.quantile(costs, [0.10, 0.90]))
+    return round(q10, 2), round(q90, 2)
+
+
+def _support_rows(observed: pd.DataFrame, service: str, sub_category: str | None,
+                  taxonomy: dict[str, Any]) -> pd.DataFrame:
+    cat = observed["service_category"].astype(str).str.lower()
+    if taxonomy.get("level") == "refined_service_category":
+        sub = observed["sub_category"] if "sub_category" in observed.columns else pd.Series(
+            [None] * len(observed), index=observed.index)
+        labels = pd.Series(
+            [base_refined_label(c, s) for c, s in zip(cat, sub)], index=observed.index)
+        return observed[labels == taxonomy["label"]]
+    return observed[cat == service]
+
+
+def product_estimate(
+    service_category: str,
+    zip_code: str | int,
+    transactions: pd.DataFrame,
+    geo_reference: pd.DataFrame,
+    *,
+    sub_category: str | None = None,
+    purchase_channel: str = "unknown",
+    quantity: float | None = None,
+    unit: str | None = None,
+    finish_level: str | None = None,
+    synthetic_scenario_priors: pd.DataFrame | None = None,
+) -> dict[str, Any]:
+    """Resolve one product-facing planning estimate under the output contract."""
+    service = str(service_category).strip().lower()
+    payload = resolve_price_for_location(
+        service, zip_code, transactions, geo_reference,
+        sub_category=sub_category,
+        synthetic_scenario_priors=synthetic_scenario_priors,
+    )
+    taxonomy = (payload.get("metadata") or {}).get("baseline_taxonomy") or {
+        "level": "service_category", "label": service, "reason": "n/a", "support_count": 0}
+
+    observed = exclude_non_observed_sources(transactions) if not transactions.empty else transactions
+    cost_col = "observed_cost" if "observed_cost" in observed.columns else "amount"
+    support_rows = _support_rows(observed, service, sub_category, taxonomy) if not observed.empty else observed
+    real_rows = int(len(support_rows))
+    interval = _planning_range(support_rows[cost_col]) if real_rows else None
+
+    synthetic_used = payload.get("estimate_source") == "synthetic_scenario_prior"
+    point = payload.get("final_estimate")
+
+    # fallback level in product terms
+    if synthetic_used:
+        fallback_level = "synthetic_scenario_prior"
+    elif taxonomy.get("level") == "refined_service_category":
+        fallback_level = "refined_service_category"
+    elif payload.get("selected_geo_level") == "unresolved":
+        fallback_level = "manual_review_required"
+    else:
+        fallback_level = "service_category"
+
+    # manual-review lane
+    review_reasons: list[str] = []
+    if real_rows < MIN_SUPPORT_FOR_AUTO:
+        review_reasons.append(f"support below threshold (n={real_rows} < {MIN_SUPPORT_FOR_AUTO})")
+    if interval and interval[0] > 0 and (interval[1] / interval[0]) > MAX_INTERVAL_RATIO:
+        review_reasons.append("planning range too wide for automated use")
+    if point is not None and point > LARGE_JOB_THRESHOLD_USD:
+        review_reasons.append(f"estimate exceeds large-job threshold (${LARGE_JOB_THRESHOLD_USD:,.0f})")
+    if service not in set(observed.get("service_category", pd.Series(dtype=str)).astype(str).str.lower()):
+        review_reasons.append("service category unseen in observed data")
+    if str(purchase_channel).lower() == "unknown":
+        review_reasons.append("purchase_channel unknown")
+    if synthetic_used or point is None:
+        review_reasons.append("no real support; planning prior or unresolved")
+
+    confidence_level = payload.get("confidence") or "none"
+    warnings = list(STANDARD_WARNINGS) + list(payload.get("warnings") or [])
+
+    return {
+        "estimate": {
+            "point_estimate": (round(float(point), 2) if point is not None else None),
+            "low": (interval[0] if interval else None),
+            "high": (interval[1] if interval else None),
+            "currency": "USD",
+        },
+        "confidence": {
+            "level": confidence_level,
+            "reason": (
+                f"Based on {real_rows} similar real observed rows "
+                f"({taxonomy.get('level')}). Geography is not validated."
+            ),
+        },
+        "support": {
+            "real_rows": real_rows,
+            "operator_entered": real_rows,          # gate closed: all real rows
+            "vendor_class_backfill": 0,             # by construction (Phase 4)
+            "synthetic_rows_used_for_training": 0,  # ADR 0010: never in training
+            "geography_status": "not_promoted",
+        },
+        "fallback_level": fallback_level,
+        "baseline_reason": taxonomy.get("reason"),
+        "manual_review_recommended": bool(review_reasons),
+        "manual_review_reasons": review_reasons,
+        "warnings": warnings,
+        "scope_echo": {
+            "service_category": service, "sub_category": sub_category,
+            "purchase_channel": purchase_channel, "quantity": quantity,
+            "unit": unit, "finish_level": finish_level,
+        },
+    }
+
+
+def job_grain_interval(job_table: pd.DataFrame, service_category: str,
+                       min_n: int = 10) -> dict[str, Any]:
+    """Expected / Planning range / Confidence at job-episode grain.
+
+    Consumes the job-level table (pipelines/build_job_level_table.py),
+    project episodes only — recurring service billing is a different object.
+    """
+    service = str(service_category).strip().lower()
+    jobs = job_table[
+        (job_table["service_category"].astype(str).str.lower() == service)
+        & (job_table.get("job_type", "project_episode") == "project_episode")
+    ]
+    n = int(len(jobs))
+    if n < min_n:
+        return {"service_category": service, "n_jobs": n, "status": "UNDERPOWERED",
+                "needed": min_n - n, "expected": None, "planning_range": None,
+                "confidence": "none"}
+    totals = pd.to_numeric(jobs["job_total_amount"], errors="coerce").dropna()
+    q10, q90 = (float(x) for x in np.quantile(totals, [0.10, 0.90]))
+    confidence = "medium" if n >= 30 else "low"
+    return {
+        "service_category": service, "n_jobs": n, "status": "ok",
+        "expected": round(float(totals.median()), 2),
+        "planning_range": [round(q10, 2), round(q90, 2)],
+        "confidence": confidence,
+    }
