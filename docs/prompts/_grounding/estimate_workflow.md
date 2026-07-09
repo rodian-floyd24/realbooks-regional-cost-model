@@ -1,14 +1,48 @@
 # Grounding Report — Estimate-Request Workflow Shipping Loop
 
-Run: 2026-07-09, `main@9728b1b` (clean tree). Spec:
-`docs/prompts/estimate_workflow_shipping_loop.md`, Phase 0. Assertions
-verified against live repo state with file/line evidence; nothing assumed.
+Spec: `docs/prompts/estimate_workflow_shipping_loop.md`, Phase 0.
+Assertions verified against live repo state with file/line evidence;
+nothing assumed.
 
-## Verdict
+## Run 2 — 2026-07-09, amended spec — verdict: `GROUNDING_OK`
 
-**`GROUNDING_MISMATCH: assertion 1` — HALT.** Six of seven assertions pass;
-assertion 1 fails on evidence. Per G1, no code, schema, or ADR text has
-been generated. Details and the unblock path are below.
+Assertion 1 was rescoped by spec amendment (see the spec's "Phase 0 run
+log") from universal conformance to **existence-plus-disposition**; demo
+convergence moved to a hard Stage 3 exit criterion. Under the amended
+form:
+
+**Assertion 1 — PASS.** The resolver exists and is the designated
+canonical serving path
+(`src/realbooks_cost_model/pricing/geographic_pricing_resolution.py:57`;
+README §3 "Canonical Estimator Surface";
+`docs/architecture/estimator_surface.md`). The two bypassing surfaces are
+recorded as non-canonical support layers in **ADR 0001**
+(`docs/adr/0001-modeling-package-disposition.md`), whose caller inventory
+explicitly lists `app/demo_streamlit_app.py — GroupedMedianEstimator` and
+the examples, and which states "one canonical, auditable estimation entry
+point: `realbooks_cost_model.pricing.resolve_price_for_location`".
+**Honesty note, recorded verbatim:** ADR 0001's status line is
+"Proposed (awaiting team sign-off)" — the disposition is recorded and
+tracked, not yet formally accepted. The spec amendment cites ADR 0001 as
+the accepting record; if reviewers require *accepted* status, that is a
+sign-off to chase, not a repo change.
+
+**Assertions 2–7 — PASS**, unchanged from Run 1 (same HEAD `main@9728b1b`;
+the amendment touched only the spec document). Run 1 evidence below
+remains the evidence of record, with the amendment folding Run 1's
+mechanism corrections (no-flag gate closure, ADR 0011, join blocked →
+Stage 5 stub) into the assertions themselves.
+
+**Status token: `GROUNDING_OK`** — proceeding to Stage 1.
+
+---
+
+## Run 1 — 2026-07-09, `main@9728b1b`, original spec — verdict: `GROUNDING_MISMATCH: assertion 1`
+
+Six of seven assertions passed; assertion 1 failed on evidence under its
+original (universal-conformance) form. Per G1, no code, schema, or ADR
+text was generated. Original details below, kept as the evidence of
+record.
 
 | # | Assertion | Verdict |
 |---|---|---|

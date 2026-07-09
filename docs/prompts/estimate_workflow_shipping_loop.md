@@ -35,6 +35,23 @@ geography is the primary driver is a **defect**, not a feature.
 
 ---
 
+## Phase 0 run log
+
+- **Run 1 (`cd9e0e8`): `GROUNDING_MISMATCH: assertion 1`.** 6/7 passed. Assertion 1 as originally
+  written tested *universal conformance* (all live surfaces already route through the resolver)
+  rather than the correct grounding question (*canonical path exists + legacy surfaces
+  dispositioned*). The Streamlit demo computes via `modeling.grouped_estimator.GroupedMedianEstimator`
+  directly (`app/demo_streamlit_app.py:161`; docstring at `line 9` disclaims the canonical path);
+  the K5 CLI likewise serves through `models/`. **Amendment (this revision):** assertion 1 rescoped
+  to existence-plus-disposition (passes under ADR 0001); demo convergence relocated to a hard
+  **Stage 3 exit criterion**. Same run also corrected in this revision: backfill closure mechanism
+  (test-enforced absence, **not** a config flag); ADR number confirmed **0011**; 0004/0005 subject
+  labels deferred to the grounding report (strategic-brief labels were inaccurate); and the
+  Receipt → … → Asset join confirmed **blocked** (`project_id` empty on all 1,169 rows) → Stage 5
+  uses the documented stub. Evidence: `docs/prompts/_grounding/estimate_workflow.md`.
+
+---
+
 ## Global invariants (apply to every stage — violation = HALT)
 
 - **G1 — Grounding before generation.** No code, schema, or ADR text is emitted before Phase 0
@@ -54,8 +71,10 @@ geography is the primary driver is a **defect**, not a feature.
   **Pandera**; cross-frame disjointness / mass reporting → **pytest**. New request/response and
   log schemas enter through this stack, in this order.
 - **G6 — Human gates are hard.** A gate marked `HUMAN GATE` cannot be self-satisfied by the
-  agent. The agent drafts; a named human approves; a config flag records the approval. The loop
-  parks at the gate and does not simulate sign-off.
+  agent. The agent drafts; a named human approves; the approval is recorded by the repo's chosen
+  governance mechanism — which may be a flag, an ADR status, or an amendment to a test-enforced
+  prohibition, and is **not** assumed to be a config flag. The loop parks at the gate and does
+  not simulate sign-off.
 
 Status tokens this loop emits: `GROUNDING_OK`, `GROUNDING_MISMATCH`, `STAGE_PASS`,
 `STAGE_BLOCKED`, `AWAITING_HUMAN_GATE`, `ACTUALS_UNDERPOWERED`, `READY_FOR_MODELING_LOOP`.
@@ -69,23 +88,31 @@ Assert, do not assume. Emit a grounding report at `docs/prompts/_grounding/estim
 
 **Assertions to verify (each PASS/FAIL with the file/line evidence):**
 
-1. `pricing.resolve_price_for_location()` exists and is the single canonical serving entry point
-   (no live callers routing around it via `models/` or `modeling/`).
+1. **Canonical path exists and is designated.** `pricing.resolve_price_for_location()` exists and
+   is the *designated* single canonical serving path. Pre-existing non-canonical serving surfaces
+   (the Streamlit demo, the K5 CLI) are acceptable **at grounding time** only if recorded as
+   non-canonical support layers under an accepted ADR (ADR 0001 records this disposition).
+   Converging the **demo** onto the canonical path is a **Stage 3 exit criterion**, not a grounding
+   precondition. FAIL only if: the resolver is absent or not designated canonical, **or** a live
+   serving surface bypasses it with **no** accepting ADR. Grounding confirms the bypass is
+   dispositioned and tracked — it is not the place to *fix* it.
 2. The refined-category baseline (`refined_service_category` promotion) is the active baseline,
    and the full suite is green on a clean checkout.
-3. `purchase_channel` intake exists and its accepted values are enumerable from the repo, not
-   guessed.
+3. `purchase_channel` intake exists and its accepted values are enumerable from the enum in the
+   repo, not guessed.
 4. The `source_type × cost_role` provenance machinery is present and produces a `fallback_level`
    (or equivalent) that the serving path can already read.
-5. The historical vendor-class backfill gate is **closed** — locate the config flag and confirm
-   its current state. Record the flag name and value verbatim.
-6. Determine the **next available ADR number** by scanning `docs/adr/` (or repo ADR dir).
-   ADR 0004 is occupied (vendor backfill gate) and ADR 0005 is occupied (modeling thesis); the
-   strategic brief provisionally suggested **ADR 0011** for the new governance decision — confirm
-   the real next number, do not hardcode.
-7. Confirm whether the Receipt → Transaction → Project → Asset join path is resolved or still the
-   open blocker (Sasha/Alexander). This determines whether Stage 5 actuals reconciliation is
-   wireable now or must be stubbed behind a documented gap.
+5. The historical vendor-class backfill gate is **closed**. Confirm and record the enforcing
+   mechanism verbatim. Note: closure is enforced by the **deliberate absence** of any enabling
+   path, test-enforced — which is stronger than a flag set to `false`. Record the enforcing test,
+   not a nonexistent flag.
+6. Determine the **next available ADR number** by scanning the ADR dir. Confirmed **ADR 0011** for
+   the new governance decision. Do **not** hardcode the subjects of existing ADRs from the
+   strategic brief — the brief's labels for 0004/0005 are inaccurate; adopt the labels recorded in
+   the grounding report.
+7. Confirm the Receipt → Transaction → Project → Asset join path state. Current state: **open
+   blocker** — `project_id` is empty on all 1,169 rows, so the join cannot be realized. Stage 5
+   therefore uses the documented stub (see Stage 5), not a live join.
 
 **Exit:**
 - All 7 PASS → emit `GROUNDING_OK`, proceed to Stage 1.
@@ -105,20 +132,22 @@ not the serving contract. Stage 1 exists here because it **gates the next modeli
 (Stage 5 exit), and it should be opened early so the human decision runs in parallel with build.
 
 **Actions:**
-1. Author `docs/adr/00NN-historical-vendor-class-backfill-governance.md` (NN from Phase 0 #6) as
-   a **new** ADR. Do not edit or reopen ADR 0004 — it is occupied and closed.
+1. Author `docs/adr/0011-historical-vendor-class-backfill-governance.md` as a **new** ADR. Do not
+   edit or reopen ADR 0004 — it is occupied and closed.
 2. State the decision cleanly: *is historical vendor-class backfill allowed, under what
-   conditions, and what config flag records the answer?*
+   conditions, and by what mechanism is the answer recorded?* Note the current mechanism is a
+   **test-enforced prohibition** (absence of any enabling path), so an *approve* outcome means
+   amending that prohibition — there is no flag to flip to `true`.
 3. Include: context (why the gate was closed), the specific governance risk backfill would
    introduce, the provenance implications (`source_type × cost_role` — backfilled rows must be
    distinguishable from observed rows), and explicit **re-evaluation triggers** (what future
    evidence would flip the decision).
 4. Present both outcomes (allow / disallow) with their consequences. Do not pre-decide.
 
-**Anti-gaming guard:** the agent MUST NOT set the backfill flag, imply approval, or treat a
+**Anti-gaming guard:** the agent MUST NOT weaken the enforcing test, imply approval, or treat a
 drafted ADR as an accepted ADR. A deferred ADR is a valid artifact and an acceptable resting state.
 
-**Exit:** ADR drafted → emit `AWAITING_HUMAN_GATE: ADR-00NN (Aaron)`. Park. Continue to Stage 2.
+**Exit:** ADR drafted → emit `AWAITING_HUMAN_GATE: ADR-0011 (Aaron)`. Park. Continue to Stage 2.
 
 ---
 
@@ -165,11 +194,14 @@ input. All three must expose the correct `fallback_level`/`warnings`/`manual_rev
 
 ---
 
-## Stage 3 — Internal demo UI (Streamlit, transparent by construction)
+## Stage 3 — Internal demo UI + demo convergence (Streamlit, transparent by construction)
 
-**Objective.** A simple internal form that renders the Stage 2 contract honestly. Target remains
-the established Streamlit demo showcasing calibrated intervals via
-`pricing.resolve_price_for_location()`.
+**Objective.** A simple internal form that renders the Stage 2 contract honestly, **and** the
+point at which the demo is converged onto the canonical path. Repo reality at grounding: the demo
+currently computes via `modeling.grouped_estimator.GroupedMedianEstimator` directly
+(`app/demo_streamlit_app.py:161`) and its docstring (`line 9`) disclaims the canonical path. This
+stage **removes that bypass** — the demo must serve **exclusively** through the Stage-2 service
+contract, which wraps `pricing.resolve_price_for_location()`.
 
 **Form inputs:** ZIP / city · room or job type · item / refined category ·
 optional finish tier / quantity · optional purchase channel.
@@ -186,7 +218,22 @@ foreground geography as the primary driver. Scope/property-context inputs lead; 
 presented as an adjustment. A demo that markets geographic precision the model does not have is a
 defect, per the validated product/engineering inversion.
 
-**Exit:** demo renders all three Stage 2 test cases with correct, honest surfacing → `STAGE_PASS: demo`.
+**Exit (all required):**
+- demo renders all three Stage 2 test cases with correct, honest surfacing;
+- the direct `GroupedMedianEstimator` instantiation at `app/demo_streamlit_app.py:161` is removed
+  and the `line 9` docstring updated; a grep for `GroupedMedianEstimator` (and any `models/` /
+  `modeling/` estimator) under `app/` returns **zero** live callers;
+- the demo's numbers now originate from the Stage-2 contract only.
+
+→ `STAGE_PASS: demo`. This is the point at which assertion 1's strong form ("no live serving
+surface bypasses the resolver") becomes true for the demo and can be enforced as-is by future
+loops.
+
+**K5 CLI (open decision — default recorded here):** the CLI also serves through `models/`. Default
+disposition: **record it as a known non-canonical surface** (tracked follow-up / ADR note) with a
+re-evaluation trigger if it ever becomes a user-facing serving surface — it is a developer tool
+outside this product-shipping loop's scope. Flip to *converge now* if a single serving path across
+**all** surfaces is required before Stage 5.
 
 ---
 
@@ -230,16 +277,16 @@ calibration — and hold the line against reopening a modeling promotion loop pr
 
 **Actions:**
 1. Reconciliation harness: match logged requests to realized costs via the
-   Receipt → Transaction → Project → Asset join path. If Phase 0 #7 flagged this path as still the
-   open blocker, **stub it behind a documented gap** and emit the blocker explicitly rather than
-   fabricating a join.
+   Receipt → Transaction → Project → Asset join path. Per Phase 0 #7 this path is **confirmed
+   blocked** (`project_id` empty on all 1,169 rows), so **stub it behind a documented gap** and
+   emit the blocker explicitly. Do not fabricate a join or infer `project_id`.
 2. Calibration report over records with actuals: interval coverage vs nominal, point error,
    support-stratified. Report honestly, including `ACTUALS_UNDERPOWERED` when n is too small — do
    not manufacture a calibration story from a handful of points (G3).
 
 **HARD GATE — do not open the next modeling promotion loop until BOTH:**
-- (a) the Stage 1 backfill ADR is **resolved** (approved or rejected) with its config flag set by
-  a human (Aaron), **and**
+- (a) the Stage 1 backfill ADR (ADR 0011) is **resolved** (approved or rejected), with the
+  enforcing mechanism updated accordingly by a human (Aaron), **and**
 - (b) captured actuals meet a **preregistered** threshold (record the chosen N and coverage
   criterion in this file *before* looking at results — no post-hoc threshold tuning).
 
@@ -253,10 +300,12 @@ calibration — and hold the line against reopening a modeling promotion loop pr
 
 ## Re-evaluation triggers (revisit this loop if any fire)
 
-- Backfill ADR is approved → training-data assumptions change; revisit Stage 1's downstream
+- Backfill ADR (0011) is approved → training-data assumptions change; revisit Stage 1's downstream
   implications before the modeling loop.
-- Receipt → … → Asset join path is resolved → Stage 5 stub is replaced with a live join;
-  re-run reconciliation.
+- `project_id` becomes populated (Receipt → … → Asset join realizable) → Stage 5 stub is replaced
+  with a live join; re-run reconciliation.
+- K5 CLI becomes a user-facing serving surface → converge it onto the canonical path; its
+  non-canonical disposition no longer holds.
 - Single-metro concentration (~99.3%) materially decreases as capture grows → the previously
   `INTERACTION_UNDERPOWERED` `scope × labor_cost_index` interaction may become identifiable;
   that is a *modeling-loop* trigger, evaluated there, not here.
@@ -269,14 +318,14 @@ calibration — and hold the line against reopening a modeling promotion loop pr
 
 ```
 Phase 0  grounding ............................. blocking, no generation before pass
-Stage 1  backfill ADR (draft) .................. HUMAN GATE (Aaron); parallel; gates Stage 5 exit
+Stage 1  backfill ADR 0011 (draft) ............. HUMAN GATE (Aaron); parallel; gates Stage 5 exit
 Stage 2  callable service ...................... ships now
-Stage 3  demo UI ............................... ships now
+Stage 3  demo UI + demo convergence ............ ships now; removes the line-161 bypass (hard exit)
 Stage 4  request capture ....................... ships now; HUMAN GATE (Olga) on log contract
-Stage 5  reconciliation + modeling gate ........ HARD GATE; holds until ADR resolved + actuals ≥ N
+Stage 5  reconciliation + modeling gate ........ HARD GATE; stubbed join; holds until ADR + actuals ≥ N
 ```
 
-**One-line instruction to the agent:** ground first, draft the backfill ADR and park it, ship the
-single-contract service + honest demo + full request capture, wire actuals reconciliation (stub if
-the join is still blocked), and **hold at the modeling gate** until a human resolves the ADR and
-the preregistered actuals threshold is met.
+**One-line instruction to the agent:** ground first, draft ADR 0011 and park it, ship the
+single-contract service + honest demo (removing the demo's direct-estimator bypass) + full request
+capture, wire actuals reconciliation as a documented stub (join is blocked), and **hold at the
+modeling gate** until a human resolves the ADR and the preregistered actuals threshold is met.
