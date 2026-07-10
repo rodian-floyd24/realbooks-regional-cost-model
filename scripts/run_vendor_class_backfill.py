@@ -82,8 +82,10 @@ def main() -> None:
     ]
     REPORT_MD.write_text("\n".join(lines), encoding="utf-8")
 
+    from datetime import date
+
     SPLIT_JSON.write_text(json.dumps(
-        {"generated": "2026-07-09", "dataset": str(OUTPUT_CSV),
+        {"generated": date.today().isoformat(), "dataset": str(OUTPUT_CSV),
          "note": "post ADR-0011 backfill", **split}, indent=2) + "\n",
         encoding="utf-8")
     print(f"{summary['rows_backfilled']}/{summary['rows_total']} rows backfilled -> {OUTPUT_CSV}")
