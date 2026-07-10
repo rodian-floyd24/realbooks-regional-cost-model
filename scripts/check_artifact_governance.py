@@ -122,12 +122,20 @@ def _iter_files(root: Path):
 
 
 def _is_allowed(rel: Path) -> bool:
+    # Credential-looking and known-private filenames are NEVER allowlisted:
+    # a name-substring escape hatch here would override the exact checks this
+    # scanner exists for (e.g. "credentials_fixture.env" must still fail).
+    if _is_credential_filename(rel) or rel.name in KNOWN_PRIVATE_FILENAMES:
+        return False
     if rel.name == ".gitkeep":
         return True
     if rel in ALLOWED_EXACT_RELATIVE:
         return True
     lower_name = rel.name.lower()
-    if "synthetic" in lower_name or "fixture" in lower_name:
+    # Synthetic/fixture data is allowed by LOCATION, not by name substring:
+    # "synthetic" anywhere in a filename must not exempt a file sitting in
+    # data/raw/ or at the repo root from the location rules.
+    if rel.parts[:2] in {("data", "synthetic"), ("tests", "fixtures")}:
         return True
     if rel.parts[:2] == ("data", "reference") and rel.suffix.lower() in {".csv", ".json"}:
         return True

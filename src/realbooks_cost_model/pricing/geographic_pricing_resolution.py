@@ -25,6 +25,7 @@ from realbooks_cost_model.pricing.geographic_support import (
     SupportThresholds,
     build_geographic_support_table,
     exclude_non_observed_sources,
+    format_geo_id,
     get_support_for_geo,
 )
 from realbooks_cost_model.pricing.resolution import GeographicPricingResolution
@@ -43,13 +44,32 @@ DEFAULT_MIN_SUPPORT_CONFIG = {
 
 # Deterministic version metadata for reproducibility/auditability. These are
 # hand-maintained constants; bump them when the corresponding logic changes.
-RESOLVER_VERSION = "1.2.0"
+RESOLVER_VERSION = "1.3.0"
 PRICING_SCHEMA_VERSION = "1.2.0"
 GEO_TAXONOMY_VERSION = "1.0.0"
 SUPPORT_THRESHOLD_VERSION = "1.0.0"
-# No data snapshot date is plumbed through the resolver inputs yet; emit None
-# rather than invent a date. Populate from the cleaned-data manifest when available.
-DATA_SNAPSHOT_DATE: str | None = None
+def _load_data_snapshot_date() -> str | None:
+    """Read `generated` from the data-snapshot manifest; None when absent.
+
+    The manifest (`data/data_snapshot.json`) is written by
+    `scripts/build_data_snapshot.py` alongside `data/DATA_SNAPSHOT.md`.
+    Never invented: without a manifest the payload keeps emitting None.
+    """
+    import json
+    from pathlib import Path
+
+    for base in (Path(__file__).resolve().parents[3], Path.cwd()):
+        manifest = base / "data" / "data_snapshot.json"
+        try:
+            if manifest.is_file():
+                generated = json.loads(manifest.read_text()).get("generated")
+                return str(generated) if generated else None
+        except (OSError, ValueError):
+            return None
+    return None
+
+
+DATA_SNAPSHOT_DATE: str | None = _load_data_snapshot_date()
 
 _BROAD_FALLBACK_LEVELS = {"county", "cbsa", "state"}
 
@@ -206,10 +226,13 @@ def _resolve_price_core(
     provider_summary = _provider_geo_summary(provider_geo_support)
     coordinate_metadata = _coordinate_metadata(reference_row, warnings)
     zone_validation_lookup = _zone_validation_lookup(zone_validation_results)
+    # Distance diagnostics (nearest_known_zip, nearest support count) must be
+    # computed over observed rows only: seed/synthetic rows never appear in
+    # any support count, including the geography-stack metadata (ADR 0010).
     geography_stack = resolve_geography_stack(
         zip_code=zip_code,
         geo_reference=geo_reference,
-        transactions=transactions,
+        transactions=observed_for_refined,
         service_category=service,
     )
 
@@ -452,7 +475,7 @@ def _resolution(
         local_estimate=local,
         final_estimate=final,
         credibility_weight=weight,
-        confidence=_confidence(weight, support_count),
+        confidence=_confidence(weight, support_count, geo_level),
         warnings=list(dict.fromkeys(warnings)),
         metadata={
             **metadata,
@@ -704,7 +727,19 @@ def _zone_pricing_decision(
     enable_provisionally_validated_zones: bool,
 ) -> dict[str, Any]:
     if lookup is None:
-        return {"allowed": True, "reason": "legacy_zone_behavior", "warning": ""}
+        # Conservative by default: with no zone-validation results supplied,
+        # candidate zones are diagnostic only and never price. (Previously
+        # this branch failed open as "legacy_zone_behavior", which let
+        # unvalidated experimental zones price whenever a caller omitted
+        # validation results — inconsistent with the no-promotion policy.)
+        return {
+            "allowed": False,
+            "reason": "zone_validation_not_supplied",
+            "warning": (
+                "Candidate pricing zone skipped: no zone-validation results were "
+                "supplied, so the zone is diagnostic only and not used for pricing."
+            ),
+        }
     metadata = _zone_validation_metadata(lookup, zone_id, service_category)
     status = str(metadata.get("validation_status", ZoneValidationStatus.EXPERIMENTAL.value))
     if status == ZoneValidationStatus.CANONICAL_VALIDATED.value:
@@ -830,7 +865,11 @@ def _baseline_estimate(service: str, transactions: pd.DataFrame, baseline_estima
         return None
     # Seed/synthetic prior rows must not move the real category baseline.
     observed = exclude_non_observed_sources(transactions)
-    rows = observed[observed["service_category"].astype(str).str.lower() == service].copy()
+    # strip + lower mirrors the support table's _normalize_category: a
+    # whitespace-padded category must not produce credible geographic support
+    # with no matching baseline (which would kill the whole estimate).
+    categories = observed["service_category"].astype(str).str.strip().str.lower()
+    rows = observed[categories == service].copy()
     rows[cost_col] = pd.to_numeric(rows[cost_col], errors="coerce")
     rows = rows[rows[cost_col].notna() & (rows[cost_col] >= 0)]
     if rows.empty:
@@ -905,8 +944,10 @@ def _geo_id(geo_level: str, reference_row: pd.Series | None) -> str | None:
         "state": ["state"],
     }[geo_level]
     for column in candidates:
-        if column in reference_row.index and pd.notna(reference_row[column]) and str(reference_row[column]).strip():
-            return str(reference_row[column]).strip()
+        if column in reference_row.index:
+            geo_id = format_geo_id(reference_row[column])
+            if geo_id:
+                return geo_id
     return None
 
 
@@ -925,8 +966,16 @@ def _geo_label(geo_level: str, reference_row: pd.Series | None, geo_id: str) -> 
     return geo_id
 
 
-def _confidence(weight: float, support_count: int) -> str:
-    if weight >= 0.65 and support_count >= 25:
+def _confidence(weight: float, support_count: int, geo_level: str | None = None) -> str:
+    # Broad fallback tiers (county/cbsa/state) are capped at "medium": a large
+    # n at state level means geography below state was NOT credible, and the
+    # no-overclaiming policy forbids labeling that "high". estimate_use_tier
+    # applies the same cap ("directional" at best for broad tiers).
+    if (
+        weight >= 0.65
+        and support_count >= 25
+        and geo_level not in _BROAD_FALLBACK_LEVELS
+    ):
         return "high"
     if weight >= 0.35:
         return "medium"

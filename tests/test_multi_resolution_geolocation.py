@@ -110,12 +110,23 @@ def test_resolver_metadata_and_trace_identify_experimental_zone_without_changing
         min_support_config={"nearest_zip": 100},
     )
 
-    assert result["selected_geo_level"] == "zone"
-    assert result["geo_pricing_role"] == GeoPricingRole.CANDIDATE_FEATURE.value
-    assert result["geo_validation_status"] == GeoValidationStatus.EXPERIMENTAL.value
-    assert result["candidate_pricing_zone"] == "CAND_SARASOTA_CORE_COASTAL"
-    assert any(item["geo_pricing_role"] == GeoPricingRole.CANDIDATE_FEATURE.value for item in result["fallback_trace"])
-    assert "not canonical" in " ".join(result["warnings"])
+    # Conservative by default: with no zone-validation results supplied the
+    # candidate zone is diagnostic only — it appears in the trace and
+    # metadata but never prices, and the resolver falls through to the
+    # service-category baseline.
+    assert result["selected_geo_level"] == "service_category_baseline"
+    assert any(
+        item["geo_level"] == "zone"
+        and item["decision"] == "rejected"
+        and item["reason"] == "zone_validation_not_supplied"
+        for item in result["fallback_trace"]
+    )
+    assert any(
+        item["geo_pricing_role"] == GeoPricingRole.CANDIDATE_FEATURE.value
+        for item in result["fallback_trace"]
+    )
+    assert "no zone-validation results were supplied" in " ".join(result["warnings"])
+    assert "ZONE_VALIDATION_NOT_SUPPLIED" in result["warning_codes"]
 
 
 def test_missing_lat_lon_and_candidate_zone_do_not_break_county_fallback():

@@ -34,11 +34,42 @@ NON_OBSERVED_SOURCE_TYPES = frozenset({"seed", "synthetic"})
 
 
 def exclude_non_observed_sources(df: pd.DataFrame) -> pd.DataFrame:
-    """Drop seed/synthetic rows so only observed transactions carry evidence."""
-    if "source_type" not in df.columns:
-        return df
-    source_type = df["source_type"].fillna("").astype(str).str.strip().str.lower()
-    return df[~source_type.isin(NON_OBSERVED_SOURCE_TYPES)]
+    """Drop seed/synthetic rows so only observed transactions carry evidence.
+
+    Defense in depth: the synthetic lane carries three labels (``source_type``,
+    ``model_role``, ``observed_transaction``), so a frame that lost its
+    ``source_type`` column (e.g. through a column subset) is still filtered by
+    the surviving labels rather than passing wholesale as observed evidence.
+    """
+    mask = pd.Series(False, index=df.index)
+    if "source_type" in df.columns:
+        source_type = df["source_type"].fillna("").astype(str).str.strip().str.lower()
+        mask |= source_type.isin(NON_OBSERVED_SOURCE_TYPES)
+    if "model_role" in df.columns:
+        model_role = df["model_role"].fillna("").astype(str).str.strip().str.lower()
+        mask |= model_role == "synthetic_scenario_prior"
+    if "observed_transaction" in df.columns:
+        # Handles bool and CSV-string forms; NaN/unknown is NOT treated as
+        # synthetic (absence of the label is not evidence of a prior).
+        observed = df["observed_transaction"].fillna("").astype(str).str.strip().str.lower()
+        mask |= observed.isin({"false", "0"})
+    return df[~mask]
+
+
+def format_geo_id(value: Any) -> str | None:
+    """Render one geography identifier as a stable string key.
+
+    Integral floats render without the ``.0`` suffix: a numeric-typed
+    county_fips/cbsa_code column upcast to float by a left join with missing
+    ZIPs must still produce the same key ("12115") as the raw reference row,
+    or support lookups silently miss.
+    """
+    if value is None or pd.isna(value):
+        return None
+    if isinstance(value, float) and value.is_integer():
+        return str(int(value))
+    text = str(value).strip()
+    return text or None
 
 
 def build_geographic_support_table(
@@ -114,7 +145,7 @@ def get_support_for_geo(
     rows = support_table[
         (support_table["service_category"] == service)
         & (support_table["geo_level"] == geo_level)
-        & (support_table["geo_id"].astype(str) == str(geo_id))
+        & (support_table["geo_id"].astype(str) == (format_geo_id(geo_id) or ""))
     ]
     if rows.empty:
         return {}
@@ -137,8 +168,11 @@ def _group_rows(
             geo_id = service_category
             geo_label = service_category
         else:
-            service_category, geo_id = key
-            geo_label = str(geo_id)
+            service_category, raw_geo_id = key
+            geo_id = format_geo_id(raw_geo_id)
+            if geo_id is None:
+                continue
+            geo_label = geo_id
         costs = group[cost_col].astype(float)
         count = int(len(costs))
         q1 = costs.quantile(0.25)
@@ -250,7 +284,11 @@ def _enrich_with_geo_reference(df: pd.DataFrame, geo_reference: pd.DataFrame | N
         "state",
     ]
     reference = reference[[column for column in enrich_columns if column in reference.columns]]
-    reference = reference.drop_duplicates(subset=["normalized_zip"], keep="last")
+    # keep="first" matches the resolver's _reference_row (rows.iloc[0]) and the
+    # crosswalk convention that a multi-county ZIP's primary county row comes
+    # first. keep="last" credited support to one county while the resolver
+    # walked another (e.g. ZIP 34224: support -> Charlotte, walk -> Sarasota).
+    reference = reference.drop_duplicates(subset=["normalized_zip"], keep="first")
     merged = df.merge(reference, on="normalized_zip", how="left", suffixes=("", "_reference"))
 
     for column in GEO_COLUMNS["zone"] + GEO_COLUMNS["city"] + GEO_COLUMNS["county"] + GEO_COLUMNS["cbsa"] + GEO_COLUMNS["state"]:

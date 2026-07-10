@@ -63,7 +63,22 @@ def test_nearest_credible_zip_inheritance_selected():
 def test_nearest_zip_uses_explicit_nearest_threshold_before_zone_fallback():
     transactions = pd.DataFrame(_rows(zip_code="34232", n=2) + _rows(zip_code="34233", n=16))
 
-    result = resolve_price_for_location("painting", "34232", transactions, _geo_reference(), min_support_config={"nearest_zip": 20})
+    # Zone pricing now requires explicit validation results (conservative by
+    # default); a canonical_validated pair keeps this test on the zone path.
+    result = resolve_price_for_location(
+        "painting",
+        "34232",
+        transactions,
+        _geo_reference(),
+        min_support_config={"nearest_zip": 20},
+        zone_validation_results=[
+            {
+                "zone_id": "ZONE_A",
+                "service_category": "painting",
+                "validation_status": "canonical_validated",
+            }
+        ],
+    )
 
     assert result["selected_geo_level"] == "zone"
     assert result["selected_geo_id"] == "ZONE_A"
@@ -108,6 +123,24 @@ def test_state_fallback_uses_reference_enrichment_from_transaction_zips():
 
     assert result["selected_geo_level"] == "state"
     assert result["selected_geo_id"] == "FL"
+
+
+def test_broad_fallback_confidence_is_capped_at_medium():
+    """A big n at state tier must not read 'high': geography below state was
+    not credible, so the label is capped (no-overclaiming policy)."""
+    reference = _geo_reference()
+    reference.loc[reference["zip_code"] == "33101", "cbsa_code"] = "99999"
+    result = resolve_price_for_location(
+        "painting",
+        "34232",
+        pd.DataFrame(_rows(zip_code="33101", n=300)),
+        reference,
+        min_support_config={"nearest_zip": 100},
+    )
+
+    assert result["selected_geo_level"] == "state"
+    assert result["credibility_weight"] >= 0.65
+    assert result["confidence"] == "medium"
 
 
 def test_service_category_baseline_fallback_when_geography_not_credible():

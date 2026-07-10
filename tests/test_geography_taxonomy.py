@@ -141,7 +141,19 @@ def test_resolver_metadata_is_populated_for_every_fallback_level():
                     {"zip_code": "34232", "zone_id": "Z1", "county_fips": "12115", "cbsa_code": "35840", "state": "FL"},
                 ]
             ),
-            {"nearest_zip": 100},
+            # Zone pricing requires explicit validation results (conservative
+            # by default), so this scenario supplies a canonical_validated
+            # pair to keep exercising the zone tier's metadata.
+            {
+                "nearest_zip": 100,
+                "_zone_validation_results": [
+                    {
+                        "zone_id": "Z1",
+                        "service_category": "flooring",
+                        "validation_status": "canonical_validated",
+                    }
+                ],
+            },
             GeoEvidenceSource.EXPERIMENTAL_CANDIDATE.value,
             GeoValidationStatus.EXPERIMENTAL.value,
             GeoPricingRole.CANDIDATE_FEATURE.value,
@@ -209,12 +221,15 @@ def test_resolver_metadata_is_populated_for_every_fallback_level():
     ]
 
     for expected_level, zip_code, transactions, reference, config, source, status, role in scenarios:
+        config = dict(config)
+        zone_validation_results = config.pop("_zone_validation_results", None)
         result = resolve_price_for_location(
             "flooring",
             zip_code,
             transactions,
             reference,
             min_support_config=config,
+            zone_validation_results=zone_validation_results,
         )
 
         assert result["selected_geo_level"] == expected_level

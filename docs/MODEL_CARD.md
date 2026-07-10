@@ -1,6 +1,6 @@
 # Model Card — RealBooks Regional Cost Model (current state)
 
-Last updated: 2026-07-08. Regenerate the numbers cited here from
+Last updated: 2026-07-10. Regenerate the numbers cited here from
 `reports/` and `data/DATA_SNAPSHOT.md`; do not hand-edit them elsewhere.
 
 ## What this is
@@ -11,8 +11,13 @@ canonical path (`realbooks_cost_model.pricing.resolve_price_for_location`)
 walks a documented geographic fallback hierarchy (ZIP → nearest credible
 ZIP → zone → county → CBSA → state → category baseline), enforces minimum
 support at every tier, blends local medians toward the category baseline
-with a credibility weight `w = n/(n+25)`, and returns support counts,
-confidence, warnings, and a full fallback trace.
+with a credibility weight `w = n/(n+k)` where `k` is the tier's
+minimum-support threshold (10 ZIP/nearest-ZIP, 15 zone, 20 county,
+25 CBSA, 30 state), multiplied by variance and recency penalties
+(`pricing/credibility.py`), and returns support counts, confidence,
+warnings, and a full fallback trace. (The flat `w = n/(n+25)` prior
+belongs to the `models/` K5 baseline estimator and the evaluation
+protocol, not this resolver.)
 
 **It is not** a production pricing engine, a trained ML artifact, a source
 of contractor quotes, or a validated regional pricing model. Estimates are

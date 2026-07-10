@@ -26,6 +26,11 @@ jobs:
       - name: Compile check
         run: python -m compileall -q src scripts tests
 
+      - name: Artifact governance check
+        # Fails if private/credential/misplaced artifacts are commit-able in
+        # the checkout (scripts/check_artifact_governance.py; README §8).
+        run: python scripts/check_artifact_governance.py
+
       - name: Run tests
         # Tests that need gitignored private data (processed K5 CSVs, OEWS
         # index, canonical expense store) self-skip on a clean checkout.

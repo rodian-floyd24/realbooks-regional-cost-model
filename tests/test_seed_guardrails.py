@@ -38,9 +38,11 @@ class TestResolverUnchanged:
         }
 
     def test_resolver_version_not_bumped_by_seed_work(self):
-        # 1.2.0 = synthetic scenario-prior fallback tier (ADR 0010), a
-        # deliberate resolver change. Seed work must still never bump this.
-        assert RESOLVER_VERSION == "1.2.0"
+        # 1.2.0 = synthetic scenario-prior fallback tier (ADR 0010).
+        # 1.3.0 = conservative-by-default zone gate (zone tier rejects when
+        # zone_validation_results is not supplied) + broad-tier confidence cap.
+        # Both are deliberate resolver changes. Seed work must never bump this.
+        assert RESOLVER_VERSION == "1.3.0"
 
 
 class TestSeedLayerIsAdditive:
