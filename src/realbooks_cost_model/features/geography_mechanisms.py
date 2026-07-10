@@ -231,14 +231,30 @@ def build_material_cost_index(work: pd.DataFrame, *, ppi_path: str | Path = PPI_
             resolved.append(False)
     series = pd.Series(values, index=work.index, name="material_cost_index")
     missing = 100.0 * (1.0 - float(np.mean(resolved))) if len(resolved) else 100.0
+    # The fence is data-driven: any provisional row in the seed keeps
+    # BUILT_PROVISIONAL; a fully published series (live BLS ingestion,
+    # 2026-07-10) lifts it to BUILT. Placeholders returning would re-fence.
+    any_provisional = bool(ppi.get("provisional", pd.Series(dtype=bool)).astype(bool).any())
     profile = MechanismProfile(
-        name="material_cost_index", build_status=BUILT_PROVISIONAL,
-        source="BLS PPI construction materials (provisional seed)",
-        resolution="national (temporal)", freshness=f"base year {base_year}; off-base years provisional",
+        name="material_cost_index",
+        build_status=BUILT_PROVISIONAL if any_provisional else BUILT,
+        source=(
+            "BLS PPI construction materials (provisional seed)"
+            if any_provisional
+            else "BLS PPI construction materials (published series, live API pull)"
+        ),
+        resolution="national (temporal)",
+        freshness=(
+            f"base year {base_year}; off-base years provisional"
+            if any_provisional
+            else f"published annual averages rebased to {base_year}=100"
+        ),
         feature_column="material_cost_index", missingness_pct=missing,
         notes="National temporal index; material prices vary little across FL metros. K5 is "
-              f"predominantly {base_year} (applied index 1.000); the few pre-{base_year} rows use "
-              "PROVISIONAL off-base values pending live BLS PPI ingestion. Built and ready for multi-year data.",
+              f"predominantly {base_year} (applied index 1.000). "
+              + ("Off-base years are PROVISIONAL pending live BLS PPI ingestion."
+                 if any_provisional
+                 else "Off-base years use the published BLS annual-average series."),
     )
     return series, profile
 
