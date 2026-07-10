@@ -31,6 +31,12 @@ jobs:
         # the checkout (scripts/check_artifact_governance.py; README §8).
         run: python scripts/check_artifact_governance.py
 
+      - name: Current-state freshness check
+        # The one-page status stakeholders read must be re-dated at every
+        # substantive merge (docs/NEXT_STEPS_PLAN.md item 10). Update the
+        # content, then stamp via scripts/refresh_current_state.py.
+        run: python scripts/refresh_current_state.py --check --max-age-days 30
+
       - name: Run tests
         # Tests that need gitignored private data (processed K5 CSVs, OEWS
         # index, canonical expense store) self-skip on a clean checkout.

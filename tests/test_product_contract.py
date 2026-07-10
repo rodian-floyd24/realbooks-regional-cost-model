@@ -86,6 +86,32 @@ def test_baseline_taxonomy_level_is_not_the_product_fallback_state() -> None:
     assert unresolved["baseline_taxonomy_level"] == "service_category"
 
 
+def test_recurring_categories_never_get_a_per_job_figure() -> None:
+    """Recurring-billing categories are refused by job_grain_interval and
+    routed to recurring_cost_summary — no surface can show them a job number."""
+    table = pd.DataFrame(
+        [{"service_category": "utilities", "job_type": "recurring_service_stream",
+          "job_total_amount": 100.0 + i} for i in range(40)]
+        + [{"service_category": "repairs_maintenance", "job_type": "project_episode",
+            "job_total_amount": 500.0 + i} for i in range(15)]
+    )
+
+    for recurring in ("utilities", "landscaping", "pest_control", "pool_service"):
+        refused = pc.job_grain_interval(table, recurring)
+        assert refused["status"] == "RECURRING_BILLING_CATEGORY"
+        assert refused["expected"] is None and refused["planning_range"] is None
+        assert refused["route_to"] == "recurring_cost_summary"
+
+    summary = pc.recurring_cost_summary(table, "utilities")
+    assert summary["status"] == "ok"
+    assert summary["object"] == "recurring_billing_summary"
+    assert summary["typical_billing_event"] is not None
+    assert "not a job estimate" in summary["note"]
+    # Project categories still get the job-grain object.
+    project = pc.job_grain_interval(table, "repairs_maintenance")
+    assert project["status"] == "ok" and project["expected"] is not None
+
+
 def test_job_grain_interval_counts_only_parseable_totals() -> None:
     """Unparseable job totals must not inflate n_jobs past the gate and then
     crash the quantile computation."""

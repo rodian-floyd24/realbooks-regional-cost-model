@@ -251,3 +251,14 @@ class CanonicalTransaction(BaseModel):
             return None
         text = str(value).strip().lower()
         return text or None
+
+
+# Categories whose line items are recurring service billing (monthly bills,
+# route visits) rather than discrete rehab jobs. Their episodes are billing
+# events; product surfaces must route them to a recurring-cost summary and
+# never show a per-job figure (docs/NEXT_STEPS_PLAN.md item 12). Shared by the
+# job-level table builder and the product contract so the two lanes cannot
+# drift apart.
+RECURRING_SERVICE_CATEGORIES = frozenset(
+    {"utilities", "landscaping", "pest_control", "pool_service"}
+)

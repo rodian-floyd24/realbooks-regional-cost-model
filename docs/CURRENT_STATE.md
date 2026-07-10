@@ -2,6 +2,8 @@
 
 Date: 2026-07-10 (refreshed; previous edition 2026-06-12). Audience: anyone
 (including Aaron, Michael, Olga) who needs the honest one-page status.
+Refresh at every substantive merge: update the content, then stamp via
+`scripts/refresh_current_state.py` (CI fails the merge after 30 stale days).
 
 ## Since the last edition (2026-06-12 → 2026-07-10)
 

@@ -27,7 +27,10 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
-from realbooks_cost_model.data.transaction_schema import PurchaseChannelSource
+from realbooks_cost_model.data.transaction_schema import (
+    RECURRING_SERVICE_CATEGORIES,
+    PurchaseChannelSource,
+)
 from realbooks_cost_model.pricing.geographic_pricing_resolution import resolve_price_for_location
 from realbooks_cost_model.pricing.geographic_support import exclude_non_observed_sources
 from realbooks_cost_model.taxonomy.refined_categories import base_refined_label
@@ -203,14 +206,49 @@ def product_estimate(
     }
 
 
+def recurring_cost_summary(job_table: pd.DataFrame, service_category: str,
+                           min_n: int = 10) -> dict[str, Any]:
+    """Typical billing-event cost for a recurring service category.
+
+    Recurring categories (utilities, landscaping, pest control, pool service)
+    bill in streams, not jobs: the honest product object is "typical billing
+    event" with a range — never an expected per-job figure.
+    """
+    service = str(service_category).strip().lower()
+    events = job_table[
+        (job_table["service_category"].astype(str).str.strip().str.lower() == service)
+        & (job_table.get("job_type", "") == "recurring_service_stream")
+    ]
+    totals = pd.to_numeric(events["job_total_amount"], errors="coerce").dropna()
+    n = int(len(totals))
+    base = {"service_category": service, "object": "recurring_billing_summary",
+            "n_billing_events": n,
+            "note": "Recurring service billing — typical billing-event cost, not a job estimate."}
+    if n < min_n:
+        return {**base, "status": "UNDERPOWERED", "needed": min_n - n,
+                "typical_billing_event": None, "billing_range": None, "confidence": "none"}
+    q10, q90 = (float(x) for x in np.quantile(totals, [0.10, 0.90]))
+    return {**base, "status": "ok",
+            "typical_billing_event": round(float(totals.median()), 2),
+            "billing_range": [round(q10, 2), round(q90, 2)],
+            "confidence": "medium" if n >= 30 else "low"}
+
+
 def job_grain_interval(job_table: pd.DataFrame, service_category: str,
                        min_n: int = 10) -> dict[str, Any]:
     """Expected / Planning range / Confidence at job-episode grain.
 
     Consumes the job-level table (pipelines/build_job_level_table.py),
     project episodes only — recurring service billing is a different object.
+    Recurring categories are refused outright and routed to
+    ``recurring_cost_summary`` so no surface can show them a per-job figure.
     """
     service = str(service_category).strip().lower()
+    if service in RECURRING_SERVICE_CATEGORIES:
+        return {"service_category": service, "n_jobs": 0,
+                "status": "RECURRING_BILLING_CATEGORY",
+                "expected": None, "planning_range": None, "confidence": "none",
+                "route_to": "recurring_cost_summary"}
     jobs = job_table[
         (job_table["service_category"].astype(str).str.strip().str.lower() == service)
         & (job_table.get("job_type", "project_episode") == "project_episode")
