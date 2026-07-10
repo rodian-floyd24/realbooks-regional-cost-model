@@ -28,9 +28,20 @@ Refresh at every substantive merge: update the content, then stamp via
 - **Governance hardening**: artifact scanner runs in CI against the real
   checkout; synthetic-row guards check all ADR 0010 labels; the private
   seed-workbook inventory dump was untracked.
-- **Multi-metro scaffold committed but idle**: six source adapters exist;
-  every source still reads `not_started`. Activating this lane is the top
-  item in `docs/NEXT_STEPS_PLAN.md`.
+- **Multi-metro lane ACTIVE (2026-07-10 execution loop)**: live pulls landed
+  — 12,000 Orlando permits (5,967 qualifying rehab-like benchmarks), BLS
+  OEWS wages for 5 FL metros × 10 trades, FHFA HPI, Census BPS, and the
+  published BLS PPI series (provisional seed replaced). Support gate:
+  **NOT MET** (1 of ≥3 metros with permit benchmarks) — reported plainly.
+- **Estimate-request capture is live**: first request served and logged with
+  full scope fields; receipt promotion is a repeatable pass
+  (`scripts/run_receipt_promotion.py`: 1,169 + 33 promoted = 1,202, 44
+  duplicates withheld).
+- **Protocol re-run on the enlarged 1,202-row frame (2026-07-10)**: geography
+  is still null in every grouped mode; the category median stays the
+  reference; the promoted subcategory taxonomy beats it in every mode. No
+  zone promotion. Two human decisions pending: history-scrub memo and the
+  refined-category sign-off packet (`docs/stakeholder/`).
 
 ## Thesis
 

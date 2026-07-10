@@ -1,5 +1,11 @@
 # Claude Code Loop — RealBooks Next-Steps Execution (No-Gates Autonomous Variant)
 
+> **EXECUTED 2026-07-10** on branch `loop/next-steps-2026-07-10` (see
+> `COMPLETION_REPORT.md` at the repo root for per-item outcomes). This prompt
+> is superseded; do not re-run it against the post-loop repo state without
+> re-grounding — Phase 0 assertions (idle sources, empty capture lane,
+> provisional PPI) no longer hold.
+
 **Repo:** `realbooks-regional-cost-model`
 **Intended path:** `docs/prompts/next_steps_execution_loop.md`
 **Mode:** Fully autonomous. No human-review gates, no inter-item pauses, no self-approval stops. Work on a dedicated branch, self-correct, self-merge to `main` on a green full suite, and commit a `COMPLETION_REPORT.md`.
