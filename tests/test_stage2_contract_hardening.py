@@ -45,7 +45,12 @@ def test_real_index_informativeness_statuses_are_explicit():
 
     assert profiles["material_cost_index"].information_status == gm.NON_LOAD_BEARING
     assert profiles["material_cost_index"].informative_group_count == 1
-    assert profiles["material_cost_index"].build_status == gm.BUILT_PROVISIONAL
+    # 2026-07-10: the provisional PPI seed was replaced by the published BLS
+    # series (next-steps loop item A4), lifting the data-driven fence to
+    # BUILT. The status returns to BUILT_PROVISIONAL if any provisional row
+    # reappears in the seed CSV. NON_LOAD_BEARING above is unchanged: K5 is
+    # single-year, so the index still carries no cross-group information.
+    assert profiles["material_cost_index"].build_status == gm.BUILT
 
 
 def test_constant_index_is_non_load_bearing():

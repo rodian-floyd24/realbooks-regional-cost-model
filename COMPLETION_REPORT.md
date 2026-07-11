@@ -2,8 +2,14 @@
 
 - **Spec:** `docs/prompts/next_steps_execution_loop.md` (now marked executed)
 - **Branch:** `loop/next-steps-2026-07-10` · base `main@98de3a9`
-- **Run date:** 2026-07-10 · merge SHA recorded in the merge commit itself
+- **Run date:** 2026-07-10 → 2026-07-11 · merge SHA recorded in the merge commit itself
 - **Grounding:** `GROUNDING_OK` (A1–A10 all held; none skipped)
+- **Self-corrections used:** 1 of 3 (terminal gate): the B6 promotion pass had
+  overwritten the inventory-materialized canonical store with the
+  reconciliation provenance vocabulary, failing 3 stage-contract tests. Fixed
+  by giving the pass its own lane (`outputs/canonical_expenses/promotion/`)
+  and re-materializing the store — no schema or threshold changed; D14's
+  evaluation frame was row-identical, so its numbers stand.
 
 ## Per-item outcomes
 
