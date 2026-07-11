@@ -634,15 +634,20 @@ def _write_markdown_report(report: pd.DataFrame, records_by_source: dict, permit
     ]
     if gate_met:
         lines += [
-            "**What MET means — and does not mean.** The gate measures external "
-            "benchmark depth: enough multi-metro permit benchmarks now exist to "
-            "*ask* cross-metro cost questions against benchmark data. It does "
-            "NOT validate any pricing zone, promote geography, or change a "
-            "single estimate: permit valuations are applicant-declared "
-            "benchmarks (`benchmark_prior`), never observed transaction truth. "
-            "Geography promotion still requires **real RealBooks transaction "
-            "support in >= 2 distinct FL metros clearing the evaluation "
-            "protocol out of sample, plus human review** "
+            "**What MET means — and does not mean.** Three metros of benchmark "
+            "depth, one of them an older single-city proxy: the Tampa CBSA is "
+            "represented only by City of St. Petersburg permits in a layer that "
+            "is ~89% 2019-2021 by issue year, temporally disjoint from "
+            "Orlando/Miami's current windows (PPI deflation handles price "
+            "level; it does not make the windows contemporaneous). The gate "
+            "measures external benchmark depth: enough multi-metro permit "
+            "benchmarks now exist to *ask* cross-metro cost questions against "
+            "benchmark data. It does NOT validate any pricing zone, promote "
+            "geography, or change a single estimate: permit valuations are "
+            "applicant-declared benchmarks (`benchmark_prior`), never observed "
+            "transaction truth. Geography promotion still requires **real "
+            "RealBooks transaction support in >= 2 distinct FL metros clearing "
+            "the evaluation protocol out of sample, plus human review** "
             "(docs/MODEL_CARD.md binding policy) — and RealBooks transactions "
             "remain Sarasota-only.",
             "",

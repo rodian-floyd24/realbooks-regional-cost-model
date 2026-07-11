@@ -113,27 +113,65 @@ def _build_markdown(result) -> str:
         f"4. Cells with n < {MIN_CELL_N} qualifying permits are UNDERPOWERED "
         "and carry no median.",
         "",
-        "## OEWS relative wage index by metro (Sarasota reference = 1.000)",
+        "## OEWS relative wage index by metro",
         "",
-        "| Metro | All-trades median index | Trades |",
-        "| --- | ---: | ---: |",
+        "Two baselines, deliberately: the Sarasota column is the OEWS pull's "
+        "native reference (the transaction home market); the "
+        f"vs-{result.reference_metro.split(',')[0]} column re-bases onto the "
+        "same reference the valuation ratios use, so the headline "
+        "valuation-vs-wage juxtaposition is measured off one base. The median "
+        "compresses real per-trade spread, so the span is shown too.",
+        "",
+        f"| Metro | All-trades median (Sarasota=1) | vs {result.reference_metro.split(',')[0]} | Per-trade span (Sarasota=1) | Trades |",
+        "| --- | ---: | ---: | ---: | ---: |",
     ]
     for row in wage.sort_values("metro").to_dict(orient="records"):
-        lines.append(f"| {row['metro']} | {row['all_trades_median_index']:.3f} | {row['n_trades']} |")
+        vs_ref = row.get("index_vs_reference")
+        span = (f"{row['per_trade_min']:.3f}–{row['per_trade_max']:.3f}"
+                if row.get("per_trade_min") is not None else "n/a")
+        lines.append(
+            f"| {row['metro']} | {row['all_trades_median_index']:.3f} "
+            f"| {vs_ref:.3f} | {span} | {row['n_trades']} |"
+            if vs_ref is not None else
+            f"| {row['metro']} | {row['all_trades_median_index']:.3f} | n/a | {span} | {row['n_trades']} |"
+        )
 
+    comparable = powered[powered["comparable"].astype(bool)]
+    mismatched = powered[~powered["comparable"].astype(bool)]
     lines += [
         "",
-        "## Qualifying permit valuations per scope (powered cells only)",
+        "## Qualifying permit valuations per scope (powered, unit-comparable cells)",
         "",
         f"| Scope | Metro | n | Median (raw USD) | IQR (raw) | Median ({PPI_BASE_YEAR} USD) | Window |",
         "| --- | --- | ---: | ---: | ---: | ---: | --- |",
     ]
-    for row in powered.to_dict(orient="records"):
+    for row in comparable.to_dict(orient="records"):
         lines.append(
             f"| {row['scope']} | {row['metro']} | {row['n']} "
             f"| {row['median_raw']:,.0f} | {row['p25_raw']:,.0f}–{row['p75_raw']:,.0f} "
             f"| {row['median_2023usd']:,.0f} | {row['date_min']} → {row['date_max']} |"
         )
+    if len(mismatched):
+        lines += [
+            "",
+            "### Non-comparable cells — schema mismatch, excluded from every ratio",
+            "",
+            "St. Petersburg stamps the WHOLE application's construction value on "
+            "each trade sub-permit (verified on the pulled lane: 92.9% of rows "
+            "share an application number; 100% of applications carry one "
+            "valuation across all their sub-permits). A St. Pete 'plumbing' row "
+            "is therefore a whole project's value, not a plumbing job's — "
+            "comparing it against Orlando/Miami per-permit trade values would be "
+            "a category mismatch, not a wide-but-real difference. These cells "
+            "are shown for completeness and enter no comparison:",
+            "",
+            "| Scope | Metro | n | Median (2023 USD, whole-project unit) |",
+            "| --- | --- | ---: | ---: |",
+        ]
+        for row in mismatched.to_dict(orient="records"):
+            lines.append(
+                f"| {row['scope']} | {row['metro']} | {row['n']} | {row['median_2023usd']:,.0f} |"
+            )
     if len(suppressed):
         lines += [
             "",
@@ -178,35 +216,44 @@ def _build_markdown(result) -> str:
 
 def _diagnostic_reading(result) -> list[str]:
     """Data-driven conclusion: computed ranges, stated plainly, no promotion."""
-    wage = result.wage["all_trades_median_index"].dropna()
+    wage_vs_ref = result.wage.get("index_vs_reference", pd.Series(dtype=float)).dropna()
+    trade_min = result.wage["per_trade_min"].dropna()
+    trade_max = result.wage["per_trade_max"].dropna()
     valuation_ratios = result.ratios["valuation_ratio_2023usd"].dropna()
     wage_ratios = result.ratios["wage_ratio"].dropna()
-    if wage.empty or valuation_ratios.empty:
-        return ["", "## Diagnostic reading", "", "Insufficient powered cells for a reading.", ""]
+    if wage_vs_ref.empty or valuation_ratios.empty:
+        return ["", "## Diagnostic reading", "", "Insufficient powered comparable cells for a reading.", ""]
+    reference_short = result.reference_metro.split(",")[0]
     return [
         "",
         "## Diagnostic reading (from the tables above)",
         "",
-        f"1. **Metro labor input prices barely differ.** All-trades wage "
-        f"indexes span {wage.min():.3f}-{wage.max():.3f} against the Sarasota "
-        f"reference, and scope-level wage ratios vs the reference metro span "
-        f"{wage_ratios.min():.3f}-{wage_ratios.max():.3f} — single-digit "
-        "percentage differences.",
-        f"2. **Declared valuation levels differ wildly and inconsistently** "
+        f"1. **Metro labor input prices barely differ.** Measured off the same "
+        f"base as the valuation ratios ({reference_short}), all-trades wage "
+        f"indexes span {wage_vs_ref.min():.3f}-{wage_vs_ref.max():.3f}, and "
+        f"scope-level wage ratios span {wage_ratios.min():.3f}-"
+        f"{wage_ratios.max():.3f}. Individual trades spread wider "
+        f"({trade_min.min():.3f}-{trade_max.max():.3f} vs Sarasota — e.g. "
+        "Miami electricians +13%) but remain low double-digit percentages. "
+        "(Metro-to-series join audited against the raw BLS payloads: 50/50 "
+        "cells match.)",
+        f"2. **Declared valuation levels differ wildly and inconsistently, "
+        f"even after excluding the schema-mismatched cells** "
         f"({valuation_ratios.min():.2f}x to {valuation_ratios.max():.2f}x the "
-        "reference metro, with the same metro above the reference in one "
-        "scope and below it in another). Differences of this size and "
-        "inconsistency cannot be labor cost; they are dominated by "
-        "jurisdiction permit-scope conventions — e.g. whether a sub-permit "
-        "carries the whole project's value (St. Petersburg renovations) or "
-        "its own line value (Orlando standalone trade permits).",
+        "reference on unit-comparable cells). The incoherence lives inside a "
+        "single jurisdiction's consistent schema: Miami sits below Orlando "
+        "on plumbing yet ~4x above it on electrical. Differences of this "
+        "size and inconsistency cannot be labor cost; they are dominated by "
+        "jurisdiction permit conventions — what requires a standalone "
+        "permit, and what valuation applicants enter for it.",
         "3. **Consequence for this repo**: cross-city permit valuation LEVELS "
         "are not usable as a geographic price signal, even as a benchmark "
-        "prior, without within-jurisdiction normalization (same city, same "
-        "permit convention, over time). This *supports* the current stance: "
-        "geography stays demoted, the service-category median stays the "
-        "reference, and any future geographic claim rides on real "
-        "transactions, not permits.",
+        "prior, without per-jurisdiction scope mapping and normalization — "
+        "and that mapping is not worth building until real transactions "
+        "exist in a second metro to validate it against. This *supports* "
+        "the current stance: geography stays demoted, the service-category "
+        "median stays the reference, and any future geographic claim rides "
+        "on real transactions, not permits.",
         "",
     ]
 

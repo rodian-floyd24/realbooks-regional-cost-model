@@ -18,9 +18,10 @@ MIAMI = "Miami-Fort Lauderdale-West Palm Beach, FL"
 
 
 def _permits(metro: str, scope: str, n: int, valuation: float, year: int = 2025,
-             residential: bool = True) -> list[dict]:
+             residential: bool = True, source_id: str = "per_permit_source") -> list[dict]:
     return [
         {
+            "source_id": source_id,
             "metro": metro,
             "normalized_scope_category": scope,
             "declared_valuation": valuation + i,
@@ -98,6 +99,31 @@ def test_wage_index_summary_is_per_metro_median() -> None:
     by_metro = {r["metro"]: r for r in wage.to_dict(orient="records")}
     assert by_metro[ORLANDO]["all_trades_median_index"] == pytest.approx(0.9)
     assert by_metro[MIAMI]["n_trades"] == 5
+
+
+def test_whole_project_trade_cells_are_excluded_from_ratios() -> None:
+    """A whole-project-valuation source's trade-scope cells are a category
+    mismatch (sub-permits carry the whole application's value) and must never
+    enter a cross-metro ratio; its renovation scope — the whole-project
+    unit — remains comparable."""
+    tampa = "Tampa-St. Petersburg-Clearwater, FL"
+    permits = pd.DataFrame(
+        _permits(ORLANDO, "plumbing", 40, 2500.0)
+        + _permits(ORLANDO, "renovation", 40, 14000.0)
+        + _permits(tampa, "plumbing", 40, 30000.0, source_id="st_petersburg_permits")
+        + _permits(tampa, "renovation", 40, 18000.0, source_id="st_petersburg_permits")
+    )
+    oews = pd.DataFrame(_oews(ORLANDO, 0.96) + _oews(tampa, 0.99))
+    result = run_diagnostics(permits, oews, ppi=None, reference_metro=ORLANDO)
+
+    cells = {(r["metro"], r["scope"]): r for r in result.cells.to_dict(orient="records")}
+    assert cells[(tampa, "plumbing")]["comparable"] is False
+    assert cells[(tampa, "plumbing")]["valuation_unit"] == "per_application_whole_project"
+    assert cells[(tampa, "renovation")]["comparable"] is True
+    assert cells[(ORLANDO, "plumbing")]["comparable"] is True
+
+    ratio_scopes = set(result.ratios["scope"])
+    assert ratio_scopes == {"renovation"}  # the 12x plumbing "ratio" never exists
 
 
 def test_banned_promotion_language_is_rejected() -> None:

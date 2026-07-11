@@ -47,6 +47,24 @@ SCOPE_TRADE_MAP: dict[str, str] = {
     "plumbing": "47-2152",     # Plumbers/pipefitters
 }
 
+# Sources whose declared valuation is stamped at APPLICATION grain: every
+# trade sub-permit carries the whole project's value. Fingerprinted on the
+# pulled St. Petersburg lane 2026-07-11: 92.9% of rows share an application
+# number and 100% of applications carry one valuation across all their
+# sub-permits. For these sources, a "plumbing" row's valuation is NOT a
+# plumbing job's value — trade-scope cells are a category mismatch against
+# per-permit sources and are excluded from cross-metro ratios. Only the
+# whole-project scopes below denote (approximately) the same unit as a
+# per-permit source's renovation permit.
+WHOLE_PROJECT_VALUATION_SOURCES = frozenset({"st_petersburg_permits"})
+COMPARABLE_WHOLE_PROJECT_SCOPES = frozenset({"renovation", "general_rehab"})
+
+
+def valuation_unit_for(source_id: str | None) -> str:
+    if source_id in WHOLE_PROJECT_VALUATION_SOURCES:
+        return "per_application_whole_project"
+    return "per_permit"
+
 BANNED_REPORT_PHRASES = (
     "validated pricing",
     "validated zone",
@@ -108,13 +126,23 @@ def scope_cell_stats(
     else:
         work = work.assign(_adj=work["declared_valuation"])
 
+    if "source_id" not in work.columns:
+        work = work.assign(source_id=None)
+
     rows: list[dict[str, Any]] = []
-    for (metro, scope), group in work.groupby(["metro", "normalized_scope_category"]):
+    for (source_id, metro, scope), group in work.groupby(
+        ["source_id", "metro", "normalized_scope_category"], dropna=False
+    ):
         n = int(len(group))
+        unit = valuation_unit_for(source_id)
+        comparable = unit == "per_permit" or scope in COMPARABLE_WHOLE_PROJECT_SCOPES
         cell: dict[str, Any] = {
+            "source_id": source_id,
             "metro": metro,
             "scope": scope,
             "n": n,
+            "valuation_unit": unit,
+            "comparable": comparable,
             "date_min": str(pd.to_datetime(group["issued_date"], errors="coerce").min().date())
             if group["issued_date"].notna().any() else None,
             "date_max": str(pd.to_datetime(group["issued_date"], errors="coerce").max().date())
@@ -153,9 +181,14 @@ def wage_index_by_metro(oews: pd.DataFrame) -> pd.DataFrame:
             for _, r in group.iterrows()
             if pd.notna(r["relative_labor_cost_index"])
         }
+        indexes = list(per_trade.values())
         summaries.append({
             "metro": metro,
             "all_trades_median_index": round(float(group["relative_labor_cost_index"].median()), 4),
+            # The median compresses real per-trade spread (e.g. a metro can be
+            # +13% on electricians while median ~1.0); report the span too.
+            "per_trade_min": round(min(indexes), 4) if indexes else None,
+            "per_trade_max": round(max(indexes), 4) if indexes else None,
             "n_trades": int(group["occupation_code"].nunique()),
             "per_trade": per_trade,
         })
@@ -180,11 +213,14 @@ def cross_metro_ratios(
     """Valuation ratio vs wage ratio per scope, each metro against the reference.
 
     Ratios use the PPI-adjusted medians and only scopes where BOTH the metro
-    and the reference cell are powered (n >= MIN_CELL_N). The wage ratio is the
-    scope-mapped index divided by the reference metro's same-basis index.
+    and the reference cell are powered (n >= MIN_CELL_N) AND the cell is unit
+    comparable: trade-scope cells from whole-project-valuation sources are a
+    category mismatch (see WHOLE_PROJECT_VALUATION_SOURCES) and never enter a
+    ratio. The wage ratio is the scope-mapped index divided by the reference
+    metro's same-basis index.
     """
     wage_rows = {r["metro"]: r for r in wage.to_dict(orient="records")}
-    ok = cells[cells["status"] == "ok"]
+    ok = cells[(cells["status"] == "ok") & cells["comparable"].astype(bool)]
     ref_cells = {r["scope"]: r for r in ok[ok["metro"] == reference_metro].to_dict(orient="records")}
 
     rows = []
@@ -233,6 +269,17 @@ def run_diagnostics(
     deflator = ppi_deflator(ppi) if ppi is not None and not ppi.empty else {}
     cells = scope_cell_stats(permits, deflator=deflator)
     wage = wage_index_by_metro(oews)
+    # Rebase the wage summary onto the SAME reference metro the valuation
+    # ratios use, so the headline juxtaposition (valuation swing vs wage
+    # swing) is measured off one base. The Sarasota-based column stays: it is
+    # the transaction home market and the OEWS pull's native reference.
+    reference_rows = wage[wage["metro"] == reference_metro]
+    if not reference_rows.empty:
+        reference_index = float(reference_rows.iloc[0]["all_trades_median_index"])
+        if reference_index > 0:
+            wage = wage.assign(
+                index_vs_reference=(wage["all_trades_median_index"] / reference_index).round(4)
+            )
     ratios = cross_metro_ratios(cells, wage, reference_metro)
     return DiagnosticsResult(cells=cells, wage=wage, ratios=ratios,
                              reference_metro=reference_metro)
