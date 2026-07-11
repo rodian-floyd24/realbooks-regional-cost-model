@@ -26,7 +26,7 @@ REPO = Path(__file__).resolve().parents[1]
 DEFAULT_K5 = REPO / "data/processed/k5_2023_historical_transactions_cleaned.csv"
 DEFAULT_EXPENSE = REPO / "data/processed/k5_expense_reports_transactions.csv"
 DEFAULT_RECONCILIATION = REPO / "data/processed/k5_expense_transaction_reconciliation.csv"
-OUTPUT_DIR = REPO / "outputs/canonical_expenses"
+OUTPUT_DIR = REPO / "outputs/canonical_expenses/promotion"
 SUMMARY_MD = REPO / "reports/receipt_promotion_summary.md"
 
 
@@ -79,8 +79,13 @@ def main() -> int:
 
     canonical, ledger, diagnostics = reconcile_and_promote(k5, expense, crosswalk)
 
+    # This pass writes to its OWN lane. outputs/canonical_expenses/
+    # transactions.csv is materialized by scripts/build_reliable_loop_inventory.py
+    # in the inventory vocabulary (source_type live_transaction /
+    # internal_realbooks) that the stage contracts pin; overwriting it with the
+    # reconciliation vocabulary (realbooks_transaction) broke those contracts.
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
-    canonical.to_csv(OUTPUT_DIR / "transactions.csv", index=False)
+    canonical.to_csv(OUTPUT_DIR / "promotion_canonical_frame.csv", index=False)
     ledger.to_csv(OUTPUT_DIR / "reconciliation_ledger.csv", index=False)
     diagnostics.to_csv(OUTPUT_DIR / "duplicate_diagnostics.csv", index=False)
 
@@ -108,7 +113,7 @@ def main() -> int:
         f"- Canonical validated transactions out: **{len(canonical)}**",
         "",
         "Duplicates are withheld, never deleted: diagnostics live in "
-        "`outputs/canonical_expenses/duplicate_diagnostics.csv` (private lane).",
+        "`outputs/canonical_expenses/promotion/duplicate_diagnostics.csv` (private lane).",
         "Promoted rows carry `source_type=realbooks_transaction`, "
         "`cost_role=ground_truth_label` (ADR 0007).",
         "",
