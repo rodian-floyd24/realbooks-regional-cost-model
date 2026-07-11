@@ -1,8 +1,8 @@
 # Decision memo — git-history scrub of `reports/seed_workbook_inventory.md`
 
-Status: **HUMAN_DECISION_PENDING (Raymond + Aaron)** · Prepared 2026-07-10 by
-the next-steps execution loop (prepare-only per its §1 carve-out; no rewrite
-was executed).
+Status: **RESOLVED — Option 2 (accept exposure), Raymond, 2026-07-11.**
+Prepared 2026-07-10 by the next-steps execution loop (prepare-only per its
+§1 carve-out; no rewrite was executed, and none will be).
 
 ## What happened
 
@@ -71,4 +71,12 @@ force-push, then everyone re-clones.
 ## Decision
 
 - [ ] Option 1 — rewrite both remotes (owner: ______, date: ______)
-- [ ] Option 2 — accept exposure (owner: ______, date: ______)
+- [x] Option 2 — accept exposure (owner: Raymond, date: 2026-07-11)
+
+**Decision recorded:** Option 2 accepted on the basis that the file is a
+generic rehab template in two private repos with no client data; the decision
+assumes no NDA/provenance obligation on the source workbook. No history
+rewrite (`git filter-repo`) was or will be run under this decision. The file
+stays untracked and explicitly gitignored (done 2026-07-10). If an
+NDA/provenance obligation on the source workbook later surfaces, this
+decision must be revisited via Option 1.

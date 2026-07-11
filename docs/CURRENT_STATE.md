@@ -40,8 +40,9 @@ Refresh at every substantive merge: update the content, then stamp via
 - **Protocol re-run on the enlarged 1,202-row frame (2026-07-10)**: geography
   is still null in every grouped mode; the category median stays the
   reference; the promoted subcategory taxonomy beats it in every mode. No
-  zone promotion. Two human decisions pending: history-scrub memo and the
-  refined-category sign-off packet (`docs/stakeholder/`).
+  zone promotion. History-scrub decision RESOLVED (Option 2, accept exposure
+  — Raymond, 2026-07-11; no rewrite). Refined-category sign-off packet
+  pending (`docs/stakeholder/`).
 
 ## Thesis
 

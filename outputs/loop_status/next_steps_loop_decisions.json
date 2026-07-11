@@ -1,0 +1,17 @@
+{
+  "loop": "next_steps_execution",
+  "spec": "docs/prompts/next_steps_execution_loop.md",
+  "decisions": [
+    {
+      "item": "C11",
+      "subject": "git-history scrub of reports/seed_workbook_inventory.md",
+      "status": "RESOLVED",
+      "outcome": "option_2_accept_exposure",
+      "decided_by": "Raymond",
+      "decided_on": "2026-07-11",
+      "basis": "generic rehab template in two private repos, no client data; assumes no NDA/provenance obligation on the source workbook",
+      "history_rewrite_executed": false,
+      "record": "docs/stakeholder/history_scrub_decision_memo.md"
+    }
+  ]
+}

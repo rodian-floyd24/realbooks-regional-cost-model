@@ -85,6 +85,14 @@ gitignored lanes; tracked evidence is the regenerated reports.
    (`docs/stakeholder/refined_category_signoff_packet.md`): ratify or revert
    the live promotion; evidence table + decision context included.
 
+## Post-run decision log
+
+- **C11 — RESOLVED (Option 2, accept exposure) — Raymond, 2026-07-11.** No
+  history rewrite; file stays untracked + gitignored. Basis and caveat
+  (assumes no NDA/provenance obligation on the source workbook) recorded in
+  `docs/stakeholder/history_scrub_decision_memo.md` and
+  `outputs/loop_status/next_steps_loop_decisions.json`.
+
 ## Invariant confirmation (§3)
 
 No acceptance check, threshold, or test was weakened to turn anything green.
