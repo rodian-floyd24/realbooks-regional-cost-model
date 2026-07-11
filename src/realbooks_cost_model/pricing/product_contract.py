@@ -27,6 +27,10 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
+from realbooks_cost_model.data.transaction_schema import (
+    RECURRING_SERVICE_CATEGORIES,
+    PurchaseChannelSource,
+)
 from realbooks_cost_model.pricing.geographic_pricing_resolution import resolve_price_for_location
 from realbooks_cost_model.pricing.geographic_support import exclude_non_observed_sources
 from realbooks_cost_model.taxonomy.refined_categories import base_refined_label
@@ -63,7 +67,7 @@ def _planning_range(rows: pd.Series) -> tuple[float, float] | None:
 
 def _support_rows(observed: pd.DataFrame, service: str, sub_category: str | None,
                   taxonomy: dict[str, Any]) -> pd.DataFrame:
-    cat = observed["service_category"].astype(str).str.lower()
+    cat = observed["service_category"].astype(str).str.strip().str.lower()
     if taxonomy.get("level") == "refined_service_category":
         sub = observed["sub_category"] if "sub_category" in observed.columns else pd.Series(
             [None] * len(observed), index=observed.index)
@@ -71,6 +75,31 @@ def _support_rows(observed: pd.DataFrame, service: str, sub_category: str | None
             [base_refined_label(c, s) for c, s in zip(cat, sub)], index=observed.index)
         return observed[labels == taxonomy["label"]]
     return observed[cat == service]
+
+
+def _provenance_support(support_rows: pd.DataFrame, real_rows: int) -> dict[str, Any]:
+    """Honest provenance counts for the support block.
+
+    Counts come from the frame's ``purchase_channel_source`` column rather
+    than being asserted "by construction": with ADR 0011 accepted, rows marked
+    ``vendor_class_backfill`` can legitimately exist, and this block must
+    report them the moment they appear. Rows without the column predate the
+    provenance split and count as operator-entered (the forward-intake
+    default in ``data/transaction_schema.py``).
+    """
+    backfilled = 0
+    if not support_rows.empty and "purchase_channel_source" in support_rows.columns:
+        source = support_rows["purchase_channel_source"].astype(str)
+        backfilled = int(
+            (source == PurchaseChannelSource.vendor_class_backfill.value).sum()
+        )
+    return {
+        "real_rows": real_rows,
+        "operator_entered": real_rows - backfilled,
+        "vendor_class_backfill": backfilled,
+        "synthetic_rows_used_for_training": 0,  # ADR 0010: never in training
+        "geography_status": "not_promoted",
+    }
 
 
 def product_estimate(
@@ -97,10 +126,16 @@ def product_estimate(
         "level": "service_category", "label": service, "reason": "n/a", "support_count": 0}
 
     observed = exclude_non_observed_sources(transactions) if not transactions.empty else transactions
-    cost_col = "observed_cost" if "observed_cost" in observed.columns else "amount"
+    cost_col = (
+        "observed_cost" if "observed_cost" in observed.columns
+        else "amount" if "amount" in observed.columns
+        else None
+    )
     support_rows = _support_rows(observed, service, sub_category, taxonomy) if not observed.empty else observed
     real_rows = int(len(support_rows))
-    interval = _planning_range(support_rows[cost_col]) if real_rows else None
+    # cost_col can be None on a frame with no cost column at all; the wrapped
+    # resolver already degrades honestly, so the range does too (no KeyError).
+    interval = _planning_range(support_rows[cost_col]) if (real_rows and cost_col) else None
 
     synthetic_used = payload.get("estimate_source") == "synthetic_scenario_prior"
     point = payload.get("final_estimate")
@@ -123,7 +158,7 @@ def product_estimate(
         review_reasons.append("planning range too wide for automated use")
     if point is not None and point > LARGE_JOB_THRESHOLD_USD:
         review_reasons.append(f"estimate exceeds large-job threshold (${LARGE_JOB_THRESHOLD_USD:,.0f})")
-    if service not in set(observed.get("service_category", pd.Series(dtype=str)).astype(str).str.lower()):
+    if service not in set(observed.get("service_category", pd.Series(dtype=str)).astype(str).str.strip().str.lower()):
         review_reasons.append("service category unseen in observed data")
     if str(purchase_channel).lower() == "unknown":
         review_reasons.append("purchase_channel unknown")
@@ -147,14 +182,12 @@ def product_estimate(
                 f"({taxonomy.get('level')}). Geography is not validated."
             ),
         },
-        "support": {
-            "real_rows": real_rows,
-            "operator_entered": real_rows,          # gate closed: all real rows
-            "vendor_class_backfill": 0,             # by construction (Phase 4)
-            "synthetic_rows_used_for_training": 0,  # ADR 0010: never in training
-            "geography_status": "not_promoted",
-        },
+        "support": _provenance_support(support_rows, real_rows),
         "fallback_level": fallback_level,
+        # The taxonomy level is its own field: fallback_level carries product
+        # states ("manual_review_required", "synthetic_scenario_prior") that
+        # must never be logged as a baseline taxonomy level.
+        "baseline_taxonomy_level": taxonomy.get("level", "service_category"),
         "baseline_reason": taxonomy.get("reason"),
         "manual_review_recommended": bool(review_reasons),
         "manual_review_reasons": review_reasons,
@@ -173,24 +206,61 @@ def product_estimate(
     }
 
 
+def recurring_cost_summary(job_table: pd.DataFrame, service_category: str,
+                           min_n: int = 10) -> dict[str, Any]:
+    """Typical billing-event cost for a recurring service category.
+
+    Recurring categories (utilities, landscaping, pest control, pool service)
+    bill in streams, not jobs: the honest product object is "typical billing
+    event" with a range — never an expected per-job figure.
+    """
+    service = str(service_category).strip().lower()
+    events = job_table[
+        (job_table["service_category"].astype(str).str.strip().str.lower() == service)
+        & (job_table.get("job_type", "") == "recurring_service_stream")
+    ]
+    totals = pd.to_numeric(events["job_total_amount"], errors="coerce").dropna()
+    n = int(len(totals))
+    base = {"service_category": service, "object": "recurring_billing_summary",
+            "n_billing_events": n,
+            "note": "Recurring service billing — typical billing-event cost, not a job estimate."}
+    if n < min_n:
+        return {**base, "status": "UNDERPOWERED", "needed": min_n - n,
+                "typical_billing_event": None, "billing_range": None, "confidence": "none"}
+    q10, q90 = (float(x) for x in np.quantile(totals, [0.10, 0.90]))
+    return {**base, "status": "ok",
+            "typical_billing_event": round(float(totals.median()), 2),
+            "billing_range": [round(q10, 2), round(q90, 2)],
+            "confidence": "medium" if n >= 30 else "low"}
+
+
 def job_grain_interval(job_table: pd.DataFrame, service_category: str,
                        min_n: int = 10) -> dict[str, Any]:
     """Expected / Planning range / Confidence at job-episode grain.
 
     Consumes the job-level table (pipelines/build_job_level_table.py),
     project episodes only — recurring service billing is a different object.
+    Recurring categories are refused outright and routed to
+    ``recurring_cost_summary`` so no surface can show them a per-job figure.
     """
     service = str(service_category).strip().lower()
+    if service in RECURRING_SERVICE_CATEGORIES:
+        return {"service_category": service, "n_jobs": 0,
+                "status": "RECURRING_BILLING_CATEGORY",
+                "expected": None, "planning_range": None, "confidence": "none",
+                "route_to": "recurring_cost_summary"}
     jobs = job_table[
-        (job_table["service_category"].astype(str).str.lower() == service)
+        (job_table["service_category"].astype(str).str.strip().str.lower() == service)
         & (job_table.get("job_type", "project_episode") == "project_episode")
     ]
-    n = int(len(jobs))
+    # n counts jobs with a parseable total: unparseable rows must not inflate
+    # n_jobs past the gate and then crash the quantile on an empty series.
+    totals = pd.to_numeric(jobs["job_total_amount"], errors="coerce").dropna()
+    n = int(len(totals))
     if n < min_n:
         return {"service_category": service, "n_jobs": n, "status": "UNDERPOWERED",
                 "needed": min_n - n, "expected": None, "planning_range": None,
                 "confidence": "none"}
-    totals = pd.to_numeric(jobs["job_total_amount"], errors="coerce").dropna()
     q10, q90 = (float(x) for x in np.quantile(totals, [0.10, 0.90]))
     confidence = "medium" if n >= 30 else "low"
     return {

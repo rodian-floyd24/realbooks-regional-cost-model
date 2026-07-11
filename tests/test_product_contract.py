@@ -43,6 +43,88 @@ def test_contract_shape_and_range_not_point() -> None:
     assert not out["manual_review_recommended"]
 
 
+def test_support_block_counts_backfilled_provenance_from_frame() -> None:
+    """Provenance counts are computed from purchase_channel_source, not
+    asserted 'by construction': backfilled rows must be reported the moment
+    the ADR 0011 lane produces them."""
+    frame = _transactions(40)
+    frame["purchase_channel_source"] = ["operator_entered"] * 34 + ["vendor_class_backfill"] * 6
+    out = pc.product_estimate(
+        "repairs_maintenance", "34293", frame, _geo_reference(),
+        sub_category="general_materials", purchase_channel="retail_materials",
+    )
+    assert out["support"]["real_rows"] == 40
+    assert out["support"]["operator_entered"] == 34
+    assert out["support"]["vendor_class_backfill"] == 6
+
+
+def test_no_cost_column_degrades_honestly_instead_of_crashing() -> None:
+    """A frame with neither observed_cost nor amount must produce an honest
+    no-range payload (the wrapped resolver already degrades), not a KeyError."""
+    frame = pd.DataFrame([
+        {"service_category": "repairs_maintenance", "zip_code": "34293",
+         "source_type": "live_transaction"}
+        for _ in range(10)
+    ])
+    out = pc.product_estimate("repairs_maintenance", "34293", frame, _geo_reference())
+    assert out["estimate"]["low"] is None and out["estimate"]["high"] is None
+    assert out["manual_review_recommended"]
+
+
+def test_baseline_taxonomy_level_is_not_the_product_fallback_state() -> None:
+    """Provenance logging needs the taxonomy level (service_category /
+    refined_service_category), never product states like
+    manual_review_required."""
+    out = pc.product_estimate(
+        "repairs_maintenance", "34293", _transactions(), _geo_reference(),
+        sub_category="general_materials", purchase_channel="retail_materials",
+    )
+    assert out["baseline_taxonomy_level"] == "refined_service_category"
+
+    unresolved = pc.product_estimate("septic", "34293", _transactions(0), _geo_reference())
+    assert unresolved["fallback_level"] == "manual_review_required"
+    assert unresolved["baseline_taxonomy_level"] == "service_category"
+
+
+def test_recurring_categories_never_get_a_per_job_figure() -> None:
+    """Recurring-billing categories are refused by job_grain_interval and
+    routed to recurring_cost_summary — no surface can show them a job number."""
+    table = pd.DataFrame(
+        [{"service_category": "utilities", "job_type": "recurring_service_stream",
+          "job_total_amount": 100.0 + i} for i in range(40)]
+        + [{"service_category": "repairs_maintenance", "job_type": "project_episode",
+            "job_total_amount": 500.0 + i} for i in range(15)]
+    )
+
+    for recurring in ("utilities", "landscaping", "pest_control", "pool_service"):
+        refused = pc.job_grain_interval(table, recurring)
+        assert refused["status"] == "RECURRING_BILLING_CATEGORY"
+        assert refused["expected"] is None and refused["planning_range"] is None
+        assert refused["route_to"] == "recurring_cost_summary"
+
+    summary = pc.recurring_cost_summary(table, "utilities")
+    assert summary["status"] == "ok"
+    assert summary["object"] == "recurring_billing_summary"
+    assert summary["typical_billing_event"] is not None
+    assert "not a job estimate" in summary["note"]
+    # Project categories still get the job-grain object.
+    project = pc.job_grain_interval(table, "repairs_maintenance")
+    assert project["status"] == "ok" and project["expected"] is not None
+
+
+def test_job_grain_interval_counts_only_parseable_totals() -> None:
+    """Unparseable job totals must not inflate n_jobs past the gate and then
+    crash the quantile computation."""
+    table = pd.DataFrame([
+        {"service_category": "repairs_maintenance", "job_type": "project_episode",
+         "job_total_amount": "not-a-number"}
+        for _ in range(12)
+    ])
+    out = pc.job_grain_interval(table, "repairs_maintenance", min_n=10)
+    assert out["status"] == "UNDERPOWERED"
+    assert out["n_jobs"] == 0
+
+
 def test_manual_review_flags_low_support_and_unknown_channel() -> None:
     out = pc.product_estimate(
         "repairs_maintenance", "34293", _transactions(8), _geo_reference(),

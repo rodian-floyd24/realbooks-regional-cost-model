@@ -11,6 +11,7 @@ Regenerate after any data change:
 from __future__ import annotations
 
 import datetime as dt
+import json
 import subprocess
 from pathlib import Path
 
@@ -18,6 +19,9 @@ import pandas as pd
 
 REPO = Path(__file__).resolve().parents[1]
 OUT = REPO / "data/DATA_SNAPSHOT.md"
+# Machine-readable twin of the markdown manifest. The canonical resolver
+# reads `generated` from it to stamp data_snapshot_date on every payload.
+OUT_JSON = REPO / "data/data_snapshot.json"
 
 # (path, produced_by, role, quote_this_number_when)
 DATASETS = [
@@ -94,7 +98,19 @@ def main() -> None:
         "",
     ]
     OUT.write_text("\n".join(md) + "\n")
+    OUT_JSON.write_text(
+        json.dumps(
+            {
+                "generated": dt.date.today().isoformat(),
+                "commit": git_head(),
+                "datasets": {rel: n for rel, n, *_ in rows},
+            },
+            indent=2,
+        )
+        + "\n"
+    )
     print(f"wrote {OUT}")
+    print(f"wrote {OUT_JSON}")
     for rel, n, *_ in rows:
         print(f"  {n!s:>6}  {rel}")
 

@@ -63,7 +63,7 @@ def propose_refined_category_labels(df: pd.DataFrame, category_col: str = "servi
     ``service_category`` so the taxonomy never introduces sparse labels. Uses only
     pre-observation fields (no amount), so it is safe for out-of-sample baselines.
     """
-    cat = df[category_col].astype("string").str.lower()
+    cat = df[category_col].astype("string").str.strip().str.lower()
     sub = df[sub_col] if sub_col in df.columns else pd.Series([pd.NA] * len(df), index=df.index)
     base = pd.Series([base_refined_label(c, s) for c, s in zip(cat, sub)], index=df.index)
     counts = base.value_counts()
@@ -117,14 +117,23 @@ def refined_baseline_for_request(
                        "broad service_category baseline used."),
         }
     work = observed_transactions.copy()
-    # Count raw base labels (uncollapsed): the decision is equivalent to the
-    # support-aware collapsing in propose_refined_category_labels (same
-    # threshold over the same counts), and the reported n is the honest raw
-    # support rather than 0-after-collapse.
-    cat = work["service_category"].astype("string").str.lower()
+    if cost_col not in work.columns:
+        return {
+            "level": "service_category", "label": service, "median": None,
+            "support_count": 0,
+            "reason": (f"cost column '{cost_col}' not present in observed "
+                       "transactions; broad service_category baseline used."),
+        }
+    # Count raw base labels (uncollapsed), restricted to cost-valid rows.
+    # This is slightly stricter than the support-aware collapsing in
+    # propose_refined_category_labels (which counts all rows regardless of
+    # cost validity): a label right at the threshold with unparseable costs
+    # falls back here where the vocabulary would keep it. Strengthen-only,
+    # and the reported n is the honest cost-valid support.
+    cat = work["service_category"].astype("string").str.strip().str.lower()
     sub = work["sub_category"] if "sub_category" in work.columns else pd.Series([pd.NA] * len(work), index=work.index)
     base = pd.Series([base_refined_label(c, s) for c, s in zip(cat, sub)], index=work.index)
-    costs = pd.to_numeric(work[cost_col], errors="coerce") if cost_col in work.columns else pd.Series(dtype=float)
+    costs = pd.to_numeric(work[cost_col], errors="coerce")
     mask = (base == request_label) & costs.notna() & (costs >= 0)
     support = int(mask.sum())
     if support < min_support:

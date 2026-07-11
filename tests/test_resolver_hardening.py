@@ -39,7 +39,16 @@ def test_version_metadata_present_and_deterministic():
     for field in ("resolver_version", "pricing_schema_version", "geo_taxonomy_version", "support_threshold_version"):
         assert field in result and result[field]
     assert result["resolver_version"] == RESOLVER_VERSION
-    assert "data_snapshot_date" in result and result["data_snapshot_date"] is None  # not invented
+    # Never invented: the date comes from data/data_snapshot.json, written by
+    # scripts/build_data_snapshot.py and committed, so every payload records
+    # which data snapshot priced it (C9, docs/NEXT_STEPS_PLAN.md).
+    import json
+    from pathlib import Path
+
+    manifest = Path(__file__).resolve().parents[1] / "data" / "data_snapshot.json"
+    assert manifest.is_file(), "data/data_snapshot.json is a tracked artifact"
+    assert result["data_snapshot_date"] is not None
+    assert result["data_snapshot_date"] == json.loads(manifest.read_text())["generated"]
 
 
 # --- structured warnings (task 3) ---

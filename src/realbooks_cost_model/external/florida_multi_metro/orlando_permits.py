@@ -97,15 +97,19 @@ def is_residential(row: Mapping[str, Any]) -> bool:
 def normalize_orlando_permit_row(row: Mapping[str, Any]) -> PermitBenchmarkObservation:
     """Normalize one City of Orlando open-data permit row."""
 
+    # Key candidates cover both the fixture vocabulary and the live Socrata
+    # schema as of 2026-07-10 (permit_address, issue_permit_date, worktype,
+    # application_type, project_name — the dataset renamed fields since the
+    # adapter was first written).
     permit_number = _first_present(row, "permit_number", "permit", "permit_num", "record_id", "id")
     parcel_id = _first_present(row, "parcel_id", "parcel", "parcel_number", "tax_parcel")
-    address = _first_present(row, "address", "site_address", "full_address", "location")
-    issued = parse_date(_first_present(row, "issued_date", "issue_date", "date_issued"))
-    applied = parse_date(_first_present(row, "application_date", "applied_date", "date_applied"))
+    address = _first_present(row, "address", "site_address", "full_address", "permit_address", "location")
+    issued = parse_date(_first_present(row, "issued_date", "issue_date", "date_issued", "issue_permit_date"))
+    applied = parse_date(_first_present(row, "application_date", "applied_date", "date_applied", "processed_date"))
     finaled = parse_date(_first_present(row, "final_date", "completed_date", "closed_date"))
-    work_type = _first_present(row, "work_type", "workclass", "work_class", "work_description")
-    permit_type = _first_present(row, "permit_type", "type", "permit_category")
-    description = _first_present(row, "description", "project_description", "scope_of_work")
+    work_type = _first_present(row, "work_type", "workclass", "work_class", "work_description", "worktype")
+    permit_type = _first_present(row, "permit_type", "type", "permit_category", "application_type")
+    description = _first_present(row, "description", "project_description", "scope_of_work", "project_name")
     valuation = parse_money(
         _first_present(row, "declared_valuation", "valuation", "estimated_cost", "job_value", "value")
     )

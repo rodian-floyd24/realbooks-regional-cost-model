@@ -36,17 +36,43 @@ def test_known_private_and_raw_files_fail(tmp_path: Path):
     assert any(violation.path == Path("data/raw/notes.csv") for violation in violations)
 
 
-def test_processed_private_outputs_fail_unless_synthetic_fixture(tmp_path: Path):
+def test_processed_private_outputs_fail_even_with_synthetic_name(tmp_path: Path):
+    """Synthetic/fixture data is allowed by LOCATION (data/synthetic/,
+    tests/fixtures/), not by name substring: a private dump renamed
+    '*_fixture.csv' inside a forbidden directory must still fail."""
     processed = tmp_path / "data" / "processed"
+    synthetic_dir = tmp_path / "data" / "synthetic"
+    fixtures_dir = tmp_path / "tests" / "fixtures"
     processed.mkdir(parents=True)
+    synthetic_dir.mkdir(parents=True)
+    fixtures_dir.mkdir(parents=True)
     (processed / "k5_2023_historical_transactions_cleaned.csv").write_text("private", encoding="utf-8")
-    (processed / "synthetic_fixture.csv").write_text("safe", encoding="utf-8")
+    (processed / "synthetic_fixture.csv").write_text("mislabeled", encoding="utf-8")
+    (synthetic_dir / "synthetic_transactions_v2.csv").write_text("labeled synthetic", encoding="utf-8")
+    (fixtures_dir / "sample_rows.csv").write_text("test fixture", encoding="utf-8")
 
     violations = scan_repository(tmp_path)
 
     paths = {violation.path.as_posix() for violation in violations}
     assert "data/processed/k5_2023_historical_transactions_cleaned.csv" in paths
-    assert "data/processed/synthetic_fixture.csv" not in paths
+    assert "data/processed/synthetic_fixture.csv" in paths
+    assert "data/synthetic/synthetic_transactions_v2.csv" not in paths
+    assert "tests/fixtures/sample_rows.csv" not in paths
+
+
+def test_credential_names_are_never_allowlisted(tmp_path: Path):
+    """A credential-looking filename must fail even when it carries a
+    'synthetic'/'fixture' token or sits in an allowlisted location."""
+    fixtures_dir = tmp_path / "tests" / "fixtures"
+    fixtures_dir.mkdir(parents=True)
+    (fixtures_dir / "credentials_fixture.json").write_text("{}", encoding="utf-8")
+    (tmp_path / ".env.synthetic").write_text("TOKEN=x", encoding="utf-8")
+
+    violations = scan_repository(tmp_path)
+
+    paths = {violation.path.as_posix() for violation in violations}
+    assert "tests/fixtures/credentials_fixture.json" in paths
+    assert ".env.synthetic" in paths
 
 
 def test_credentials_and_rendered_docs_fail(tmp_path: Path):

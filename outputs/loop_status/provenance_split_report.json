@@ -1,5 +1,5 @@
 {
-  "generated": "2026-07-09",
+  "generated": "2026-07-10",
   "dataset": "data/processed/k5_2023_with_purchase_channel.csv",
   "note": "post ADR-0011 backfill",
   "operator_entered": {

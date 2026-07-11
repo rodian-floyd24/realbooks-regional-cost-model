@@ -1,7 +1,47 @@
 # Current State
 
-Date: 2026-06-12. Audience: anyone (including Aaron, Michael, Olga) who needs
-the honest one-page status.
+Date: 2026-07-10 (refreshed; previous edition 2026-06-12). Audience: anyone
+(including Aaron, Michael, Olga) who needs the honest one-page status.
+Refresh at every substantive merge: update the content, then stamp via
+`scripts/refresh_current_state.py` (CI fails the merge after 30 stale days).
+
+## Since the last edition (2026-06-12 → 2026-07-10)
+
+- **`refined_service_category` promoted** (the first candidate to clear the
+  evaluation-protocol bar: 7.13% MAE improvement, 95% of splits, CI > 0;
+  survives grouped validation). When a caller supplies `sub_category`, the
+  resolver baseline is the refined-category median at ≥ 30 real observed
+  rows. Human sign-off (Aaron/Michael/Olga) still pending.
+- **ADR 0011 accepted**: historical vendor-class backfill may run under five
+  binding conditions via the single reviewed ETL; the product contract now
+  reports backfill provenance counts from the data, not by assertion.
+- **Resolver v1.3.0 (2026-07-10)**: candidate-zone pricing is now
+  conservative by default — with no zone-validation results supplied, the
+  zone tier is diagnostic-only and never prices. Confidence labels are
+  capped at "medium" on county/CBSA/state fallbacks (no-overclaiming).
+- **Product/serving surface live**: `product_estimate` (range + warnings +
+  manual-review lane, never a bare regional point price) and
+  `serve_estimate` (one callable, pydantic contracts, request capture
+  armed; no requests captured yet).
+- **Job-grain table built**: 478 job episodes (146 project-type) from 1,169
+  line items; job-grain intervals served for project episodes only.
+- **Governance hardening**: artifact scanner runs in CI against the real
+  checkout; synthetic-row guards check all ADR 0010 labels; the private
+  seed-workbook inventory dump was untracked.
+- **Multi-metro lane ACTIVE (2026-07-10 execution loop)**: live pulls landed
+  — 12,000 Orlando permits (5,967 qualifying rehab-like benchmarks), BLS
+  OEWS wages for 5 FL metros × 10 trades, FHFA HPI, Census BPS, and the
+  published BLS PPI series (provisional seed replaced). Support gate:
+  **NOT MET** (1 of ≥3 metros with permit benchmarks) — reported plainly.
+- **Estimate-request capture is live**: first request served and logged with
+  full scope fields; receipt promotion is a repeatable pass
+  (`scripts/run_receipt_promotion.py`: 1,169 + 33 promoted = 1,202, 44
+  duplicates withheld).
+- **Protocol re-run on the enlarged 1,202-row frame (2026-07-10)**: geography
+  is still null in every grouped mode; the category median stays the
+  reference; the promoted subcategory taxonomy beats it in every mode. No
+  zone promotion. Two human decisions pending: history-scrub memo and the
+  refined-category sign-off packet (`docs/stakeholder/`).
 
 ## Thesis
 
@@ -69,7 +109,8 @@ cost model.
 
 ## Next engineering step
 
-Wave 1 of the data roadmap (`docs/DATA_SOURCES.md`): Sarasota/Manatee permit
-valuations + parcel/appraiser joins + flood context, ingested through the
-provenance framework, then evaluated baseline-first
-(`docs/EVALUATION_PROTOCOL.md`) before any credibility-weight increase.
+See `docs/NEXT_STEPS_PLAN.md` (2026-07-10). Track A first: activate the
+idle Florida multi-metro lane (BLS OEWS pull is unblocked today; Orlando
+permits, FHFA HPI, Census BPS follow), ingested through the provenance
+framework, then evaluated baseline-first (`docs/EVALUATION_PROTOCOL.md`)
+before any credibility-weight increase. Data acquisition outranks modeling.

@@ -186,7 +186,7 @@ def serve_estimate(
         provenance=Provenance(
             source_type_counts=_provenance_counts(transactions, "source_type") or {},
             cost_role_counts=_provenance_counts(transactions, "cost_role"),
-            baseline_taxonomy_level=product.get("fallback_level", "service_category"),
+            baseline_taxonomy_level=product.get("baseline_taxonomy_level", "service_category"),
             baseline_reason=str(product.get("baseline_reason")),
             selected_geo_level=(product.get("resolver") or {}).get("selected_geo_level"),
         ),

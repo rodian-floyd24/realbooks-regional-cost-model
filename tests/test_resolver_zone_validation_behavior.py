@@ -42,6 +42,56 @@ def _reference() -> pd.DataFrame:
     )
 
 
+def test_resolver_blocks_zone_pricing_when_validation_not_supplied():
+    """Conservative by default: no validation results -> zone never prices."""
+    result = resolve_price_for_location(
+        "flooring",
+        "34233",
+        _zone_transactions(16),
+        _reference(),
+        min_support_config={"nearest_zip": 100, "county": 100, "cbsa": 100, "state": 100},
+    )
+
+    assert result["selected_geo_level"] == "service_category_baseline"
+    assert any(
+        item["geo_level"] == "zone"
+        and item["decision"] == "rejected"
+        and item["reason"] == "zone_validation_not_supplied"
+        for item in result["fallback_trace"]
+    )
+    assert "no zone-validation results were supplied" in " ".join(result["warnings"])
+    assert "ZONE_VALIDATION_NOT_SUPPLIED" in result["warning_codes"]
+
+
+def test_resolver_allows_canonical_validated_zone_without_opt_in_flag():
+    validation = pd.DataFrame(
+        [
+            {
+                "zone_id": "CAND_SARASOTA_CORE_COASTAL",
+                "service_category": "flooring",
+                "validation_status": ZoneValidationStatus.CANONICAL_VALIDATED.value,
+                "pricing_role": "canonical_pricing_zone",
+                "support_count": 16,
+                "promotion_eligible": True,
+                "promotion_blockers": (),
+                "warning_or_limitation": None,
+            }
+        ]
+    )
+
+    result = resolve_price_for_location(
+        "flooring",
+        "34233",
+        _zone_transactions(16),
+        _reference(),
+        min_support_config={"nearest_zip": 100},
+        zone_validation_results=validation,
+    )
+
+    assert result["selected_geo_level"] == "zone"
+    assert result["zone_validation_status"] == ZoneValidationStatus.CANONICAL_VALIDATED.value
+
+
 def test_resolver_does_not_use_experimental_zone_when_validation_is_supplied():
     validation = pd.DataFrame(
         [

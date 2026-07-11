@@ -40,11 +40,10 @@ NEIGHBOR_GAPS = (7, 14, 30)
 JOB_KEY_COLUMNS = ["property_id", "service_category"]
 AUDIT_ONLY_COLUMNS = ("n_distinct_vendors",)
 
-# Categories whose line items are recurring service billing (monthly bills,
-# route visits) rather than discrete jobs. Their episodes are billing events;
-# model them separately from project episodes.
-RECURRING_SERVICE_CATEGORIES = frozenset(
-    {"utilities", "landscaping", "pest_control", "pool_service"}
+# Shared with the product contract via the data-contract module so the two
+# lanes cannot drift apart (re-exported here for backward compatibility).
+from realbooks_cost_model.data.transaction_schema import (  # noqa: E402
+    RECURRING_SERVICE_CATEGORIES,
 )
 
 

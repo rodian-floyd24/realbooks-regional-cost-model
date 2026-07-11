@@ -53,7 +53,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--min-support", type=int, default=DEFAULT_MIN_SUPPORT,
                         help="Minimum training rows for a geography tier to be selected.")
     parser.add_argument("--k", type=int, default=DEFAULT_K, help="Credibility engineering prior (w=n/(n+k)).")
-    parser.add_argument("--bootstrap", type=int, default=DEFAULT_BOOTSTRAP, help="Bootstrap resamples for the 95% CI.")
+    parser.add_argument("--bootstrap", type=int, default=DEFAULT_BOOTSTRAP, help="Bootstrap resamples for the 95%% CI.")
     parser.add_argument("--output-dir", default=DEFAULT_OUTPUT_DIR, help="Directory for report outputs.")
     return parser
 

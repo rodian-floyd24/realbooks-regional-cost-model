@@ -269,3 +269,18 @@ def test_modeling_contract_source_vocabulary_excludes_synthetic():
     schema = modeling_frame_schema()
     allowed = schema.columns["source_type"].checks[0].statistics["allowed_values"]
     assert "synthetic" not in allowed
+
+
+def test_training_guard_catches_synthetic_rows_missing_source_type():
+    """ADR 0010 defense in depth: dropping the source_type column must not
+    launder synthetic rows into the default training path — the surviving
+    model_role label still triggers the guard."""
+    import pytest
+
+    from realbooks_cost_model.pipelines.build_training_dataset import _guard_synthetic_rows
+
+    frame = pd.DataFrame(_synthetic_rows(n=5)).drop(columns=["source_type"])
+    with pytest.raises(ValueError, match="synthetic scenario-prior rows"):
+        _guard_synthetic_rows(frame, allow_synthetic_experiment_arm=False)
+    # The explicit experiment arm still opts in.
+    _guard_synthetic_rows(frame, allow_synthetic_experiment_arm=True)
