@@ -92,6 +92,12 @@ gitignored lanes; tracked evidence is the regenerated reports.
   (assumes no NDA/provenance obligation on the source workbook) recorded in
   `docs/stakeholder/history_scrub_decision_memo.md` and
   `outputs/loop_status/next_steps_loop_decisions.json`.
+- **D13 — RESOLVED (operator-ratified, single-market scope) — Raymond,
+  2026-07-11.** Model-card status `meets_statistical_criteria_pending_review`
+  → `operator_ratified`; ratifies the taxonomy on the K5 2023 Sarasota book
+  only, asserts no cross-market or geographic validity (consistent with the
+  D14 null). Promotion stays live; no flag change. Named-reviewer sign-off
+  (Aaron/Michael/Olga) remains outstanding and is not attributed.
 
 ## Invariant confirmation (§3)
 

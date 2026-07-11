@@ -41,8 +41,11 @@ Refresh at every substantive merge: update the content, then stamp via
   is still null in every grouped mode; the category median stays the
   reference; the promoted subcategory taxonomy beats it in every mode. No
   zone promotion. History-scrub decision RESOLVED (Option 2, accept exposure
-  — Raymond, 2026-07-11; no rewrite). Refined-category sign-off packet
-  pending (`docs/stakeholder/`).
+  — Raymond, 2026-07-11; no rewrite). Refined-category promotion
+  **operator-ratified** (Raymond, 2026-07-11; single-market scope — K5 2023
+  Sarasota book only, no cross-market or geographic validity asserted);
+  named-reviewer sign-off (Aaron/Michael/Olga) still outstanding
+  (`docs/stakeholder/refined_category_signoff_packet.md`).
 
 ## Thesis
 

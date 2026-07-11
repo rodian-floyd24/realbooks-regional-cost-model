@@ -59,6 +59,11 @@ median baseline.
   `sub_category`, the resolver's baseline is the refined-category median
   (support ≥ 30 real observed rows; honest fallback to the broad category
   otherwise, with the reason recorded in `metadata.baseline_taxonomy`).
+  Review status: **operator_ratified** (Raymond, 2026-07-11; was
+  `meets_statistical_criteria_pending_review`) — ratification covers the
+  taxonomy split on the K5 2023 Sarasota book only, asserts no cross-market
+  or geographic validity, and **named-reviewer sign-off (Aaron/Michael/Olga)
+  remains outstanding** (`docs/stakeholder/refined_category_signoff_packet.md`).
   Geography remains non-promoted; it still only adjusts around this
   baseline (ADR 0006).
 

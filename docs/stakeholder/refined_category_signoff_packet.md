@@ -1,8 +1,10 @@
 # Sign-off packet — `refined_service_category` promotion
 
-Status: **HUMAN_DECISION_PENDING (Aaron / Michael / Olga)** · Prepared
-2026-07-10 by the next-steps execution loop (prepare-only; the review is a
-people process — nothing here fabricates a sign-off).
+Status: **OPERATOR-RATIFIED (Raymond, 2026-07-11) — single-market scope;
+named-reviewer sign-off (Aaron / Michael / Olga) remains outstanding.**
+Prepared 2026-07-10 by the next-steps execution loop (prepare-only; the
+review is a people process — nothing here fabricates a sign-off, and this
+ratification is Raymond's alone, not attributed to the named reviewers).
 
 ## What you are being asked to review
 
@@ -61,8 +63,13 @@ the service-category median baseline (`docs/EVALUATION_PROTOCOL.md`).
 
 ## The ask
 
-- [ ] **Ratify** — promotion stands; model card's "pending human review" note
+- [x] **Ratify** — promotion stands; model card's "pending human review" note
   is cleared.
 - [ ] **Revert** — resolver's refined baseline is switched off (single flag;
   callers see broad-category behavior again).
-- Reviewer(s): ______ · Date: ______ · Notes: ______
+- Reviewer(s): Raymond · Date: 2026-07-11 · Notes: Ratification scope is the
+  `refined_service_category` split **on the K5 2023 Sarasota book only** —
+  this ratifies the taxonomy, not any cross-market or geographic validity
+  (consistent with the D14 null: geography remains non-promoted). Promotion
+  stays live; no flag change. Named-reviewer sign-off (Aaron/Michael/Olga)
+  remains outstanding and is NOT asserted here.

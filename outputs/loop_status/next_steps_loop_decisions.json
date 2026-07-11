@@ -12,6 +12,18 @@
       "basis": "generic rehab template in two private repos, no client data; assumes no NDA/provenance obligation on the source workbook",
       "history_rewrite_executed": false,
       "record": "docs/stakeholder/history_scrub_decision_memo.md"
+    },
+    {
+      "item": "D13",
+      "subject": "refined_service_category promotion review",
+      "status": "RESOLVED",
+      "outcome": "operator_ratified_single_market_scope",
+      "decided_by": "Raymond",
+      "decided_on": "2026-07-11",
+      "scope": "K5 2023 Sarasota book only; no cross-market or geographic validity asserted (consistent with the D14 null)",
+      "named_reviewer_signoff": "outstanding (Aaron/Michael/Olga) \u2014 not attributed",
+      "promotion_flag_change": false,
+      "record": "docs/stakeholder/refined_category_signoff_packet.md"
     }
   ]
 }
