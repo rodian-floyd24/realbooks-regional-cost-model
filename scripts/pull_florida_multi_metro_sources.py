@@ -47,9 +47,18 @@ from realbooks_cost_model.external.florida_multi_metro.build_support_report impo
 )
 from realbooks_cost_model.external.florida_multi_metro.census_bps import normalize_bps_row
 from realbooks_cost_model.external.florida_multi_metro.fhfa_hpi import normalize_hpi_row
+from realbooks_cost_model.external.florida_multi_metro.miami_permits import (
+    MIAMI_PERMITS_FEATURESERVER,
+    normalize_miami_permit_row,
+)
 from realbooks_cost_model.external.florida_multi_metro.orlando_permits import (
     ORLANDO_PERMITS_API,
     normalize_orlando_permit_row,
+)
+from realbooks_cost_model.external.florida_multi_metro.st_petersburg_permits import (
+    RENOVATION_LAYER,
+    ST_PETERSBURG_PERMITS_MAPSERVER,
+    normalize_st_petersburg_permit_row,
 )
 from realbooks_cost_model.external.florida_multi_metro.source_registry import get_source
 
@@ -250,6 +259,87 @@ def pull_orlando_permits(max_rows: int = 12000, page_size: int = 1000) -> pd.Dat
     # (declared, receipt-actual) pairs; RealBooks has no Orlando properties, so
     # no pairs exist and the correction cannot be fit. Rows therefore stay
     # external_benchmark_observation (never weak observations) per ADR 0009.
+    normalized["bias_adjusted"] = False
+    normalized["debiasing_status"] = "not_fittable_no_matched_pairs_adr_0009"
+    return normalized
+
+
+# ---------------------------------------------------------------------------
+# City of Miami permits (ArcGIS FeatureServer, paginated)
+# ---------------------------------------------------------------------------
+def pull_miami_permits(max_rows: int = 12000, page_size: int = 1000,
+                       since: str = "2024-07-01") -> pd.DataFrame:
+    """Recent City of Miami permits, newest-first, resultOffset pagination."""
+    raw_rows: list[dict] = []
+    offset = 0
+    while offset < max_rows:
+        query = urllib.parse.urlencode(
+            {
+                "where": f"IssuedDate >= DATE '{since}'",
+                "outFields": "*",
+                "orderByFields": "IssuedDate DESC",
+                "resultRecordCount": page_size,
+                "resultOffset": offset,
+                "f": "json",
+            }
+        )
+        payload = json.loads(http_get(f"{MIAMI_PERMITS_FEATURESERVER}?{query}").decode("utf-8"))
+        if "error" in payload:
+            raise RuntimeError(f"Miami FeatureServer error: {payload['error']}")
+        features = payload.get("features", [])
+        if not features:
+            break
+        raw_rows.extend(feat["attributes"] for feat in features)
+        if not payload.get("exceededTransferLimit") and len(features) < page_size:
+            break
+        offset += len(features)
+        time.sleep(1.0)
+    if not raw_rows:
+        raise RuntimeError("Miami FeatureServer returned no permit rows.")
+    save_raw("miami_permits_sample.json", json.dumps(raw_rows[:50], default=str).encode())
+
+    records = [normalize_miami_permit_row(row) for row in raw_rows]
+    normalized = pd.DataFrame([record.model_dump(mode="json") for record in records])
+    normalized["bias_adjusted"] = False
+    normalized["debiasing_status"] = "not_fittable_no_matched_pairs_adr_0009"
+    return normalized
+
+
+# ---------------------------------------------------------------------------
+# City of St. Petersburg permits (ArcGIS MapServer renovation layer)
+# ---------------------------------------------------------------------------
+def pull_st_petersburg_permits(page_size: int = 1000) -> pd.DataFrame:
+    """Full renovation layer (2019-2021 window; ~3.4k rows), paginated."""
+    raw_rows: list[dict] = []
+    offset = 0
+    url = f"{ST_PETERSBURG_PERMITS_MAPSERVER}/{RENOVATION_LAYER}/query"
+    while True:
+        query = urllib.parse.urlencode(
+            {
+                "where": "1=1",
+                "outFields": "*",
+                "resultRecordCount": page_size,
+                "resultOffset": offset,
+                "f": "json",
+            }
+        )
+        payload = json.loads(http_get(f"{url}?{query}").decode("utf-8"))
+        if "error" in payload:
+            raise RuntimeError(f"St. Petersburg MapServer error: {payload['error']}")
+        features = payload.get("features", [])
+        if not features:
+            break
+        raw_rows.extend(feat["attributes"] for feat in features)
+        if not payload.get("exceededTransferLimit") and len(features) < page_size:
+            break
+        offset += len(features)
+        time.sleep(1.0)
+    if not raw_rows:
+        raise RuntimeError("St. Petersburg MapServer returned no permit rows.")
+    save_raw("st_petersburg_permits_sample.json", json.dumps(raw_rows[:50], default=str).encode())
+
+    records = [normalize_st_petersburg_permit_row(row) for row in raw_rows]
+    normalized = pd.DataFrame([record.model_dump(mode="json") for record in records])
     normalized["bias_adjusted"] = False
     normalized["debiasing_status"] = "not_fittable_no_matched_pairs_adr_0009"
     return normalized
@@ -458,20 +548,26 @@ def rebuild_support_report() -> None:
             return None
         if field == "limitations" and isinstance(value, str):
             return tuple(ast.literal_eval(value))
-        if field in {"period", "cbsa", "county", "place", "state", "series_id"} and value is not None:
+        if field in {"period", "cbsa", "county", "place", "state", "series_id",
+                     "parcel_id", "permit_number"} and value is not None:
             return str(value)
         return value
 
     records_by_source: dict[str, list] = {}
-    permits = load_normalized("orlando_permits")
-    if permits is not None:
-        records_by_source["orlando_permits"] = [
+    permit_frames: list[pd.DataFrame] = []
+    for permit_source in ("orlando_permits", "miami_permits", "st_petersburg_permits"):
+        frame = load_normalized(permit_source)
+        if frame is None:
+            continue
+        permit_frames.append(frame)
+        records_by_source[permit_source] = [
             PermitBenchmarkObservation(**{
                 k: _revive(v, k) for k, v in row.items()
                 if k in PermitBenchmarkObservation.model_fields
             })
-            for row in permits.to_dict(orient="records")
+            for row in frame.to_dict(orient="records")
         ]
+    permits = pd.concat(permit_frames, ignore_index=True) if permit_frames else None
     for source_id, loader in (
         ("bls_oews", "LaborCostIndexRecord"),
         ("bls_ppi", "MaterialCostIndexRecord"),
@@ -515,7 +611,8 @@ def _write_markdown_report(report: pd.DataFrame, records_by_source: dict, permit
         "| Source ID | Rows pulled | Role | Support status |",
         "| --- | ---: | --- | --- |",
     ]
-    for source_id in ("orlando_permits", "census_bps", "fdor_parcels", "bls_oews", "bls_ppi", "fhfa_hpi"):
+    for source_id in ("orlando_permits", "miami_permits", "st_petersburg_permits",
+                      "census_bps", "fdor_parcels", "bls_oews", "bls_ppi", "fhfa_hpi"):
         rows = records_by_source.get(source_id, [])
         statuses = report[report["source_id"] == source_id]["support_status"].unique()
         status = statuses[0] if len(statuses) else "not_started"
@@ -527,28 +624,61 @@ def _write_markdown_report(report: pd.DataFrame, records_by_source: dict, permit
         " x >= 5 scopes x >= 12 months)",
         "",
         f"- Qualifying residential rehab-like permit benchmark observations: **{qualifying}**",
-        f"- Metros with permit benchmarks: **{len(by_metro)}** ({', '.join(sorted(by_metro)) or 'none'})",
+        f"- Metros with permit benchmarks: **{len(by_metro)}**",
+    ]
+    for metro, count in sorted(by_metro.items()):
+        lines.append(f"  - {metro}: {count}")
+    lines += [
         f"- Gate verdict: **{'MET' if gate_met else 'NOT MET'}**",
         "",
     ]
+    if gate_met:
+        lines += [
+            "**What MET means — and does not mean.** The gate measures external "
+            "benchmark depth: enough multi-metro permit benchmarks now exist to "
+            "*ask* cross-metro cost questions against benchmark data. It does "
+            "NOT validate any pricing zone, promote geography, or change a "
+            "single estimate: permit valuations are applicant-declared "
+            "benchmarks (`benchmark_prior`), never observed transaction truth. "
+            "Geography promotion still requires **real RealBooks transaction "
+            "support in >= 2 distinct FL metros clearing the evaluation "
+            "protocol out of sample, plus human review** "
+            "(docs/MODEL_CARD.md binding policy) — and RealBooks transactions "
+            "remain Sarasota-only.",
+            "",
+        ]
     if not gate_met:
         lines += [
             "The gate is **not met**: permit benchmark coverage exists for "
-            f"{len(by_metro)} metro(s); the gate requires >= 3. Wage (OEWS), "
-            "demand (FHFA HPI), material (PPI), and market-context (BPS) indexes "
-            "cover the five target metros but are index/context roles, not permit "
-            "benchmark observations. Next adapters: Tampa, Jacksonville, Miami "
-            "municipal permits. This is reported plainly per the no-overclaiming "
+            f"{len(by_metro)} metro(s); the gate requires >= 3 with >= 30 "
+            "qualifying observations each. Wage (OEWS), demand (FHFA HPI), "
+            "material (PPI), and market-context (BPS) indexes cover the five "
+            "target metros but are index/context roles, not permit benchmark "
+            "observations. This is reported plainly per the no-overclaiming "
             "policy — no threshold was adjusted.",
             "",
         ]
     lines += [
+        "## Sources that resist automation (verified 2026-07-11)",
+        "",
+        "- **City of Tampa**: official permits feed (CivicData CKAN, BLDS "
+        "standard) rejects automated API access — documented "
+        "`datastore_search` endpoints return 404 and dataset pages 403. "
+        "St. Petersburg (same CBSA) carries the metro instead, with its "
+        "2019-2021-window limitation stated on every row.",
+        "- **Jacksonville**: publishes statistical PDF reports and a "
+        "search-only UI (Click2Gov); no machine-readable dataset. "
+        "Manual-collection templates remain the path (AGENTS.md).",
+        "",
+    ]
+    lines += [
         "## Debiasing status (ADR 0009)",
         "",
-        "Orlando permit valuations remain `external_benchmark_observation`: the "
-        "ADR 0009 debiasing adapter fits on matched (declared, receipt-actual) "
-        "pairs, and no matched pairs exist (RealBooks has no Orlando "
-        "properties). `bias_adjusted=False`, "
+        "All permit valuations (Orlando, Miami, St. Petersburg) remain "
+        "`external_benchmark_observation`: the ADR 0009 debiasing adapter fits "
+        "on matched (declared, receipt-actual) pairs, and no matched pairs "
+        "exist — RealBooks has no properties in any of these cities. "
+        "`bias_adjusted=False`, "
         "`debiasing_status=not_fittable_no_matched_pairs_adr_0009` on every row.",
         "",
         "## Roles reminder",
@@ -574,19 +704,21 @@ def main() -> int:
     failures: dict[str, str] = {}
     if not args.report_only:
         wanted = {s.strip() for s in args.sources.split(",")} if args.sources != "all" else {
-            "oews", "permits", "fhfa", "bps", "ppi"
+            "oews", "permits", "miami", "stpete", "fhfa", "bps", "ppi"
         }
         key = load_bls_key()
         steps = {
             "oews": lambda: write_normalized(pull_bls_oews(key), "bls_oews"),
             "permits": lambda: write_normalized(pull_orlando_permits(), "orlando_permits"),
+            "miami": lambda: write_normalized(pull_miami_permits(), "miami_permits"),
+            "stpete": lambda: write_normalized(pull_st_petersburg_permits(), "st_petersburg_permits"),
             "fhfa": lambda: write_normalized(pull_fhfa_hpi(), "fhfa_hpi"),
             "bps": lambda: write_normalized(pull_census_bps(), "census_bps"),
             "ppi": lambda: (lambda df: (write_normalized(df, "bls_ppi"), replace_provisional_ppi_seed(df)))(
                 pull_bls_ppi(key)
             ),
         }
-        for name in ("oews", "permits", "fhfa", "bps", "ppi"):
+        for name in ("oews", "permits", "miami", "stpete", "fhfa", "bps", "ppi"):
             if name not in wanted:
                 continue
             if name in {"oews", "ppi"} and not key:

@@ -1,6 +1,6 @@
 # Current State
 
-Date: 2026-07-10 (refreshed; previous edition 2026-06-12). Audience: anyone
+Date: 2026-07-11 (refreshed; previous edition 2026-07-10). Audience: anyone
 (including Aaron, Michael, Olga) who needs the honest one-page status.
 Refresh at every substantive merge: update the content, then stamp via
 `scripts/refresh_current_state.py` (CI fails the merge after 30 stale days).
@@ -31,8 +31,16 @@ Refresh at every substantive merge: update the content, then stamp via
 - **Multi-metro lane ACTIVE (2026-07-10 execution loop)**: live pulls landed
   — 12,000 Orlando permits (5,967 qualifying rehab-like benchmarks), BLS
   OEWS wages for 5 FL metros × 10 trades, FHFA HPI, Census BPS, and the
-  published BLS PPI series (provisional seed replaced). Support gate:
-  **NOT MET** (1 of ≥3 metros with permit benchmarks) — reported plainly.
+  published BLS PPI series (provisional seed replaced).
+- **Minimum support gate MET (2026-07-11)**: Miami (City FeatureServer,
+  3,224 qualifying) and St. Petersburg (DSD renovation layer, 2,105
+  qualifying; honest 2019–2021-window limitation on every row) adapters
+  joined Orlando — 3 metros, 11,296 qualifying benchmark observations.
+  **This is benchmark depth, not geography validation**: no zone is
+  promoted, no estimate changes; geography promotion still requires real
+  RealBooks transactions in ≥2 FL metros clearing the protocol out of
+  sample plus human review. City of Tampa's own feed and Jacksonville
+  resist automation (documented in the support report).
 - **Estimate-request capture is live**: first request served and logged with
   full scope fields; receipt promotion is a repeatable pass
   (`scripts/run_receipt_promotion.py`: 1,169 + 33 promoted = 1,202, 44

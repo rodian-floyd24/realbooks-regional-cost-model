@@ -54,11 +54,15 @@ def main() -> int:
     if stamped == today:
         print(f"Already stamped {today.isoformat()}.")
         return 0
-    new_text = DATE_LINE.sub(
-        f"Date: {today.isoformat()} (refreshed; previous edition {stamped.isoformat()})",
-        text,
-        count=1,
-    )
+
+    def _restamp(match: re.Match) -> str:
+        # Preserve everything after the date; swap only the parenthetical
+        # provenance note (or insert one) so trailing sentences survive.
+        rest = re.sub(r"^\s*\(refreshed; previous edition \d{4}-\d{2}-\d{2}\)", "", match.group(2))
+        return (f"Date: {today.isoformat()} (refreshed; previous edition "
+                f"{stamped.isoformat()}){rest}")
+
+    new_text = DATE_LINE.sub(_restamp, text, count=1)
     DOC.write_text(new_text)
     print(f"Stamped {today.isoformat()} (was {stamped.isoformat()}).")
     return 0
