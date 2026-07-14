@@ -1,11 +1,13 @@
 # ADR 0006: Geography is a benchmark-grade adjustment, not the primary pricing signal
 
-Date: 2026-06-30
+- **Status:** Deferred
+- **Decision date:** 2026-06-30
+- **Implementation:** partial
+- **Promotion:** not promoted
+- **Evidence:** Stage 6 remains `INTERACTION_UNDERPOWERED`; qualified real transactions do not meet the three-metro identifiability trigger.
 
-Status: **Deferred** — final wording awaits the Stage 6 re-evaluation trigger.
 The governing evidence (Stage 6 of the reliability loop) returned
-`INTERACTION_UNDERPOWERED`, so this ADR is NOT finalized. Interim "why this is
-deferred" note recorded below for Aaron, Michael, and Olga.
+`INTERACTION_UNDERPOWERED`, so this ADR is not finalized.
 
 Relates to: ADR 0004 (job-scope residualization), ADR 0008 (scope-first external
 data-source strategy). Evidence: `STAGE6_REPORT.md`,
