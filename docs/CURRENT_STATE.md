@@ -1,20 +1,28 @@
 # Current State
 
 Date: 2026-07-14 (refreshed; previous edition 2026-07-11). Audience: anyone
-(including Aaron, Michael, Olga) who needs the honest one-page status.
+who needs the honest one-page status.
 Refresh at every substantive merge: update the content, then stamp via
 `scripts/refresh_current_state.py` (CI fails the merge after 30 stale days).
 
-## Since the last edition (2026-06-12 → 2026-07-10)
+ADR governance cleanup record:
+`docs/reports/adr_governance_cleanup_2026-07-11.md`.
+
+## Since the 2026-06-12 baseline
 
 - **`refined_service_category` promoted** (the first candidate to clear the
   evaluation-protocol bar: 7.13% MAE improvement, 95% of splits, CI > 0;
   survives grouped validation). When a caller supplies `sub_category`, the
   resolver baseline is the refined-category median at ≥ 30 real observed
-  rows. Human sign-off (Aaron/Michael/Olga) still pending.
+  rows. The single-market taxonomy decision was recorded on 2026-07-11; it
+  asserts no cross-market or geographic validity.
 - **ADR 0011 accepted**: historical vendor-class backfill may run under five
-  binding conditions via the single reviewed ETL; the product contract now
+  binding conditions via the single allowed ETL; the product contract now
   reports backfill provenance counts from the data, not by assertion.
+- **ADR governance cleanup executed**: ADRs 0001–0005 and 0007–0009 moved from
+  Proposed to Accepted; ADR 0010 and ADR 0011 remain Accepted; ADR 0006 remains
+  Deferred. Every touched ADR now separates architecture status,
+  implementation, evidence, and promotion.
 - **Resolver v1.3.0 (2026-07-10)**: candidate-zone pricing is now
   conservative by default — with no zone-validation results supplied, the
   zone tier is diagnostic-only and never prices. Confidence labels are
@@ -37,10 +45,13 @@ Refresh at every substantive merge: update the content, then stamp via
   3,224 qualifying) and St. Petersburg (DSD renovation layer, 2,105
   qualifying; ~89% 2019–2021 by issue year, carrying the Tampa CBSA alone)
   joined Orlando — 11,296 qualifying benchmark observations total.
-  **Benchmark depth, not geography validation**: no zone is promoted, no
-  estimate changes; geography promotion still requires real RealBooks
-  transactions in ≥2 FL metros clearing the protocol out of sample plus
-  human review. City of Tampa's own feed and Jacksonville resist
+  **Benchmark depth, not real-transaction identifiability**: the independently
+  recomputed ADR 0006 trigger is still NOT MET (qualified/total real rows:
+  North Port–Sarasota–Bradenton 726/1,194; Punta Gorda 2/8). The permit gate
+  being MET does not promote a zone or change an estimate. Geography promotion
+  still requires real RealBooks transactions in ≥2 FL metros clearing the
+  protocol out of sample plus a separately recorded promotion decision. City
+  of Tampa's own feed and Jacksonville resist
   automation (documented in the support report).
 - **Estimate-request capture is live**: first request served and logged with
   full scope fields; receipt promotion is a repeatable pass
@@ -58,11 +69,9 @@ Refresh at every substantive merge: update the content, then stamp via
   is still null in every grouped mode; the category median stays the
   reference; the promoted subcategory taxonomy beats it in every mode. No
   zone promotion. History-scrub decision RESOLVED (Option 2, accept exposure
-  — Raymond, 2026-07-11; no rewrite). Refined-category promotion
-  **operator-ratified** (Raymond, 2026-07-11; single-market scope — K5 2023
-  Sarasota book only, no cross-market or geographic validity asserted);
-  named-reviewer sign-off (Aaron/Michael/Olga) still outstanding
-  (`docs/stakeholder/refined_category_signoff_packet.md`).
+  — 2026-07-11; no rewrite). Refined-category promotion was recorded on
+  2026-07-11 for single-market scope — K5 2023 Sarasota book only, with no
+  cross-market or geographic validity asserted.
 
 ## Thesis
 
@@ -79,7 +88,7 @@ cost model.
   confidence label, warnings, and a full fallback trace
   (ZIP → nearest credible ZIP → zone → county → CBSA → state →
   service-category baseline). Runs on minimum inputs with no enrichment and
-  no network. Built on Aaron's K5 2023 Sarasota history (1,169 cleaned rows).
+  no network. Built on the K5 2023 Sarasota history (1,169 cleaned rows).
 - **Data loading/validation** — cleaned-transaction schema, ZIP-as-string
   normalization, optional job-scope fields (nullable, backward compatible),
   and provenance stamping (`data/provenance.py`: `source_type` × `cost_role`;
@@ -130,8 +139,8 @@ cost model.
 
 ## Next engineering step
 
-See `docs/NEXT_STEPS_PLAN.md` (2026-07-10). Track A first: activate the
-idle Florida multi-metro lane (BLS OEWS pull is unblocked today; Orlando
-permits, FHFA HPI, Census BPS follow), ingested through the provenance
-framework, then evaluated baseline-first (`docs/EVALUATION_PROTOCOL.md`)
-before any credibility-weight increase. Data acquisition outranks modeling.
+The permit-benchmark lane now has depth; the unresolved priority is real
+transaction identifiability. Grow qualified, scope-bearing RealBooks rows in
+additional Florida metros, then rerun ADR 0006's unchanged per-metro trigger
+and the baseline-first protocol before any geography promotion. Data
+acquisition still outranks modeling.
