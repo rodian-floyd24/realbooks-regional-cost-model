@@ -1,9 +1,13 @@
 # ADR 0010 — Synthetic Data Is a Scenario Prior, Not Transaction Truth
 
-Date: 2026-07-07
-Status: accepted
-Context: 2026-07-01 check-in decision (synthetic data strategy); review feedback
-on the synthetic lane design.
+- **Status:** Accepted
+- **Decision date:** 2026-07-07
+- **Implementation:** implemented
+- **Promotion:** not promoted
+- **Evidence:** the labeled generation and resolver-fallback lane is landed; real-held-out evaluation rejected every synthetic training arm tested so far.
+
+Context: 2026-07-01 synthetic-data strategy decision and subsequent lane-design
+corrections.
 
 ## Decision
 
@@ -121,11 +125,19 @@ First evaluation (2026-07-07, seed 20260707): arms C and D both **failed**
 promotion (MAE did not improve; large-job MAE worsened; D also collapsed
 `plumbing_repair`). Synthetic rows are therefore not in any training path.
 
-## Group verification
+## Verification status and resolver eligibility
 
-Rows stay `verification_status=pending` until Aaron, Michael, and Raymond
-review `reports/synthetic_data_verification.md`. Approval admits rows to
-experiment arms only — it never promotes them to ground truth.
+`verification_status` is row-level data-quality state, not this ADR's
+architecture status and not a group-review gate. A `pending` row is eligible for
+the explicitly supplied, planning-only resolver fallback when the requested
+category has zero real support. That use is intentionally low-confidence, has
+zero credibility weight, emits the synthetic warning pair, and does not make
+the row an observed or training-eligible transaction.
+
+Controlled training-arm evaluation remains governed by the real-held-out
+promotion rule above, not by an outstanding group review. No verification value
+promotes a row to transaction truth, raises real support, or makes the synthetic
+lane a default resolver input.
 
 ## Consequences
 

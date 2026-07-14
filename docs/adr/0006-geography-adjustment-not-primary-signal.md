@@ -1,11 +1,13 @@
 # ADR 0006: Geography is a benchmark-grade adjustment, not the primary pricing signal
 
-Date: 2026-06-30
+- **Status:** Deferred
+- **Decision date:** 2026-06-30
+- **Implementation:** partial
+- **Promotion:** not promoted
+- **Evidence:** Stage 6 remains `INTERACTION_UNDERPOWERED`; qualified real transactions do not meet the three-metro identifiability trigger.
 
-Status: **Deferred** — final wording awaits the Stage 6 re-evaluation trigger.
 The governing evidence (Stage 6 of the reliability loop) returned
-`INTERACTION_UNDERPOWERED`, so this ADR is NOT finalized. Interim "why this is
-deferred" note recorded below for Aaron, Michael, and Olga.
+`INTERACTION_UNDERPOWERED`, so this ADR is not finalized.
 
 Relates to: ADR 0004 (job-scope residualization), ADR 0008 (scope-first external
 data-source strategy). Evidence: `STAGE6_REPORT.md`,
@@ -62,6 +64,37 @@ Rerun the Stage 6 interaction test (`scripts/run_stage6_interaction.py`) when
 metros**, so `labor_cost_index` varies independently of scope. Only an
 `INTERACTION_SUPPORTED` re-run finalizes this ADR (and warrants Stage 7 explanation
 diagnostics).
+
+## Gate classification and read-only recomputation
+
+The identifiability trigger in this ADR and the multi-metro support gate are
+**different decisions** and remain separately named:
+
+- **Real-transaction identifiability trigger:** asks whether scope × geography
+  is estimable from qualified labor-intensive RealBooks transactions. It
+  requires at least 150 such rows in each of at least three Florida metros.
+- **Permit-benchmark support gate:** asks whether external permit benchmarks
+  have enough metro, scope, and time depth to support benchmark diagnostics. It
+  does not establish transaction identifiability, training eligibility, or
+  geography promotion.
+
+Read-only recomputation on 2026-07-14 produced:
+
+```text
+GATE_RECOMPUTED: gate=adr_0006_real_transaction_identifiability criterion="at least 150 qualified labor-intensive real-transaction rows in each of at least 3 distinct Florida metros" snapshot=2026-07-14/sha256:8069c458701a85255b02b9aba960d9f21fc8159c29c1c97123fa651457cda02c metro_counts="North Port-Sarasota-Bradenton=726/1194;Punta Gorda=2/8" command="PYTHONPATH=src python scripts/report_adr_governance_gates.py" verdict=NOT_MET
+GATE_RECOMPUTED: gate=multi_metro_permit_benchmark_support criterion="at least 3 metros; at least 150 qualifying residential rehab-like permit benchmarks total; at least 30 per metro; at least 5 scopes; at least 12 months" snapshot=2026-07-14/sha256:9a4109fb6143d27c2778d779e9639b5f9085c27fde18cff168122936c1f048d9 metro_counts="Miami-Fort Lauderdale-West Palm Beach, FL=3224/12000;Orlando-Kissimmee-Sanford, FL=5967/12000;Tampa-St. Petersburg-Clearwater, FL=2105/3398" scope_count=10 month_span=141 command="PYTHONPATH=src python scripts/report_adr_governance_gates.py" verdict=MET
+```
+
+The Stage 6 evaluation was also recomputed without writing to the repository and
+remains `INTERACTION_UNDERPOWERED` on 1,202 rows (MDE infinite; best measured
+improvement 0.52%, below the unchanged 3% threshold).
+
+**Historical threshold note.** The earlier identifiability criterion was the
+same per-metro real-transaction rule and remains unmet. The support criterion
+was the same aggregate permit-benchmark depth rule and remains met. Neither
+criterion was weakened or replaced, and neither prior conclusion flips: permit
+benchmark depth can coexist with an unidentifiable real-transaction interaction.
+This ADR therefore remains Deferred.
 
 ## Consequences
 

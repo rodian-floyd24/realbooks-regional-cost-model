@@ -1,8 +1,10 @@
 # ADR 0003: Experimental Cluster-Built Candidate Pricing Zones
 
-Date: 2026-06-11
-
-Status: Proposed for Aaron, Michael, and Olga review
+- **Status:** Accepted
+- **Decision date:** 2026-07-11
+- **Implementation:** implemented
+- **Promotion:** not promoted
+- **Evidence:** the opt-in execution path is landed, but the latest evaluation is a null result and no constructed zone cleared the existing promotion bar.
 
 ## Context
 
@@ -60,9 +62,11 @@ The existing promotion bar is unchanged. A segment can receive only
 - improvement in at least 70% of splits where the segment appears;
 - bootstrap 95% CI lower bound strictly above zero.
 
-Even then, the zone is not validated. Human review is required before any
-promotion decision. The strongest automated status remains pending review; all
-constructed clusters carry experimental, non-canonical metadata.
+Even then, the zone is not promoted. A separate evidence-backed promotion
+decision must be recorded before the default resolver may use it. The existing
+automated literal `meets_statistical_criteria_pending_review` records only that
+the numerical screen passed; it is not a promotion or a multi-party sign-off
+state. All constructed clusters carry experimental, non-canonical metadata.
 
 ## Evaluation
 
@@ -79,6 +83,8 @@ default pricing.
 ## Consequences
 
 - The default resolver remains unchanged.
+- No constructed zone may enter the default resolver without a separate,
+  evidence-backed promotion decision.
 - Administrative geography is not automatically treated as a pricing zone.
 - Constructed clusters are opt-in, experimental, and non-canonical.
 - No private fields such as notes, vendors, addresses, or invoice text are used
@@ -94,3 +100,7 @@ Named trigger: **K5 + RealBooks 2x Volume Recheck**.
 Revisit this experiment when combined cleaned K5 plus RealBooks live transaction
 volume reaches at least 2x the current cleaned K5 working dataset, with improved
 coverage across ZIPs and the high-support categories above.
+
+If that volume trigger has not fired by 2027-07-11, archive the execution path
+unless it remains useful for diagnostics. Archiving the path does not erase its
+reports or promote any result.

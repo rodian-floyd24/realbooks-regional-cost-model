@@ -1,6 +1,6 @@
 # Model Card — RealBooks Regional Cost Model (current state)
 
-Last updated: 2026-07-10. Regenerate the numbers cited here from
+Last updated: 2026-07-14. Regenerate the numbers cited here from
 `reports/` and `data/DATA_SNAPSHOT.md`; do not hand-edit them elsewhere.
 
 ## What this is
@@ -59,11 +59,10 @@ median baseline.
   `sub_category`, the resolver's baseline is the refined-category median
   (support ≥ 30 real observed rows; honest fallback to the broad category
   otherwise, with the reason recorded in `metadata.baseline_taxonomy`).
-  Review status: **operator_ratified** (Raymond, 2026-07-11; was
-  `meets_statistical_criteria_pending_review`) — ratification covers the
-  taxonomy split on the K5 2023 Sarasota book only, asserts no cross-market
-  or geographic validity, and **named-reviewer sign-off (Aaron/Michael/Olga)
-  remains outstanding** (`docs/stakeholder/refined_category_signoff_packet.md`).
+  The promotion decision was recorded on 2026-07-11 (the prior automated
+  literal was `meets_statistical_criteria_pending_review`). It covers the
+  taxonomy split on the K5 2023 Sarasota book only and asserts no cross-market
+  or geographic validity; no additional sign-off is outstanding.
   Geography remains non-promoted; it still only adjusts around this
   baseline (ADR 0006).
 
@@ -86,8 +85,11 @@ median baseline.
 - **Geography is not promotable on current evidence.** No pricing zone may
   be described or configured as validated until multi-metro evidence
   clears the promotion bar out of sample — concretely, real transaction
-  support in ≥2 distinct FL metros for the segment in question, plus human
-  review. Enforced by `tests/test_geography_promotion_policy.py` and the
+  support in ≥2 distinct FL metros for the segment in question, plus a
+  separately recorded promotion decision. This is distinct from the MET
+  external permit-benchmark support gate; ADR 0006's three-metro
+  real-transaction identifiability trigger remains NOT MET. Enforced by
+  `tests/test_geography_promotion_policy.py` and the
   zone registry status vocabulary.
 - **Data acquisition outranks modeling.** The next accuracy gain comes
   from more/better real rows (a second metro, receipt promotion, scope

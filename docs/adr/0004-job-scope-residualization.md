@@ -1,8 +1,10 @@
 # ADR 0004: Job-Scope Fields and Leakage-Safe Scope Residualization
 
-Date: 2026-06-11
-
-Status: Proposed for Aaron, Michael, and Olga review
+- **Status:** Accepted
+- **Decision date:** 2026-07-11
+- **Implementation:** implemented
+- **Promotion:** n/a
+- **Evidence:** the optional scope schema and leakage-safe shared residualizer are landed and fixture-tested; current real K5 rows have no usable numeric scope, so the real-data run remains a documented no-op.
 
 ## Context
 
@@ -60,15 +62,22 @@ controlled when, on the real data, it is not.
    residuals. Downstream experiments (ADR 0003 residual clustering) delegate
    to this module — there is no second, divergent residualizer.
 
-3. **Derivation layer** (`data/scope_derivation.py`): an ingestion-only
+3. **Physical-scope derivation layer** (`data/scope_derivation.py`): an ingestion-only
    helper may read free-text descriptions to emit low-confidence physical
    scope labels (`sqft`, hours, unit counts, urgency, repair/replace). Raw
-   text is never stored in the output and never leaves ingestion.
-   **Vendor-name-based inference is not implemented**: it risks encoding
-   vendor identity into features (privacy/fairness concern) and is gated on
-   explicit team sign-off. Description-derived physical scope is preferred.
+   text is never stored in the output and never leaves ingestion. Derived
+   features must be fit or parsed without held-out target information; the
+   residualizer continues to fit only on each training fold.
 
-4. **Evaluation contract**: geography is reported **before and after**
+4. **Vendor-identity boundary.** Vendor identity remains banned as an
+   estimator feature, and the estimator firewall must remain vendor-blind.
+   ADR 0011 separately governs the one historical vendor-to-`purchase_channel`
+   ETL backfill; that coarse, provenance-stamped backfill is not permission to
+   expose vendor identity to an estimator. Physical-scope derivation from
+   descriptions is governed here. These are three distinct operations, so this
+   ADR is not superseded by, or governed exclusively by, ADR 0011.
+
+5. **Evaluation contract**: geography is reported **before and after**
    residualization on the same harness — same 100 splits, test size 0.20,
    seed 42, `min_support=5`, `k=25`, MAE-primary with log-MAE alongside,
    paired per-row improvement, bootstrap 95% CIs. Raw-cost error and residual
@@ -90,7 +99,9 @@ zones overstate the evidence — which is why no such claim is made today.
 - Ingestion does not break: all scope fields stay optional; missing fields
   produce warnings, not crashes; with zero scope fields the workflow reduces
   exactly to the category-baseline residual (proved by test).
-- No raw private text or vendor identity is used or exported.
+- No raw private text or vendor identity is used or exported as an estimator
+  feature; ADR 0011's coarse historical `purchase_channel` bridge remains
+  separately governed and provenance-stamped.
 - Geography is not claimed to be strong: on real K5 data the residual
   analysis is currently a documented no-op, and the raw-cost result (baseline
   strongest) stands.

@@ -1,8 +1,10 @@
 # ADR 0008: Scope-first external data-source strategy
 
-Date: 2026-06-30
-
-Status: Proposed for Aaron, Michael, and Olga review
+- **Status:** Accepted
+- **Decision date:** 2026-07-11
+- **Implementation:** implemented
+- **Promotion:** not promoted
+- **Evidence:** controlled roles, the canonical source catalog, and training guards are landed; no external benchmark source is promoted to transaction truth.
 
 Relates to: ADR 0004 (job-scope residualization), ADR 0006 (geography is a
 benchmark-grade adjustment, not the primary pricing signal), ADR 0007
@@ -24,8 +26,9 @@ cannot accidentally contaminate the model's targets.
 
 ## Decision
 
-External data sources are admitted according to their **statistical role**, not
-their apparent price content. Scope-cost observations are the only direct target
+External data sources are admitted according to their **role and provenance**,
+not their apparent price content. A dollar-bearing external record is not
+automatically a label. Scope-cost observations are the only direct target
 candidates. Property context, labor benchmarks, material indices, taxonomy
 references, and market geography sources are admitted only under bounded roles.
 Geography remains a trim-level adjustment unless future out-of-sample validation
@@ -44,6 +47,9 @@ Concretely:
   candidate's tier, wave, role, biases, and recommended use, and
   `validate_source_catalog` rejects promotions of geography/parcel/benchmark/
   index/taxonomy/aggregator data into observed cost truth.
+- Every new source must receive a valid catalog entry before ingestion code for
+  that source lands. A later catalog entry cannot retroactively make an
+  uncataloged ingestion admissible.
 - Wave 1 implements low-risk enrichment/normalization only: Florida parcels
   (feature), BLS OEWS (labor input price), BLS PPI (temporal normalization).
 

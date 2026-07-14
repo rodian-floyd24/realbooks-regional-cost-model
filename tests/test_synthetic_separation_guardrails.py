@@ -58,6 +58,7 @@ def _synthetic_priors(service="painting", state="FL", amount=500.0, n=25):
                 "source_type": "synthetic",
                 "model_role": "synthetic_scenario_prior",
                 "observed_transaction": False,
+                "verification_status": "pending",
             }
             for idx in range(n)
         ]
@@ -113,7 +114,7 @@ def test_exclude_non_observed_sources_drops_seed_and_synthetic():
 # ---------------------------------------------------------------------------
 # Scenario-prior fallback: labeled, low-confidence, planning-only
 # ---------------------------------------------------------------------------
-def test_synthetic_fallback_fires_only_with_zero_real_support():
+def test_pending_synthetic_fallback_fires_only_with_zero_real_support():
     result = resolve_price_for_location(
         "painting", "34232", pd.DataFrame(columns=["service_category", "zip_code", "observed_cost"]),
         _geo_reference(), synthetic_scenario_priors=_synthetic_priors(),

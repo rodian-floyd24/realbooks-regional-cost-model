@@ -1,8 +1,10 @@
 # ADR 0005: Opt-In External Renovation-Cost Seed Ingestion
 
-Date: 2026-06-20
-
-Status: Proposed for Aaron, Michael, and Olga review
+- **Status:** Accepted
+- **Decision date:** 2026-07-11
+- **Implementation:** partial
+- **Promotion:** not promoted
+- **Evidence:** source adapters and captured inputs exist, but none of these benchmark priors has earned training-truth or geographic-support eligibility.
 
 ## Context
 
@@ -76,9 +78,9 @@ records, inserted, updated = run_enabled_sources(["property-blueprint"])
 Per-adapter enablement also means a single source can be capped or turned off
 independently — the containment surface is the adapter, not the framework.
 
-Authorization for live access is held by the project owner (confirmed by the
-repo owner / their manager); this ADR records the **engineering** decisions, not
-a permissions gate.
+Any live access must continue to follow the repository's public-data policy;
+this ADR records the **engineering** role and containment decisions, not a
+permissions gate.
 
 ## §0 path selection (operational — least-effort path per site)
 
@@ -120,19 +122,23 @@ then it stays an off-by-default prior.
 
 ## Honest yield assessment (§7)
 
-- **Property Blueprint — worth it.** Best scope resolution of the three
+- **Property Blueprint — scope-structure prior.** Best scope resolution of the three
   (in-page JSON with ZIP, quality tier, and line-item/material-vs-labor splits).
-  This is the source that most directly addresses the real bottleneck (scope,
-  not geography). Enable first.
-- **House Remodel Cost — medium, conditional.** Useful `$/sqft` unit costs at
+  Use it to inform scope structure, never as ZIP pricing truth or a training
+  label.
+- **House Remodel Cost — occasional capture.** Useful `$/sqft` unit costs at
   city/national granularity, but no per-project ZIP signal and no clean export;
-  worth a one-shot capture, re-evaluate after the baseline gate.
-- **Cost To Renovate — thin as a live scraper; defer.** The numbers live in a
+  capture only when a bounded refresh is useful, then re-evaluate after the
+  baseline gate.
+- **Cost To Renovate — captured dataset plus state multipliers; no live scraper.** The numbers live in a
   client-side JS bundle (no server API on ZIP entry), so rendered-HTML scraping
   yields little, and the data is a single state multiplier with no sub-state
   signal. We already hold the complete dataset as `cost_to_renovate_by_zip.xlsx`.
-  Recommendation: do not maintain a live scraper for it — use the xlsx. This is
+  Do not maintain or enable a live scraper for it; use the captured dataset. This is
   a clean "not worth the maintenance" call, not a parse failure to tune around.
+
+All three remain benchmark priors. None may become training truth or geographic
+support without a separate evidence-backed promotion.
 
 ## Consequences
 
@@ -141,17 +147,20 @@ then it stays an off-by-default prior.
   (tests replay committed HTML fixtures under `tests/fixtures/external_seed/`).
 - No external estimator value can become training truth or ZIP-validation
   evidence — the firewall flags are immutable on the record type.
-- **Duplication to resolve (flagged, not deleted):** an older standalone
+- **Deprecated duplicate (documentation status only; not moved or deleted):** an older standalone
   single-site scraper exists at
   `src/realbooks_cost_model/external/cost_to_renovate_scraper.py` with doc
   `docs/external_data/cost_to_renovate.md`. The new `seed/external_ingestion/`
-  framework supersedes it for seed-prior ingestion. Recommend retiring the
-  standalone scraper after sign-off (hard-delete needs approval per the cleanup
-  policy); they currently coexist.
+  framework supersedes it for seed-prior ingestion. Do not use the standalone
+  path for new work; the two implementations still physically coexist.
+- **Tracked cleanup item `ADR-0005-C1` — OPEN:** in a separately scoped code
+  change, retire the standalone scraper after confirming no callers depend on
+  it. This acceptance pass moves, deletes, and refactors no code.
 
 ## Re-evaluation trigger
 
 Named trigger: **External-Prior Baseline Recheck.** Re-evaluate enabling any
 site for live ingestion when a captured sample clears the baseline-first
 evaluation gate (`docs/EVALUATION_PROTOCOL.md`). Until it does, the adapter
-stays off by default — and Cost To Renovate stays on the xlsx, not a live scrape.
+stays off by default — and Cost To Renovate stays on the captured dataset and
+state-multiplier path, not a live scrape.

@@ -1,8 +1,10 @@
 # ADR 0009: Permit debiasing adapter and HUD population-bias controls
 
-Date: 2026-06-30
-
-Status: Proposed for Aaron, Michael, and Olga review
+- **Status:** Accepted
+- **Decision date:** 2026-07-11
+- **Implementation:** implemented
+- **Promotion:** not promoted
+- **Evidence:** eligibility infrastructure is landed, but correction is not estimable because there are no matched permit-to-receipt pairs; all current permit rows remain benchmark-only.
 
 Relates to: ADR 0008 (scope-first external data-source strategy), ADR 0004
 (job-scope residualization), ADR 0007 (reconciliation promotes receipts to
@@ -47,6 +49,12 @@ downgrades:
 
 Median correction and reweighting are chosen for robustness and auditability
 over learned/opaque alternatives.
+
+`bias_adjusted` is a semantic contract, not a word ban. The permitted payload
+flag is exactly `bias_adjusted`; no adapter payload may expose `debiased=True`.
+The flag means only that the documented control ran. Documentation may describe
+data as not fully debiased or still biased, but may not claim complete bias
+removal.
 
 ## Consequences
 

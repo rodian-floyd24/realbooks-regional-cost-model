@@ -2,7 +2,7 @@
 
 History: the gate was CLOSED as a verified structural no-op
 (promotion & provenance loop, 2026-07-08/09). On 2026-07-09 ADR 0011 was
-**Accepted (Aaron)** — Outcome A, allow-under-strict-conditions — and this
+**Accepted** — Outcome A, allow-under-strict-conditions — and this
 test was amended in the SAME change (ADR 0011 condition 5). The amended
 enforcement:
 

@@ -1,5 +1,11 @@
 # Promotion & Provenance Loop
 
+> **Historical execution specification — superseded.** The vendor-backfill
+> sections below preserve the preflight proposal that incorrectly targeted ADR
+> 0004 and required named sign-off. Current governance is ADR 0011, Accepted on
+> 2026-07-09 under five enforced conditions. Do not use the historical status or
+> authority language below as current state.
+
 **Repo:** `realbooks-regional-cost-model`
 **Kind:** Claude Code specification — staged, self-correcting, mixed-gate.
 **Companion to:** `docs/prompts/staged_reliability_loop.md`

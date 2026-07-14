@@ -21,9 +21,9 @@ recorded as non-canonical support layers in **ADR 0001**
 explicitly lists `app/demo_streamlit_app.py — GroupedMedianEstimator` and
 the examples, and which states "one canonical, auditable estimation entry
 point: `realbooks_cost_model.pricing.resolve_price_for_location`".
-**Honesty note, recorded verbatim:** ADR 0001's status line is
-"Proposed (awaiting team sign-off)" — the disposition is recorded and
-tracked, not yet formally accepted. The spec amendment cites ADR 0001 as
+**Honesty note:** ADR 0001 is Accepted (decision date 2026-07-11); Option C
+keeps `modeling/` as a documented noncanonical layer until the recorded
+retirement prerequisites are all met. The spec amendment cites ADR 0001 as
 the accepting record; if reviewers require *accepted* status, that is a
 sign-off to chase, not a repo change.
 
