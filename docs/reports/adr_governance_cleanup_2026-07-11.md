@@ -113,9 +113,9 @@ the same approved mapping and confidence threshold of 0.90; 408 rows stayed
 
 ## Diff fence and invariants
 
-Terminal validation must replace the pending token below with the actual result:
+Terminal validation found 21 changed paths, all inside the approved fence:
 
-`DIFF_FENCE_PENDING`
+`DIFF_FENCE_OK`
 
 Confirmed before terminal merge:
 
