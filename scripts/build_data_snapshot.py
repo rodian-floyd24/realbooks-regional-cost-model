@@ -49,6 +49,12 @@ DATASETS = [
         "Synthetic scenario priors (ADR 0010) — NEVER counted as real data",
         "never — synthetic rows are not data observations",
     ),
+    (
+        "data/synthetic/florida_synthetic_rehab_v3.csv",
+        "scripts/generate_florida_synthetic_rehab_dataset.py",
+        "FL-metro synthetic scenario priors, external OEWS/PPI/scope-mix factors (ADR 0010) — NEVER counted as real data",
+        "never — synthetic rows are not data observations",
+    ),
 ]
 
 

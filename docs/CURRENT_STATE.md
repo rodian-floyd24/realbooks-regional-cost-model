@@ -1,6 +1,6 @@
 # Current State
 
-Date: 2026-07-11 (refreshed; previous edition 2026-07-10). Audience: anyone
+Date: 2026-07-14 (refreshed; previous edition 2026-07-11). Audience: anyone
 (including Aaron, Michael, Olga) who needs the honest one-page status.
 Refresh at every substantive merge: update the content, then stamp via
 `scripts/refresh_current_state.py` (CI fails the merge after 30 stale days).
@@ -46,6 +46,14 @@ Refresh at every substantive merge: update the content, then stamp via
   full scope fields; receipt promotion is a repeatable pass
   (`scripts/run_receipt_promotion.py`: 1,169 + 33 promoted = 1,202, 44
   duplicates withheld).
+- **Florida synthetic rehab dataset v3 (2026-07-14)**: 1,146 K5-free scenario
+  priors across 5 FL metros, built from tracked external inputs (OEWS wage
+  indexes labor-share-damped, published PPI temporal index, permit scope-mix
+  composition). Training-arms re-test on real holdout under the new-external-
+  information condition: **still NOT promotable** (closer than v2, but
+  large-job MAE worsens; `reports/florida_synthetic_training_arms.md`).
+  Sanctioned use: FL-metro cold-start planning priors via the resolver's
+  labeled synthetic tier — never support counts, never training.
 - **Protocol re-run on the enlarged 1,202-row frame (2026-07-10)**: geography
   is still null in every grouped mode; the category median stays the
   reference; the promoted subcategory taxonomy beats it in every mode. No

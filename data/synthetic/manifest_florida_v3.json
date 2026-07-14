@@ -1,0 +1,43 @@
+{
+  "generator_version": "v3_florida",
+  "generation_method": "parametric_rule_constrained_external_factors",
+  "seed": 20260714,
+  "adr": "docs/adr/0010-synthetic-data-scenario-prior.md",
+  "model_role": "synthetic_scenario_prior",
+  "eligible_as_training_observation": false,
+  "k5_free": true,
+  "cost_formula": "national_scope_prior x FL_state_multiplier x metro_wage_factor x ppi_temporal_factor x finish_tier x complexity x exp(noise)",
+  "metro_wage_factor": "1 + labor_share x (OEWS trade/all-trades index - 1); Sarasota = 1.0",
+  "ppi_temporal_factor": "published BLS annual average / 2023 base",
+  "scope_mix_role": "row-count composition only; permit valuations never touch amounts",
+  "category_labor_share_assumptions": {
+    "appliances_fixtures": 0.25,
+    "bathroom": 0.5,
+    "cabinets_countertops": 0.4,
+    "drywall_plaster": 0.6,
+    "electrical": 0.6,
+    "flooring": 0.4,
+    "hvac": 0.45,
+    "kitchen": 0.45,
+    "painting": 0.65,
+    "plumbing": 0.6,
+    "roofing": 0.5,
+    "septic_sewer": 0.55,
+    "water_heater": 0.4,
+    "windows_doors": 0.4
+  },
+  "id_block": [
+    500001,
+    501146
+  ],
+  "n_transactions": 1146,
+  "n_lines": 2449,
+  "skipped_cells_no_prior": [],
+  "inputs": {
+    "priors": "data/reference/cost_to_renovate_national_project_priors.csv",
+    "multipliers": "data/reference/cost_to_renovate_state_multiplier_priors.csv",
+    "wage_index": "data/reference/oews_fl_metro_wage_index.csv",
+    "scope_mix": "data/reference/fl_metro_permit_scope_mix.csv",
+    "ppi": "data/external/bls_ppi_construction_materials_provisional.csv"
+  }
+}

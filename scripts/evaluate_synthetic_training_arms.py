@@ -117,10 +117,16 @@ def promotable(arm: dict, baseline: dict) -> tuple[bool, list[str]]:
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--seed", type=int, default=20260707)
+    ap.add_argument("--synthetic", type=Path, default=SYNTH,
+                    help="Synthetic vintage CSV to evaluate (default: v2).")
+    ap.add_argument("--out", type=Path, default=OUT,
+                    help="Report path (default: reports/synthetic_training_arms.md).")
+    ap.add_argument("--label", default=None,
+                    help="Vintage label shown in the report title.")
     args = ap.parse_args()
 
     real = pd.read_csv(REAL)
-    synth = pd.read_csv(SYNTH)
+    synth = pd.read_csv(args.synthetic)
     synth["real_category"] = synth["service_category"].map(SYNTH_TO_REAL)
     synth = synth.dropna(subset=["real_category"])
     train_real, test = split_real(real, args.seed)
@@ -133,12 +139,14 @@ def main() -> None:
     }
     baseline = arms["A (real only — baseline)"]
 
+    vintage = args.label or Path(args.synthetic).stem
     lines = [
-        "# Synthetic Training Arms — Evaluation Report",
+        f"# Synthetic Training Arms — Evaluation Report ({vintage})",
         "",
-        f"Seed: {args.seed} · Test: {baseline['n_test']} real rows, project-grouped "
-        f"held-out ({int(TEST_FRACTION*100)}% of projects) · Estimator: service-category "
-        "(weighted) median · Evaluation data: REAL ONLY (ADR 0010).",
+        f"Seed: {args.seed} · Synthetic vintage: `{Path(args.synthetic).name}` "
+        f"({len(synth)} evaluable rows after taxonomy join) · Test: {baseline['n_test']} "
+        f"real rows, project-grouped held-out ({int(TEST_FRACTION*100)}% of projects) · "
+        "Estimator: service-category (weighted) median · Evaluation data: REAL ONLY (ADR 0010).",
         "",
         "| Arm | MAE | Small-job MAE | Large-job MAE | Promotable vs A? |",
         "|---|---|---|---|---|",
@@ -173,8 +181,8 @@ def main() -> None:
         "",
         "Arm B is diagnostic only and can never be promoted regardless of score.",
     ]
-    OUT.write_text("\n".join(lines) + "\n")
-    print(f"wrote {OUT}")
+    args.out.write_text("\n".join(lines) + "\n")
+    print(f"wrote {args.out}")
     for name, v in verdicts.items():
         print(f"  {name}: {v}")
 

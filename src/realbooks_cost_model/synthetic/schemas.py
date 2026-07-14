@@ -57,7 +57,13 @@ class SyntheticTransactionRecord(_SyntheticBase):
     source_type: Literal["synthetic"] = "synthetic"
     finish_tier: Literal["budget", "standard", "premium"]
     property_complexity: Literal["simple", "typical", "complex"]
-    generation_tier: Literal["gap_fill_florida", "national_scenario_coverage"]
+    generation_tier: Literal[
+        "gap_fill_florida",
+        "national_scenario_coverage",
+        # v3 Florida vintage (florida_generator.py): metro-level scenarios
+        # with external OEWS/PPI/scope-mix factors.
+        "florida_metro_scenario",
+    ]
     basis_prior_cost: float = Field(gt=0)
     state_multiplier: float = Field(gt=0)
 
