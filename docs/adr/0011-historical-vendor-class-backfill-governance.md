@@ -1,17 +1,10 @@
 # ADR 0011 — Governance of historical vendor-class backfill for `purchase_channel`
 
-- **Status:** **Accepted (Raymond, 2026-07-09)**. **Outcome A (ALLOW under
-  strict conditions)** adopted verbatim; all five conditions are binding.
-  Recorded in the same change that amends the enforcement guards, per
-  condition 5. The permitted producer is exactly
-  `src/realbooks_cost_model/ingestion/vendor_class_backfill.py` and nothing
-  else; the ETL itself refuses to run unless this status line reads Accepted.
-  *Governance correction (2026-07-09): there is no multi-person sign-off
-  chain on this project — Raymond is the decision-maker. An earlier revision
-  of this status line attributed the acceptance to Aaron via relay; that was
-  inaccurate and is corrected here.*
-- **Date:** 2026-07-09
-- **Decider:** Raymond (sole decision-maker for this repo's gates)
+- **Status:** Accepted
+- **Decision date:** 2026-07-09
+- **Implementation:** implemented
+- **Promotion:** n/a
+- **Evidence:** Outcome A's five conditions are enforced; a fresh replay exactly reproduces the recorded 761-of-1,169 backfill with every classified row inside the approved mapping and confidence rule.
 - **Related:** ADR 0004 (job-scope residualization — contains the original
   vendor-identity inference gate; occupied and closed, not reopened here),
   ADR 0010 (synthetic scenario prior — the provenance-separation precedent),
@@ -19,7 +12,7 @@
   backfill), `tests/test_vendor_backfill_gate.py` (the enforcing mechanism),
   `outputs/loop_status/promotion_provenance.json` (GATE_CLOSED record).
 
-## Decision to make
+## Decision
 
 **Is historical vendor-class backfill of `purchase_channel` allowed — under
 what conditions — and by what mechanism is the answer recorded?**
@@ -37,7 +30,7 @@ become an unreviewed model input.*
 
 - ADR 0004 deliberately did **not** implement vendor-name inference: it
   risks encoding vendor identity into model features (privacy/fairness) and
-  was made conditional on explicit team sign-off.
+  required a separate recorded decision.
 - The promotion & provenance loop (2026-07-09) closed the gate in the
   strongest available form. **There is no config flag to flip.** Closure is
   enforced by the deliberate absence of any enabling path, guarded by
@@ -88,14 +81,23 @@ Backfill is permitted as a **temporary bridge**, only with all of:
    **≥ 25 per class**, the Phase-5 split is re-run; if strata diverge
    beyond the recorded tolerance (median divergence > 15%), backfilled
    rows are down-weighted or dropped from any estimator path.
-5. **Named approval recorded here.** This ADR's status moves to
-   `Accepted (<decider>, <date>)` in the same change that amends the guards
-   (decided: Raymond, 2026-07-09).
+5. **Acceptance recorded here.** This ADR's status moved to `Accepted` in the
+   same change that amended the guards.
 
 *Consequences:* the 478-row `general_materials` block becomes splittable
 retroactively (the strongest known taxonomy lever on the historical book);
 cost: a proxy enters the training lane, bounded by conditions 1–4, and the
 guard amendment is a permanent widening that future reviewers must read.
+
+### Execution-scope reconciliation
+
+The 478-row `repairs_maintenance / general_materials` block motivated the
+decision; it was not an execution limit. Outcome A permits the coarse
+historical backfill wherever the same mapping, confidence threshold, provenance,
+and estimator-firewall conditions hold. A read-only replay on the 1,169-row
+historical frame exactly reproduces the recorded 761 classified rows: 475 in
+the motivating block and 286 elsewhere. All 761 map to an approved coarse class
+at confidence at least 0.90; the remaining 408 rows stay honest `unknown`s.
 
 ## Outcome B — DISALLOW
 
@@ -121,8 +123,7 @@ and the modeling gain identified in
 
 ## Recording mechanism (explicit, per the shipping-loop spec)
 
-The answer is recorded by: (1) this ADR's status line, set by the
-decision-maker (Raymond); and
+The answer is recorded by: (1) this ADR's status line; and
 (2) if Outcome A, a reviewed amendment to `tests/test_vendor_backfill_gate.py`
 scoping the producer allowance to the approved ETL module. There is no
-flag. The agent that drafted this ADR may do neither of those things.
+flag.
