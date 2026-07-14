@@ -1,8 +1,10 @@
 # ADR 0007: Reconciliation promotes triaged receipts to ground truth and feeds scope
 
-Date: 2026-06-29
-
-Status: Proposed for Aaron, Michael, and Olga review
+- **Status:** Accepted
+- **Decision date:** 2026-07-11
+- **Implementation:** partial
+- **Promotion:** n/a
+- **Evidence:** reconciliation and receipt promotion are landed, but extraction does not yet capture quantity, so the scope feed remains inactive for current receipts.
 
 Relates to: ADR 0004 (job-scope residualization), ADR 0006 (geography is a
 benchmark-grade adjustment, not the primary pricing signal)
@@ -36,11 +38,13 @@ triage audit table -> triage_to_expense_rows -> reconcile_and_promote -> to_scop
    and project-ZIP attribution stay; the adapter only reshapes *observed* lines
    (benchmark cost guides remain firewalled) and signs `is_return` negative so the
    refund diagnostic fires.
-2. **Promotion stamps ground truth.** Surviving lines are stamped
-   `source_type=realbooks_transaction` / `cost_role=ground_truth_label` at full
-   credibility — the only combination the provenance rules allow to be ground truth
-   (`data/provenance.py`) — and the frame is validated with
-   `validate_cost_frame_provenance`. High-confidence duplicates never enter the frame.
+2. **Promotion stamps the highest provenance class.** Surviving lines are
+   stamped `source_type=realbooks_transaction` /
+   `cost_role=ground_truth_label` — the only combination the provenance rules
+   admit as transaction truth (`data/provenance.py`) — and the frame is
+   validated with `validate_cost_frame_provenance`. This classification is not
+   a claim that extraction or reconciliation is error-free. High-confidence
+   duplicates never enter the frame.
 3. **Scope feed.** Reconciled per-line `quantity` is surfaced as the `scope_quantity`
    proxy, so ADR 0004's residualizer becomes scope-adjusted exactly when reconciled
    scope data is present, and stays a no-op when it is not.
@@ -57,3 +61,21 @@ the scope baseline goes live with no further wiring.
 The geography machinery is untouched and stays tertiary (ADR 0006). No estimate
 changes from this ADR; it changes only what data is eligible to *be* ground truth
 and how scope reaches the residualizer.
+
+## Confidence boundaries
+
+Four distinct confidences must remain separate:
+
+1. **Source credibility / provenance class:** whether the surviving line is a
+   RealBooks transaction eligible to be transaction truth.
+2. **Extraction confidence:** how reliably the receipt content was parsed.
+3. **Reconciliation confidence:** how reliably the line was classified as a
+   genuine new event rather than a duplicate or ambiguous match.
+4. **Modeling weight:** the support- and evidence-dependent weight assigned in
+   an estimator; promotion never fixes this at a maximum value.
+
+## Recorded intake recommendation
+
+Future intake should require quantity when the underlying receipt or invoice
+states one. This is a recommendation only: accepting this ADR does not change
+intake, make quantity mandatory, or fabricate missing values.
