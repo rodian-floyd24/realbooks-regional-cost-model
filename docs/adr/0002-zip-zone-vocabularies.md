@@ -1,8 +1,10 @@
 # ADR 0002 — ZIP → zone vocabularies: keep separate or converge (Phase 2C)
 
-- **Status:** Proposed (awaiting team sign-off)
-- **Date:** 2026-06-08
-- **Deciders:** RealBooks engineering + Aaron / Michael / Olga (project owners)
+- **Status:** Accepted
+- **Decision date:** 2026-07-11
+- **Implementation:** implemented
+- **Promotion:** not promoted
+- **Evidence:** both vocabularies remain separately named and test-pinned; no candidate zone has cleared the promotion criteria.
 - **Related:** `docs/archive/code-audit-and-refactor-plan.md`, `docs/archive/phase0-reconciliation.md` (local archive, not tracked), `src/realbooks_cost_model/geo/zones.py`, `tests/test_zones.py`, ADR 0001
 
 ## Context
@@ -41,15 +43,15 @@ So this decision is about the **provisional zone-assignment helpers and their
 demos/diagnostics**, not about the canonical estimate path.
 
 Demo-safe framing for any outcome: zones remain **provisional**; they are not
-**validated** pricing regions; convergence must be justified by **support counts
-and out-of-sample error**, plus human review — never asserted as production
-truth.
+canonical pricing truth. Convergence must be justified by **support counts and
+out-of-sample error** and recorded as a separate promotion decision — never
+asserted from architecture acceptance alone.
 
 ## Decision drivers
 
 - The test suite is the contract. **Any change to an asserted zone value is a
-  value-changing decision requiring sign-off and a `tests/test_zones.py`
-  rewrite** — not a quiet edit. (An earlier attempt to "fix" the divergence was
+  value-changing decision requiring a recorded rationale and a
+  `tests/test_zones.py` rewrite** — not a quiet edit. (An earlier attempt to "fix" the divergence was
   reverted precisely because it broke this contract.)
 - Zones must stay provisional until validation data justifies a single set.
 - The canonical estimate path is independent of this choice, lowering urgency.
@@ -63,6 +65,11 @@ layers with explicit, documented purposes. No mapping values change; the
 in-code comment added in Phase 1D stands; add a short `docs/` note describing
 each layer and when to use which.
 
+If the helpers are renamed later, prefer `assign_static_fallback_zone` for the
+coarse layer and `assign_provisional_candidate_zone` for the experimental
+four-zone layer. This ADR records the naming recommendation only; it does not
+authorize an implementation change.
+
 - **Pros:** zero behavioral change; suite stays green; preserves the kickoff's
   provisional four-zone story; honours "provisional until validated."
 - **Cons:** two vocabularies persist; the divergence must be explained to every
@@ -75,14 +82,14 @@ retire the divergent IDs.
 
 - **Pros:** one zone vocabulary; no "same ZIP, two answers."
 - **Cons:** **value-changing** — rewrites `tests/test_zones.py` assertions;
-  requires sign-off; should be backed by support-count / holdout evidence so the
+  requires a separate recorded decision and should be backed by support-count / holdout evidence so the
   chosen zones are defensible, not just tidier. Premature convergence would bake
   in an unvalidated zoning as if it were canonical.
 
 ## Recommendation
 
-**Option A now (keep separate + document); defer Option B to a data-driven
-decision.** Rationale grounded in the current repo state:
+**Option A is accepted (keep separate + document); defer Option B to a
+data-driven decision.** Rationale grounded in the current repo state:
 
 - The two layers serve different purposes (coarse static buckets incl.
   county/state fallback vs. the provisional four-zone hypotheses), and the
@@ -94,13 +101,13 @@ decision.** Rationale grounded in the current repo state:
 - The cost of Option A is documentation; the cost of premature Option B is an
   unvalidated zoning treated as truth plus a contract rewrite.
 
-Recommended trigger to reopen as Option B: *"zone support counts and holdout
+Trigger to reopen as Option B: *"zone support counts and holdout
 error are available and point to one defensible zone set,"* at which point
-convergence becomes a signed-off, evidence-backed PR.
+convergence becomes a separately recorded, evidence-backed change.
 
 ## Consequences
 
-- **If A (recommended):** no mapping or test changes; 449 tests stay green; the
+- **Under A (accepted):** no mapping or test changes; the contract tests stay green; the
   two layers are documented; zones remain provisional.
 - **If B:** `tests/test_zones.py` is rewritten under sign-off; one vocabulary is
   retired; an evidence appendix (support counts / holdout error) accompanies the
@@ -116,7 +123,7 @@ convergence becomes a signed-off, evidence-backed PR.
   the "exactly four provisional zones" assertion.
 
 Under Option A this file is untouched. Under Option B it must be rewritten
-deliberately, with sign-off, in the same PR as the mapping change.
+deliberately in the same change as the mapping update.
 
 ## Convergence plan (only if Option B is chosen)
 
@@ -130,7 +137,7 @@ deliberately, with sign-off, in the same PR as the mapping change.
 4. Rewrite `tests/test_zones.py` to assert the single vocabulary.
 5. Update demos/diagnostics/docs; keep all language provisional.
 
-## Open questions for the team
+## Future decision notes
 
 1. Converge, or keep both layers? (This ADR's decision.)
 2. If converging, which vocabulary is canonical, and what evidence threshold
