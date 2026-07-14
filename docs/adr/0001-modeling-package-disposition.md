@@ -1,8 +1,10 @@
 # ADR 0001 — Disposition of the `modeling/` package (Phase 2B)
 
-- **Status:** Proposed (awaiting team sign-off)
-- **Date:** 2026-06-08
-- **Deciders:** RealBooks engineering + Aaron / Michael / Olga (project owners)
+- **Status:** Accepted
+- **Decision date:** 2026-07-11
+- **Implementation:** implemented
+- **Promotion:** n/a
+- **Evidence:** `modeling/` remains a documented noncanonical layer; its blend and grouped estimator still lack canonical replacements and still have direct demo callers.
 - **Related:** `docs/archive/code-audit-and-refactor-plan.md`, `docs/archive/phase0-reconciliation.md` (local archive, not tracked), `docs/methodology/CREDIBILITY.md`, ADR 0002
 
 ## Context
@@ -48,8 +50,8 @@ Demo-safe framing for any outcome: this remains an **auditable MVP**; zones stay
 - Keep exactly one canonical estimation path; avoid "two canonical" ambiguity.
 - Do not delete capability the canonical resolver does not yet replicate (the
   3-tier blend, the grouped-median estimator).
-- Respect the test suite as the contract (449 passing). `modeling/` behavior is
-  pinned by tests; changing exports/values is a deliberate, signed-off act.
+- Respect the test suite as the contract. `modeling/` behavior is pinned by
+  tests; changing exports or values requires a deliberate recorded change.
 - Minimize churn that yields no functional gain.
 
 ## Options
@@ -86,18 +88,19 @@ retirement/shim decision until a canonical home for the 3-tier blend exists.
 
 ## Recommendation
 
-**Option C now; revisit Option A later.** The audit's actual problem was
+**Option C is accepted; revisit Option A only after its prerequisites exist.** The audit's actual problem was
 *ambiguity about which path is canonical*, and that is resolved by the canonical
 declaration + the non-canonical labels already in place. Physically collapsing
 `modeling/` is not justified until the 3-tier seed/external/live blend has a
 documented canonical home — relocating it is the prerequisite, and that is its
-own scoped piece of work. Recommended trigger to reopen as Option A: *"the 3-tier
-blend and grouped-median estimator have a canonical home in `pricing/` (or a
-dedicated blending module) and the three demos have been migrated."*
+own scoped piece of work. Reopen retirement only when all of the following are
+true: the 3-tier blend and grouped-median estimator have canonical replacements;
+no production or demo caller imports `modeling/` directly; and every demo has
+been migrated to the replacements.
 
 ## Consequences
 
-- **If C (recommended):** no import paths or values change; 449 tests stay green;
+- **Under C (accepted):** no import paths or values change; the contract tests stay green;
   `modeling/` is unambiguously documented as supporting/legacy. Follow-up to
   relocate the 3-tier blend can be scheduled independently.
 - **If A:** new canonical blend module; `modeling/` removed; the pinning tests
@@ -119,7 +122,7 @@ dedicated blending module) and the three demos have been migrated."*
 - `tests/test_grouped_estimator.py` — pins `GroupedMedianEstimator` behavior.
 
 Under Option C none of these change. Under Option A each is rewritten to the new
-canonical home, under sign-off, in the same PR that relocates the code.
+canonical home in the same change that relocates the code.
 
 ## Migration / deprecation plan (only if Option A is chosen)
 
@@ -133,7 +136,7 @@ canonical home, under sign-off, in the same PR that relocates the code.
 5. Hold one deprecation release (window = open decision #4), then delete
    `modeling/` and its shims.
 
-## Open questions for the team
+## Future decision notes
 
 1. Is a canonical home for the 3-tier blend in scope now, or later?
 2. Deprecation-window length before any legacy entry point is removed.
