@@ -40,8 +40,8 @@ DATASETS = [
     (
         "data/processed/modeling_dataset.csv",
         "pipelines/build_modeling_dataset.py",
-        "Modeling frame the baseline estimators train and evaluate on",
-        "citing training-frame size",
+        "Legacy project/task frame (1,375 positive labels; 25 zero/nonpositive rows withheld by the governed estimator)",
+        "citing the legacy frame size; quote 1,375 for positive project/task labels",
     ),
     (
         "data/synthetic/synthetic_transactions_v2.csv",
@@ -98,8 +98,8 @@ def main() -> None:
         "",
         "These are different datasets, not disagreeing measurements of one thing: "
         "the cleaned K5 file is the real-world source; the canonical store adds "
-        "receipt-reconciled rows on top of it; the modeling frame is the "
-        "training-ready expansion built from validated inputs; synthetic rows are "
+        "receipt-reconciled rows on top of it; the older modeling frame is a "
+        "separate project/task target and is never pooled with K5 billing events; synthetic rows are "
         "labeled scenario priors and are excluded from all real-data counts.",
         "",
     ]

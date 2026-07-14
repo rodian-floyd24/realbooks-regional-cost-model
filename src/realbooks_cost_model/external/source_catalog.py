@@ -293,6 +293,36 @@ _CANDIDATE_SOURCES: tuple[CandidateSource, ...] = (
         notes="See docs/external_data/cost_to_renovate.md.",
     ),
     CandidateSource(
+        source_id="doe_nlr_remdb",
+        name="DOE/NLR National Residential Efficiency Measures Database",
+        tier=4,
+        ingestion_wave=IngestionWave.ALREADY_INTEGRATED,
+        source_type=SourceType.BENCHMARK_COST_GUIDE,
+        cost_role=CostRole.BENCHMARK_PRIOR,
+        training_eligibility=TrainingEligibility.ELIGIBLE_BENCHMARK_ONLY,
+        signal_strength="medium (transparent national retrofit price regressions)",
+        integration_cost="low (public versioned workbooks and guidance)",
+        geographic_scope="national; 2023-dollar basis",
+        primary_join_keys=("component_name", "component_class"),
+        known_biases=(
+            "modeled national price ranges, not observed RealBooks transactions",
+            "reference scenarios evaluate publisher regressions at metric-bound midpoints",
+            "publisher source mix and confidence vary by component",
+        ),
+        recommended_use=(
+            "National scope-resolved benchmark prior and range sanity check only; "
+            "never transaction truth or geographic validation evidence."
+        ),
+        entry_points=(
+            "realbooks_cost_model.external.remdb",
+            "scripts/collect_public_rehab_benchmarks.py",
+        ),
+        notes=(
+            "All populated machine-readable fields are preserved. Official raw "
+            "workbooks and calculation guidance remain cached lineage artifacts."
+        ),
+    ),
+    CandidateSource(
         source_id="attom_buildchek",
         name="ATTOM / BuildChek property & permit aggregator",
         tier=5,

@@ -10,6 +10,14 @@ ADR governance cleanup record:
 
 ## Since the 2026-06-12 baseline
 
+- **Governed all-data estimator added (2026-07-14):** every current dataset is
+  assigned a valid role. The K5 billing-event point model uses the seen
+  subcategory hierarchy (6.45% average MAE improvement across property,
+  vendor, and future holdouts); its asymmetric 90% split-conformal ranges
+  cover 92.5%/92.6%/94.1% on those modes. Purchase channel fails the vendor
+  holdout and remains rejected. The separate 1,375-positive-row project/task
+  lane keeps the category median because Ridge and LightGBM lose. Confidence
+  is capped at medium. Evidence: `reports/governed_all_data_estimator.md`.
 - **`refined_service_category` promoted** (the first candidate to clear the
   evaluation-protocol bar: 7.13% MAE improvement, 95% of splits, CI > 0;
   survives grouped validation). When a caller supplies `sub_category`, the
@@ -116,6 +124,9 @@ cost model.
 
 ## What's experimental (not canonical, opt-in)
 
+- The governed batch planning artifact (`evaluation.governed_estimators`) is
+  hard-split evaluated and conformal-calibrated, but it does not replace the
+  canonical interactive resolver or authorize customer-facing quotes.
 - Cluster-built candidate pricing zones (ADR 0003) — latest run: **null
   result**; nothing cleared the promotion bar.
 - Scope residualization on real K5 data is currently a **documented no-op**

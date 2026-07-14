@@ -1,0 +1,15 @@
+{
+  "source_file": "renovation_cost_sources_combined.xlsx",
+  "source_sha256": "611daefd2557b06efd371f2ad097b47800d0eeda5884062fb3bacfa8d2a6b960",
+  "house_remodel_benchmark_rows": 30,
+  "property_blueprint_schema_rows": 14,
+  "source_comparison_rows": 3,
+  "cost_to_renovate_national_rows_reconciled": 239,
+  "cost_to_renovate_state_rows_reconciled": 50,
+  "legacy_state_csv_rows_reconciled": 50,
+  "national_values_match_governed_reference": true,
+  "state_values_match_governed_reference": true,
+  "legacy_state_values_match_governed_reference": true,
+  "duplicate_cost_to_renovate_rows_added": false,
+  "all_numeric_outputs_eligible_for_training_truth": false
+}

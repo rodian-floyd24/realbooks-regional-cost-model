@@ -49,7 +49,24 @@ def test_docstring_declares_convergence_not_disclaimer() -> None:
 
 def test_scope_leads_geography_last_in_form() -> None:
     text = Path("app/demo_streamlit_app.py").read_text(encoding="utf-8")
-    assert text.index("What is the job?") < text.index("Where is the property")
+    assert text.index("Choose the work") < text.index("Add the property ZIP")
+
+
+def test_interface_is_range_first_and_keeps_dynamic_scope_controls() -> None:
+    text = Path("app/demo_streamlit_app.py").read_text(encoding="utf-8")
+    assert "Conservative working budget" in text
+    assert "Planning range" in text
+    assert "Likely cost" in text
+    # Widgets stay outside a form so refining the category updates immediately.
+    assert "with st.form" not in text
+    assert 'st.button("Calculate planning range"' in text
+
+
+def test_plain_labels_and_currency_are_deterministic() -> None:
+    assert demo.humanize("contractor_labor") == "Contractor Labor"
+    assert demo.humanize("") == "All work in this category"
+    assert demo.currency(2485.5) == "$2,486"
+    assert demo.currency(None) == "Unavailable"
 
 
 def _tx(zip_code: str, n: int, sub: str | None = "general_materials") -> pd.DataFrame:
@@ -83,6 +100,10 @@ def test_case_b_low_support_flags_review(tmp_path) -> None:
     response, _ = _run(_tx("34293", 6), tmp_path)
     assert response.manual_review
     assert response.support.real_rows == 6
+    view = demo.result_view_model(response)
+    assert view["manual_review"] is True
+    assert "contractor quote" in str(view["action_body"])
+    assert 3.0 <= float(view["marker_pct"]) <= 97.0
 
 
 def test_case_c_geography_fallback_named_plainly(tmp_path) -> None:

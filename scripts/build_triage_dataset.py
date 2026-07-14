@@ -41,15 +41,19 @@ from realbooks_cost_model.ingestion.schema import AUDIT_COLUMNS, EXPORT_SORT_KEY
 # Files this pipeline knows about (present-vs-missing is reported, never assumed).
 EXPECTED_RECEIPT_REPORTS = [
     "ExpenseReportR003fcFrIuyyShamrock.pdf",
+    "ExpenseReportR003g54KCewLKenwood.pdf",
     "ExpenseReportR0058rYSuo0w4480sr776.pdf",
     "ExpenseReportR009kHpM1t0yPalmCreek.pdf",
+    "ExpenseReportR00HFRd0WuiJCharlotte.pdf",
     "ExpenseReportR00JcAWTqN0aOdessa.pdf",
+    "ExpenseReportR00JgxUeXQT1110369thAve.pdf",
     "ExpenseReportR00Jwq73uelo20laurel.pdf",
     "ExpenseReportR00SHJPKyan81327Piedmont.pdf",
     "ExpenseReportR00VVBwYAjxk400Maraviya.pdf",
     "ExpenseReportR00X1EnJtJwE20Laurel.pdf",
     "ExpenseReportR00Ynd4ozPzqSarasota.pdf",
     "ExpenseReportR00dJ4wxvUYn1327Piedmont.pdf",
+    "ExpenseReportR00f1IGpLU0yEnglewood (1).pdf",
 ]
 COST_TO_RENOVATE = "cost_to_renovate_by_zip.xlsx"
 ANGI_GUIDE = "Angi_Renovation_Cost_Guide.xlsx"

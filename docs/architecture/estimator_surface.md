@@ -13,6 +13,7 @@ supporting layers.
 | Legacy grouped prototype | `modeling/` | legacy/prototype | compatibility only |
 | Seed pricing | `seed/` | prior layer | future sparse-cell support, not live observations |
 | Evaluation | `evaluation/` | offline validation | reports only |
+| Governed calibrated estimator | `evaluation.governed_estimators` + `scripts/run_governed_estimators.py` | offline planning artifact | batch billing-event/project-task estimates with held-out conformal ranges |
 | Experimental zones | `geo.zone_design`, `geo.experimental_candidate_zones` | experimental | candidate-zone studies only |
 
 ## Canonical Quote Path
@@ -44,6 +45,12 @@ tests, but new quote-producing code should not depend on them.
 
 `models.baseline.train_baseline_model` trains a RandomForest benchmark for
 offline comparison only. It must not produce MVP quotes.
+
+`evaluation.governed_estimators` is the reproducible batch-planning surface for
+the 2026-07-14 all-data analysis. It keeps K5 billing events and the legacy
+project/task target separate, selects a hard-split winner, and emits 90%
+split-conformal ranges under `outputs/reports/`. It does not replace the
+canonical interactive resolver or authorize customer-facing quotes.
 
 ## Credibility Boundaries
 

@@ -12,6 +12,8 @@ locations:
 - ``data/external/property_blueprint_scope_prior.csv``
 - ``data/external/cost_to_renovate_projects.csv``
 - ``data/external/angies_list_sarasota_venice_bradenton_remodel_benchmarks.csv``
+- ``data/external/house_remodel_cost_benchmarks.csv``
+- ``data/external/remdb_retrofit_benchmarks.csv``
 - ``data/raw/cost_to_renovate_by_zip.xlsx``
 
 This script materializes the prompt inventory as local generated artifacts. It
@@ -37,6 +39,8 @@ EXTERNAL_SEEDS = Path("data/processed/external_seed_costs.csv")
 PROPERTY_BLUEPRINT = Path("data/external/property_blueprint_scope_prior.csv")
 COST_TO_RENOVATE_PROJECTS = Path("data/external/cost_to_renovate_projects.csv")
 ANGI_BENCHMARKS = Path("data/external/angies_list_sarasota_venice_bradenton_remodel_benchmarks.csv")
+HOUSE_REMODEL_BENCHMARKS = Path("data/external/house_remodel_cost_benchmarks.csv")
+REMDB_BENCHMARKS = Path("data/external/remdb_retrofit_benchmarks.csv")
 COST_TO_RENOVATE_XLSX = Path("data/raw/cost_to_renovate_by_zip.xlsx")
 
 
@@ -207,12 +211,73 @@ def _from_angi() -> pd.DataFrame:
     )
 
 
+def _from_house_remodel() -> pd.DataFrame:
+    df = _read_csv(HOUSE_REMODEL_BENCHMARKS)
+    low = pd.to_numeric(df.get("reported_low_price"), errors="coerce")
+    midpoint = pd.to_numeric(df.get("reported_midpoint_price"), errors="coerce")
+    high = pd.to_numeric(df.get("reported_high_price"), errors="coerce")
+    value = midpoint.fillna((low + high) / 2.0).fillna(low).fillna(high)
+    return pd.DataFrame(
+        {
+            "benchmark_id": "house_remodel_" + df.index.astype(str),
+            "source_name": df.get("source_name"),
+            "source_url": df.get("source_url"),
+            "scope_name": df.get("project_name"),
+            "taxonomy_category": df.get("taxonomy_category"),
+            "scope_tier": df.get("scope_tier"),
+            "geography": df.get("geographic_scope"),
+            "geography_precision": df.get("geography_precision"),
+            "benchmark_value": value,
+            "low_value": low,
+            "high_value": high,
+            "unit": df.get("unit"),
+            "cost_role": "benchmark_prior",
+            "eligible_for_training_truth": False,
+            "notes": df.get("notes"),
+        }
+    )
+
+
+def _from_remdb() -> pd.DataFrame:
+    df = _read_csv(REMDB_BENCHMARKS)
+    ordered = df.get("reference_quantile_order_valid", False).astype(str).str.lower().eq("true")
+    low = pd.to_numeric(df.get("reference_retrofit_low"), errors="coerce").where(ordered)
+    high = pd.to_numeric(df.get("reference_retrofit_high"), errors="coerce").where(ordered)
+    return pd.DataFrame(
+        {
+            "benchmark_id": df.get("benchmark_id"),
+            "source_name": df.get("source_name"),
+            "source_url": df.get("source_url"),
+            "scope_name": (
+                df.get("component_name").fillna("")
+                + " — "
+                + df.get("component_class").fillna("")
+            ).str.rstrip(" —"),
+            "taxonomy_category": df.get("taxonomy_category"),
+            "scope_tier": "line_item",
+            "geography": df.get("geography"),
+            "geography_precision": df.get("geography_precision"),
+            "benchmark_value": pd.to_numeric(df.get("reference_retrofit_mid"), errors="coerce"),
+            # Quantile regressions can cross. Preserve all publisher outputs in
+            # the source table, but do not emit a false ordered range here.
+            "low_value": low,
+            "high_value": high,
+            "unit": df.get("unit"),
+            "cost_role": "benchmark_prior",
+            "eligible_for_training_truth": False,
+            "notes": df.get("reference_calculation_method"),
+        }
+    )
+
+
 def build_external_benchmarks() -> pd.DataFrame:
     parts = [
         _from_external_seeds(),
         _from_property_blueprint(),
         _from_cost_to_renovate_projects(),
         _from_angi(),
+        _from_house_remodel(),
+        _from_remdb(),
     ]
     out = pd.concat(parts, ignore_index=True)
     out = out.dropna(subset=["benchmark_value"]).copy()

@@ -41,6 +41,8 @@ data/reference/*
 !data/interim/.gitkeep
 !data/processed/.gitkeep
 !data/external/.gitkeep
+!data/external/house_remodel_cost_benchmarks.csv
+!data/external/remdb_retrofit_benchmarks.csv
 !data/reference/.gitkeep
 # Small, non-private reference/crosswalk files are tracked deliberately.
 !data/reference/*.csv

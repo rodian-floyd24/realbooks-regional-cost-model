@@ -1,6 +1,6 @@
 {
   "generated": "2026-07-14",
-  "commit": "6c35b39",
+  "commit": "b38ddf3",
   "datasets": {
     "data/processed/k5_2023_historical_transactions_cleaned.csv": 1169,
     "outputs/canonical_expenses/transactions.csv": 1202,

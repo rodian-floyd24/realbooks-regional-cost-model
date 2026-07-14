@@ -53,6 +53,13 @@ These markdown reports are the decision-process evidence and are tracked:
 - `data/reference/k5_zip_county_cbsa_crosswalk.csv` — ZIP↔county↔CBSA crosswalk
 - `data/reference/k5_metro_zips.json`, `data/reference/zone_mappings.json`
 - `data/reference/angies_list_manual_benchmarks.csv` — manually collected external benchmarks
+- `data/external/house_remodel_cost_benchmarks.csv` — public benchmark ranges;
+  never training truth
+- `data/reference/property_blueprint_calculator_schema.csv` and
+  `data/reference/external_cost_source_comparison.csv` — public source-role
+  governance references
+- `data/reference/renovation_cost_sources_reconciliation.json` — confirms that
+  duplicated Cost To Renovate values were reconciled rather than appended
 - `data/reference/*_template.csv` — provider/geographic reference templates
 - `data/templates/seed_pricing_mapping_template.csv`
 - `data/templates/realbooks_historical_transaction_template.xlsx` — blank
@@ -94,6 +101,8 @@ Run from the repo root with the project venv (`pip install -r requirements.txt`)
 
 ```bash
 # Data quality & ingestion
+python scripts/ingest_combined_reference_workbook.py            # public reference outputs
+python scripts/extract_angi_provider_listings.py                # private diagnostic provider outputs
 python scripts/audit_transactions.py --current data/raw/aaron_transactions_original.csv \
   --output reports/data_audit.md --summary-output reports/data_quality_summary.csv
 python scripts/prepare_k5_historical_transactions.py        # cleaned dataset + quality summary

@@ -18,6 +18,15 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+data-extraction = [
+    "pdfplumber>=0.11",
+]
+web-collection = [
+    "camoufox==0.4.11",
+    # Camoufox 0.4.11 leaves Playwright unbounded, but its bundled Firefox
+    # protocol predates the viewport schema shipped by newer Playwright.
+    "playwright==1.49.1",
+]
 dev = [
     "pytest>=8.0",
 ]
