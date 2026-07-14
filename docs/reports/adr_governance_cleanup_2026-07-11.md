@@ -1,11 +1,11 @@
 # ADR Governance Cleanup — Completion Report
 
-Report date: 2026-07-11  
-Execution date: 2026-07-14  
-Branch: `loop/adr-governance-2026-07-11`  
-Base: `main` at `3d76daa284853b29655760dc801b3b0c4a983f52`  
-Merge SHA: `PENDING_TERMINAL_MERGE`  
-Rollback tag: `pre-adr-governance-2026-07-11`  
+Report date: 2026-07-11
+Execution date: 2026-07-14
+Branch: `loop/adr-governance-2026-07-11`
+Base: `main` at `3d76daa284853b29655760dc801b3b0c4a983f52`
+Merge SHA: `3c206be99a8f7da94b13bfcf4688e06783bc8065`
+Rollback tag: `pre-adr-governance-2026-07-11`
 Suite: **1,171 passed, 8 skipped**; `python -m compileall src tests scripts` and artifact governance also required at terminal.
 
 This report is the immutable decision record after the terminal merge SHA is
@@ -130,4 +130,4 @@ Confirmed before terminal merge:
   approved read-only gate reporter, which writes only to stdout.
 - The two unrelated pre-existing untracked files were not staged or modified.
 
-`LOOP_COMPLETE_PENDING_TERMINAL_MERGE`
+`LOOP_COMPLETE`

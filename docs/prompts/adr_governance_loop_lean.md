@@ -1,6 +1,6 @@
 # Claude Code Loop — ADR Governance Cleanup (Lean, Single-Decider)
 
-**Execution status:** EXECUTED on 2026-07-14 from base `3d76daa284853b29655760dc801b3b0c4a983f52` on branch `loop/adr-governance-2026-07-11`. The terminal merge and verification record is `docs/reports/adr_governance_cleanup_2026-07-11.md`.
+**Execution status:** EXECUTED and locally merged on 2026-07-14 from base `3d76daa284853b29655760dc801b3b0c4a983f52` on branch `loop/adr-governance-2026-07-11`; merge commit `3c206be99a8f7da94b13bfcf4688e06783bc8065`. The terminal verification record is `docs/reports/adr_governance_cleanup_2026-07-11.md`.
 
 **Repo:** `realbooks-regional-cost-model`
 **Intended path:** `docs/prompts/adr_governance_loop.md` (supersedes the v2 draft)
