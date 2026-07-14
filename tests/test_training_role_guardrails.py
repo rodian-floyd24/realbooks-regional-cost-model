@@ -14,7 +14,10 @@ from realbooks_cost_model.external.source_catalog import (
 from realbooks_cost_model.external.source_provenance import (
     CostRole,
     assert_no_ineligible_training_targets,
+    may_enter_training_targets,
 )
+from realbooks_cost_model.external.wave2.permit_debiasing import BiasAdjustedPermitObservation
+from realbooks_cost_model.external.wave3.population_bias import BiasControlledObservation
 from realbooks_cost_model.pipelines.build_training_dataset import build_training_dataframe
 
 INELIGIBLE_TARGET_ROLES = [
@@ -133,6 +136,30 @@ def test_bias_adjusted_records_still_require_promotion_decision():
             assert_promotion_recorded([hud])  # still not promoted
     finally:
         catalog._CANDIDATE_SOURCES = original
+
+
+def test_bias_adjusted_is_the_exact_bias_control_payload_contract():
+    """Guard the semantic flag without banning honest uses of "debiased" in prose."""
+    permit = BiasAdjustedPermitObservation(
+        adjusted_cost=12000.0,
+        declared_valuation=10000.0,
+        adjustment_factor=1.2,
+        stratum="roofing",
+        used_global_fallback=False,
+    ).to_dict()
+    hud = BiasControlledObservation(
+        project_cost=20000.0,
+        population_weight=0.8,
+        stratum="moderate_rehab",
+    ).to_dict()
+
+    for payload in (permit, hud):
+        assert payload["bias_adjusted"] is True
+        assert "debiased" not in payload
+
+    assert may_enter_training_targets(CostRole.DECLARED_PROJECT_COST, bias_adjusted=True)
+    with pytest.raises(TypeError):
+        may_enter_training_targets(CostRole.DECLARED_PROJECT_COST, debiased=True)
 
 
 def test_training_pipeline_allows_plain_receipts():
