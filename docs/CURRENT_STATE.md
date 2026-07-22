@@ -1,5 +1,52 @@
 # Current State
 
+## 2026-07-22 estimator remediation (supersedes older serving descriptions)
+
+- The interactive and offline path now uses one serialized
+  `positive-billing-partial-pool.v2` estimator with its paired
+  `positive-billing-log-split-conformal.v2` calibrator and
+  `positive-billing-hard-holdout.v2` validation contract.
+- The target is positive billing-event cost conditional on a recorded event
+  and controlled request-time category/subcategory. It does **not** estimate
+  occurrence, timing, horizon spend, or full-project cost.
+- Geography has production point-estimate weight `0.0`; ZIP/county/metro/state
+  are shown only as non-predictive diagnostics. Identical scope is invariant
+  across ZIPs.
+- Sparse subcategories are partially pooled toward service category using a
+  shrinkage strength selected within training data. Historical P10–P90 ranges
+  are displayed separately from the calibrated predictive interval.
+- `job_size`, completed-episode fields, vendor/property identity, provenance,
+  and future-year external values are excluded from official predictors.
+- Project/recurring episode tables, permits, benchmarks, and synthetic records
+  retain their governed descriptive/auxiliary roles and are not equal-weight
+  billing labels.
+- Estimate requests now retain model/calibration/validation versions, decision
+  and outcome status, linkage IDs, and validated actual-outcome provenance.
+  Pre-existing requests were not assigned outcomes.
+- The reproducible artifact is `caab2afe37f66d59` (artifact schema v2). Its
+  request-time predictor contract is exactly `service_category` and
+  `sub_category`; evidence thresholds and support counts are fitted metadata.
+
+Reproduce with `PYTHONPATH=src python scripts/run_positive_billing_remediation.py`.
+See `reports/positive_billing_estimator_remediation.md`, ADR 0012, and ADR
+0013.
+
+### Operational feedback-loop contract
+
+- Evidence routing is artifact-derived: supported subcategory, sparse partial
+  pool, parent-category fallback, then global fallback.
+- The app collects quantity/unit, room, building system, finish quality,
+  repair/replace action, labor/material composition, and stable project/property
+  IDs. They are user-supplied linkage/future-learning fields and do not change
+  the current estimate.
+- Relative interval width above 3.0 emits
+  `INSUFFICIENT_SCOPE_SPECIFICITY` under
+  `relative-width-provisional.v1`; conformal endpoints are unchanged.
+- Outcome status reporting is read-only until a user records documented real
+  evidence. Quotes, invoices, receipts, and final paid amounts remain distinct.
+- ADR 0013 places high-capacity ML, geographic pricing, project-total ML, and
+  occurrence ML under a data-readiness moratorium.
+
 Date: 2026-07-14 (refreshed; previous edition 2026-07-11). Audience: anyone
 who needs the honest one-page status.
 Refresh at every substantive merge: update the content, then stamp via

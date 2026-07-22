@@ -2,10 +2,11 @@
 
 Exactly one stable callable — ``serve_estimate`` — plus a thin route
 adapter (``estimate_route``: JSON dict in, JSON dict out) that any
-transport can mount. The route adds ZERO modeling logic: it validates the
-request contract and delegates. All estimation flows through
-``pricing.resolve_price_for_location`` via ``pricing.product_contract`` —
-there is no second estimation path in this module.
+transport can mount. The route adds zero modeling logic: it validates the
+request contract and delegates. Individual-expense estimates come from the
+serialized positive-billing estimator and its paired calibrator. Geography
+is returned as diagnostic context with a centrally fixed production weight
+of zero.
 
 Contract honesty guards (G3/G4, "sourced-and-wired != informative"):
 confidence and support are read from the resolver/product layer, never
@@ -18,6 +19,7 @@ from __future__ import annotations
 
 import re
 from datetime import datetime  # noqa: F401 (serve_and_capture signature)
+from enum import StrEnum
 from typing import TYPE_CHECKING, Any, Optional
 
 if TYPE_CHECKING:
@@ -26,10 +28,27 @@ if TYPE_CHECKING:
 import pandas as pd
 import pandera.pandas as pa
 from pandera.pandas import Check, Column, DataFrameSchema
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
-from realbooks_cost_model.data.transaction_schema import PurchaseChannel
-from realbooks_cost_model.pricing.product_contract import product_estimate
+from realbooks_cost_model.data.transaction_schema import (
+    PurchaseChannel,
+    VALID_FINISH_LEVELS,
+    VALID_REPAIR_OR_REPLACE,
+    VALID_SCOPE_UNITS,
+)
+from realbooks_cost_model.geo.normalization import (
+    normalize_florida_metro,
+    normalize_geo_name,
+    normalize_state,
+)
+from realbooks_cost_model.geo.zipcodes import normalize_zip_code
+from realbooks_cost_model.pricing.product_contract import (
+    job_grain_interval,
+    recurring_cost_summary,
+)
+from realbooks_cost_model.pricing import positive_billing_estimator as pb
+from realbooks_cost_model.pricing import interval_utility as iu
+from realbooks_cost_model.pricing.geographic_support import exclude_non_observed_sources
 
 _ZIP_RE = re.compile(r"^\d{5}$")
 _CITY_RE = re.compile(r"^[A-Za-z][A-Za-z .'-]{1,63}$")
@@ -37,6 +56,39 @@ _CITY_RE = re.compile(r"^[A-Za-z][A-Za-z .'-]{1,63}$")
 GEOGRAPHY_FALLBACK_LEVELS = frozenset(
     {"nearest_zip", "zone", "county", "cbsa", "state"}
 )
+
+ESTIMATE_RESPONSE_SCHEMA_VERSION = "4.0.0"
+LINE_ITEM_MODEL_VERSION = pb.MODEL_VERSION
+JOB_EPISODE_MODEL_VERSION = "descriptive-job-episode.v2"
+RECURRING_MODEL_VERSION = "descriptive-recurring-billing.v2"
+MIN_SUPPORT_FOR_UPPER_ALLOWANCE = 30
+GEOGRAPHY_DIAGNOSTIC_VERSION = "geography-diagnostic-zero-weight.v1"
+
+
+class EstimateGrain(StrEnum):
+    """The economic object being estimated; never a cosmetic UI choice."""
+
+    individual_expense = "individual_expense"
+    project_task = "project_task"
+    recurring_service = "recurring_service"
+
+
+class EstimateUseTier(StrEnum):
+    """Decision tier derived by the single precedence policy below."""
+
+    manual_review = "manual_review"
+    written_quote_required = "written_quote_required"
+    planning_allowance = "planning_allowance"
+
+
+class CostComposition(StrEnum):
+    """User-declared composition; never inferred from vendor or amount."""
+
+    material_only = "material_only"
+    labor_only = "labor_only"
+    labor_and_material = "labor_and_material"
+    other = "other"
+    unknown = "unknown"
 
 
 # ---------------------------------------------------------------------------
@@ -52,12 +104,71 @@ class JobContext(BaseModel):
     quantity: Optional[float] = Field(default=None, ge=0)
     unit: Optional[str] = None
     property_type: Optional[str] = None
+    room: Optional[str] = Field(default=None, max_length=128)
+    building_system: Optional[str] = Field(default=None, max_length=128)
+    finish_quality_tier: Optional[str] = None
+    work_action: Optional[str] = None
+    cost_composition: Optional[CostComposition] = None
+    project_id: Optional[str] = Field(default=None, max_length=128)
+    property_id: Optional[str] = Field(default=None, max_length=128)
+
+    @field_validator("unit", mode="before")
+    @classmethod
+    def validate_unit(cls, value: object) -> str | None:
+        return _controlled_optional("unit", value, VALID_SCOPE_UNITS)
+
+    @field_validator("finish_quality_tier", mode="before")
+    @classmethod
+    def validate_finish(cls, value: object) -> str | None:
+        return _controlled_optional(
+            "finish_quality_tier", value, VALID_FINISH_LEVELS
+        )
+
+    @field_validator("work_action", mode="before")
+    @classmethod
+    def validate_work_action(cls, value: object) -> str | None:
+        return _controlled_optional("work_action", value, VALID_REPAIR_OR_REPLACE)
+
+    @field_validator(
+        "room_or_job_type",
+        "finish_tier",
+        "property_type",
+        "room",
+        "building_system",
+        "project_id",
+        "property_id",
+        mode="before",
+    )
+    @classmethod
+    def normalize_optional_text(cls, value: object) -> str | None:
+        if value is None:
+            return None
+        text = str(value).strip()
+        return text or None
+
+    @model_validator(mode="after")
+    def map_legacy_fields(self) -> "JobContext":
+        """Preserve older payloads while exposing canonical intake names."""
+
+        if self.room is None and self.room_or_job_type is not None:
+            self.room = self.room_or_job_type
+        if self.finish_quality_tier is None and self.finish_tier is not None:
+            legacy = self.finish_tier.strip().lower()
+            aliases = {"economy": "basic", "luxury": "premium"}
+            legacy = aliases.get(legacy, legacy)
+            if legacy not in VALID_FINISH_LEVELS:
+                raise ValueError(
+                    "finish_tier must map to the governed finish-quality vocabulary"
+                )
+            self.finish_quality_tier = legacy
+        return self
 
 
 class EstimateRequest(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
 
     location: str  # 5-digit ZIP or city name; validated, not free-text-trusted
+    estimate_grain: EstimateGrain = EstimateGrain.individual_expense
     service_category: str = Field(min_length=2, max_length=64)
     sub_category: Optional[str] = Field(default=None, max_length=64)
     job_context: JobContext = Field(default_factory=JobContext)
@@ -99,6 +210,12 @@ class Support(BaseModel):
     vendor_class_backfill: int
     synthetic_rows_used_for_training: int
     geography_status: str
+    unique_properties: int = 0
+    unique_vendors: int = 0
+    largest_property_row_share: float = 1.0
+    largest_vendor_row_share: float = 1.0
+    largest_observation_dollar_share: float = 1.0
+    time_span_days: int = 0
 
 
 class Provenance(BaseModel):
@@ -109,33 +226,136 @@ class Provenance(BaseModel):
     selected_geo_level: Optional[str] = None
 
 
+class FallbackTraceStep(BaseModel):
+    """Compact, transport-safe projection of one resolver decision."""
+
+    level: str
+    decision: str
+    reason: str
+    support_count: int = 0
+    identifier: Optional[str] = None
+
+
+class DecisionGuidance(BaseModel):
+    """One centrally governed next action for every interface."""
+
+    code: str
+    title: str
+    body: str
+    recommend_upper_allowance: bool = False
+
+
+class ScopeInterpretation(BaseModel):
+    """The controlled request-time scope read by the production model."""
+
+    service_category: str
+    sub_category: Optional[str] = None
+    target_definition: str
+    declared_scope: dict[str, Any] = Field(default_factory=dict)
+    current_model_features: list[str] = Field(
+        default_factory=lambda: list(pb.OFFICIAL_REQUEST_TIME_FEATURES)
+    )
+    unused_declared_fields: list[str] = Field(default_factory=list)
+
+
+class IntervalUtilityDiagnostic(BaseModel):
+    """Operational communication rule; never a calibration adjustment."""
+
+    relative_interval_width: Optional[float] = None
+    threshold: float
+    threshold_version: str
+    warning_status: bool
+    warning_code: Optional[str] = None
+    severity: str
+    explanation: str
+    next_action: str
+    requested_next_information: list[str]
+
+
+class HistoricalRangeEvidence(BaseModel):
+    """Descriptive comparables; never the calibrated predictive interval."""
+
+    low: float
+    high: float
+    n: int
+    level: str
+    method: str = "historical_p10_p90"
+
+
+class GeographyDiagnostic(BaseModel):
+    """Location evidence kept separate from the production estimator."""
+
+    input_location: str
+    normalized_zip: Optional[str] = None
+    county: Optional[str] = None
+    metro: Optional[str] = None
+    state: Optional[str] = None
+    geographic_precision: str
+    category_zip_support: int = 0
+    promotion_status: str = "not_promoted"
+    production_weight: float = 0.0
+    used_in_point_estimate: bool = False
+    diagnostic_version: str = GEOGRAPHY_DIAGNOSTIC_VERSION
+    statement: str = (
+        "Geography is diagnostic only and has zero influence on the production point estimate."
+    )
+
+
 class EstimateResponse(BaseModel):
+    estimate_request_id: Optional[str] = None
+    estimate_grain: EstimateGrain
+    interval_method: str
     predicted_cost: Optional[float] = None
     range: EstimateRange
+    historical_range: Optional[HistoricalRangeEvidence] = None
+    scope_interpretation: ScopeInterpretation
+    geography_diagnostic: GeographyDiagnostic
     confidence: Confidence
+    evidence_tier: Optional[pb.EvidenceTier] = None
     fallback_level: str
+    fallback_reason: str
+    estimate_basis: str
+    subcategory_support_n: int = 0
+    category_support_n: int = 0
+    category_unique_properties: int = 0
+    pooling_weight: float = 0.0
+    interval_utility: IntervalUtilityDiagnostic
     support: Support
     provenance: Provenance
     warnings: list[str]
     manual_review: bool
+    manual_review_reasons: list[str]
+    fallback_trace: list[FallbackTraceStep]
+    estimate_use_tier: EstimateUseTier
+    decision_guidance: DecisionGuidance
+    resolver_version: str
+    schema_version: str = ESTIMATE_RESPONSE_SCHEMA_VERSION
+    model_version: str
+    calibration_version: str
+    validation_version: str
+    artifact_id: str
+    data_snapshot_date: str
 
 
 # ---------------------------------------------------------------------------
 # The one callable
 # ---------------------------------------------------------------------------
-def _fallback_level(product: dict[str, Any]) -> str:
-    resolver = product.get("resolver") or {}
-    level = resolver.get("selected_geo_level")
-    if resolver.get("estimate_source") == "synthetic_scenario_prior":
-        return "synthetic_scenario_prior"
-    if level == "unresolved" or product["estimate"]["point_estimate"] is None:
-        return "manual_review_required"
-    if level in GEOGRAPHY_FALLBACK_LEVELS:
-        return level
-    if level == "zip":
-        return "zip"
-    # baseline tier: refined vs broad, per the promoted taxonomy
-    return product.get("fallback_level", "service_category")
+def _controlled_optional(
+    field_name: str,
+    value: object,
+    vocabulary: frozenset[str],
+) -> str | None:
+    if value is None:
+        return None
+    text = str(value).strip().lower()
+    if not text:
+        return None
+    if text not in vocabulary:
+        raise ValueError(
+            f"{field_name}={text!r} is not controlled; expected one of "
+            f"{sorted(vocabulary)}"
+        )
+    return text
 
 
 def _provenance_counts(transactions: pd.DataFrame, column: str) -> dict[str, int] | None:
@@ -145,54 +365,474 @@ def _provenance_counts(transactions: pd.DataFrame, column: str) -> dict[str, int
     return {str(k): int(v) for k, v in counts.items()}
 
 
+def _scope_interpretation(request: EstimateRequest) -> ScopeInterpretation:
+    raw = request.job_context.model_dump(mode="json")
+    legacy = {"room_or_job_type", "finish_tier"}
+    declared = {
+        name: value
+        for name, value in raw.items()
+        if value is not None and name not in legacy
+    }
+    unused = sorted(declared)
+    if request.purchase_channel != PurchaseChannel.unknown:
+        unused.append("purchase_channel")
+    return ScopeInterpretation(
+        service_category=pb.normalize_scope_token(request.service_category) or "unknown",
+        sub_category=pb.normalize_scope_token(request.sub_category),
+        target_definition=pb.TARGET_DEFINITION,
+        declared_scope=declared,
+        unused_declared_fields=unused,
+    )
+
+
+def _interval_diagnostic(
+    point: float | None,
+    low: float | None,
+    high: float | None,
+) -> IntervalUtilityDiagnostic:
+    return IntervalUtilityDiagnostic(
+        **iu.evaluate_interval_utility(point, low, high).to_dict()
+    )
+
+
+def _first_geo_value(row: pd.Series | None, names: tuple[str, ...]) -> Any:
+    if row is None:
+        return None
+    for name in names:
+        if name in row and pd.notna(row[name]):
+            return row[name]
+    return None
+
+
+def _geography_diagnostic(
+    request: EstimateRequest,
+    transactions: pd.DataFrame,
+    geo_reference: pd.DataFrame,
+) -> GeographyDiagnostic:
+    """Resolve location metadata without allowing it to affect prediction."""
+
+    normalized_zip: str | None = None
+    if request.zip_code:
+        try:
+            normalized_zip = normalize_zip_code(request.zip_code)
+        except ValueError:
+            normalized_zip = None
+
+    row: pd.Series | None = None
+    if normalized_zip and not geo_reference.empty and "zip_code" in geo_reference:
+        reference = geo_reference.copy()
+        def safe_reference_zip(value: Any) -> str | None:
+            try:
+                return normalize_zip_code(value) if pd.notna(value) else None
+            except (TypeError, ValueError):
+                return None
+
+        reference["_zip"] = reference["zip_code"].map(safe_reference_zip)
+        matches = reference[reference["_zip"] == normalized_zip]
+        if not matches.empty:
+            row = matches.iloc[0]
+
+    observed = exclude_non_observed_sources(transactions)
+    support = 0
+    if normalized_zip and {"service_category", "zip_code"}.issubset(observed.columns):
+        category = pb.normalize_scope_token(request.service_category)
+
+        def safe_zip(value: Any) -> str | None:
+            try:
+                return normalize_zip_code(value)
+            except (TypeError, ValueError):
+                return None
+
+        support = int(
+            (
+                observed["service_category"].map(pb.normalize_scope_token).eq(category)
+                & observed["zip_code"].map(safe_zip).eq(normalized_zip)
+            ).sum()
+        )
+
+    county = normalize_geo_name(
+        _first_geo_value(row, ("county_name", "county"))
+    )
+    metro = normalize_florida_metro(
+        _first_geo_value(row, ("metro_area", "cbsa_name", "cbsa"))
+    )
+    state = normalize_state(_first_geo_value(row, ("state",)))
+    precision = "zip_reference" if row is not None else (
+        "zip_unresolved" if normalized_zip else "city_unresolved"
+    )
+    return GeographyDiagnostic(
+        input_location=request.location,
+        normalized_zip=normalized_zip,
+        county=county,
+        metro=metro,
+        state=state,
+        geographic_precision=precision,
+        category_zip_support=support,
+    )
+
+
+def decide_next_action(
+    *,
+    predicted_cost: float | None,
+    interval_low: float | None,
+    interval_high: float | None,
+    confidence_level: str,
+    manual_review_reasons: list[str],
+    support_count: int,
+) -> tuple[EstimateUseTier, DecisionGuidance]:
+    """Apply the interface-independent decision precedence contract.
+
+    Precedence is intentionally strict: no estimate, low/none confidence,
+    explicit review reasons, then medium-confidence planning.  An upper-bound
+    allowance is recommended only when support and interval usability both
+    clear conservative gates.
+    """
+
+    confidence = str(confidence_level).strip().lower()
+    if predicted_cost is None:
+        tier = EstimateUseTier.manual_review
+        return tier, DecisionGuidance(
+            code=tier.value,
+            title="Manual review required",
+            body="No defensible estimate is available for this request.",
+        )
+    if confidence in {"low", "none"}:
+        tier = EstimateUseTier.written_quote_required
+        return tier, DecisionGuidance(
+            code=tier.value,
+            title="Get a written quote before budgeting",
+            body=(
+                "The evidence is too limited or broad to use this range as a "
+                "committed allowance."
+            ),
+        )
+    if manual_review_reasons:
+        tier = EstimateUseTier.manual_review
+        return tier, DecisionGuidance(
+            code=tier.value,
+            title="Review this estimate before using it",
+            body="The estimate triggered one or more governed review rules.",
+        )
+
+    interval_usable = (
+        interval_low is not None
+        and interval_high is not None
+        and interval_low > 0
+        and interval_high >= interval_low
+        and interval_high / interval_low <= 25.0
+    )
+    adequately_supported = (
+        confidence in {"medium", "high"}
+        and support_count >= MIN_SUPPORT_FOR_UPPER_ALLOWANCE
+        and interval_usable
+    )
+    tier = EstimateUseTier.planning_allowance
+    if adequately_supported:
+        return tier, DecisionGuidance(
+            code=tier.value,
+            title="Use the upper end as a planning allowance",
+            body=(
+                "The evidence is adequately supported for internal planning; "
+                "replace the allowance with a written quote when scope is final."
+            ),
+            recommend_upper_allowance=True,
+        )
+    return tier, DecisionGuidance(
+        code=tier.value,
+        title="Use this range as a provisional planning allowance",
+        body=(
+            "The estimate may support early planning, but the upper end is not "
+            "strong enough to recommend as a default allowance."
+        ),
+    )
+
+
+def _job_grain_response(
+    request: EstimateRequest,
+    job_table: pd.DataFrame,
+    transactions: pd.DataFrame,
+    geo_reference: pd.DataFrame,
+    *,
+    data_snapshot_date: str,
+) -> EstimateResponse:
+    """Serve a project episode or recurring billing event, never both."""
+
+    if request.estimate_grain == EstimateGrain.project_task:
+        result = job_grain_interval(job_table, request.service_category)
+        interval = result.get("planning_range")
+        support_count = int(result.get("n_jobs", 0))
+        status = str(result.get("status", "UNDERPOWERED"))
+        confidence = str(result.get("confidence", "none"))
+        model_version = JOB_EPISODE_MODEL_VERSION
+        interval_method = "not_available_descriptive_only"
+        fallback_level = "job_episode"
+        taxonomy_level = "heuristic_job_episode"
+        reason = (
+            "Project work is estimated from derived 14-day job episodes; "
+            "the episode boundary is heuristic."
+        )
+    else:
+        result = recurring_cost_summary(job_table, request.service_category)
+        interval = result.get("billing_range")
+        support_count = int(result.get("n_billing_events", 0))
+        status = str(result.get("status", "UNDERPOWERED"))
+        confidence = str(result.get("confidence", "none"))
+        model_version = RECURRING_MODEL_VERSION
+        interval_method = "not_available_descriptive_only"
+        fallback_level = "recurring_billing_event"
+        taxonomy_level = "recurring_billing_summary"
+        reason = "Recurring services are summarized as billing events, not projects."
+
+    low = float(interval[0]) if interval else None
+    high = float(interval[1]) if interval else None
+    predicted = None
+    review_reasons: list[str] = [
+        "project/recurring route is descriptive only and has no validated predictive model"
+    ]
+    if status != "ok":
+        needed = int(result.get("needed", 0))
+        detail = f"; {needed} additional observations needed" if needed else ""
+        review_reasons.append(f"{taxonomy_level} is underpowered{detail}")
+    review_reasons.append("no predictive estimate available at the requested grain")
+
+    decision_tier, decision = decide_next_action(
+        predicted_cost=predicted,
+        interval_low=low,
+        interval_high=high,
+        confidence_level=confidence,
+        manual_review_reasons=review_reasons,
+        support_count=support_count,
+    )
+    trace = [
+        FallbackTraceStep(
+            level=fallback_level,
+            decision="descriptive_only",
+            reason="not_validated_for_prediction",
+            support_count=support_count,
+            identifier=request.service_category,
+        )
+    ]
+    warnings = [
+        "This is an internal planning estimate, not a contractor quote.",
+        reason,
+    ]
+    return EstimateResponse(
+        estimate_grain=request.estimate_grain,
+        interval_method=interval_method,
+        predicted_cost=predicted,
+        range=EstimateRange(),
+        historical_range=(
+            HistoricalRangeEvidence(
+                low=low,
+                high=high,
+                n=support_count,
+                level=fallback_level,
+            )
+            if low is not None and high is not None
+            else None
+        ),
+        scope_interpretation=_scope_interpretation(request),
+        geography_diagnostic=_geography_diagnostic(request, transactions, geo_reference),
+        confidence=Confidence(level="none", reason=reason),
+        evidence_tier=None,
+        fallback_level="manual_review_required",
+        fallback_reason="no validated predictive estimator exists at this grain",
+        estimate_basis=taxonomy_level,
+        interval_utility=_interval_diagnostic(None, None, None),
+        support=Support(
+            real_rows=support_count,
+            operator_entered=support_count,
+            vendor_class_backfill=0,
+            synthetic_rows_used_for_training=0,
+            geography_status="not_applicable",
+        ),
+        provenance=Provenance(
+            source_type_counts={"realbooks_derived_job_table": support_count},
+            baseline_taxonomy_level=taxonomy_level,
+            baseline_reason=reason,
+        ),
+        warnings=warnings,
+        manual_review=bool(review_reasons),
+        manual_review_reasons=list(dict.fromkeys(review_reasons)),
+        fallback_trace=trace,
+        estimate_use_tier=decision_tier,
+        decision_guidance=decision,
+        resolver_version="descriptive-grain-router.v2",
+        model_version=model_version,
+        calibration_version="not_applicable",
+        validation_version="not_validated_for_prediction",
+        artifact_id="not_applicable",
+        data_snapshot_date=data_snapshot_date,
+    )
+
+
 def serve_estimate(
     request: EstimateRequest,
     transactions: pd.DataFrame,
     geo_reference: pd.DataFrame,
     synthetic_scenario_priors: pd.DataFrame | None = None,
+    *,
+    job_table: pd.DataFrame | None = None,
+    positive_billing_estimator: pb.PositiveBillingEstimator | None = None,
+    data_snapshot_date: str = "unknown",
 ) -> EstimateResponse:
-    product = product_estimate(
-        request.service_category,
-        request.zip_code,
-        transactions,
-        geo_reference,
-        sub_category=request.sub_category,
-        purchase_channel=request.purchase_channel.value,
-        quantity=request.job_context.quantity,
-        unit=request.job_context.unit,
-        finish_level=request.job_context.finish_tier,
-        synthetic_scenario_priors=synthetic_scenario_priors,
-    )
+    if request.estimate_grain != EstimateGrain.individual_expense:
+        if job_table is None:
+            raise ValueError(
+                f"job_table is required for estimate_grain={request.estimate_grain.value}"
+            )
+        return _job_grain_response(
+            request,
+            job_table,
+            transactions,
+            geo_reference,
+            data_snapshot_date=data_snapshot_date,
+        )
 
-    warnings = list(product["warnings"])
+    observed = exclude_non_observed_sources(transactions)
+    estimator = positive_billing_estimator or pb.fit_positive_billing_estimator(
+        observed,
+        data_snapshot_date=data_snapshot_date,
+    )
+    prediction = estimator.predict(request.service_category, request.sub_category)
+    support = prediction.support
+    support_count = support.n_events if support else 0
+    warnings = list(prediction.warnings)
+    warnings.extend(
+        [
+            "This is an internal planning estimate, not a customer-facing quote engine.",
+            "The target is conditional on a positive billing event; occurrence and full-project cost are not predicted.",
+        ]
+    )
     if not request.zip_code:
         warnings.append(
-            "city-level resolution not supported; provide a ZIP for geographic support"
+            "City-only location is unresolved diagnostic metadata; provide a ZIP for geography evidence."
         )
-    level = _fallback_level(product)
-    if level in GEOGRAPHY_FALLBACK_LEVELS:
-        warnings.append(f"geography fallback (estimate served from the {level} tier)")
+    review_reasons: list[str] = []
+    if prediction.point_estimate is None:
+        review_reasons.append("no observed support for the controlled service category")
+    if support is not None:
+        if support.n_events < 25:
+            review_reasons.append("fewer than 25 positive billing events support this scope")
+        if support.n_properties <= 1 or support.largest_property_row_share > 0.50:
+            review_reasons.append("scope evidence is concentrated in too few properties")
+        if support.largest_observation_dollar_share > 0.50:
+            review_reasons.append("one observation contributes more than half of scope dollars")
+    interval_diagnostic = _interval_diagnostic(
+        prediction.point_estimate,
+        prediction.interval_low,
+        prediction.interval_high,
+    )
+    if interval_diagnostic.warning_status:
+        review_reasons.append(
+            "validated predictive interval is broad relative to the point estimate"
+        )
+        warnings.append(
+            f"{interval_diagnostic.warning_code}: {interval_diagnostic.explanation}"
+        )
+    if prediction.evidence_tier == pb.EvidenceTier.global_fallback:
+        review_reasons.append("global fallback used because category support is unavailable")
+    review_reasons = list(dict.fromkeys(review_reasons))
+    decision_tier, decision = decide_next_action(
+        predicted_cost=prediction.point_estimate,
+        interval_low=prediction.interval_low,
+        interval_high=prediction.interval_high,
+        confidence_level=prediction.confidence,
+        manual_review_reasons=review_reasons,
+        support_count=support_count,
+    )
+
+    historical = prediction.historical_range
+    trace = [
+        FallbackTraceStep(
+            level=prediction.fallback_level,
+            decision="accepted" if prediction.point_estimate is not None else "rejected",
+            reason=(
+                f"subcategory_weight={prediction.subcategory_weight:.4f}"
+                if prediction.fallback_level == "partially_pooled_subcategory"
+                else "governed_parent_fallback"
+            ),
+            support_count=support_count,
+            identifier=pb.normalize_scope_token(request.sub_category)
+            or pb.normalize_scope_token(request.service_category),
+        )
+    ]
 
     return EstimateResponse(
-        predicted_cost=product["estimate"]["point_estimate"],
+        estimate_grain=request.estimate_grain,
+        interval_method="fixed_tail_log_split_conformal_90pct",
+        predicted_cost=prediction.point_estimate,
         range=EstimateRange(
-            low=product["estimate"]["low"],
-            high=product["estimate"]["high"],
-            currency=product["estimate"]["currency"],
+            low=prediction.interval_low,
+            high=prediction.interval_high,
         ),
-        confidence=Confidence(**product["confidence"]),
-        fallback_level=level,
-        support=Support(**product["support"]),
+        historical_range=(
+            HistoricalRangeEvidence(
+                low=historical.low,
+                high=historical.high,
+                n=historical.n,
+                level=historical.level,
+            )
+            if historical
+            else None
+        ),
+        scope_interpretation=_scope_interpretation(request),
+        geography_diagnostic=_geography_diagnostic(request, transactions, geo_reference),
+        confidence=Confidence(
+            level=prediction.confidence,
+            reason=(
+                f"{support_count} events; calibration={prediction.calibration_level} "
+                f"(n={prediction.calibration_n})"
+            ),
+        ),
+        evidence_tier=prediction.evidence_tier,
+        fallback_level=prediction.fallback_level,
+        fallback_reason=prediction.fallback_reason,
+        estimate_basis=prediction.estimate_basis,
+        subcategory_support_n=prediction.subcategory_support_n,
+        category_support_n=prediction.category_support_n,
+        category_unique_properties=prediction.category_unique_properties,
+        pooling_weight=prediction.subcategory_weight,
+        interval_utility=interval_diagnostic,
+        support=Support(
+            real_rows=support_count,
+            operator_entered=int(
+                (_provenance_counts(observed, "source_type") or {}).get("internal_realbooks", 0)
+            ),
+            vendor_class_backfill=int(
+                (_provenance_counts(observed, "source_type") or {}).get("vendor_class_backfill", 0)
+            ),
+            synthetic_rows_used_for_training=0,
+            geography_status="diagnostic_only_zero_weight",
+            unique_properties=support.n_properties if support else 0,
+            unique_vendors=support.n_vendors if support else 0,
+            largest_property_row_share=support.largest_property_row_share if support else 1.0,
+            largest_vendor_row_share=support.largest_vendor_row_share if support else 1.0,
+            largest_observation_dollar_share=(
+                support.largest_observation_dollar_share if support else 1.0
+            ),
+            time_span_days=support.date_span_days if support else 0,
+        ),
         provenance=Provenance(
-            source_type_counts=_provenance_counts(transactions, "source_type") or {},
-            cost_role_counts=_provenance_counts(transactions, "cost_role"),
-            baseline_taxonomy_level=product.get("baseline_taxonomy_level", "service_category"),
-            baseline_reason=str(product.get("baseline_reason")),
-            selected_geo_level=(product.get("resolver") or {}).get("selected_geo_level"),
+            source_type_counts=_provenance_counts(observed, "source_type") or {},
+            cost_role_counts=_provenance_counts(observed, "cost_role"),
+            baseline_taxonomy_level=prediction.fallback_level,
+            baseline_reason="governed category/subcategory partial pooling",
+            selected_geo_level=None,
         ),
         warnings=list(dict.fromkeys(warnings)),
-        manual_review=bool(product["manual_review_recommended"])
-        or level == "manual_review_required",
+        manual_review=bool(review_reasons),
+        manual_review_reasons=review_reasons,
+        fallback_trace=trace,
+        estimate_use_tier=decision_tier,
+        decision_guidance=decision,
+        resolver_version="positive-billing-scope-resolver.v1",
+        schema_version=ESTIMATE_RESPONSE_SCHEMA_VERSION,
+        model_version=estimator.model_version,
+        calibration_version=estimator.calibration_version,
+        validation_version=estimator.validation_version,
+        artifact_id=estimator.artifact_id or estimator.to_dict()["artifact_id"],
+        data_snapshot_date=estimator.data_snapshot_date,
     )
 
 
@@ -204,14 +844,24 @@ def estimate_route(
     transactions: pd.DataFrame,
     geo_reference: pd.DataFrame,
     synthetic_scenario_priors: pd.DataFrame | None = None,
+    *,
+    job_table: pd.DataFrame | None = None,
+    positive_billing_estimator: pb.PositiveBillingEstimator | None = None,
+    data_snapshot_date: str = "unknown",
 ) -> dict[str, Any]:
     """JSON dict in -> JSON dict out. Raises pydantic.ValidationError on a
     malformed request; mounts unchanged on any HTTP framework."""
     request = EstimateRequest(**payload)
     response = serve_estimate(
-        request, transactions, geo_reference, synthetic_scenario_priors
+        request,
+        transactions,
+        geo_reference,
+        synthetic_scenario_priors,
+        job_table=job_table,
+        positive_billing_estimator=positive_billing_estimator,
+        data_snapshot_date=data_snapshot_date,
     )
-    return response.model_dump()
+    return response.model_dump(mode="json")
 
 
 # ---------------------------------------------------------------------------
@@ -226,6 +876,10 @@ def serve_and_capture(
     store: "EstimateRequestStore",
     ts_request: "datetime",
     synthetic_scenario_priors: pd.DataFrame | None = None,
+    *,
+    job_table: pd.DataFrame | None = None,
+    positive_billing_estimator: pb.PositiveBillingEstimator | None = None,
+    data_snapshot_date: str = "unknown",
 ) -> EstimateResponse:
     """Serve one estimate and append exactly one capture record.
 
@@ -237,7 +891,13 @@ def serve_and_capture(
     from realbooks_cost_model.data.estimate_requests import EstimateRequestRecord
 
     response = serve_estimate(
-        request, transactions, geo_reference, synthetic_scenario_priors
+        request,
+        transactions,
+        geo_reference,
+        synthetic_scenario_priors,
+        job_table=job_table,
+        positive_billing_estimator=positive_billing_estimator,
+        data_snapshot_date=data_snapshot_date,
     )
     record = EstimateRequestRecord(
         request_date=ts_request.date(),
@@ -249,10 +909,36 @@ def serve_and_capture(
         confidence=response.confidence.level,
         fallback_level=response.fallback_level,
         manual_review_recommended=response.manual_review,
-        output_payload=json.dumps(response.model_dump(mode="json"), sort_keys=True),
+        estimate_grain=response.estimate_grain.value,
+        service_category=request.service_category,
+        sub_category=request.sub_category,
+        quantity=request.job_context.quantity,
+        unit=request.job_context.unit,
+        room_or_system=request.job_context.room,
+        room=request.job_context.room,
+        building_system=request.job_context.building_system,
+        finish_quality_tier=request.job_context.finish_quality_tier,
+        work_action=request.job_context.work_action,
+        cost_composition=(
+            request.job_context.cost_composition.value
+            if request.job_context.cost_composition is not None
+            else None
+        ),
+        property_type=request.job_context.property_type,
+        project_id=request.job_context.project_id,
+        property_id=request.job_context.property_id,
+        model_version=response.model_version,
+        calibration_version=response.calibration_version,
+        validation_version=response.validation_version,
+        estimate_use_tier=response.estimate_use_tier.value,
         provenance=json.dumps(response.provenance.model_dump(mode="json"), sort_keys=True),
         purchase_channel=request.purchase_channel,
     )
+    # The stable request identifier belongs to the served response as well as
+    # the capture row so later invoices and receipts can enrich this exact
+    # request instead of creating a disconnected duplicate.
+    response.estimate_request_id = record.estimate_request_id
+    record.output_payload = json.dumps(response.model_dump(mode="json"), sort_keys=True)
     store.append(record)
     return response
 

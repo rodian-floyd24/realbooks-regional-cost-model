@@ -10,17 +10,8 @@ import pytest
 
 from realbooks_cost_model.evaluation import grouped_validation as gv
 from realbooks_cost_model.evaluation import stage4_lightgbm_primary as s4
-from realbooks_cost_model.features import geography_mechanisms as gm
 
 CANONICAL_PROMPT_CSV = Path("outputs/canonical_expenses/transactions.csv")
-
-# run_stage4 builds geography mechanisms, which read the gitignored OEWS
-# labor index even for synthetic input frames (CI checkout lacks it).
-pytestmark = pytest.mark.skipif(
-    not Path(gm.OEWS_INDEX_PATH).exists(),
-    reason="gitignored OEWS labor index not present (CI checkout)",
-)
-
 
 def _synthetic() -> pd.DataFrame:
     rng = np.random.RandomState(4)
@@ -87,3 +78,12 @@ def test_report_contains_no_causal_feature_claims(tmp_path):
     report = s4.write_stage4_report(res, tmp_path).read_text().lower()
     assert "causal" not in report
     assert "random-only wins do not count" in report
+
+
+def test_lightgbm_uses_subcategory_and_excludes_external_vintages() -> None:
+    frame = _synthetic()
+    frame["sub_category"] = ["a" if i % 2 else "b" for i in range(len(frame))]
+    _, categorical, numeric, excluded = s4._prepare_model_frame(frame)
+    assert categorical == [s4.s3.s1.CATEGORY_KEY, "sub_category"]
+    assert numeric == []
+    assert {"job_size", "labor_cost_index", "material_cost_index", "demand_pressure_index"} <= set(excluded)

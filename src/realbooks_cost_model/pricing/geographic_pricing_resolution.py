@@ -48,6 +48,11 @@ RESOLVER_VERSION = "1.3.0"
 PRICING_SCHEMA_VERSION = "1.2.0"
 GEO_TAXONOMY_VERSION = "1.0.0"
 SUPPORT_THRESHOLD_VERSION = "1.0.0"
+
+# ADR 0012: geography remains research/diagnostic evidence until a governed
+# challenger clears every promotion gate.  This is deliberately centralized
+# so no ZIP/county/metro branch can silently restore point-estimate influence.
+PRODUCTION_GEOGRAPHY_WEIGHT = 0.0
 def _load_data_snapshot_date() -> str | None:
     """Read `generated` from the data-snapshot manifest; None when absent.
 
@@ -90,10 +95,10 @@ def resolve_price_for_location(
 ) -> dict[str, Any]:
     """Resolve one auditable geographic pricing result for a service and ZIP.
 
-    Fallback hierarchy (ADR 0010):
+    Diagnostic resolution hierarchy (ADR 0010, amended by ADR 0012):
 
     1. Real transaction support (zip → nearest_zip → zone → county → cbsa →
-       state) — primary empirical estimator, credibility-weighted.
+       state) — support diagnostics only; production weight is exactly zero.
     2. Real service-category baseline — geography not credible, category
        median of observed transactions.
     3. Synthetic scenario prior — only when NO real support exists for the
@@ -427,9 +432,15 @@ def _resolution(
 ) -> GeographicPricingResolution:
     support_count = int(support["support_count"])
     min_support = int(config["nearest_zip"] if geo_level == "nearest_zip" else config.get(geo_level, config["zip"]))
-    weight = compute_credibility_weight(support_count, min_support, support.get("cost_cv"), support.get("recency_days"))
+    research_weight = compute_credibility_weight(
+        support_count,
+        min_support,
+        support.get("cost_cv"),
+        support.get("recency_days"),
+    )
+    weight = PRODUCTION_GEOGRAPHY_WEIGHT
     local = float(support["median_cost"])
-    final = blend_local_with_baseline(local, baseline, weight)
+    final = baseline
     zone_validation = metadata.get("zone_validation") if isinstance(metadata, dict) else None
     zone_status = (
         str(zone_validation.get("validation_status"))
@@ -458,10 +469,17 @@ def _resolution(
         "recency_days": _safe_int(support.get("recency_days")),
         "min_cost": _safe_float(support.get("min_cost")),
         "max_cost": _safe_float(support.get("max_cost")),
+        "research_credibility_weight": research_weight,
+        "production_geography_weight": PRODUCTION_GEOGRAPHY_WEIGHT,
     }
     credibility_breakdown = compute_credibility_breakdown(
         support_count, min_support, support.get("cost_cv"), support.get("recency_days")
     )
+    credibility_breakdown = {
+        **credibility_breakdown,
+        "research_credibility_weight": research_weight,
+        "final_credibility_weight": PRODUCTION_GEOGRAPHY_WEIGHT,
+    }
     return GeographicPricingResolution(
         input_zip=str(input_zip),
         normalized_zip=normalized_zip,
@@ -475,8 +493,15 @@ def _resolution(
         local_estimate=local,
         final_estimate=final,
         credibility_weight=weight,
-        confidence=_confidence(weight, support_count, geo_level),
-        warnings=list(dict.fromkeys(warnings)),
+        confidence="low",
+        warnings=list(
+            dict.fromkeys(
+                [
+                    *warnings,
+                    "Geography is diagnostic only and has zero production point-estimate weight.",
+                ]
+            )
+        ),
         metadata={
             **metadata,
             "provider_geo_ignored": True,

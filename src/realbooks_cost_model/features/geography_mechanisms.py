@@ -32,6 +32,7 @@ import numpy as np
 import pandas as pd
 
 from realbooks_cost_model.evaluation import stage1_baseline as s1
+from realbooks_cost_model.geo.normalization import normalize_florida_metro
 
 # Build-status vocabulary.
 BUILT = "built"
@@ -68,14 +69,7 @@ OEWS_DEFAULT_TRADE = "general_labor"
 
 
 def _normalize_metro(value: object) -> str | None:
-    if value is None or (isinstance(value, float) and np.isnan(value)):
-        return None
-    text = str(value).strip()
-    if not text:
-        return None
-    # K5 metros come with or without the ", FL" suffix; OEWS keys carry it.
-    base = text.split(",")[0].strip()
-    return base
+    return normalize_florida_metro(value)
 
 
 @dataclass

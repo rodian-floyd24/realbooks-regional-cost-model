@@ -36,8 +36,10 @@ def test_exact_zip_support_wins_when_credible():
 
     assert result["selected_geo_level"] == "zip"
     assert "zip" in result["assignment_method"]
-    assert result["confidence"] in {"high", "medium"}
-    assert result["final_estimate"] != result["baseline_estimate"]
+    assert result["confidence"] == "low"
+    assert result["credibility_weight"] == 0
+    assert result["final_estimate"] == result["baseline_estimate"]
+    assert result["metadata"]["support_diagnostics"]["research_credibility_weight"] > 0
 
 
 def test_sparse_zip_falls_back_to_nearest_credible_zip():
@@ -51,14 +53,15 @@ def test_sparse_zip_falls_back_to_nearest_credible_zip():
     assert any(item["geo_level"] == "nearest_zip" and item["decision"] == "accepted" for item in result["fallback_trace"])
 
 
-def test_zip_falls_back_to_county_with_credibility_weighting():
+def test_zip_falls_back_to_county_for_diagnostics_only():
     transactions = pd.DataFrame(_rows(zip_code="99999", zone="OTHER", county="12115", n=22, cost=1300) + _rows(zip_code="33101", zone="OTHER", county="99999", cbsa="99999", n=2, cost=800))
 
     result = resolve_price_for_location("flooring", "34232", transactions, _geo_reference())
 
     assert result["selected_geo_level"] == "county"
     assert result["local_estimate"] is not None
-    assert 0 < result["credibility_weight"] < 1
+    assert result["credibility_weight"] == 0
+    assert result["final_estimate"] == result["baseline_estimate"]
 
 
 def test_service_category_baseline_wins_when_geography_is_weak():

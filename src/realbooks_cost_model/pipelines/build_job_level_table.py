@@ -15,9 +15,9 @@ Grain and label rules:
   parameter. Sensitivity to it must be reported before any modeling claim
   built on this table (the summary report emits episode counts for the
   neighboring gap choices).
-- Leakage discipline follows ``reports/k5_feature_leakage_review.md``:
-  ``n_distinct_vendors`` is emitted for audit only and is listed in
-  ``AUDIT_ONLY_COLUMNS``; raw notes never enter this table.
+- Leakage discipline follows ``reports/k5_feature_leakage_review.md``. Every
+  statistic that requires the completed episode is explicitly listed in
+  ``POST_OUTCOME_DESCRIPTOR_COLUMNS`` and cannot enter a production predictor.
 - Output is derived from private processed data and therefore stays in the
   gitignored ``data/processed/`` lane.
 
@@ -38,7 +38,17 @@ EPISODE_GAP_DAYS = 14
 NEIGHBOR_GAPS = (7, 14, 30)
 
 JOB_KEY_COLUMNS = ["property_id", "service_category"]
-AUDIT_ONLY_COLUMNS = ("n_distinct_vendors",)
+POST_OUTCOME_DESCRIPTOR_COLUMNS = (
+    "job_total_amount",
+    "n_line_items",
+    "n_distinct_vendors",
+    "duration_days",
+    "median_line_amount",
+    "max_line_amount",
+    "episode_start",
+    "episode_end",
+)
+AUDIT_ONLY_COLUMNS = POST_OUTCOME_DESCRIPTOR_COLUMNS
 
 # Shared with the product contract via the data-contract module so the two
 # lanes cannot drift apart (re-exported here for backward compatibility).

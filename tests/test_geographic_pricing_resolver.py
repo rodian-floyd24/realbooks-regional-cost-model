@@ -139,8 +139,9 @@ def test_broad_fallback_confidence_is_capped_at_medium():
     )
 
     assert result["selected_geo_level"] == "state"
-    assert result["credibility_weight"] >= 0.65
-    assert result["confidence"] == "medium"
+    assert result["credibility_weight"] == 0
+    assert result["credibility_breakdown"]["research_credibility_weight"] >= 0.65
+    assert result["confidence"] == "low"
 
 
 def test_service_category_baseline_fallback_when_geography_not_credible():
@@ -195,7 +196,10 @@ def test_stale_recency_penalty_lowers_credibility_weight():
     stale = resolve_price_for_location("painting", "34232", pd.DataFrame(_rows(n=12, date="2023-01-01")), _geo_reference())
 
     assert stale["selected_geo_level"] == "zip"
-    assert stale["credibility_weight"] < fresh["credibility_weight"]
+    assert stale["credibility_weight"] == fresh["credibility_weight"] == 0
+    assert stale["credibility_breakdown"]["research_credibility_weight"] < (
+        fresh["credibility_breakdown"]["research_credibility_weight"]
+    )
 
 
 def test_provider_geo_support_is_diagnostic_only():

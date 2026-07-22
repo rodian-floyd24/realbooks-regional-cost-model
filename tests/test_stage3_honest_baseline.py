@@ -87,3 +87,19 @@ def test_real_prompt_inventory_runs_when_present():
     res = s3.run_stage3(df, s3.Stage3Config(n_random_splits=3, n_bootstrap=50))
     assert res.n_rows == 1202
     assert s3.MODE_SPATIAL_METRO in set(res.by_mode_model["mode"])
+
+
+def test_stage3_receives_canonical_subcategory_and_no_job_size() -> None:
+    frame = _synthetic()
+    frame["sub_category"] = ["a" if i % 2 else "b" for i in range(len(frame))]
+    prepared = s3.prepare_stage3_frame(frame)
+    categorical, numeric = s3._feature_columns(prepared)
+    assert categorical == [s3.s1.CATEGORY_KEY, "sub_category"]
+    assert numeric == []
+    assert "job_size" not in categorical + numeric
+
+
+def test_equivalent_metro_suffixes_collapse() -> None:
+    frame = _synthetic().iloc[:8].copy()
+    frame["metro_area"] = ["Punta Gorda", "Punta Gorda, FL"] * 4
+    assert s3.prepare_stage3_frame(frame)["_metro_key"].nunique() == 1

@@ -12,9 +12,12 @@ GroupedMedianEstimator entry points — which Stage 3 removed by mandate.)
 from __future__ import annotations
 
 from importlib.util import module_from_spec, spec_from_file_location
+import os
 from pathlib import Path
 
 import pandas as pd
+import pytest
+from streamlit.testing.v1 import AppTest
 
 # Load by file path: the repo root is not importable as a package on a CI
 # checkout (pytest pythonpath is ["src"] only).
@@ -43,7 +46,7 @@ def test_zero_bypass_estimator_callers_under_app() -> None:
 
 def test_docstring_declares_convergence_not_disclaimer() -> None:
     doc = demo.__doc__ or ""
-    assert "resolve_price_for_location" in doc
+    assert "serialized positive-billing estimator" in doc
     assert "supporting layer, not the canonical" not in doc
 
 
@@ -54,17 +57,18 @@ def test_scope_leads_geography_last_in_form() -> None:
 
 def test_interface_is_range_first_and_keeps_dynamic_scope_controls() -> None:
     text = Path("app/demo_streamlit_app.py").read_text(encoding="utf-8")
-    assert "Conservative working budget" in text
-    assert "Planning range" in text
-    assert "Likely cost" in text
-    # Widgets stay outside a form so refining the category updates immediately.
-    assert "with st.form" not in text
-    assert 'st.button("Calculate planning range"' in text
+    assert "Validated predictive interval" in text
+    assert "Historical descriptive range" in text
+    assert "Outcome recording" in text
+    assert "This is not a customer-facing quote engine" in text
+    assert '"Calculate planning range"' in text
 
 
 def test_plain_labels_and_currency_are_deterministic() -> None:
     assert demo.humanize("contractor_labor") == "Contractor Labor"
     assert demo.humanize("") == "All work in this category"
+    assert demo.outcome_source_label("") == "Select evidence type"
+    assert demo.outcome_source_label("final_paid_amount") == "Final Paid Amount"
     assert demo.currency(2485.5) == "$2,486"
     assert demo.currency(None) == "Unavailable"
 
@@ -90,23 +94,22 @@ def _run(tx: pd.DataFrame, tmp_path, **overrides):
 
 def test_case_a_well_supported_renders_range_and_no_banner(tmp_path) -> None:
     response, store = _run(_tx("34293", 40), tmp_path)
-    assert response.fallback_level == "zip"
+    assert response.fallback_level == "supported_subcategory"
     assert response.range.low is not None and response.range.low < response.range.high
-    assert not response.manual_review
+    assert response.manual_review
     assert len(store.load()) == 1  # capture wired: exactly one record
 
 
 def test_case_b_low_support_flags_review(tmp_path) -> None:
     response, _ = _run(_tx("34293", 6), tmp_path)
     assert response.manual_review
-    assert response.support.real_rows == 6
+    assert response.support.real_rows == 4
     view = demo.result_view_model(response)
     assert view["manual_review"] is True
-    assert "contractor quote" in str(view["action_body"])
-    assert 3.0 <= float(view["marker_pct"]) <= 97.0
+    assert "written quote" in str(view["action_title"]).lower()
 
 
-def test_case_c_geography_fallback_named_plainly(tmp_path) -> None:
+def test_case_c_geography_is_diagnostic_only(tmp_path) -> None:
     # repairs support lives at 34293; 34240 exists in the data (hence the
     # derived geo reference) only via another category -> county tier serves
     other = pd.DataFrame([{
@@ -116,12 +119,170 @@ def test_case_c_geography_fallback_named_plainly(tmp_path) -> None:
         "source_type": "live_transaction"}] * 3)
     tx = pd.concat([_tx("34293", 25, sub=None), other], ignore_index=True)
     response, _ = _run(tx, tmp_path, sub_category=None, location="34240")
-    assert response.fallback_level in {"nearest_zip", "zone", "county", "cbsa", "state"}
-    plain = demo.FALLBACK_LEVEL_PLAIN[response.fallback_level].lower()
-    assert "adjustment" in plain or "fallback" in plain
+    same_scope, _ = _run(tx, tmp_path, sub_category=None, location="34293",
+                         store=demo.EstimateRequestStore(tmp_path / "same.csv"))
+    assert response.predicted_cost == same_scope.predicted_cost
+    assert response.geography_diagnostic.production_weight == 0
+    assert response.geography_diagnostic.promotion_status == "not_promoted"
 
 
 def test_geo_reference_derived_from_data_only() -> None:
     ref = demo.build_geo_reference(_tx("34293", 5))
     assert list(ref["zip_code"]) == ["34293"]  # no grid expansion (G2)
     assert set(ref.columns) == {"zip_code", "county_name", "cbsa_name", "state"}
+
+
+def test_initial_grain_routes_available_categories() -> None:
+    transactions = demo.load_transactions()
+    job_table = demo.load_job_table()
+    assert transactions is not None and job_table is not None
+    individual = demo.categories_for_grain(
+        transactions, job_table, demo.EstimateGrain.individual_expense
+    )
+    project = demo.categories_for_grain(
+        transactions, job_table, demo.EstimateGrain.project_task
+    )
+    recurring = demo.categories_for_grain(
+        transactions, job_table, demo.EstimateGrain.recurring_service
+    )
+    assert "contractor_labor" in individual and "utilities" not in individual
+    assert "contractor_labor" in project and "utilities" not in project
+    assert "utilities" in recurring and "contractor_labor" not in recurring
+
+
+def _canonical_demo_response(tmp_path, *, sub_category: str, location: str):
+    from realbooks_cost_model.data.estimate_requests import EstimateRequestStore
+
+    transactions = demo.load_transactions()
+    job_table = demo.load_job_table()
+    assert transactions is not None and job_table is not None
+    return demo.run_estimate(
+        transactions,
+        estimate_grain="individual_expense",
+        service_category="contractor_labor",
+        sub_category=sub_category,
+        room_or_job_type=None,
+        finish_tier=None,
+        quantity=None,
+        purchase_channel="unknown",
+        location=location,
+        job_table=job_table,
+        data_snapshot_date="2026-07-14",
+        store=EstimateRequestStore(tmp_path / f"{sub_category}.csv"),
+    )
+
+
+def test_general_contractor_demo_scenario_is_frozen(tmp_path) -> None:
+    response = _canonical_demo_response(
+        tmp_path, sub_category="general_contractor", location="34293"
+    )
+    assert response.support.real_rows == 106
+    assert response.confidence.level == "low"
+    assert response.predicted_cost == pytest.approx(1594.2075, rel=1e-5)
+    assert response.range.low == pytest.approx(153.71, rel=2e-4)
+    assert response.range.high == pytest.approx(9098.01, rel=2e-4)
+    assert response.historical_range is not None
+    assert response.historical_range.low == pytest.approx(526.725)
+    assert "scope evidence is concentrated" in response.manual_review_reasons[0]
+    assert not response.decision_guidance.recommend_upper_allowance
+
+
+def test_handyman_demo_scenario_is_frozen(tmp_path) -> None:
+    response = _canonical_demo_response(
+        tmp_path, sub_category="handyman", location="34231"
+    )
+    assert response.support.real_rows == 23
+    assert response.confidence.level == "low"
+    assert response.predicted_cost == pytest.approx(519.8182, rel=1e-5)
+    assert response.range.low == pytest.approx(50.12, rel=2e-4)
+    assert response.range.high == pytest.approx(2966.55, rel=2e-4)
+    assert response.historical_range is not None
+    assert response.historical_range.low == pytest.approx(51.779, rel=1e-5)
+    assert "fewer than 25 positive billing events" in response.manual_review_reasons[0]
+    assert response.estimate_use_tier.value == "written_quote_required"
+    assert response.fallback_trace[-1].level == "partially_pooled_subcategory"
+    assert response.fallback_trace[-1].decision == "accepted"
+
+
+def _rendered_text(app_test: AppTest) -> str:
+    values = []
+    for collection in (
+        app_test.markdown,
+        app_test.caption,
+        app_test.warning,
+        app_test.info,
+        app_test.code,
+    ):
+        values.extend(str(element.value) for element in collection)
+    return "\n".join(values)
+
+
+def _drive_line_item_scenario(
+    tmp_path,
+    monkeypatch,
+    *,
+    sub_category_label: str,
+    location: str,
+) -> AppTest:
+    store_path = tmp_path / f"apptest-{sub_category_label}.csv"
+    monkeypatch.setenv("REALBOOKS_ESTIMATE_REQUEST_STORE", str(store_path))
+    app_test = AppTest.from_file(str(_APP_PATH), default_timeout=30).run()
+    assert not app_test.exception
+    app_test.selectbox(key="sub_category").select(sub_category_label).run()
+    app_test.text_input(key="location").input(location).run()
+    app_test.button(key="calculate_estimate").click().run()
+    assert not app_test.exception
+    return app_test
+
+
+def test_apptest_general_contractor_range_guidance_and_outcome_update(
+    tmp_path, monkeypatch
+) -> None:
+    app_test = _drive_line_item_scenario(
+        tmp_path,
+        monkeypatch,
+        sub_category_label="General Contractor",
+        location="34293",
+    )
+    rendered = _rendered_text(app_test)
+    assert "Validated predictive interval" in rendered
+    assert "$154 – $9,098" in rendered
+    assert "$527 – $3,360" in rendered
+    assert "Support: 106" in rendered
+    assert "production weight: 0.0" in rendered
+    assert "Get a written quote before budgeting" in rendered
+    assert "Outcome recording" in rendered
+    assert app_test.number_input(key="actual_amount").label == "Documented outcome amount"
+
+    app_test.number_input(key="actual_amount").set_value(2000.0)
+    app_test.selectbox(key="outcome_status").select("completed")
+    app_test.selectbox(key="actual_source").select("receipt")
+    app_test.button(key="save_outcome").click().run()
+    assert [message.value for message in app_test.success] == [
+        "Outcome saved to the original estimate request."
+    ]
+    store_path = Path(os.environ["REALBOOKS_ESTIMATE_REQUEST_STORE"])
+    captured = pd.read_csv(store_path)
+    assert len(captured) == 1
+    assert captured.loc[0, "actual_invoice_amount"] == 2000.0
+    assert captured.loc[0, "actual_source"] == "receipt"
+
+
+def test_apptest_handyman_surfaces_review_fallback_and_quote_guidance(
+    tmp_path, monkeypatch
+) -> None:
+    app_test = _drive_line_item_scenario(
+        tmp_path,
+        monkeypatch,
+        sub_category_label="Handyman",
+        location="34231",
+    )
+    rendered = _rendered_text(app_test)
+    assert "$50 – $2,967" in rendered
+    assert "$52 – $7,062" in rendered
+    assert "Manual-review reasons: fewer than 25 positive billing events" in rendered
+    assert "Partially Pooled Subcategory (handyman)" in rendered
+    assert "Geography diagnostic — not a pricing input" in rendered
+    assert "Get a written quote before budgeting" in rendered
+    assert "Outcome recording" in rendered
+    assert app_test.button(key="save_outcome").label == "Save outcome to this request"

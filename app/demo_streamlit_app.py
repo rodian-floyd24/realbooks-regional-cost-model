@@ -1,213 +1,198 @@
-"""RealBooks rehab planning interface — converged onto the canonical path.
+"""RealBooks internal planning demo, converged on the canonical service path.
 
-Stage 3 of the estimate-workflow shipping loop. Every number on this page
-originates from the Stage-2 service contract
-(``serving.serve_and_capture`` → ``pricing.resolve_price_for_location``);
-there is no second estimation path and no ``modeling``/``models`` estimator
-import anywhere under ``app/``. Each submitted request is captured as
-exactly one validated log record (Stage 4).
+Every displayed estimate flows through ``serving.serve_and_capture``. The
+individual-expense route uses one serialized positive-billing estimator and
+its paired calibrator. Project and recurring selections expose descriptive
+episode summaries only. This is an internal decision-support prototype, not
+a customer-facing quote engine.
 
-Design guard (scope → property context → geography): the form leads with
-the job's scope; location comes last and the result panel names geography
-as an adjustment/fallback, never the primary driver. The interval is the
-product — the point estimate never renders without its range.
-
-Run:  streamlit run app/demo_streamlit_app.py
+Run: ``streamlit run app/demo_streamlit_app.py``
 """
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+import json
+import os
+import sys
+from datetime import date, datetime, timezone
 from html import escape
 from pathlib import Path
-import sys
 
 import pandas as pd
 
+# pandas 3 defaults inferred text columns to pyarrow strings. Re-reading the
+# demo CSV on Streamlit's AppTest worker thread can crash inside pyarrow, so
+# this process deliberately uses Python object strings for the local CSV demo.
+pd.options.future.infer_string = False
+pd.options.mode.string_storage = "python"
+
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 SRC_ROOT = PROJECT_ROOT / "src"
-for p in (str(PROJECT_ROOT), str(SRC_ROOT)):
-    if p not in sys.path:
-        sys.path.insert(0, p)
+for path_entry in (str(PROJECT_ROOT), str(SRC_ROOT)):
+    if path_entry not in sys.path:
+        sys.path.insert(0, path_entry)
 
 from pydantic import ValidationError  # noqa: E402
 
-from realbooks_cost_model.data.estimate_requests import EstimateRequestStore  # noqa: E402
-from realbooks_cost_model.data.transaction_schema import PurchaseChannel  # noqa: E402
+from realbooks_cost_model.data.estimate_requests import (  # noqa: E402
+    ActualSource,
+    DecisionStatus,
+    EstimateOutcomeUpdate,
+    EstimateRequestStore,
+    OutcomeAmountType,
+    OutcomeStatus,
+)
+from realbooks_cost_model.data.transaction_schema import (  # noqa: E402
+    PurchaseChannel,
+    VALID_FINISH_LEVELS,
+    VALID_REPAIR_OR_REPLACE,
+    VALID_SCOPE_UNITS,
+)
+from realbooks_cost_model.pricing.product_contract import (  # noqa: E402
+    RECURRING_SERVICE_CATEGORIES,
+)
+from realbooks_cost_model.pricing import positive_billing_estimator as pb  # noqa: E402
+from realbooks_cost_model.pricing.geographic_support import (  # noqa: E402
+    exclude_non_observed_sources,
+)
 from realbooks_cost_model.serving.estimate_service import (  # noqa: E402
+    EstimateGrain,
     EstimateRequest,
     EstimateResponse,
+    CostComposition,
     JobContext,
     serve_and_capture,
 )
 
-# The reconciled canonical store is preferred; cleaned K5 frames remain safe
-# local fallbacks for a checkout that has not run receipt promotion yet.
 DATA_CANDIDATES = (
     PROJECT_ROOT / "outputs/canonical_expenses/transactions.csv",
     PROJECT_ROOT / "data/processed/k5_2023_with_purchase_channel.csv",
     PROJECT_ROOT / "data/processed/k5_2023_historical_transactions_cleaned.csv",
 )
+JOB_TABLE_PATH = PROJECT_ROOT / "data/processed/job_level_modeling_table.csv"
+DATA_SNAPSHOT_PATH = PROJECT_ROOT / "data/data_snapshot.json"
+MODEL_METRICS_PATH = PROJECT_ROOT / "outputs/reports/positive_billing_model_metrics.csv"
+INTERVAL_BACKTEST_PATH = PROJECT_ROOT / "outputs/reports/positive_billing_interval_metrics.csv"
+ESTIMATOR_ARTIFACT_PATH = PROJECT_ROOT / "artifacts/positive_billing_estimator.json"
+DEFAULT_CAPTURE_PATH = PROJECT_ROOT / "outputs/estimate_requests/estimate_requests.csv"
+
 DATA_SETUP_HINT = (
-    "No reconciled transaction data was found. Run the repository's canonical "
-    "expense or K5 preparation workflow, then refresh this page."
+    "Required reconciled transaction and job-level data were not found. Run "
+    "the repository preparation workflows, then refresh this page."
 )
 
+GRAIN_LABELS = {
+    EstimateGrain.individual_expense.value: "Individual expense",
+    EstimateGrain.project_task.value: "Project or task",
+    EstimateGrain.recurring_service.value: "Recurring service",
+}
 PURCHASE_CHANNEL_OPTIONS = {
+    "Not sure": PurchaseChannel.unknown.value,
     "Contractor or service provider": PurchaseChannel.contracted_service.value,
     "Materials purchased directly": PurchaseChannel.retail_materials.value,
-    "Not sure": PurchaseChannel.unknown.value,
 }
-
 CONFIDENCE_PLAIN = {
-    "high": ("Stronger evidence", "The estimate is backed by a well-supported comparison set."),
-    "medium": ("Useful for planning", "Use the range for budgeting and confirm it with bids."),
-    "low": ("Early planning only", "The evidence is limited or broad, so get a quote before deciding."),
-    "none": ("Insufficient evidence", "There is not enough comparable data to rely on this estimate."),
+    "high": ("Stronger evidence", "The comparison set is well supported."),
+    "medium": ("Useful for planning", "Use the range as an allowance, then confirm it."),
+    "low": ("Early planning only", "The evidence is limited or broad; get a written quote."),
+    "none": ("Insufficient evidence", "There is not enough comparable data for an estimate."),
+}
+FALLBACK_LEVEL_PLAIN = {
+    "zip": "ZIP-level evidence was accepted.",
+    "nearest_zip": "A nearby ZIP fallback supplied the evidence.",
+    "zone": "A provisional zone fallback supplied the evidence.",
+    "county": "County-level fallback evidence was used.",
+    "cbsa": "Metro-level fallback evidence was used.",
+    "state": "State-level fallback evidence was used.",
+    "refined_service_category": "The refined service-category baseline was used.",
+    "service_category": "The broad service-category baseline was used.",
+    "partially_pooled_subcategory": "Subcategory evidence was shrunk toward its service-category parent.",
+    "service_category_baseline": "The broad service-category baseline was used.",
+    "job_episode": "Derived project episodes supplied the evidence.",
+    "recurring_billing_event": "Recurring billing events supplied the evidence.",
+    "synthetic_scenario_prior": "A planning prior was used; it is not observed transaction evidence.",
+    "manual_review_required": "No defensible automated estimate was available.",
 }
 
 APP_CSS = """
 <style>
-    :root {
-        --rb-ink: #17332d;
-        --rb-muted: #61716c;
-        --rb-line: #dce5e1;
-        --rb-paper: #ffffff;
-        --rb-soft: #f3f7f5;
-        --rb-mint: #d9f0e4;
-        --rb-green: #1f6b52;
-        --rb-coral: #d96b4b;
-        --rb-gold: #b7791f;
-    }
-    .stApp { background: #f7faf8; color: var(--rb-ink); }
-    .block-container { max-width: 1040px; padding-top: 2.25rem; padding-bottom: 4rem; }
-    header[data-testid="stHeader"] { background: transparent; }
-    [data-testid="stToolbar"], #MainMenu, footer { visibility: hidden; }
-    h1, h2, h3, p, label, [data-testid="stMarkdownContainer"] { color: var(--rb-ink); }
-    .rb-hero { padding: 1.2rem 0 1.5rem; }
-    .rb-eyebrow {
-        color: var(--rb-green); font-size: .78rem; font-weight: 750;
-        letter-spacing: .12em; text-transform: uppercase; margin-bottom: .65rem;
-    }
-    .rb-hero h1 {
-        font-size: clamp(2.25rem, 5vw, 4rem); line-height: 1.01;
-        letter-spacing: -.055em; margin: 0; max-width: 760px;
-    }
-    .rb-hero p {
-        color: var(--rb-muted); font-size: 1.08rem; line-height: 1.65;
-        max-width: 680px; margin: 1rem 0 0;
-    }
-    [data-testid="stVerticalBlockBorderWrapper"] {
-        background: var(--rb-paper); border-color: var(--rb-line) !important;
-        border-radius: 20px; box-shadow: 0 10px 35px rgba(23, 51, 45, .05);
-    }
-    .rb-step {
-        display: flex; gap: .75rem; align-items: flex-start;
-        padding: .15rem 0 .5rem;
-    }
-    .rb-step-number {
-        width: 1.75rem; height: 1.75rem; border-radius: 999px;
-        display: grid; place-items: center; flex: 0 0 auto;
-        color: var(--rb-green); background: var(--rb-mint); font-weight: 800;
-        font-size: .82rem;
-    }
-    .rb-step-copy strong { display: block; font-size: 1rem; }
-    .rb-step-copy span { color: var(--rb-muted); font-size: .88rem; }
-    div[data-testid="stButton"] button[kind="primary"] {
-        min-height: 3.15rem; border-radius: 12px; border: 0;
-        background: var(--rb-green); font-weight: 750; letter-spacing: .01em;
-    }
-    div[data-testid="stButton"] button[kind="primary"]:hover { background: #18533f; }
-    .rb-result {
-        background: var(--rb-ink); color: #fff; border-radius: 22px;
-        padding: clamp(1.4rem, 4vw, 2.25rem); margin-top: .25rem;
-        box-shadow: 0 18px 50px rgba(23, 51, 45, .16);
-    }
-    .rb-result * { color: #fff; }
-    .rb-result-kicker {
-        color: #b8d2c8; font-size: .76rem; font-weight: 800;
-        letter-spacing: .12em; text-transform: uppercase;
-    }
-    .rb-budget {
-        font-size: clamp(2.6rem, 8vw, 4.7rem); line-height: 1;
-        letter-spacing: -.055em; font-weight: 780; margin: .6rem 0 .2rem;
-    }
-    .rb-budget-label { color: #d7e6e0; font-size: 1rem; }
-    .rb-result-grid {
-        display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
-        gap: 1rem; margin-top: 1.8rem;
-    }
-    .rb-result-stat {
-        border-top: 1px solid rgba(255,255,255,.18); padding-top: .9rem;
-    }
-    .rb-result-stat span { display: block; color: #b8d2c8; font-size: .78rem; }
-    .rb-result-stat strong { display: block; font-size: 1.22rem; margin-top: .2rem; }
-    .rb-range { margin-top: 1.6rem; }
-    .rb-range-track {
-        height: .55rem; background: rgba(255,255,255,.15); border-radius: 999px;
-        position: relative; margin: .65rem .2rem .45rem;
-    }
-    .rb-range-track::before {
-        content: ""; position: absolute; inset: 0; border-radius: inherit;
-        background: linear-gradient(90deg, #8bd3b0, #f0c96e);
-    }
-    .rb-range-marker {
-        position: absolute; top: 50%; width: 1rem; height: 1rem;
-        transform: translate(-50%, -50%); border: 3px solid #fff;
-        border-radius: 999px; background: var(--rb-coral); box-shadow: 0 2px 8px rgba(0,0,0,.25);
-    }
-    .rb-range-labels { display: flex; justify-content: space-between; color: #d7e6e0; font-size: .8rem; }
-    .rb-callout {
-        border-radius: 15px; padding: 1rem 1.1rem; margin: 1rem 0;
-        border: 1px solid var(--rb-line); background: var(--rb-paper);
-    }
-    .rb-callout strong { display: block; margin-bottom: .2rem; }
-    .rb-callout p { color: var(--rb-muted); margin: 0; line-height: 1.5; }
-    .rb-review { border-left: 5px solid var(--rb-coral); }
-    .rb-ready { border-left: 5px solid var(--rb-green); }
-    .rb-caption { color: var(--rb-muted); font-size: .82rem; line-height: 1.55; }
-    @media (max-width: 700px) {
-        .block-container { padding-top: 1rem; }
-        .rb-result-grid { grid-template-columns: 1fr; }
-        .rb-hero h1 { font-size: 2.45rem; }
-    }
+    :root { --ink:#17332d; --muted:#61716c; --line:#dce5e1; --green:#1f6b52; }
+    .stApp { background:#f7faf8; color:var(--ink); }
+    .block-container { max-width:980px; padding-top:2rem; padding-bottom:4rem; }
+    header[data-testid="stHeader"] { background:transparent; }
+    #MainMenu, footer { visibility:hidden; }
+    .rb-hero { padding:.5rem 0 1.3rem; }
+    .rb-hero small { color:var(--green); font-weight:800; letter-spacing:.1em; text-transform:uppercase; }
+    .rb-hero h1 { font-size:clamp(2.2rem,6vw,3.8rem); line-height:1.02; letter-spacing:-.05em; margin:.55rem 0; }
+    .rb-hero p, .rb-muted { color:var(--muted); line-height:1.55; }
+    [data-testid="stVerticalBlockBorderWrapper"] { background:white; border-color:var(--line)!important; border-radius:18px; }
+    .rb-range-card { background:var(--ink); color:white; border-radius:20px; padding:1.6rem 1.8rem; }
+    .rb-range-card * { color:white; }
+    .rb-range-card small { color:#b8d2c8; font-weight:750; text-transform:uppercase; letter-spacing:.08em; }
+    .rb-range-card h2 { font-size:clamp(2.3rem,7vw,4rem); margin:.5rem 0 .2rem; }
+    .rb-range-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:1rem; margin-top:1.2rem; }
+    .rb-range-grid div { border-top:1px solid rgba(255,255,255,.2); padding-top:.7rem; }
+    .rb-callout { padding:1rem 1.1rem; border-left:5px solid var(--green); background:#eef7f2; border-radius:10px; }
+    .rb-callout h4, .rb-callout p { margin:.1rem 0; }
+    @media (max-width:600px) { .rb-range-grid { grid-template-columns:1fr; } }
 </style>
 """
-
-FALLBACK_LEVEL_PLAIN = {
-    "zip": "Estimate is grounded in transactions from this exact ZIP.",
-    "nearest_zip": "Geography adjustment: no support at this ZIP; a nearby credible ZIP was used.",
-    "zone": "Geography adjustment: served from a provisional zone (experimental, not validated).",
-    "county": "Geography adjustment: served from county-level support (regional fallback).",
-    "cbsa": "Geography adjustment: served from metro-level support (regional fallback).",
-    "state": "Geography adjustment: served from state-level support (broad fallback).",
-    "refined_service_category": "Served from the refined job-category baseline (no geographic differentiation).",
-    "service_category": "Served from the broad category baseline (no geographic differentiation).",
-    "service_category_baseline": "Served from the broad category baseline (no geographic differentiation).",
-    "synthetic_scenario_prior": "Planning prior only — no real observations back this number.",
-    "manual_review_required": "No defensible estimate — manual review required.",
-}
 
 
 def load_transactions() -> pd.DataFrame | None:
     for path in DATA_CANDIDATES:
         if path.exists():
             try:
-                return pd.read_csv(path, dtype={"zip_code": "string"})
+                # Object strings avoid a pyarrow string-allocation crash seen
+                # when Streamlit AppTest reloads CSVs on a worker thread.
+                return pd.read_csv(path, dtype={"zip_code": "object"})
             except (OSError, ValueError):
                 continue
     return None
 
 
-def build_geo_reference(transactions: pd.DataFrame) -> pd.DataFrame:
-    """Reference derived from the observed data itself — no invented
-    geography, no ZIP-grid expansion (G2).
+def load_job_table() -> pd.DataFrame | None:
+    if not JOB_TABLE_PATH.exists():
+        return None
+    try:
+        return pd.read_csv(JOB_TABLE_PATH, dtype={"zip_code": "object"})
+    except (OSError, ValueError):
+        return None
 
-    Column names follow the resolver's support keys (``county_name``,
-    ``state``). No CBSA *code* exists in the cleaned data, so the cbsa tier
-    is honestly skipped rather than fed a name in a code field; the metro
-    name rides along as context only.
-    """
+
+def load_data_snapshot_date() -> str:
+    try:
+        payload = json.loads(DATA_SNAPSHOT_PATH.read_text(encoding="utf-8"))
+        return str(payload["generated"])
+    except (OSError, ValueError, KeyError, TypeError):
+        return "unknown"
+
+
+def load_positive_billing_estimator(
+    transactions: pd.DataFrame,
+    *,
+    data_snapshot_date: str,
+) -> pb.PositiveBillingEstimator:
+    """Load the reproducible offline artifact, fitting only as a safe fallback."""
+
+    if ESTIMATOR_ARTIFACT_PATH.exists():
+        return pb.load_estimator(ESTIMATOR_ARTIFACT_PATH)
+    return pb.fit_positive_billing_estimator(
+        exclude_non_observed_sources(transactions),
+        data_snapshot_date=data_snapshot_date,
+    )
+
+
+def capture_store_path() -> Path:
+    """Allow isolated test/demo stores without changing application code."""
+
+    configured = os.environ.get("REALBOOKS_ESTIMATE_REQUEST_STORE")
+    return Path(configured) if configured else DEFAULT_CAPTURE_PATH
+
+
+def build_geo_reference(transactions: pd.DataFrame) -> pd.DataFrame:
+    """Build support geography only from observed rows; never invent ZIPs."""
+
     cols = {
         "zip_code": transactions["zip_code"].astype(str),
         "county_name": transactions.get("county"),
@@ -222,6 +207,22 @@ def build_geo_reference(transactions: pd.DataFrame) -> pd.DataFrame:
     )
 
 
+def humanize(value: str | None) -> str:
+    if value is None or not str(value).strip():
+        return "All work in this category"
+    return str(value).strip().replace("_", " ").title()
+
+
+def outcome_source_label(value: str) -> str:
+    """Render a provenance prompt without reusing the blank-scope label."""
+
+    return "Select evidence type" if not value else humanize(value)
+
+
+def currency(value: float | None) -> str:
+    return "Unavailable" if value is None else f"${value:,.0f}"
+
+
 def sub_categories_for(transactions: pd.DataFrame, category: str) -> list[str]:
     rows = transactions[transactions["service_category"].astype(str) == category]
     subs = rows.get("sub_category")
@@ -230,130 +231,70 @@ def sub_categories_for(transactions: pd.DataFrame, category: str) -> list[str]:
     return sorted(subs.dropna().astype(str).unique())
 
 
-def humanize(value: str | None) -> str:
-    """Turn controlled snake-case values into concise interface labels."""
-    if value is None or not str(value).strip():
-        return "All work in this category"
-    return str(value).strip().replace("_", " ").title()
+def categories_for_grain(
+    transactions: pd.DataFrame,
+    job_table: pd.DataFrame,
+    grain: EstimateGrain,
+) -> list[str]:
+    """Return only categories that the selected estimator can consume."""
+
+    if grain == EstimateGrain.individual_expense:
+        categories = set(transactions["service_category"].dropna().astype(str))
+        return sorted(categories - set(RECURRING_SERVICE_CATEGORIES))
+    job_type = (
+        "project_episode"
+        if grain == EstimateGrain.project_task
+        else "recurring_service_stream"
+    )
+    rows = job_table[job_table["job_type"].astype(str) == job_type]
+    return sorted(rows["service_category"].dropna().astype(str).unique())
 
 
 def result_view_model(response: EstimateResponse) -> dict[str, object]:
-    """Convert the serving contract into simple, deterministic display copy."""
-    low = response.range.low
-    high = response.range.high
-    point = response.predicted_cost
-    if low is not None and high is not None and point is not None and high > low:
-        marker = max(3.0, min(97.0, 100.0 * (point - low) / (high - low)))
-    else:
-        marker = 50.0
+    """Deterministic display projection with no duplicated decision policy."""
+
     confidence_title, confidence_body = CONFIDENCE_PLAIN.get(
         response.confidence.level,
         (humanize(response.confidence.level), response.confidence.reason),
     )
-    if response.manual_review:
-        action_title = "Confirm this scope before committing funds"
-        action_body = (
-            "Comparable evidence is limited or the range needs human review. "
-            "Use this only as an early allowance and get a contractor quote."
-        )
-    else:
-        action_title = "Use the upper end as the working allowance"
-        action_body = (
-            "Carry the top of the range in the rehab budget, then replace it "
-            "with a written quote when the scope is finalized."
-        )
     return {
-        "low": low,
-        "high": high,
-        "point": point,
-        "marker_pct": marker,
+        "low": response.range.low,
+        "high": response.range.high,
+        "point": response.predicted_cost,
         "confidence_title": confidence_title,
         "confidence_body": confidence_body,
-        "action_title": action_title,
-        "action_body": action_body,
+        "action_title": response.decision_guidance.title,
+        "action_body": response.decision_guidance.body,
         "manual_review": response.manual_review,
     }
 
 
-def currency(value: float | None) -> str:
-    """Format an estimate for people, without displaying false cents."""
-    return "Unavailable" if value is None else f"${value:,.0f}"
+def validation_findings() -> dict[str, str]:
+    """Read held-out evidence instead of hard-coding product claims."""
 
-
-def _step(number: int, title: str, helper: str) -> str:
-    return (
-        '<div class="rb-step">'
-        f'<div class="rb-step-number">{number}</div>'
-        '<div class="rb-step-copy">'
-        f'<strong>{escape(title)}</strong><span>{escape(helper)}</span>'
-        "</div></div>"
-    )
-
-
-def _render_result(st: object, response: EstimateResponse, scope_label: str, location: str) -> None:
-    """Render a result with range-first hierarchy and decision guidance."""
-    view = result_view_model(response)
-    st.markdown("## Your planning range")
-    st.caption(f"{scope_label} · property ZIP {location}")
-    st.markdown(
-        f"""
-        <section class="rb-result" aria-label="Rehab estimate result">
-            <div class="rb-result-kicker">Conservative working budget</div>
-            <div class="rb-budget">{currency(view['high'])}</div>
-            <div class="rb-budget-label">Plan up to this amount until you have a written quote.</div>
-            <div class="rb-result-grid">
-                <div class="rb-result-stat">
-                    <span>Likely cost</span><strong>{currency(view['point'])}</strong>
-                </div>
-                <div class="rb-result-stat">
-                    <span>Planning range</span>
-                    <strong>{currency(view['low'])} – {currency(view['high'])}</strong>
-                </div>
-            </div>
-            <div class="rb-range">
-                <div class="rb-range-track">
-                    <div class="rb-range-marker" style="left:{float(view['marker_pct']):.1f}%"></div>
-                </div>
-                <div class="rb-range-labels">
-                    <span>{currency(view['low'])}</span><span>{currency(view['high'])}</span>
-                </div>
-            </div>
-        </section>
-        """,
-        unsafe_allow_html=True,
-    )
-
-    callout_class = "rb-review" if view["manual_review"] else "rb-ready"
-    st.markdown(
-        f"""
-        <div class="rb-callout {callout_class}">
-            <strong>{escape(str(view['action_title']))}</strong>
-            <p>{escape(str(view['action_body']))}</p>
-        </div>
-        """,
-        unsafe_allow_html=True,
-    )
-
-    evidence, method = st.columns(2)
-    with evidence:
-        st.markdown("#### Evidence quality")
-        st.markdown(f"**{view['confidence_title']}**")
-        st.caption(str(view["confidence_body"]))
-        st.caption(f"Based on {response.support.real_rows:,} comparable observed cost rows.")
-    with method:
-        st.markdown("#### Estimate basis")
-        st.markdown(FALLBACK_LEVEL_PLAIN.get(response.fallback_level, humanize(response.fallback_level)))
-        st.caption("Scope is the primary signal. Location is used only through the governed fallback path.")
-
-    with st.expander("Important limits and calculation details"):
-        st.markdown(
-            "This is a planning estimate, not a contractor quote. The range is the "
-            "decision aid; the likely-cost figure should not be used by itself."
-        )
-        st.markdown(f"**Model confidence:** {humanize(response.confidence.level)}")
-        st.markdown(f"**Why:** {response.confidence.reason}")
-        for warning in response.warnings:
-            st.markdown(f"- {warning}")
+    improvement = "unavailable"
+    coverage = "unavailable"
+    try:
+        metrics = pd.read_csv(MODEL_METRICS_PATH)
+        selected = metrics[metrics["model_name"].isin(
+            ["service_category_median", "partial_pool_subcategory"]
+        )]
+        pivot = selected.pivot(
+            index="split", columns="model_name", values="mae"
+        ).dropna()
+        gains = 100.0 * (
+            pivot["service_category_median"] - pivot["partial_pool_subcategory"]
+        ) / pivot["service_category_median"]
+        improvement = f"{gains.mean():.2f}%"
+    except (OSError, ValueError, KeyError, ZeroDivisionError):
+        pass
+    try:
+        intervals = pd.read_csv(INTERVAL_BACKTEST_PATH)
+        overall = intervals[intervals["segment"] == "__overall__"]["coverage"]
+        coverage = f"{100 * overall.min():.1f}%–{100 * overall.max():.1f}%"
+    except (OSError, ValueError, KeyError):
+        pass
+    return {"subcategory_mae_improvement": improvement, "overall_coverage": coverage}
 
 
 def run_estimate(
@@ -366,17 +307,41 @@ def run_estimate(
     quantity: float | None,
     purchase_channel: str,
     location: str,
+    estimate_grain: EstimateGrain | str = EstimateGrain.individual_expense,
+    unit: str | None = None,
+    property_type: str | None = None,
+    job_table: pd.DataFrame | None = None,
+    data_snapshot_date: str = "unknown",
     store: EstimateRequestStore | None = None,
+    positive_billing_estimator: pb.PositiveBillingEstimator | None = None,
+    room: str | None = None,
+    building_system: str | None = None,
+    finish_quality_tier: str | None = None,
+    work_action: str | None = None,
+    cost_composition: str | None = None,
+    project_id: str | None = None,
+    property_id: str | None = None,
 ) -> EstimateResponse:
-    """The demo's single estimation entry point: Stage-2 contract only."""
+    """The interface's single estimation entry point."""
+
     request = EstimateRequest(
         location=location,
+        estimate_grain=EstimateGrain(estimate_grain),
         service_category=service_category,
         sub_category=sub_category,
         job_context=JobContext(
             room_or_job_type=room_or_job_type,
             finish_tier=finish_tier,
             quantity=quantity,
+            unit=unit,
+            property_type=property_type,
+            room=room or room_or_job_type,
+            building_system=building_system,
+            finish_quality_tier=finish_quality_tier or finish_tier,
+            work_action=work_action,
+            cost_composition=cost_composition,
+            project_id=project_id,
+            property_id=property_id,
         ),
         purchase_channel=PurchaseChannel(purchase_channel),
     )
@@ -384,16 +349,388 @@ def run_estimate(
         request,
         transactions,
         build_geo_reference(transactions),
-        store=store or EstimateRequestStore(),
+        store=store or EstimateRequestStore(capture_store_path()),
         ts_request=datetime.now(timezone.utc),
+        job_table=job_table,
+        positive_billing_estimator=positive_billing_estimator,
+        data_snapshot_date=data_snapshot_date,
     )
 
 
-def main() -> None:  # pragma: no cover — Streamlit shell over tested helpers
+def record_outcome(
+    response: EstimateResponse,
+    *,
+    actual_invoice_amount: float | None = None,
+    actual_source: ActualSource | str | None = None,
+    estimate_request_id: str | None = None,
+    actual_amount_type: OutcomeAmountType | str | None = None,
+    outcome_status: OutcomeStatus | str = OutcomeStatus.completed,
+    decision_status: DecisionStatus | str = DecisionStatus.unknown,
+    receipt_link: str | None = None,
+    project_id: str | None = None,
+    property_id: str | None = None,
+    final_outcome_date: date | None = None,
+    linked_transaction_id: str | None = None,
+    linked_job_id: str | None = None,
+    quantity: float | None = None,
+    unit: str | None = None,
+    room: str | None = None,
+    building_system: str | None = None,
+    finish_quality_tier: str | None = None,
+    work_action: str | None = None,
+    cost_composition: str | None = None,
+    correction_reason: str | None = None,
+    store: EstimateRequestStore | None = None,
+) -> dict[str, object]:
+    """Enrich the exact request that produced ``response``."""
+
+    request_id = estimate_request_id or response.estimate_request_id
+    if request_id is None:
+        raise ValueError("response has no estimate_request_id")
+    update = EstimateOutcomeUpdate(
+        estimate_request_id=request_id,
+        actual_invoice_amount=actual_invoice_amount,
+        actual_source=ActualSource(actual_source) if actual_source else None,
+        actual_amount_type=(
+            OutcomeAmountType(actual_amount_type) if actual_amount_type else None
+        ),
+        receipt_link=receipt_link or None,
+        project_id=project_id or None,
+        property_id=property_id or None,
+        final_outcome_date=final_outcome_date,
+        outcome_status=OutcomeStatus(outcome_status),
+        censoring_status=OutcomeStatus(outcome_status),
+        decision_status=DecisionStatus(decision_status),
+        linked_transaction_id=linked_transaction_id or None,
+        linked_job_id=linked_job_id or None,
+        quantity=quantity,
+        unit=unit,
+        room=room or None,
+        building_system=building_system or None,
+        finish_quality_tier=finish_quality_tier,
+        work_action=work_action,
+        cost_composition=cost_composition,
+        correction_reason=correction_reason or None,
+    )
+    return (store or EstimateRequestStore(capture_store_path())).update_outcome(update)
+
+
+def _render_planning_range(
+    st: object,
+    response: EstimateResponse,
+    scope_label: str,
+    location: str,
+) -> None:
+    range_title = "Validated predictive interval"
+    st.markdown(f"## {range_title}")
+    st.caption(f"{scope_label} · request location {location}")
+    if response.predicted_cost is None:
+        st.error("No defensible range is available at this grain.")
+        return
+    st.markdown(
+        f"""
+        <section class="rb-range-card" aria-label="Planning range result">
+          <small>{escape(range_title)}</small>
+          <h2>{currency(response.range.low)} – {currency(response.range.high)}</h2>
+          <p>90% log split-conformal interval; point estimate {currency(response.predicted_cost)}.</p>
+          <div class="rb-range-grid">
+            <div><small>Confidence</small><br><strong>{escape(humanize(response.confidence.level))}</strong></div>
+            <div><small>Comparable evidence</small><br><strong>{response.support.real_rows:,} rows or events</strong></div>
+          </div>
+        </section>
+        """,
+        unsafe_allow_html=True,
+    )
+
+
+def _render_scope(st: object, response: EstimateResponse) -> None:
+    scope = response.scope_interpretation
+    st.markdown("## Scope interpreted by the model")
+    st.write(
+        f"{humanize(scope.service_category)} → {humanize(scope.sub_category)}"
+    )
+    st.caption(
+        "Target: positive billing-event cost conditional on a recorded event and "
+        "the controlled scope. This does not predict event occurrence or a full project total."
+    )
+    if scope.unused_declared_fields:
+        st.caption(
+            "Captured but not learned by this model: "
+            + ", ".join(scope.unused_declared_fields)
+        )
+
+
+def _render_evidence(st: object, response: EstimateResponse) -> None:
+    st.markdown("## Evidence")
+    confidence_title, confidence_body = CONFIDENCE_PLAIN.get(
+        response.confidence.level,
+        (humanize(response.confidence.level), response.confidence.reason),
+    )
+    left, right = st.columns(2)
+    with left:
+        st.markdown(f"**{confidence_title}**")
+        st.caption(confidence_body)
+        st.write(f"Support: {response.support.real_rows:,}")
+        st.write(f"Evidence tier: `{response.evidence_tier or 'not_applicable'}`")
+        st.write(f"Pooling weight: {response.pooling_weight:.3f}")
+        st.write(f"Interval method: `{response.interval_method}`")
+    with right:
+        st.markdown("**Estimate basis**")
+        st.write(
+            FALLBACK_LEVEL_PLAIN.get(
+                response.fallback_level, humanize(response.fallback_level)
+            )
+        )
+        st.caption(response.provenance.baseline_reason)
+        st.caption(response.fallback_reason)
+
+    utility = response.interval_utility
+    if utility.warning_status:
+        st.warning(
+            f"{utility.warning_code}: {utility.explanation} {utility.next_action}"
+        )
+        st.caption(
+            "Requested next information: "
+            + ", ".join(utility.requested_next_information)
+        )
+    elif utility.relative_interval_width is not None:
+        st.caption(
+            f"Relative interval width {utility.relative_interval_width:.2f} "
+            f"(threshold {utility.threshold:.1f}, `{utility.threshold_version}`)."
+        )
+
+    if response.manual_review_reasons:
+        st.warning("Manual-review reasons: " + "; ".join(response.manual_review_reasons))
+
+    with st.expander("Fallback evidence and version details"):
+        if response.fallback_trace:
+            for step in response.fallback_trace:
+                identifier = f" ({step.identifier})" if step.identifier else ""
+                st.markdown(
+                    f"- **{humanize(step.level)}{identifier}:** "
+                    f"{humanize(step.decision)} — {humanize(step.reason)} "
+                    f"(support {step.support_count})"
+                )
+        else:
+            st.write("No fallback steps were recorded.")
+        st.write(f"Resolver version: `{response.resolver_version}`")
+        st.write(f"Response schema: `{response.schema_version}`")
+        st.write(f"Model version: `{response.model_version}`")
+        st.write(f"Calibration version: `{response.calibration_version}`")
+        st.write(f"Validation version: `{response.validation_version}`")
+        st.write(f"Artifact ID: `{response.artifact_id}`")
+        st.write(f"Data snapshot: `{response.data_snapshot_date}`")
+
+
+def _render_validation(st: object) -> None:
+    findings = validation_findings()
+    st.markdown("## Validation findings")
+    st.info(
+        "The main RealBooks validation result is negative evidence: geography "
+        "and ML were not promoted because they failed to improve held-out validation."
+    )
+    first, second = st.columns(2)
+    first.metric(
+        "Mean MAE improvement from subcategory",
+        findings["subcategory_mae_improvement"],
+        help="Mean relative gain over the category median across property, vendor, and time holdouts.",
+    )
+    second.metric(
+        "Overall conformal coverage",
+        findings["overall_coverage"],
+        help="Coverage measured for the same versioned estimator and interval displayed above.",
+    )
+
+
+def _render_geography(st: object, response: EstimateResponse) -> None:
+    geo = response.geography_diagnostic
+    st.markdown("## Geography diagnostic — not a pricing input")
+    st.info(geo.statement)
+    st.write(
+        f"Precision: {humanize(geo.geographic_precision)} · ZIP support: "
+        f"{geo.category_zip_support:,} · production weight: {geo.production_weight:.1f}"
+    )
+    st.caption(
+        " · ".join(
+            value for value in (geo.normalized_zip, geo.county, geo.metro, geo.state) if value
+        ) or "Location did not resolve to the current reference."
+    )
+
+
+def _render_historical_range(st: object, response: EstimateResponse) -> None:
+    st.markdown("## Historical descriptive range")
+    historical = response.historical_range
+    if historical is None:
+        st.caption("No descriptive P10–P90 range is available for this scope.")
+        return
+    st.write(f"{currency(historical.low)} – {currency(historical.high)}")
+    st.caption(
+        f"Historical P10–P90 across {historical.n:,} observed records at the "
+        f"{humanize(historical.level)} level. This is not the predictive interval."
+    )
+
+
+def _render_next_action(st: object, response: EstimateResponse) -> None:
+    st.markdown("## Next action")
+    guidance = response.decision_guidance
+    st.markdown(
+        f"""
+        <div class="rb-callout">
+          <h4>{escape(guidance.title)}</h4>
+          <p>{escape(guidance.body)}</p>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+    st.caption(f"Governed use tier: {humanize(response.estimate_use_tier.value)}")
+
+
+def _render_outcome_recording(st: object, response: EstimateResponse) -> None:
+    st.markdown("## Outcome recording")
+    st.caption(
+        "Attach the later invoice or receipt to this request; saving updates "
+        "the original row rather than creating a duplicate."
+    )
+    store = EstimateRequestStore(capture_store_path())
+    frame = store.load()
+    summary = store.outcome_status_summary()
+    cols = st.columns(4)
+    cols[0].metric("Requests", summary["total_requests"])
+    cols[1].metric("With actuals", summary["requests_with_actuals"])
+    cols[2].metric("Awaiting", summary["requests_awaiting_outcomes"])
+    cols[3].metric("Completion", f"{100 * float(summary['outcome_completion_rate']):.1f}%")
+    request_ids = frame.get("estimate_request_id", pd.Series(dtype=str)).astype(str).tolist()
+    default_id = response.estimate_request_id or "request ID unavailable"
+    if default_id not in request_ids:
+        request_ids.append(default_id)
+    selected_id = st.selectbox(
+        "Estimate request",
+        request_ids,
+        index=request_ids.index(default_id),
+        key="outcome_request_id",
+    )
+    st.code(selected_id)
+    selected = frame[frame.get("estimate_request_id", pd.Series(dtype=str)).astype(str) == selected_id]
+    if not selected.empty:
+        row = selected.iloc[0]
+        st.caption(
+            f"Original immutable prediction: {currency(row.get('estimate_returned'))}; "
+            f"model `{row.get('model_version') or 'legacy/unknown'}`."
+        )
+    decision_status = st.selectbox(
+        "Decision status",
+        [status.value for status in DecisionStatus],
+        format_func=humanize,
+        key="decision_status",
+    )
+    outcome_status = st.selectbox(
+        "Outcome status",
+        [status.value for status in OutcomeStatus],
+        format_func=humanize,
+        key="outcome_status",
+    )
+    actual_amount = st.number_input(
+        "Documented outcome amount",
+        min_value=0.0,
+        value=0.0,
+        step=25.0,
+        key="actual_amount",
+    )
+    st.caption(
+        "Choose the exact evidence type below. Quotes and approved estimates "
+        "remain pre-completion amounts; invoices, receipts, and paid amounts "
+        "are treated as final actuals."
+    )
+    source = st.selectbox(
+        "Outcome evidence type",
+        [""] + [source.value for source in ActualSource],
+        format_func=outcome_source_label,
+        key="actual_source",
+    )
+    receipt_link = st.text_input(
+        "Receipt or invoice link (optional)", key="receipt_link"
+    )
+    project_id = st.text_input("Project ID (optional)", key="outcome_project_id")
+    property_id = st.text_input("Property ID (optional)", key="outcome_property_id")
+    linked_job_id = st.text_input("Linked job ID (optional)", key="linked_job_id")
+    linked_transaction_id = st.text_input(
+        "Linked transaction ID (optional)", key="linked_transaction_id"
+    )
+    correction_reason = st.text_area(
+        "Outcome notes or correction reason (optional)", key="correction_reason"
+    )
+    with st.expander("Outcome scope details, if confirmed"):
+        outcome_quantity = st.number_input(
+            "Confirmed quantity", min_value=0.0, value=0.0, key="outcome_quantity"
+        ) or None
+        outcome_unit = st.selectbox(
+            "Confirmed unit",
+            [""] + sorted(VALID_SCOPE_UNITS),
+            key="outcome_unit",
+        ) or None
+        outcome_room = st.text_input("Confirmed room", key="outcome_room") or None
+        outcome_system = st.text_input(
+            "Confirmed building system", key="outcome_building_system"
+        ) or None
+        outcome_finish = st.selectbox(
+            "Confirmed finish tier",
+            [""] + sorted(VALID_FINISH_LEVELS),
+            key="outcome_finish_quality_tier",
+        ) or None
+        outcome_action = st.selectbox(
+            "Confirmed work action",
+            [""] + sorted(VALID_REPAIR_OR_REPLACE),
+            key="outcome_work_action",
+        ) or None
+        outcome_composition = st.selectbox(
+            "Confirmed cost composition",
+            [""] + [value.value for value in CostComposition],
+            key="outcome_cost_composition",
+        ) or None
+    outcome_date = st.date_input(
+        "Outcome or evidence date", value=date.today(), key="outcome_date"
+    )
+    if st.button("Save outcome to this request", key="save_outcome"):
+        if outcome_status == OutcomeStatus.completed.value and actual_amount <= 0:
+            st.error("A completed outcome needs an actual amount greater than zero.")
+            return
+        if actual_amount > 0 and not source:
+            st.error("Choose explicit provenance for the actual amount.")
+            return
+        try:
+            record_outcome(
+                response,
+                estimate_request_id=selected_id,
+                actual_invoice_amount=actual_amount if actual_amount > 0 else None,
+                actual_source=source or None,
+                outcome_status=outcome_status,
+                decision_status=decision_status,
+                receipt_link=receipt_link,
+                project_id=project_id,
+                property_id=property_id,
+                final_outcome_date=outcome_date,
+                linked_job_id=linked_job_id,
+                linked_transaction_id=linked_transaction_id,
+                correction_reason=correction_reason,
+                quantity=outcome_quantity,
+                unit=outcome_unit,
+                room=outcome_room,
+                building_system=outcome_system,
+                finish_quality_tier=outcome_finish,
+                work_action=outcome_action,
+                cost_composition=outcome_composition,
+            )
+        except (ValidationError, ValueError, KeyError, FileNotFoundError) as exc:
+            st.error(f"Outcome could not be saved: {exc}")
+        else:
+            st.success("Outcome saved to the original estimate request.")
+
+
+def main() -> None:  # pragma: no cover - Streamlit shell over tested helpers
     import streamlit as st
 
     st.set_page_config(
-        page_title="RealBooks Rehab Estimator",
+        page_title="RealBooks Planning Estimator",
         page_icon="🏠",
         layout="centered",
         initial_sidebar_state="collapsed",
@@ -402,104 +739,212 @@ def main() -> None:  # pragma: no cover — Streamlit shell over tested helpers
     st.markdown(
         """
         <div class="rb-hero">
-            <div class="rb-eyebrow">RealBooks Rehab Estimator</div>
-            <h1>Plan the work with a range, not a guess.</h1>
-            <p>Choose one rehab scope and get a Sarasota-informed working budget, an honest uncertainty range, and a clear next step.</p>
+          <small>RealBooks internal planning prototype</small>
+          <h1>Plan with evidence, not false precision.</h1>
+          <p>This is not a customer-facing quote engine. It routes each request to the correct economic grain and explains when a written quote or manual review is required.</p>
         </div>
         """,
         unsafe_allow_html=True,
     )
 
     transactions = load_transactions()
-    if transactions is None:
+    job_table = load_job_table()
+    if transactions is None or job_table is None:
         st.error(DATA_SETUP_HINT)
         return
 
-    categories = sorted(transactions["service_category"].dropna().astype(str).unique())
-
     with st.container(border=True):
-        st.markdown(_step(1, "Choose the work", "Start with the scope — it drives the estimate."), unsafe_allow_html=True)
-        service_category = st.selectbox(
-            "Rehab category",
-            categories,
-            format_func=humanize,
-            label_visibility="collapsed",
+        st.markdown("### 1. Choose what one number should represent")
+        grain_label = st.selectbox(
+            "Estimate grain",
+            list(GRAIN_LABELS.values()),
+            key="estimate_grain",
         )
-        subs = [""] + sub_categories_for(transactions, service_category)
-        sub_category = st.selectbox(
-            "Refine the work",
-            subs,
-            format_func=humanize,
-            help="A more specific choice is used only when the data supports it.",
-        ) or None
-
-        st.markdown(_step(2, "Tell us how it will be purchased", "This records useful context without asking for vendor details."), unsafe_allow_html=True)
-        purchase_label = st.radio(
-            "Purchase method",
-            list(PURCHASE_CHANNEL_OPTIONS),
-            horizontal=True,
-            label_visibility="collapsed",
+        grain = EstimateGrain(
+            next(value for value, label in GRAIN_LABELS.items() if label == grain_label)
         )
-        purchase_channel = PURCHASE_CHANNEL_OPTIONS[purchase_label]
 
-        with st.expander("Add optional job context"):
-            st.caption("These details are captured for review and future model improvement; they do not create false precision today.")
-            room_or_job_type = st.text_input(
-                "Room or job type",
-                placeholder="e.g., Primary bathroom",
+        st.markdown("### 2. Choose the work")
+        categories = categories_for_grain(transactions, job_table, grain)
+        category_by_label = {humanize(value): value for value in categories}
+        category_label = st.selectbox(
+            "Work category",
+            list(category_by_label),
+            key=f"service_category_{grain.value}",
+        )
+        service_category = category_by_label[category_label]
+        sub_category: str | None = None
+        if grain == EstimateGrain.individual_expense:
+            sub_values = [""] + sub_categories_for(transactions, service_category)
+            sub_by_label = {humanize(value): value for value in sub_values}
+            sub_label = st.selectbox(
+                "Specific line item",
+                list(sub_by_label),
+                key="sub_category",
+            )
+            sub_category = sub_by_label[sub_label] or None
+
+        with st.expander("Optional job context"):
+            st.caption(
+                "These user-supplied fields improve scope interpretation, linkage, "
+                "and future learning. Only category and subcategory change today's model."
+            )
+            room_or_job_type = st.text_input("Room", key="room") or None
+            building_system = st.text_input(
+                "Building system", key="building_system"
             ) or None
             finish_label = st.selectbox(
-                "Finish level",
-                ["Not specified", "Basic", "Standard", "Premium"],
+                "Finish level", ["Not specified", "Basic", "Standard", "Premium"]
             )
             finish_tier = None if finish_label == "Not specified" else finish_label.lower()
             quantity = st.number_input(
-                "Quantity (optional)",
-                min_value=0.0,
-                value=0.0,
-                step=1.0,
-                help="Leave at zero when a comparable quantity is not known.",
+                "Quantity", min_value=0.0, value=0.0, step=1.0
             ) or None
+            unit_label = st.selectbox(
+                "Unit", ["Not specified", "each", "sqft", "linear_ft", "hour", "room", "job", "day"]
+            )
+            unit = None if unit_label == "Not specified" else unit_label
+            property_label = st.selectbox(
+                "Property type", ["Not specified", "Single family", "Condo", "Multifamily"]
+            )
+            property_type = None if property_label == "Not specified" else property_label.lower().replace(" ", "_")
+            purchase_label = st.selectbox(
+                "Purchase channel (capture only)",
+                list(PURCHASE_CHANNEL_OPTIONS),
+                help="This field did not improve the vendor holdout and does not change today's estimate.",
+            )
+            work_action_label = st.selectbox(
+                "Repair or replacement",
+                ["Not specified", "repair", "replace", "install", "unknown"],
+                key="work_action",
+            )
+            work_action = (
+                None if work_action_label == "Not specified" else work_action_label
+            )
+            composition_label = st.selectbox(
+                "Cost composition",
+                [
+                    "Not specified",
+                    "material_only",
+                    "labor_only",
+                    "labor_and_material",
+                    "other",
+                    "unknown",
+                ],
+                format_func=humanize,
+                key="cost_composition",
+            )
+            cost_composition = (
+                None if composition_label == "Not specified" else composition_label
+            )
+            project_id = st.text_input(
+                "Stable project ID (optional)", key="request_project_id"
+            ) or None
+            property_id = st.text_input(
+                "Stable property ID (optional)", key="request_property_id"
+            ) or None
+        purchase_channel = PURCHASE_CHANNEL_OPTIONS[purchase_label]
 
-        st.markdown(_step(3, "Add the property ZIP", "Location is a fallback adjustment, not the main driver."), unsafe_allow_html=True)
+        st.markdown("### 3. Add the property ZIP")
+        st.caption("Geography is tested as fallback evidence, not assumed to add value.")
         location = st.text_input(
             "Property ZIP code",
-            value="",
             max_chars=5,
             placeholder="e.g., 34293",
-            help="Use a five-digit ZIP for the clearest support and fallback explanation.",
-            label_visibility="collapsed",
+            key="location",
         )
-        submitted = st.button("Calculate planning range", type="primary", use_container_width=True)
+        submitted = st.button(
+            "Calculate planning range",
+            type="primary",
+            use_container_width=True,
+            key="calculate_estimate",
+        )
 
-    if not submitted:
-        st.markdown(
-            '<p class="rb-caption">Built from reconciled RealBooks cost history. External cost guides and synthetic examples do not count as observed transaction evidence.</p>',
-            unsafe_allow_html=True,
+    current_input_signature = {
+        "estimate_grain": grain.value,
+        "service_category": service_category,
+        "sub_category": sub_category,
+        "room_or_job_type": room_or_job_type,
+        "building_system": building_system,
+        "finish_tier": finish_tier,
+        "quantity": quantity,
+        "unit": unit,
+        "property_type": property_type,
+        "work_action": work_action,
+        "cost_composition": cost_composition,
+        "project_id": project_id,
+        "property_id": property_id,
+        "purchase_channel": purchase_channel,
+        "location": location,
+    }
+
+    if submitted:
+        try:
+            response = run_estimate(
+                transactions,
+                service_category=service_category,
+                sub_category=sub_category,
+                room_or_job_type=room_or_job_type,
+                room=room_or_job_type,
+                building_system=building_system,
+                finish_tier=finish_tier,
+                quantity=quantity,
+                unit=unit,
+                property_type=property_type,
+                finish_quality_tier=finish_tier,
+                work_action=work_action,
+                cost_composition=cost_composition,
+                project_id=project_id,
+                property_id=property_id,
+                purchase_channel=purchase_channel,
+                location=location,
+                estimate_grain=grain,
+                job_table=job_table,
+                data_snapshot_date=load_data_snapshot_date(),
+                positive_billing_estimator=load_positive_billing_estimator(
+                    transactions,
+                    data_snapshot_date=load_data_snapshot_date(),
+                ),
+            )
+        except (ValidationError, ValueError) as exc:
+            st.error(f"Check the request and try again. {exc}")
+        else:
+            st.session_state["last_result"] = response.model_dump(mode="json")
+            st.session_state["last_scope_label"] = humanize(
+                sub_category or service_category
+            )
+            st.session_state["last_location"] = location
+            st.session_state["last_input_signature"] = current_input_signature
+
+    saved_result = st.session_state.get("last_result")
+    if not saved_result:
+        st.caption(
+            "Observed RealBooks history drives estimates. External and synthetic "
+            "data remain benchmark priors unless validation promotes them."
         )
         return
-    try:
-        response = run_estimate(
-            transactions,
-            service_category=service_category,
-            sub_category=sub_category,
-            room_or_job_type=room_or_job_type,
-            finish_tier=finish_tier,
-            quantity=quantity,
-            purchase_channel=purchase_channel,
-            location=location,
-        )
-    except ValidationError as exc:
-        message = exc.errors()[0].get("msg", str(exc))
-        st.error(f"Check the property ZIP and try again. {message}")
+    if st.session_state.get("last_input_signature") != current_input_signature:
+        st.info("Inputs changed. Calculate again before using or recording this result.")
         return
 
-    scope_label = humanize(sub_category or service_category)
-    _render_result(st, response, scope_label, location)
-    st.markdown(
-        '<p class="rb-caption">What this shows: an auditable planning range from observed cost history. What remains deferred: precise regional adjustments and quote-level scope pricing until broader evidence supports them.</p>',
-        unsafe_allow_html=True,
-    )
+    response = EstimateResponse.model_validate(saved_result)
+    scope_label = str(st.session_state.get("last_scope_label", "Selected work"))
+    result_location = str(st.session_state.get("last_location", location))
+    _render_scope(st, response)
+    st.divider()
+    _render_planning_range(st, response, scope_label, result_location)
+    st.divider()
+    _render_evidence(st, response)
+    st.divider()
+    _render_validation(st)
+    st.divider()
+    _render_geography(st, response)
+    st.divider()
+    _render_historical_range(st, response)
+    st.divider()
+    _render_next_action(st, response)
+    st.divider()
+    _render_outcome_recording(st, response)
 
 
 if __name__ == "__main__":  # pragma: no cover

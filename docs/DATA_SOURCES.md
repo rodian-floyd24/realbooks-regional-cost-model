@@ -1,5 +1,19 @@
 # Data Sources
 
+## Governed modeling lanes (2026-07-22)
+
+| Lane | Current role |
+|---|---|
+| Canonical billing events | Primary positive-cost labels |
+| Legacy projects/tasks | Separate historical target |
+| Derived job table | Descriptive episode research |
+| External benchmarks | Priors and plausibility checks |
+| Municipal permits | Weak auxiliary signals after deduplication/entity resolution |
+| Synthetic rows | Stress tests and cold-start scenarios |
+| Estimate requests/outcomes | Future supervised-learning lane |
+
+No auxiliary lane is naively pooled as equal-weight transaction truth.
+
 Every source is classified on two axes: **`cost_role`** (what it may do to
 the model) and **access** (internal / free public / paid optional). The
 provenance schema (`data/provenance.py`) enforces this at ingestion: every

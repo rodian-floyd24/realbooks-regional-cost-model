@@ -1,5 +1,22 @@
 # MVP Demo Guide
 
+## Current demo semantics (2026-07-22)
+
+The result screen shows, in order: interpreted scope; point and calibrated
+predictive interval; support/fallback evidence; validation findings; zero-
+weight geography diagnostics; a separately labeled historical P10–P90 range;
+decision guidance; and outcome recording. Say plainly: “This estimates the
+amount of a positive billing event for the interpreted scope. It does not
+predict whether work occurs or a full project total.” Project and recurring
+choices show descriptive history and require manual review.
+
+The evidence section names the artifact-derived evidence tier, parent fallback
+reason, pooling weight, and support. A broad-interval warning asks for more
+specific scope but explicitly says those fields do not guarantee a different
+current prediction. The outcome section can locate a saved request, review its
+immutable original prediction/version, record decision and censoring status,
+and attach documented later evidence atomically.
+
 Plain-language walkthrough for Aaron, Michael, and Olga. ~10 minutes.
 
 ## What the demo shows

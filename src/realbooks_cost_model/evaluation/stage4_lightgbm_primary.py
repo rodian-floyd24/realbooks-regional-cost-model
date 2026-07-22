@@ -15,9 +15,9 @@ from sklearn.preprocessing import OneHotEncoder
 
 from realbooks_cost_model.evaluation import grouped_validation as gv
 from realbooks_cost_model.evaluation import stage3_honest_baseline as s3
-from realbooks_cost_model.features import geography_mechanisms as gm
+from realbooks_cost_model.pricing import positive_billing_estimator as pb
 
-MODEL_LIGHTGBM = "lightgbm_quantile_log"
+MODEL_LIGHTGBM = "lightgbm_request_time_scope_log"
 VERDICT_PROMOTED = "PROMOTED"
 VERDICT_BLOCKED = "BLOCKED_NOT_PROMOTED"
 
@@ -50,25 +50,19 @@ def _make_ohe() -> OneHotEncoder:
 
 def _prepare_model_frame(df: pd.DataFrame) -> tuple[pd.DataFrame, list[str], list[str], list[str]]:
     work = s3.prepare_stage3_frame(df)
-    registry = gm.build_geography_mechanisms(df)
-    for profile in registry.profiles:
-        if profile.feature_column and profile.feature_column in registry.enriched.columns:
-            work[profile.feature_column] = registry.enriched[profile.feature_column].to_numpy()
-
-    categorical = [
-        c
-        for c in [s3.s1.CATEGORY_KEY, "_subcategory_key", "_zip", "metro_area", "property_type", "job_size"]
-        if c in work.columns
-    ]
-    numeric = [
-        p.feature_column
-        for p in registry.profiles
-        if p.information_status == gm.LOAD_BEARING and p.feature_column in work.columns
-    ]
+    categorical = [s3.s1.CATEGORY_KEY, pb.CANONICAL_SUBCATEGORY_COLUMN]
+    # Historical backtests must not attach 2025/2026 external values to 2023
+    # outcomes.  Those mechanisms remain available in their research module,
+    # but the official challenger feature contract is request-time scope only.
+    numeric: list[str] = []
     excluded_numeric = [
-        p.feature_column
-        for p in registry.profiles
-        if p.information_status == gm.NON_LOAD_BEARING and p.feature_column
+        "job_size",
+        "property_type",
+        "zip_code",
+        "metro_area",
+        "labor_cost_index",
+        "material_cost_index",
+        "demand_pressure_index",
     ]
     return work, categorical, numeric, excluded_numeric
 
@@ -143,8 +137,10 @@ def run_stage4(df: pd.DataFrame, config: Stage4Config | None = None) -> Stage4Re
             train = work.iloc[train_idx].copy()
             test = work.iloc[test_idx].copy()
             actual = test[s3.s1.COST_KEY].to_numpy(dtype=float)
-            baseline = s3._fit_log_scope_median(train)
-            baseline_log = s3._predict_log_scope_median(baseline, test)
+            strength = pb.select_shrinkage_strength(train)
+            baseline = pb.fit_point_model(train, strength)
+            baseline_point, _ = pb.predict_point_model(baseline, test)
+            baseline_log = np.log(baseline_point)
             model = _fit_lightgbm(train, categorical, numeric)
             lightgbm_log = model.predict(test[categorical + numeric])
             actual_parts.append(actual)
@@ -236,4 +232,3 @@ Promotion rule: average hard-split MASE improvement must be at least
 """
     path.write_text(content)
     return path
-

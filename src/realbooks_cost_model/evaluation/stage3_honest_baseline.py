@@ -17,9 +17,11 @@ from realbooks_cost_model.data import modeling_contract as mc
 from realbooks_cost_model.evaluation import grouped_validation as gv
 from realbooks_cost_model.evaluation import stage1_baseline as s1
 from realbooks_cost_model.evaluation import statistical_validation as sv
+from realbooks_cost_model.geo.normalization import normalize_florida_metro
+from realbooks_cost_model.pricing import positive_billing_estimator as pb
 
 SEED = 42
-FEATURE_VERSION = "stage3-honest-baseline.v1"
+FEATURE_VERSION = "stage3-request-time-subcategory.v2"
 
 MODEL_MEDIAN_SCOPE = "log_scope_median"
 MODEL_ELASTIC_NET = "elastic_net_log"
@@ -53,9 +55,23 @@ def prepare_stage3_frame(df: pd.DataFrame) -> pd.DataFrame:
     contract = mc.validate_modeling_frame(df, live_geo=False)
     work = s1.prepare_stage1_frame(contract.validated)
     work["log_cost"] = np.log(work[s1.COST_KEY].astype(float))
-    work["job_size"] = contract.validated[mc.JOB_SIZE_COLUMN].to_numpy()
+    # ``job_size`` remains available on the validated contract as an audit-only
+    # historical descriptor.  It is intentionally not copied into the official
+    # feature frame: full-book property line counts are unknown at request time.
+    if pb.CANONICAL_SUBCATEGORY_COLUMN not in work:
+        work[pb.CANONICAL_SUBCATEGORY_COLUMN] = pb.UNKNOWN_SUBCATEGORY
+    work[pb.CANONICAL_SUBCATEGORY_COLUMN] = work[
+        pb.CANONICAL_SUBCATEGORY_COLUMN
+    ].map(lambda value: pb.normalize_scope_token(value, unknown=pb.UNKNOWN_SUBCATEGORY))
+    work["_subcategory"] = work[pb.CANONICAL_SUBCATEGORY_COLUMN]
+    date_col = next(
+        (name for name in ("canonical_event_date", "transaction_date", "date") if name in work),
+        None,
+    )
+    work["_date"] = pd.to_datetime(work[date_col], errors="coerce") if date_col else pd.NaT
     if "metro_area" not in work.columns:
         work["metro_area"] = "unknown"
+    work["_metro_key"] = work["metro_area"].map(normalize_florida_metro)
     return work.reset_index(drop=True)
 
 
@@ -72,7 +88,7 @@ def _build_splits(work: pd.DataFrame, config: Stage3Config) -> tuple[dict[str, l
     for mode, col in (
         (gv.MODE_PROPERTY, "property_id"),
         (gv.MODE_VENDOR, "vendor_id"),
-        (MODE_SPATIAL_METRO, "metro_area"),
+        (MODE_SPATIAL_METRO, "_metro_key"),
     ):
         if col not in work.columns:
             warnings.append(f"{mode}: missing {col}; skipped.")
@@ -121,14 +137,10 @@ def _predict_log_scope_median(model: LogScopeMedianModel, test: pd.DataFrame) ->
 
 
 def _feature_columns(work: pd.DataFrame) -> tuple[list[str], list[str]]:
-    categorical_candidates = [
-        s1.CATEGORY_KEY,
-        "_subcategory_key",
-        "_zip",
-        "metro_area",
-        "property_type",
-        "job_size",
-    ]
+    # The official challenger sees the same request-time scope as production.
+    # Geography, provenance, property history, and post-outcome descriptors are
+    # excluded even when they happen to exist on the input dataframe.
+    categorical_candidates = [s1.CATEGORY_KEY, pb.CANONICAL_SUBCATEGORY_COLUMN]
     categorical = [c for c in categorical_candidates if c in work.columns]
     numeric: list[str] = []
     return categorical, numeric
@@ -304,4 +316,3 @@ Rows evaluated: {result.n_rows:,}.
 """
     path.write_text(content)
     return path
-

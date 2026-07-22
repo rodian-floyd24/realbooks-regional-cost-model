@@ -81,14 +81,14 @@ def test_transactions_missing_cost_column_are_unresolved():
     assert result["final_estimate"] is None
 
 
-def test_strong_exact_zip_support_earns_high_confidence_label():
-    """With ample, consistent support a ZIP estimate reaches the 'high'
-    confidence label (weight >= 0.65 and support >= 25)."""
+def test_strong_exact_zip_support_remains_diagnostic_only():
+    """Even ample ZIP support cannot restore production geography weight."""
     result = resolve_price_for_location(
         "painting", "34232", pd.DataFrame(_rows(n=40)), _geo_reference()
     )
 
     assert result["selected_geo_level"] == "zip"
     assert result["support_count"] >= 25
-    assert result["credibility_weight"] >= 0.65
-    assert result["confidence"] == "high"
+    assert result["credibility_weight"] == 0
+    assert result["credibility_breakdown"]["research_credibility_weight"] >= 0.65
+    assert result["confidence"] == "low"

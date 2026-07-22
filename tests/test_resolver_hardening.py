@@ -101,7 +101,7 @@ def test_baseline_interval_is_wider_than_strong_zip_interval():
 # --- estimate-use tier (task 9) ---
 def test_estimate_use_tier_values():
     pricing = resolve_price_for_location("painting", "34232", pd.DataFrame(_rows(n=40)), _geo_reference())
-    assert pricing["estimate_use_tier"] in {"pricing_grade", "directional"}
+    assert pricing["estimate_use_tier"] == "insufficient_evidence"
     baseline = resolve_price_for_location("painting", "34232", pd.DataFrame(_rows(zip_code="30301", n=3)), _geo_reference())
     assert baseline["estimate_use_tier"] == "planning_only"
 

@@ -160,8 +160,9 @@ def product_estimate(
         review_reasons.append(f"estimate exceeds large-job threshold (${LARGE_JOB_THRESHOLD_USD:,.0f})")
     if service not in set(observed.get("service_category", pd.Series(dtype=str)).astype(str).str.strip().str.lower()):
         review_reasons.append("service category unseen in observed data")
-    if str(purchase_channel).lower() == "unknown":
-        review_reasons.append("purchase_channel unknown")
+    # Purchase channel is captured for future evaluation but the candidate was
+    # rejected on the vendor holdout.  An unanswered, non-load-bearing field
+    # must not force manual review or imply that it changes today's estimate.
     if synthetic_used or point is None:
         review_reasons.append("no real support; planning prior or unresolved")
 
@@ -192,6 +193,11 @@ def product_estimate(
         "manual_review_recommended": bool(review_reasons),
         "manual_review_reasons": review_reasons,
         "warnings": warnings,
+        "fallback_trace": list(payload.get("fallback_trace") or []),
+        "resolver_version": str(payload.get("resolver_version", "unknown")),
+        "pricing_schema_version": str(
+            payload.get("pricing_schema_version", "unknown")
+        ),
         "resolver": {
             "selected_geo_level": payload.get("selected_geo_level"),
             "support_count": payload.get("support_count"),

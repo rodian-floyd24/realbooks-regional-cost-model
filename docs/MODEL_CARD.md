@@ -1,9 +1,42 @@
 # Model Card — RealBooks Regional Cost Model (current state)
 
-Last updated: 2026-07-14. Regenerate the numbers cited here from
+Last updated: 2026-07-22. Regenerate the numbers cited here from
 `reports/` and `data/DATA_SNAPSHOT.md`; do not hand-edit them elsewhere.
 
-## What this is
+## Current production contract (supersedes legacy resolver descriptions below)
+
+The served model estimates **positive billing-event cost conditional on a
+recorded event and controlled request-time scope**. It does not predict event
+occurrence, event timing, total horizon spend, or a complete renovation
+project. The point model is a transparent service-category/subcategory median
+hierarchy with training-selected partial pooling. A fixed-tail, log-scale 90%
+split-conformal calibrator is serialized with that exact point model.
+
+Only controlled category and subcategory influence the point. Geography is
+diagnostic metadata with production weight `0.0`. Quantity, unit, room/system,
+finish, property type, and purchase channel are captured but remain unused
+until consistent request-time collection and governed validation justify them.
+Historical P10–P90 comparables are descriptive evidence, not the calibrated
+predictive interval.
+
+Evidence tiers are determined from support stored in the fitted point artifact:
+
+- `supported_subcategory`: recognized with at least 30 point-fit events; the
+  selected partial-pooling formula still applies.
+- `partially_pooled_subcategory`: recognized but below 30 point-fit events.
+- `parent_category_fallback`: missing or unseen subcategory with a known parent.
+- `global_fallback`: missing or unseen parent category.
+
+The provisional interval-utility policy warns when relative width exceeds 3.0.
+It is an operational communication rule, not a coverage-promotion test, and it
+does not narrow the calibrated interval.
+
+Project episodes are provisional 7/14/30-day constructions without real
+project IDs and are descriptive only. External benchmarks are priors and
+plausibility checks; permits are weak auxiliary signals; synthetic rows are
+stress/cold-start scenarios. None are equal-weight transaction labels.
+
+## Legacy research context
 
 An auditable decision-support estimator for real-estate rehab/repair costs
 by service category and location (ZIP). Given a category and ZIP, the
@@ -98,6 +131,16 @@ median baseline.
    (5 seeds, STABLE NULL).
 
 ## Binding policies
+
+- **Operational intake is not automatically predictive.** Quantity, unit,
+  room, building system, finish quality, work action, cost composition, and
+  stable project/property IDs are captured for linkage and future governed
+  experiments. The current model continues to read only controlled category
+  and subcategory.
+- **Modeling moratorium (ADR 0013).** Defer further LightGBM tuning, deep
+  learning, geographic point modeling, high-capacity interactions,
+  project-total ML, and billing-occurrence ML until linked real outcomes and
+  the required scope/exposure coverage exist.
 
 - **Geography is not promotable on current evidence.** No pricing zone may
   be described or configured as validated until multi-metro evidence

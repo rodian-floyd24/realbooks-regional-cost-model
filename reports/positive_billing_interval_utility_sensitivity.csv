@@ -1,0 +1,10 @@
+split,threshold,n,warning_rate,threshold_version,model_version,calibration_version,validation_version
+property_held_out,2.0,1202,0.9550748752079867,relative-width-provisional.v1,positive-billing-partial-pool.v2,positive-billing-log-split-conformal.v2,positive-billing-hard-holdout.v2
+property_held_out,3.0,1202,0.8202995008319468,relative-width-provisional.v1,positive-billing-partial-pool.v2,positive-billing-log-split-conformal.v2,positive-billing-hard-holdout.v2
+property_held_out,5.0,1202,0.8202995008319468,relative-width-provisional.v1,positive-billing-partial-pool.v2,positive-billing-log-split-conformal.v2,positive-billing-hard-holdout.v2
+zip_held_out_diagnostic,2.0,1202,1.0,relative-width-provisional.v1,positive-billing-partial-pool.v2,positive-billing-log-split-conformal.v2,positive-billing-hard-holdout.v2
+zip_held_out_diagnostic,3.0,1202,0.9517470881863561,relative-width-provisional.v1,positive-billing-partial-pool.v2,positive-billing-log-split-conformal.v2,positive-billing-hard-holdout.v2
+zip_held_out_diagnostic,5.0,1202,0.9517470881863561,relative-width-provisional.v1,positive-billing-partial-pool.v2,positive-billing-log-split-conformal.v2,positive-billing-hard-holdout.v2
+future_time,2.0,239,1.0,relative-width-provisional.v1,positive-billing-partial-pool.v2,positive-billing-log-split-conformal.v2,positive-billing-hard-holdout.v2
+future_time,3.0,239,1.0,relative-width-provisional.v1,positive-billing-partial-pool.v2,positive-billing-log-split-conformal.v2,positive-billing-hard-holdout.v2
+future_time,5.0,239,1.0,relative-width-provisional.v1,positive-billing-partial-pool.v2,positive-billing-log-split-conformal.v2,positive-billing-hard-holdout.v2

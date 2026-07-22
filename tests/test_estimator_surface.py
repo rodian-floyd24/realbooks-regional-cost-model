@@ -43,7 +43,10 @@ def test_resolver_uses_pricing_credibility_path(monkeypatch):
 
     assert calls
     assert result["selected_geo_level"] == "zip"
-    assert result["credibility_weight"] == pricing_credibility.compute_credibility_weight(12, 10)
+    assert result["credibility_weight"] == 0
+    assert result["credibility_breakdown"]["research_credibility_weight"] == (
+        pricing_credibility.compute_credibility_weight(12, 10)
+    )
 
 
 def test_seed_rows_do_not_count_as_live_support():

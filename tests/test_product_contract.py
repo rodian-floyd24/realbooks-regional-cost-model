@@ -125,7 +125,7 @@ def test_job_grain_interval_counts_only_parseable_totals() -> None:
     assert out["n_jobs"] == 0
 
 
-def test_manual_review_flags_low_support_and_unknown_channel() -> None:
+def test_manual_review_flags_low_support_but_unknown_channel_is_capture_only() -> None:
     out = pc.product_estimate(
         "repairs_maintenance", "34293", _transactions(8), _geo_reference(),
         sub_category="general_materials", purchase_channel="unknown",
@@ -133,7 +133,7 @@ def test_manual_review_flags_low_support_and_unknown_channel() -> None:
     assert out["manual_review_recommended"]
     reasons = " ".join(out["manual_review_reasons"])
     assert "support below threshold" in reasons
-    assert "purchase_channel unknown" in reasons
+    assert "purchase_channel unknown" not in reasons
 
 
 def test_manual_review_flags_unseen_category() -> None:
