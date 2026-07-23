@@ -11,7 +11,8 @@ Mechanisms on this book:
 - ``material_cost_index`` — BUILT (provisional). National BLS PPI temporal index;
   K5 is single-year so the applied value is the base (1.000). Seed values for other
   years are flagged provisional pending live BLS ingestion.
-- ``demand_pressure_index`` — BUILT (optional proxy). Zillow ZHVI ZIP-vs-FL-median.
+- ``demand_pressure_index`` — BUILT (diagnostic only). Zillow ZHVI is a broad
+  housing-market context series, not a construction-cost mechanism.
 - ``administrative_location`` — AVAILABLE, weak proxy (ZIP/county/CBSA). Not a
   mechanism; kept honestly labeled, never overinterpreted.
 - ``permit_cost``    — UNAVAILABLE (schema exists; no permit data for this book).
@@ -32,6 +33,7 @@ import numpy as np
 import pandas as pd
 
 from realbooks_cost_model.evaluation import stage1_baseline as s1
+from realbooks_cost_model.external.bitemporal import MissingReason
 from realbooks_cost_model.geo.normalization import normalize_florida_metro
 
 # Build-status vocabulary.
@@ -189,7 +191,7 @@ def build_labor_cost_index(work: pd.DataFrame, *, oews_path: str | Path = OEWS_I
         v = lookup.get((metro, trade))
         if v is None:
             v = lookup.get((metro, OEWS_DEFAULT_TRADE))
-        values.append(v if v is not None else 1.0)  # 1.0 = national base when unresolved
+        values.append(v if v is not None else np.nan)
         resolved.append(v is not None)
     series = pd.Series(values, index=work.index, name="labor_cost_index")
     missing = 100.0 * (1.0 - float(np.mean(resolved)))
@@ -199,7 +201,8 @@ def build_labor_cost_index(work: pd.DataFrame, *, oews_path: str | Path = OEWS_I
         resolution="metro x trade", freshness="OEWS reference year 2025 (collected 2026-06-21)",
         feature_column="labor_cost_index", missingness_pct=missing,
         notes="Real geographic index; varies by metro AND trade, so it is not a county/state relabel. "
-              "Unresolved rows fall back to the national base 1.000 (flagged by missingness).",
+              "Unresolved rows remain null with an explicit missing reason; a genuine 1.000 "
+              "reference-level observation remains distinguishable from missingness.",
     )
     return series, profile
 
@@ -221,7 +224,7 @@ def build_material_cost_index(work: pd.DataFrame, *, ppi_path: str | Path = PPI_
             values.append(by_year[int(y)] / base_value)
             resolved.append(True)
         else:
-            values.append(1.0)
+            values.append(np.nan)
             resolved.append(False)
     series = pd.Series(values, index=work.index, name="material_cost_index")
     missing = 100.0 * (1.0 - float(np.mean(resolved))) if len(resolved) else 100.0
@@ -244,17 +247,22 @@ def build_material_cost_index(work: pd.DataFrame, *, ppi_path: str | Path = PPI_
             else f"published annual averages rebased to {base_year}=100"
         ),
         feature_column="material_cost_index", missingness_pct=missing,
-        notes="National temporal index; material prices vary little across FL metros. K5 is "
+        notes="National temporal index; it does not identify cross-metro material prices. K5 is "
               f"predominantly {base_year} (applied index 1.000). "
               + ("Off-base years are PROVISIONAL pending live BLS PPI ingestion."
                  if any_provisional
-                 else "Off-base years use the published BLS annual-average series."),
+                 else "Off-base years use the published BLS annual-average series.")
+              + " Unresolved periods remain null rather than receiving a neutral 1.000.",
     )
     return series, profile
 
 
 def build_demand_pressure_index(work: pd.DataFrame, *, zhvi_path: str | Path = ZHVI_PATH) -> tuple[pd.Series, MechanismProfile]:
-    """Per-row Zillow ZHVI ZIP-vs-FL-median market proxy (optional demand pressure)."""
+    """Per-row Zillow ZHVI market-context diagnostic.
+
+    ZHVI is not a construction-input, contractor-supply, or permit-friction
+    mechanism.  It remains available only for diagnostic challenger work.
+    """
     if not Path(zhvi_path).exists():
         series = pd.Series(np.nan, index=work.index, name="demand_pressure_index")
         return series, MechanismProfile(
@@ -272,10 +280,11 @@ def build_demand_pressure_index(work: pd.DataFrame, *, zhvi_path: str | Path = Z
     missing = 100.0 * (1.0 - float(np.mean(resolved))) if len(resolved) else 100.0
     profile = MechanismProfile(
         name="demand_pressure_index", build_status=BUILT,
-        source="Zillow ZHVI (ZIP, all homes) index vs FL median",
+        source="Zillow ZHVI (ZIP, all homes) broad market diagnostic vs FL median",
         resolution="zip", freshness="collected 2026-06-21 (ZHVI through 2026-05)",
         feature_column="demand_pressure_index", missingness_pct=missing,
-        notes="Optional market-pressure proxy; real sub-state variation by ZIP, not a county/state relabel.",
+        notes="Broad housing-market diagnostic with real ZIP variation. It is not a "
+              "construction-cost mechanism and has production weight 0.0.",
     )
     return series, profile
 
@@ -361,8 +370,17 @@ def build_geography_mechanisms(df: pd.DataFrame) -> MechanismRegistry:
 
     enriched = work.copy()
     enriched["labor_cost_index"] = labor
+    enriched["labor_cost_index_missing_reason"] = labor.isna().map(
+        {True: MissingReason.UNRESOLVED_GEOGRAPHY.value, False: None}
+    )
     enriched["material_cost_index"] = material
+    enriched["material_cost_index_missing_reason"] = material.isna().map(
+        {True: MissingReason.UNAVAILABLE_AS_OF.value, False: None}
+    )
     enriched["demand_pressure_index"] = demand
+    enriched["demand_pressure_index_missing_reason"] = demand.isna().map(
+        {True: MissingReason.UNRESOLVED_GEOGRAPHY.value, False: None}
+    )
 
     profiles = [p_labor, p_material, p_demand, *_unavailable_profiles()]
     annotate_informativeness(enriched, profiles)

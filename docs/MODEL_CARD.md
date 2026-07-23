@@ -58,6 +58,26 @@ project IDs and are descriptive only. External benchmarks are priors and
 plausibility checks; permits are weak auxiliary signals; synthetic rows are
 stress/cold-start scenarios. None are equal-weight transaction labels.
 
+## Geography and external-feature scientific status
+
+ADR 0015 establishes a research-only identity and bitemporal feature
+foundation. ZIP-only resolution must preserve weighted county/CBSA membership
+with crosswalk and CBSA-delineation vintages; stable codes are join keys and
+names are labels. External observations now have distinct reference, release,
+and ingestion times, controlled roles/eligibility, revision state, unit, and
+missing reason. Historical as-of joins cannot use future releases.
+Current-dollar restatement is a separate schema and artifact mode.
+
+Stage 5 no longer converts unresolved OEWS geography or unavailable PPI periods
+to `1.0`. They remain null with `unresolved_geography` or
+`unavailable_as_of`; a real reference-level observation may still equal
+`1.0`. Any challenger imputation must be fit within the training fold and
+serialized. Zillow/FHFA housing-price levels are broad market diagnostics, not
+construction-cost mechanisms. None of these mechanisms enters the current
+production point model: labor geography, material geography, contractor
+supply, demand, permit friction, property context, and market residual
+coefficients all remain `0.0`.
+
 ## Legacy research context
 
 An auditable decision-support estimator for real-estate rehab/repair costs
