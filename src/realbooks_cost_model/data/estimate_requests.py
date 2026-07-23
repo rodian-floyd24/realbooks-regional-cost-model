@@ -19,6 +19,7 @@ import json
 import uuid
 from datetime import date, datetime, timezone
 from enum import StrEnum
+from hashlib import sha256
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 from typing import Any, Optional
@@ -40,7 +41,15 @@ DEFAULT_STORE_PATH = Path("outputs/estimate_requests/estimate_requests.csv")
 
 VALID_CONFIDENCE_LEVELS = frozenset({"high", "medium", "low", "low-medium", "none"})
 VALID_COST_COMPOSITIONS = frozenset(
-    {"material_only", "labor_only", "labor_and_material", "other", "unknown"}
+    {
+        "material_only",
+        "labor_only",
+        "labor_and_material",
+        "subcontracted_full_scope",
+        "other",
+        "unknown",
+        "not_applicable",
+    }
 )
 VALID_PRODUCT_STATUSES = frozenset(
     {
@@ -75,7 +84,37 @@ class OutcomeStatus(StrEnum):
     open = "open"
     completed = "completed"
     canceled = "canceled"
+    not_performed = "not_performed"
+    lost_to_follow_up = "lost_to_follow_up"
     unknown = "unknown"
+
+
+class OutcomeProvenance(StrEnum):
+    """Operational evidence provenance, separate from workflow state."""
+
+    quote = "quote"
+    approved_estimate = "approved_estimate"
+    invoice = "invoice"
+    receipt = "receipt"
+    final_paid = "final_paid"
+    user_entered = "user_entered"
+    other_documented = "other_documented"
+
+
+class CensoringReason(StrEnum):
+    canceled = "canceled"
+    not_performed = "not_performed"
+    lost_to_follow_up = "lost_to_follow_up"
+    still_open = "still_open"
+    completed = "completed"
+    unknown = "unknown"
+
+
+class ReviewStatus(StrEnum):
+    unreviewed = "unreviewed"
+    pending = "pending"
+    verified = "verified"
+    rejected = "rejected"
 
 
 class DecisionStatus(StrEnum):
@@ -112,6 +151,16 @@ SOURCE_TO_AMOUNT_TYPE = {
     ActualSource.other_documented_source: OutcomeAmountType.other_documented_source,
     ActualSource.manual_confirmation: OutcomeAmountType.user_entered_actual,
 }
+SOURCE_TO_PROVENANCE = {
+    ActualSource.receipt: OutcomeProvenance.receipt,
+    ActualSource.invoice: OutcomeProvenance.invoice,
+    ActualSource.contractor_quote: OutcomeProvenance.quote,
+    ActualSource.approved_estimate: OutcomeProvenance.approved_estimate,
+    ActualSource.final_paid_amount: OutcomeProvenance.final_paid,
+    ActualSource.user_entered_actual: OutcomeProvenance.user_entered,
+    ActualSource.other_documented_source: OutcomeProvenance.other_documented,
+    ActualSource.manual_confirmation: OutcomeProvenance.user_entered,
+}
 
 
 class EstimateOutcomeUpdate(BaseModel):
@@ -120,21 +169,43 @@ class EstimateOutcomeUpdate(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
 
     estimate_request_id: str = Field(min_length=4, max_length=64)
-    human_override: Optional[float] = Field(default=None, ge=0)
-    actual_amount: Optional[float] = Field(default=None, ge=0)
-    actual_invoice_amount: Optional[float] = Field(default=None, ge=0)
+    human_override: Optional[float] = Field(
+        default=None, ge=0, allow_inf_nan=False
+    )
+    actual_amount: Optional[float] = Field(default=None, ge=0, allow_inf_nan=False)
+    actual_invoice_amount: Optional[float] = Field(
+        default=None, ge=0, allow_inf_nan=False
+    )
     actual_source: Optional[ActualSource] = None
     actual_amount_type: Optional[OutcomeAmountType] = None
+    outcome_provenance: Optional[OutcomeProvenance] = None
+    outcome_source_reference: Optional[str] = Field(default=None, max_length=2048)
     receipt_link: Optional[str] = Field(default=None, max_length=2048)
     project_id: Optional[str] = Field(default=None, max_length=128)
     property_id: Optional[str] = Field(default=None, max_length=128)
+    property_linkage_method: Optional[str] = Field(default=None, max_length=64)
+    property_linkage_confidence: Optional[str] = Field(default=None, max_length=32)
+    property_linkage_review_status: Optional[str] = Field(default=None, max_length=32)
+    project_linkage_method: Optional[str] = Field(default=None, max_length=64)
+    project_linkage_confidence: Optional[str] = Field(default=None, max_length=32)
+    project_linkage_review_status: Optional[str] = Field(default=None, max_length=32)
     final_outcome_date: Optional[date] = None
+    work_started_at: Optional[datetime] = None
+    work_completed_at: Optional[datetime] = None
+    expected_completion_at: Optional[datetime] = None
+    finalized_at: Optional[datetime] = None
     outcome_status: Optional[OutcomeStatus] = None
     censoring_status: Optional[OutcomeStatus] = None
+    censoring_reason: Optional[CensoringReason] = None
     decision_status: Optional[DecisionStatus] = None
+    recorded_by: Optional[str] = Field(default=None, max_length=128)
+    review_status: Optional[ReviewStatus] = None
+    reviewed_at: Optional[datetime] = None
+    notes: Optional[str] = Field(default=None, max_length=2000)
+    outcome_update_id: Optional[str] = Field(default=None, min_length=8, max_length=128)
     linked_transaction_id: Optional[str] = Field(default=None, max_length=128)
     linked_job_id: Optional[str] = Field(default=None, max_length=128)
-    quantity: Optional[float] = Field(default=None, ge=0)
+    quantity: Optional[float] = Field(default=None, gt=0, allow_inf_nan=False)
     unit: Optional[str] = Field(default=None, max_length=64)
     room: Optional[str] = Field(default=None, max_length=128)
     building_system: Optional[str] = Field(default=None, max_length=128)
@@ -142,6 +213,21 @@ class EstimateOutcomeUpdate(BaseModel):
     work_action: Optional[str] = Field(default=None, max_length=64)
     cost_composition: Optional[str] = Field(default=None, max_length=64)
     correction_reason: Optional[str] = Field(default=None, max_length=2000)
+
+    @field_validator(
+        "work_started_at",
+        "work_completed_at",
+        "expected_completion_at",
+        "finalized_at",
+        "reviewed_at",
+    )
+    @classmethod
+    def require_timezone(cls, value: datetime | None) -> datetime | None:
+        if value is None:
+            return None
+        if value.tzinfo is None or value.utcoffset() is None:
+            raise ValueError("operational timestamps must be timezone-aware")
+        return value.astimezone(timezone.utc)
 
     @field_validator("unit", mode="before")
     @classmethod
@@ -177,13 +263,30 @@ class EstimateOutcomeUpdate(BaseModel):
             self.actual_invoice_amount,
             self.actual_source,
             self.actual_amount_type,
+            self.outcome_provenance,
+            self.outcome_source_reference,
             self.receipt_link,
             self.project_id,
             self.property_id,
+            self.property_linkage_method,
+            self.property_linkage_confidence,
+            self.property_linkage_review_status,
+            self.project_linkage_method,
+            self.project_linkage_confidence,
+            self.project_linkage_review_status,
             self.final_outcome_date,
+            self.work_started_at,
+            self.work_completed_at,
+            self.expected_completion_at,
+            self.finalized_at,
             self.outcome_status,
             self.censoring_status,
+            self.censoring_reason,
             self.decision_status,
+            self.recorded_by,
+            self.review_status,
+            self.reviewed_at,
+            self.notes,
             self.linked_transaction_id,
             self.linked_job_id,
             self.quantity,
@@ -211,6 +314,13 @@ class EstimateOutcomeUpdate(BaseModel):
                 raise ValueError(
                     "actual_amount_type must match the selected actual_source"
                 )
+            expected_provenance = SOURCE_TO_PROVENANCE[self.actual_source]
+            if self.outcome_provenance is None:
+                self.outcome_provenance = expected_provenance
+            elif self.outcome_provenance != expected_provenance:
+                raise ValueError(
+                    "outcome_provenance must match the selected actual_source"
+                )
         is_final_actual = (
             self.actual_amount is not None
             and self.actual_amount_type not in PRE_COMPLETION_AMOUNT_TYPES
@@ -227,6 +337,13 @@ class EstimateOutcomeUpdate(BaseModel):
             self.outcome_status = OutcomeStatus.open
         if self.outcome_status == OutcomeStatus.canceled and is_final_actual:
             raise ValueError("a canceled request cannot contain a final actual amount")
+        if self.outcome_status in {
+            OutcomeStatus.not_performed,
+            OutcomeStatus.lost_to_follow_up,
+        } and is_final_actual:
+            raise ValueError(
+                "not-performed or lost-to-follow-up requests cannot contain a final actual"
+            )
         if self.censoring_status is None and self.outcome_status is not None:
             self.censoring_status = self.outcome_status
         if (
@@ -235,6 +352,54 @@ class EstimateOutcomeUpdate(BaseModel):
             and self.outcome_status != self.censoring_status
         ):
             raise ValueError("outcome_status and censoring_status must agree")
+        terminal_reason = {
+            OutcomeStatus.completed: CensoringReason.completed,
+            OutcomeStatus.canceled: CensoringReason.canceled,
+            OutcomeStatus.not_performed: CensoringReason.not_performed,
+            OutcomeStatus.lost_to_follow_up: CensoringReason.lost_to_follow_up,
+            OutcomeStatus.open: CensoringReason.still_open,
+            OutcomeStatus.unknown: CensoringReason.unknown,
+        }
+        if self.outcome_status is not None:
+            expected_reason = terminal_reason[self.outcome_status]
+            if self.censoring_reason is None:
+                self.censoring_reason = expected_reason
+            elif self.censoring_reason != expected_reason:
+                raise ValueError(
+                    "censoring_reason must agree with outcome_status"
+                )
+        if self.quantity is not None and self.unit in {None, "unknown", "not_applicable"}:
+            raise ValueError("a confirmed quantity requires an applicable unit")
+        if self.quantity is None and self.unit not in {None, "unknown", "not_applicable"}:
+            raise ValueError("a confirmed measurable unit requires quantity")
+        if (
+            self.work_started_at is not None
+            and self.work_completed_at is not None
+            and self.work_started_at > self.work_completed_at
+        ):
+            raise ValueError("work_started_at cannot follow work_completed_at")
+        if self.review_status == ReviewStatus.verified and self.reviewed_at is None:
+            raise ValueError("verified outcomes require reviewed_at")
+        if self.property_id is not None:
+            self.property_linkage_method = (
+                self.property_linkage_method or "operator_entered"
+            )
+            self.property_linkage_confidence = (
+                self.property_linkage_confidence or "unknown"
+            )
+            self.property_linkage_review_status = (
+                self.property_linkage_review_status or "pending"
+            )
+        if self.project_id is not None:
+            self.project_linkage_method = (
+                self.project_linkage_method or "operator_entered"
+            )
+            self.project_linkage_confidence = (
+                self.project_linkage_confidence or "unknown"
+            )
+            self.project_linkage_review_status = (
+                self.project_linkage_review_status or "pending"
+            )
         return self
 
 
@@ -269,11 +434,15 @@ class EstimateRequestRecord(BaseModel):
     distinction prevents. ``request_date`` is derived from it for grouping.
     """
 
-    model_config = ConfigDict(str_strip_whitespace=True)
+    model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
 
     estimate_request_id: str = Field(default_factory=lambda: f"er_{uuid.uuid4().hex[:12]}")
     request_date: date
     ts_request: Optional[datetime] = None  # true event time (see docstring)
+    record_origin: str = "live_request"
+    is_fixture: bool = False
+    is_synthetic: bool = False
+    is_backfilled_prediction: bool = False
 
     # input scope fields (JSON-encoded dict: service_category, sub_category,
     # purchase_channel, quantity, unit, finish_level, zip_code, ...)
@@ -289,12 +458,18 @@ class EstimateRequestRecord(BaseModel):
     estimate_available: Optional[bool] = None
     product_status: Optional[str] = None
     interval_severity: Optional[str] = None
+    interval_warning_status: Optional[bool] = None
     manual_review_recommended: bool = False
     estimate_grain: str = "individual_expense"
     service_category: Optional[str] = None
     sub_category: Optional[str] = None
-    quantity: Optional[float] = Field(default=None, ge=0)
+    quantity: Optional[float] = Field(default=None, ge=0, allow_inf_nan=False)
     unit: Optional[str] = None
+    quantity_status: Optional[str] = None
+    quantity_raw: Optional[str] = None
+    unit_raw: Optional[str] = None
+    quantity_conversion_method: Optional[str] = None
+    quantity_conversion_version: Optional[str] = None
     room_or_system: Optional[str] = None
     property_type: Optional[str] = None
     model_version: Optional[str] = None
@@ -307,6 +482,10 @@ class EstimateRequestRecord(BaseModel):
     interval_policy_version: Optional[str] = None
     pilot_baseline_id: Optional[str] = None
     artifact_id: Optional[str] = None
+    subcategory_support_n: Optional[int] = Field(default=None, ge=0)
+    category_support_n: Optional[int] = Field(default=None, ge=0)
+    pooling_weight: Optional[float] = Field(default=None, ge=0, le=1)
+    production_geography_weight: float = Field(default=0.0, ge=0, le=0)
     decision_status: DecisionStatus = DecisionStatus.unknown
     estimate_use_tier: Optional[str] = None
     room: Optional[str] = None
@@ -320,17 +499,43 @@ class EstimateRequestRecord(BaseModel):
     provenance: Optional[str] = None
 
     # the collection loop: human correction and observed outcome
-    human_override: Optional[float] = Field(default=None, ge=0)
-    actual_invoice_amount: Optional[float] = Field(default=None, ge=0)
-    actual_amount: Optional[float] = Field(default=None, ge=0)
+    human_override: Optional[float] = Field(
+        default=None, ge=0, allow_inf_nan=False
+    )
+    actual_invoice_amount: Optional[float] = Field(
+        default=None, ge=0, allow_inf_nan=False
+    )
+    actual_amount: Optional[float] = Field(default=None, ge=0, allow_inf_nan=False)
     actual_source: Optional[str] = None  # how the actual was obtained
     actual_amount_type: Optional[str] = None
+    outcome_provenance: Optional[str] = None
+    outcome_source_reference: Optional[str] = None
     receipt_link: Optional[str] = None
     project_id: Optional[str] = None
     property_id: Optional[str] = None
+    request_project_id: Optional[str] = None
+    request_property_id: Optional[str] = None
+    property_linkage_method: Optional[str] = None
+    property_linkage_confidence: Optional[str] = None
+    property_linkage_review_status: Optional[str] = None
+    project_linkage_method: Optional[str] = None
+    project_linkage_confidence: Optional[str] = None
+    project_linkage_review_status: Optional[str] = None
     final_outcome_date: Optional[date] = None
+    work_started_at: Optional[datetime] = None
+    work_completed_at: Optional[datetime] = None
+    expected_completion_at: Optional[datetime] = None
+    finalized_at: Optional[datetime] = None
     outcome_status: OutcomeStatus = OutcomeStatus.open
     censoring_status: OutcomeStatus = OutcomeStatus.open
+    censoring_reason: CensoringReason = CensoringReason.still_open
+    recorded_by: Optional[str] = None
+    review_status: ReviewStatus = ReviewStatus.unreviewed
+    reviewed_at: Optional[datetime] = None
+    notes: Optional[str] = None
+    outcome_id: Optional[str] = None
+    outcome_update_id: Optional[str] = None
+    outcome_update_version: int = Field(default=0, ge=0)
     linked_transaction_id: Optional[str] = None
     linked_job_id: Optional[str] = None
     outcome_updated_at: Optional[datetime] = None
@@ -339,6 +544,18 @@ class EstimateRequestRecord(BaseModel):
         default_factory=lambda: datetime.now(timezone.utc)
     )
     correction_reason: Optional[str] = None
+
+    # Later-confirmed scope is deliberately separate from immutable request-time
+    # scope. It cannot be backfilled as knowledge available to the prediction.
+    outcome_quantity: Optional[float] = Field(
+        default=None, gt=0, allow_inf_nan=False
+    )
+    outcome_unit: Optional[str] = None
+    outcome_room: Optional[str] = None
+    outcome_building_system: Optional[str] = None
+    outcome_finish_quality_tier: Optional[str] = None
+    reviewed_work_action: Optional[str] = None
+    reviewed_cost_composition: Optional[str] = None
 
     # provenance, preserved so the Phase-5 split stays computable
     purchase_channel: PurchaseChannel = PurchaseChannel.unknown
@@ -390,6 +607,12 @@ def estimate_requests_frame_schema() -> DataFrameSchema:
             ),
             # Stage-4 capture fields (provisional contract, pending Olga):
             "ts_request": Column(nullable=True, required=False),
+            "record_origin": Column(str, nullable=True, required=False),
+            "is_fixture": Column(bool, nullable=True, coerce=True, required=False),
+            "is_synthetic": Column(bool, nullable=True, coerce=True, required=False),
+            "is_backfilled_prediction": Column(
+                bool, nullable=True, coerce=True, required=False
+            ),
             "output_payload": Column(str, nullable=True, required=False),
             "provenance": Column(str, nullable=True, required=False),
             "actual_source": Column(
@@ -401,6 +624,14 @@ def estimate_requests_frame_schema() -> DataFrameSchema:
             "receipt_link": Column(str, nullable=True, required=False),
             "project_id": Column(str, nullable=True, required=False),
             "property_id": Column(str, nullable=True, required=False),
+            "request_project_id": Column(str, nullable=True, required=False),
+            "request_property_id": Column(str, nullable=True, required=False),
+            "property_linkage_method": Column(str, nullable=True, required=False),
+            "property_linkage_confidence": Column(str, nullable=True, required=False),
+            "property_linkage_review_status": Column(str, nullable=True, required=False),
+            "project_linkage_method": Column(str, nullable=True, required=False),
+            "project_linkage_confidence": Column(str, nullable=True, required=False),
+            "project_linkage_review_status": Column(str, nullable=True, required=False),
             "final_outcome_date": Column(nullable=True, required=False),
             "estimate_grain": Column(str, nullable=False, required=False),
             "service_category": Column(str, nullable=True, required=False),
@@ -433,6 +664,9 @@ def estimate_requests_frame_schema() -> DataFrameSchema:
                 nullable=True,
                 required=False,
             ),
+            "interval_warning_status": Column(
+                bool, nullable=True, coerce=True, required=False
+            ),
             "decision_status": Column(
                 str,
                 Check.isin([status.value for status in DecisionStatus]),
@@ -445,6 +679,31 @@ def estimate_requests_frame_schema() -> DataFrameSchema:
             "finish_quality_tier": Column(str, nullable=True, required=False),
             "work_action": Column(str, nullable=True, required=False),
             "cost_composition": Column(str, nullable=True, required=False),
+            "quantity_status": Column(str, nullable=True, required=False),
+            "quantity_raw": Column(str, nullable=True, required=False),
+            "unit_raw": Column(str, nullable=True, required=False),
+            "quantity_conversion_method": Column(str, nullable=True, required=False),
+            "quantity_conversion_version": Column(str, nullable=True, required=False),
+            "subcategory_support_n": Column(
+                float, Check.ge(0), nullable=True, coerce=True, required=False
+            ),
+            "category_support_n": Column(
+                float, Check.ge(0), nullable=True, coerce=True, required=False
+            ),
+            "pooling_weight": Column(
+                float,
+                [Check.ge(0), Check.le(1)],
+                nullable=True,
+                coerce=True,
+                required=False,
+            ),
+            "production_geography_weight": Column(
+                float,
+                [Check.ge(0), Check.le(0)],
+                nullable=True,
+                coerce=True,
+                required=False,
+            ),
             "outcome_status": Column(
                 str,
                 Check.isin([status.value for status in OutcomeStatus]),
@@ -463,6 +722,46 @@ def estimate_requests_frame_schema() -> DataFrameSchema:
                 nullable=True,
                 required=False,
             ),
+            "outcome_provenance": Column(
+                str,
+                Check.isin([kind.value for kind in OutcomeProvenance]),
+                nullable=True,
+                required=False,
+            ),
+            "outcome_source_reference": Column(str, nullable=True, required=False),
+            "work_started_at": Column(nullable=True, required=False),
+            "work_completed_at": Column(nullable=True, required=False),
+            "expected_completion_at": Column(nullable=True, required=False),
+            "finalized_at": Column(nullable=True, required=False),
+            "censoring_reason": Column(
+                str,
+                Check.isin([reason.value for reason in CensoringReason]),
+                nullable=True,
+                required=False,
+            ),
+            "recorded_by": Column(str, nullable=True, required=False),
+            "review_status": Column(
+                str,
+                Check.isin([status.value for status in ReviewStatus]),
+                nullable=True,
+                required=False,
+            ),
+            "reviewed_at": Column(nullable=True, required=False),
+            "notes": Column(str, nullable=True, required=False),
+            "outcome_id": Column(str, nullable=True, required=False),
+            "outcome_update_id": Column(str, nullable=True, required=False),
+            "outcome_update_version": Column(
+                int, Check.ge(0), nullable=True, coerce=True, required=False
+            ),
+            "outcome_quantity": Column(
+                float, Check.gt(0), nullable=True, coerce=True, required=False
+            ),
+            "outcome_unit": Column(str, nullable=True, required=False),
+            "outcome_room": Column(str, nullable=True, required=False),
+            "outcome_building_system": Column(str, nullable=True, required=False),
+            "outcome_finish_quality_tier": Column(str, nullable=True, required=False),
+            "reviewed_work_action": Column(str, nullable=True, required=False),
+            "reviewed_cost_composition": Column(str, nullable=True, required=False),
             "linked_transaction_id": Column(str, nullable=True, required=False),
             "linked_job_id": Column(str, nullable=True, required=False),
             "outcome_updated_at": Column(nullable=True, required=False),
@@ -501,25 +800,130 @@ def record_from_product_estimate(payload: dict[str, Any], request_date: date,
     )
 
 
+def _atomic_write_csv(frame: pd.DataFrame, path: Path) -> None:
+    """Atomically replace one validated CSV without exposing a partial write."""
+
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temp_path: Path | None = None
+    try:
+        with NamedTemporaryFile(
+            mode="w",
+            suffix=".csv",
+            prefix=f".{path.stem}.",
+            dir=path.parent,
+            delete=False,
+            encoding="utf-8",
+        ) as tmp:
+            temp_path = Path(tmp.name)
+            frame.to_csv(tmp, index=False)
+        temp_path.replace(path)
+    finally:
+        if temp_path is not None and temp_path.exists():
+            temp_path.unlink()
+
+
+_OUTCOME_AUDIT_FIELDS = frozenset(
+    {
+        "human_override",
+        "actual_amount",
+        "actual_invoice_amount",
+        "actual_source",
+        "actual_amount_type",
+        "outcome_provenance",
+        "outcome_source_reference",
+        "receipt_link",
+        "project_id",
+        "property_id",
+        "property_linkage_method",
+        "property_linkage_confidence",
+        "property_linkage_review_status",
+        "project_linkage_method",
+        "project_linkage_confidence",
+        "project_linkage_review_status",
+        "final_outcome_date",
+        "work_started_at",
+        "work_completed_at",
+        "expected_completion_at",
+        "finalized_at",
+        "outcome_status",
+        "censoring_status",
+        "censoring_reason",
+        "decision_status",
+        "recorded_by",
+        "review_status",
+        "reviewed_at",
+        "notes",
+        "linked_transaction_id",
+        "linked_job_id",
+        "outcome_quantity",
+        "outcome_unit",
+        "outcome_room",
+        "outcome_building_system",
+        "outcome_finish_quality_tier",
+        "reviewed_work_action",
+        "reviewed_cost_composition",
+        "correction_reason",
+        "outcome_id",
+        "outcome_update_id",
+        "outcome_update_version",
+        "outcome_created_at",
+        "outcome_updated_at",
+    }
+)
+
+
+def _audit_projection(values: dict[str, Any]) -> dict[str, Any]:
+    """Serialize only mutable outcome state; prediction lineage is excluded."""
+
+    projected: dict[str, Any] = {}
+    for key in sorted(_OUTCOME_AUDIT_FIELDS):
+        value = values.get(key)
+        if pd.isna(value):
+            value = None
+        elif isinstance(value, (date, datetime)):
+            value = value.isoformat()
+        elif isinstance(value, StrEnum):
+            value = value.value
+        projected[key] = value
+    return projected
+
+
 class EstimateRequestStore:
     """Validated request log with append-on-serve and keyed outcome updates."""
 
     def __init__(self, path: str | Path = DEFAULT_STORE_PATH) -> None:
         self.path = Path(path)
+        self.audit_path = self.path.with_name(
+            f"{self.path.stem}_outcome_updates.csv"
+        )
 
     def append(self, record: EstimateRequestRecord) -> None:
+        if (
+            self.path.resolve() == DEFAULT_STORE_PATH.resolve()
+            and (
+                record.record_origin != "live_request"
+                or record.is_fixture
+                or record.is_synthetic
+                or record.is_backfilled_prediction
+            )
+        ):
+            raise ValueError(
+                "fixtures, synthetic rows, and backfilled predictions cannot "
+                "enter the real estimate-request store"
+            )
         row = record.model_dump()
         row["purchase_channel"] = record.purchase_channel.value
         row["purchase_channel_source"] = record.purchase_channel_source.value
         row["outcome_status"] = record.outcome_status.value
         row["censoring_status"] = record.censoring_status.value
+        row["censoring_reason"] = record.censoring_reason.value
+        row["review_status"] = record.review_status.value
         row["decision_status"] = record.decision_status.value
         frame = pd.DataFrame([row])
         if self.path.exists():
             frame = pd.concat([pd.read_csv(self.path), frame], ignore_index=True)
-        estimate_requests_frame_schema().validate(frame)
-        self.path.parent.mkdir(parents=True, exist_ok=True)
-        frame.to_csv(self.path, index=False)
+        validated = estimate_requests_frame_schema().validate(frame)
+        _atomic_write_csv(validated, self.path)
 
     def update_outcome(self, update: EstimateOutcomeUpdate) -> dict[str, Any]:
         """Update exactly one request in place and return its enriched row.
@@ -542,9 +946,53 @@ class EstimateRequestStore:
                 f"estimate_request_id is not unique: {update.estimate_request_id}"
             )
 
-        values = update.model_dump(exclude={"estimate_request_id"}, exclude_none=True)
+        values = update.model_dump(
+            exclude={"estimate_request_id", "outcome_update_id"},
+            exclude_none=True,
+        )
+        update_payload = json.dumps(
+            {
+                key: (
+                    value.value
+                    if isinstance(value, StrEnum)
+                    else value.isoformat()
+                    if isinstance(value, (date, datetime))
+                    else value
+                )
+                for key, value in sorted(values.items())
+            },
+            sort_keys=True,
+            separators=(",", ":"),
+        )
+        update_id = update.outcome_update_id or (
+            "ou_" + sha256(
+                f"{update.estimate_request_id}:{update_payload}".encode("utf-8")
+            ).hexdigest()[:20]
+        )
+        if self.audit_path.exists():
+            audit = pd.read_csv(self.audit_path, dtype=str).fillna("")
+            prior = audit[audit["outcome_update_id"].eq(update_id)]
+            if not prior.empty:
+                if not prior["update_payload"].eq(update_payload).all():
+                    raise ValueError(
+                        "outcome_update_id was already used for a different payload"
+                    )
+                current = frame.loc[matches[0]].where(
+                    pd.notna(frame.loc[matches[0]]), None
+                )
+                return current.to_dict()
         original = frame.loc[matches[0]].copy()
+        target_columns = {
+            "quantity": "outcome_quantity",
+            "unit": "outcome_unit",
+            "room": "outcome_room",
+            "building_system": "outcome_building_system",
+            "finish_quality_tier": "outcome_finish_quality_tier",
+            "work_action": "reviewed_work_action",
+            "cost_composition": "reviewed_cost_composition",
+        }
         for column, value in values.items():
+            column = target_columns.get(column, column)
             if column not in frame.columns:
                 frame[column] = None
             if isinstance(value, StrEnum):
@@ -571,22 +1019,85 @@ class EstimateRequestStore:
                 ).astype("object")
                 if pd.isna(original.get("outcome_created_at")):
                     frame.loc[matches[0], "outcome_created_at"] = timestamp
+            frame["outcome_id"] = frame.get(
+                "outcome_id", pd.Series(index=frame.index, dtype="object")
+            ).astype("object")
+            if pd.isna(original.get("outcome_id")):
+                frame.loc[matches[0], "outcome_id"] = (
+                    f"out_{update.estimate_request_id.removeprefix('er_')}"
+                )
+            current_version = pd.to_numeric(
+                original.get("outcome_update_version"), errors="coerce"
+            )
+            next_version = 1 if pd.isna(current_version) else int(current_version) + 1
+            frame["outcome_update_version"] = pd.to_numeric(
+                frame.get(
+                    "outcome_update_version",
+                    pd.Series(0, index=frame.index, dtype="int64"),
+                ),
+                errors="coerce",
+            ).fillna(0)
+            frame.loc[matches[0], "outcome_update_version"] = next_version
+            frame["outcome_update_id"] = frame.get(
+                "outcome_update_id", pd.Series(index=frame.index, dtype="object")
+            ).astype("object")
+            frame.loc[matches[0], "outcome_update_id"] = update_id
+            if (
+                values.get("actual_amount") is not None
+                and values.get("actual_amount_type") not in PRE_COMPLETION_AMOUNT_TYPES
+            ):
+                frame["finalized_at"] = frame.get(
+                    "finalized_at", pd.Series(index=frame.index, dtype="object")
+                ).astype("object")
+                if pd.isna(frame.loc[matches[0], "finalized_at"]):
+                    frame.loc[matches[0], "finalized_at"] = timestamp
 
         validated = estimate_requests_frame_schema().validate(frame)
-        self.path.parent.mkdir(parents=True, exist_ok=True)
-        with NamedTemporaryFile(
-            mode="w",
-            suffix=".csv",
-            prefix=f".{self.path.stem}.",
-            dir=self.path.parent,
-            delete=False,
-            encoding="utf-8",
-        ) as tmp:
-            temp_path = Path(tmp.name)
-            validated.to_csv(tmp, index=False)
-        temp_path.replace(self.path)
+        before_payload = _audit_projection(original.to_dict())
+        after_row = validated.loc[matches[0]]
+        audit_row = pd.DataFrame(
+            [
+                {
+                    "outcome_update_id": update_id,
+                    "estimate_request_id": update.estimate_request_id,
+                    "outcome_update_version": int(
+                        after_row.get("outcome_update_version", 1)
+                    ),
+                    "recorded_at": timestamp,
+                    "update_payload": update_payload,
+                    "before_state": json.dumps(before_payload, sort_keys=True),
+                    "after_state": json.dumps(
+                        _audit_projection(after_row.to_dict()), sort_keys=True
+                    ),
+                }
+            ]
+        )
+        if self.audit_path.exists():
+            audit_row = pd.concat(
+                [pd.read_csv(self.audit_path, dtype=str), audit_row],
+                ignore_index=True,
+            )
+        _atomic_write_csv(validated, self.path)
+        _atomic_write_csv(audit_row, self.audit_path)
         row = validated.loc[matches[0]].where(pd.notna(validated.loc[matches[0]]), None)
         return row.to_dict()
+
+    def load_outcome_audit(self) -> pd.DataFrame:
+        """Return the append-only correction ledger for this private store."""
+
+        if not self.audit_path.exists():
+            return pd.DataFrame(
+                columns=[
+                    "outcome_update_id",
+                    "estimate_request_id",
+                    "outcome_update_version",
+                    "recorded_at",
+                    "update_payload",
+                    "before_state",
+                    "after_state",
+                ]
+            )
+        return pd.read_csv(self.audit_path, dtype=str)
 
     def load(self) -> pd.DataFrame:
         if not self.path.exists():

@@ -216,8 +216,20 @@ cost model.
 
 ## Next engineering step
 
-The permit-benchmark lane now has depth; the unresolved priority is real
-transaction identifiability. Grow qualified, scope-bearing RealBooks rows in
-additional Florida metros, then rerun ADR 0006's unchanged per-metro trigger
-and the baseline-first protocol before any geography promotion. Data
-acquisition still outranks modeling.
+The operational feedback lane is implemented, but infrastructure is not data.
+As of 2026-07-23 the private store has 12 requests, zero recorded outcome
+amounts, zero prospective-eligible finalized outcomes, and no stable
+property/project or quantity/unit coverage on those legacy requests. The
+governed next step is to work the deterministic follow-up queue and collect
+real finalized outcomes with controlled provenance, scope, and linkage.
+
+The bitemporal external-feature contract now enforces
+`available_at <= request time` and has one official BLS PPI fixture for offline
+contract testing. Live priority-source ingestion and real-request as-of
+coverage remain blocked/not run. External features are research-only and
+production geography remains exactly zero.
+
+Challenger reevaluation is `NOT_READY` under ADR 0014. Reaching 30 eligible
+outcomes and 10 properties permits an integrity review; 100 outcomes, 20
+properties, 90 days, and 30 outcomes in a tier permit preliminary review.
+Neither gate authorizes automatic retraining or promotion.

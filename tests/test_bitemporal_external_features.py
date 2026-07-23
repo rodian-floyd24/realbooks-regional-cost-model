@@ -20,6 +20,9 @@ from realbooks_cost_model.external.bitemporal import (
     restate_amount,
     write_join_artifact,
 )
+from realbooks_cost_model.external.official_adapter import (
+    load_official_feature_fixture,
+)
 
 
 UTC = timezone.utc
@@ -122,6 +125,28 @@ def test_historical_as_of_blocks_future_release_and_selects_deterministically():
     ).snapshot_id
 
 
+def test_historical_as_of_uses_available_at_not_release_date():
+    observation = _observation().model_copy(
+        update={
+            "available_at": datetime(2024, 4, 1, 14, 30, tzinfo=UTC),
+            "ingested_at": datetime(2024, 4, 2, tzinfo=UTC),
+        }
+    )
+    store = ExternalFeatureStore(observations=(observation,))
+    before_publication_time = historical_as_of_selection(
+        store,
+        observation.query_key,
+        prediction_timestamp=datetime(2024, 4, 1, 12, 0, tzinfo=UTC),
+    )
+    after_publication_time = historical_as_of_selection(
+        store,
+        observation.query_key,
+        prediction_timestamp=datetime(2024, 4, 1, 15, 0, tzinfo=UTC),
+    )
+    assert before_publication_time.missing_reason == MissingReason.UNAVAILABLE_AS_OF
+    assert after_publication_time.observation == observation
+
+
 def test_unavailable_as_of_and_source_missingness_remain_missing():
     suppressed = _observation(
         release_date=date(2024, 4, 1),
@@ -201,3 +226,15 @@ def test_join_modes_have_incompatible_schemas_and_filenames(tmp_path):
     )
     with pytest.raises(ValueError, match="filename"):
         write_join_artifact(as_of, tmp_path / "misleading_restatement.json")
+
+
+def test_official_bls_fixture_has_complete_snapshot_metadata():
+    store = load_official_feature_fixture(
+        "data/reference/external_features/bls_ppi_bitemporal_fixture.json"
+    )
+    observation = store.observations[0]
+    assert observation.source_id == "bls_ppi"
+    assert observation.available_at is not None
+    assert len(observation.raw_snapshot_checksum) == 64
+    assert observation.license_or_terms_note != "not_recorded_legacy"
+    assert observation.source_role == SourceRole.TEMPORAL_INDEX

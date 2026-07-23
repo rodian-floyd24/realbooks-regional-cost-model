@@ -15,11 +15,15 @@ Decision: ADR 0015
 | `mechanism` | controlled enum | `labor_price`, `material_price`, `contractor_supply`, `demand_shock`, `permit_friction`, `property_context`, `broad_price_level`, or `benchmark_prior`. |
 | `geo_type` | nonempty string | Grain of `geo_id`, such as `county`, `cbsa`, `state`, or `national`. |
 | `geo_id` | nonempty string | Stable code at the declared grain; names are not join keys. |
+| `geography_type`, `geography_id`, `geography_vintage` | strings | Canonical geography identity and its source/delineation vintage; legacy geo fields must agree. |
 | `scope_or_trade_id` | nonempty string | Controlled scope, occupation, industry, or all-scope identifier. |
+| `scope_type`, `scope_id` | strings | Canonical scope grain and identifier; legacy scope must agree. |
 | `reference_start`, `reference_end` | dates | Period measured by the observation. Start may not exceed end. |
 | `release_date` | date | Date the value became public. It is not the ingestion date. |
+| `available_at` | timezone-aware datetime | Earliest timestamp at which a historical request may use the release. |
 | `ingested_at` | timezone-aware datetime | UTC-normalized time the snapshot entered this repository. It may not precede release. |
 | `vintage` | nonempty string | Source-defined release/snapshot vintage. |
+| `source_vintage` | nonempty string | Canonical source vintage; legacy `vintage` must agree. |
 | `revision_status` | controlled enum | `preliminary`, `revised`, `final`, or `unknown`. |
 | `value` | nullable float | Observed value. Null means unavailable, never neutral. |
 | `unit` | nullable string | Required for every present value. |
@@ -30,6 +34,8 @@ Decision: ADR 0015
 | `source_url` | nullable string | Primary source or retrieval endpoint. |
 | `redistribution_status` | nullable string | Licensing/redistribution restriction when applicable. |
 | `transformation_version` | nullable string | Version of a source-specific normalization. |
+| `raw_snapshot_checksum` | string | Immutable source-snapshot checksum or an explicit legacy-metadata marker. |
+| `license_or_terms_note` | string | Source terms/licensing note retained with the observation. |
 
 Controlled missing reasons are `unresolved_geography`, `unpublished`,
 `disclosure_suppressed`, `unavailable_as_of`, `unsupported_scope`,
@@ -38,16 +44,18 @@ Controlled missing reasons are `unresolved_geography`, `unpublished`,
 ## Natural keys and revisions
 
 One released version is keyed by source, series, mechanism, geography,
-scope/trade, reference interval, release date, and vintage. Conflicting values
-with the same key are rejected. A series query omits the temporal/version
+scope/trade, reference interval, release date, and source vintage. Conflicting
+availability timestamps, checksums, values, or metadata with the same key are
+rejected. A series query omits the temporal/version
 fields; historical selection then chooses the latest permissible release,
 followed deterministically by revision rank, vintage, ingestion time, and
 reference dates.
 
 ## Join artifacts
 
-`historical-as-of-join.v1` admits only `release_date <= prediction_timestamp`.
-The timestamp is timezone-aware and normalized to UTC before date comparison.
+`historical-as-of-join.v1` admits only
+`available_at <= prediction_timestamp`. Both timestamps are timezone-aware and
+normalized to UTC before comparison.
 An unavailable query returns `unavailable_as_of`; a released suppressed value
 retains `disclosure_suppressed`.
 

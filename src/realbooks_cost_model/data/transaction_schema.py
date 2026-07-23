@@ -29,12 +29,43 @@ from realbooks_cost_model.data.validators import (
 # demo reads them. See docs/methodology/job_scope_fields.md.
 # ---------------------------------------------------------------------------
 VALID_SCOPE_UNITS = frozenset(
-    {"each", "sqft", "linear_ft", "hour", "room", "unit", "job", "day"}
+    {
+        # Legacy canonical values retained for existing transaction rows.
+        "each",
+        "sqft",
+        "linear_ft",
+        "hour",
+        "room",
+        "unit",
+        "job",
+        "day",
+        # Additive operational-intake values.
+        "cubic_yard",
+        "fixture",
+        "opening",
+        "appliance",
+        "unknown",
+        "not_applicable",
+    }
 )
 VALID_JOB_COMPLEXITY_LEVELS = frozenset({"low", "medium", "high", "unknown"})
 VALID_FINISH_LEVELS = frozenset({"basic", "standard", "premium", "unknown"})
 VALID_URGENCY_LEVELS = frozenset({"routine", "urgent", "emergency", "unknown"})
-VALID_REPAIR_OR_REPLACE = frozenset({"repair", "replace", "install", "unknown"})
+VALID_REPAIR_OR_REPLACE = frozenset(
+    {
+        "repair",
+        "partial_replacement",
+        "full_replacement",
+        "new_installation",
+        "inspection_or_diagnostic",
+        "maintenance",
+        "unknown",
+        "not_applicable",
+        # Backward-compatible values already present in repository contracts.
+        "replace",
+        "install",
+    }
+)
 VALID_INTERIOR_OR_EXTERIOR = frozenset({"interior", "exterior", "both", "unknown"})
 VALID_OCCUPIED_STATUS = frozenset({"occupied", "vacant", "unknown"})
 

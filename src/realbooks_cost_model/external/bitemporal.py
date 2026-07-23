@@ -88,12 +88,19 @@ class BitemporalExternalFeature(BaseModel):
     mechanism: Mechanism
     geo_type: str = Field(..., min_length=1)
     geo_id: str = Field(..., min_length=1)
+    geography_type: str | None = None
+    geography_id: str | None = None
+    geography_vintage: str = "not_recorded_legacy"
     scope_or_trade_id: str = Field(..., min_length=1)
+    scope_type: str = "trade_or_scope"
+    scope_id: str | None = None
     reference_start: date
     reference_end: date
     release_date: date
+    available_at: datetime | None = None
     ingested_at: datetime
     vintage: str = Field(..., min_length=1)
+    source_vintage: str | None = None
     revision_status: RevisionStatus
     value: float | None = None
     unit: str | None = None
@@ -104,12 +111,35 @@ class BitemporalExternalFeature(BaseModel):
     source_url: str | None = None
     redistribution_status: str | None = None
     transformation_version: str | None = None
+    raw_snapshot_checksum: str = "not_recorded_legacy"
+    license_or_terms_note: str = "not_recorded_legacy"
 
-    @field_validator("ingested_at")
+    @model_validator(mode="before")
     @classmethod
-    def _timezone_required(cls, value: datetime) -> datetime:
+    def _populate_additive_canonical_fields(cls, value: object) -> object:
+        """Migrate v1 fixtures while emitting the complete operational schema."""
+
+        if not isinstance(value, dict):
+            return value
+        payload = dict(value)
+        payload.setdefault("geography_type", payload.get("geo_type"))
+        payload.setdefault("geography_id", payload.get("geo_id"))
+        payload.setdefault("scope_id", payload.get("scope_or_trade_id"))
+        payload.setdefault("source_vintage", payload.get("vintage"))
+        if payload.get("available_at") is None and payload.get("release_date") is not None:
+            release = date.fromisoformat(str(payload["release_date"]))
+            payload["available_at"] = datetime.combine(
+                release, datetime.min.time(), tzinfo=timezone.utc
+            )
+        return payload
+
+    @field_validator("available_at", "ingested_at")
+    @classmethod
+    def _timezone_required(cls, value: datetime | None) -> datetime | None:
+        if value is None:
+            return None
         if value.tzinfo is None or value.utcoffset() is None:
-            raise ValueError("ingested_at must be timezone-aware")
+            raise ValueError("external availability timestamps must be timezone-aware")
         return value.astimezone(timezone.utc)
 
     @field_validator("value")
@@ -125,6 +155,18 @@ class BitemporalExternalFeature(BaseModel):
             raise ValueError("reference_start must be on or before reference_end")
         if self.ingested_at.date() < self.release_date:
             raise ValueError("ingested_at cannot precede the public release_date")
+        if self.available_at is None:
+            raise ValueError("available_at is required")
+        if self.available_at.date() < self.release_date:
+            raise ValueError("available_at cannot precede the public release_date")
+        if self.ingested_at < self.available_at:
+            raise ValueError("ingested_at cannot precede available_at")
+        if self.geography_type != self.geo_type or self.geography_id != self.geo_id:
+            raise ValueError("canonical and legacy geography identifiers must agree")
+        if self.scope_id != self.scope_or_trade_id:
+            raise ValueError("canonical and legacy scope identifiers must agree")
+        if self.source_vintage != self.vintage:
+            raise ValueError("canonical and legacy source vintages must agree")
         if self.value is None:
             if self.missing_reason is None:
                 raise ValueError("a missing observation requires missing_reason")
@@ -348,7 +390,7 @@ def historical_as_of_selection(
     candidates = [
         item
         for item in store.observations
-        if item.query_key == query_key and item.release_date <= timestamp.date()
+        if item.query_key == query_key and item.available_at <= timestamp
     ]
     if not candidates:
         return HistoricalAsOfSelection(
@@ -404,7 +446,7 @@ def select_restatement_index(
         for item in store.observations
         if item.query_key == query_key
         and item.reference_start <= reference_date <= item.reference_end
-        and item.release_date <= generated_at.date()
+        and item.available_at <= generated_at
         and item.value is not None
         and item.revision_status
         in {RevisionStatus.REVISED, RevisionStatus.FINAL}

@@ -1,0 +1,66 @@
+{
+  "abstention_rate": 0.0,
+  "as_of_date": "2026-07-23",
+  "by_calendar_cohort": {},
+  "by_category": {},
+  "by_completion_status": {},
+  "by_evidence_tier": {},
+  "by_interval_severity": {},
+  "by_model_version": {},
+  "by_outcome_provenance": {},
+  "by_pilot_baseline": {},
+  "by_project": {
+    "groups_suppressed": 0
+  },
+  "by_property": {
+    "groups_suppressed": 0
+  },
+  "by_quantity_unit_availability": {},
+  "by_repair_replacement": {},
+  "by_repair_replacement_availability": {},
+  "by_subcategory": {},
+  "confidence_intervals_suppressed_below_n": 30,
+  "eligible_completed_outcomes": 0,
+  "finalized_outcomes_all_requests": 0,
+  "fixed_training_upper_tail_threshold": {
+    "amount": 1712.0,
+    "definition": "90th percentile of the frozen 1,202-row positive-billing training snapshot",
+    "training_fingerprint": "fbff105186bba3db75dc14d3d98e5b1aa96c12d57657bc7af1b34ac8a5536be4"
+  },
+  "identity_group_keys_suppressed_in_tracked_report": true,
+  "observation_days": 0,
+  "outcome_completion_rate": 0.0,
+  "overall_metrics": null,
+  "pilot_baseline_id": "positive-billing-pilot-caab2afe37f66d59.v1",
+  "primary_outcome_definition": "highest-quality finalized cost retained on the linked request",
+  "primary_outcome_hierarchy": [
+    "final_paid_amount",
+    "invoice",
+    "receipt",
+    "user_entered_actual",
+    "other_documented_source"
+  ],
+  "privacy_safe_case_audit": [],
+  "prospective_results_are_descriptive": true,
+  "review_gates": {
+    "data_integrity_checkpoint": {
+      "automatic_promotion": false,
+      "minimum_outcomes": 30,
+      "minimum_unique_properties": 10,
+      "ready": false
+    },
+    "preliminary_prospective_review": {
+      "automatic_promotion": false,
+      "independently_reviewable_tiers": [],
+      "minimum_observation_days": 90,
+      "minimum_outcomes": 100,
+      "minimum_outcomes_per_independent_tier": 30,
+      "minimum_unique_properties": 20,
+      "ready": false
+    }
+  },
+  "status": "NO_PROSPECTIVE_OUTCOMES_AVAILABLE",
+  "total_requests": 12,
+  "unique_projects": 0,
+  "unique_properties": 0
+}

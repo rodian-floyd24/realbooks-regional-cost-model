@@ -1,0 +1,12 @@
+{
+  "by_follow_up_type": {
+    "initial_outcome_follow_up": 12
+  },
+  "by_priority": {
+    "normal": 12
+  },
+  "operational_queue_location": "Streamlit outcome panel or EstimateRequestStore.outcome_backlog()",
+  "queue_contains_private_request_identifiers": false,
+  "requests_awaiting_follow_up": 12,
+  "total_requests": 12
+}

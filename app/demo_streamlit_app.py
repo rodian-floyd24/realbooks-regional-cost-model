@@ -36,11 +36,13 @@ from pydantic import ValidationError  # noqa: E402
 
 from realbooks_cost_model.data.estimate_requests import (  # noqa: E402
     ActualSource,
+    CensoringReason,
     DecisionStatus,
     EstimateOutcomeUpdate,
     EstimateRequestStore,
     OutcomeAmountType,
     OutcomeStatus,
+    ReviewStatus,
 )
 from realbooks_cost_model.data.transaction_schema import (  # noqa: E402
     PurchaseChannel,
@@ -383,6 +385,17 @@ def record_outcome(
     work_action: str | None = None,
     cost_composition: str | None = None,
     correction_reason: str | None = None,
+    outcome_source_reference: str | None = None,
+    censoring_reason: CensoringReason | str | None = None,
+    recorded_by: str | None = None,
+    review_status: ReviewStatus | str | None = None,
+    reviewed_at: datetime | None = None,
+    work_started_at: datetime | None = None,
+    work_completed_at: datetime | None = None,
+    expected_completion_at: datetime | None = None,
+    finalized_at: datetime | None = None,
+    notes: str | None = None,
+    outcome_update_id: str | None = None,
     store: EstimateRequestStore | None = None,
 ) -> dict[str, object]:
     """Enrich the exact request that produced ``response``."""
@@ -414,6 +427,19 @@ def record_outcome(
         work_action=work_action,
         cost_composition=cost_composition,
         correction_reason=correction_reason or None,
+        outcome_source_reference=outcome_source_reference or None,
+        censoring_reason=(
+            CensoringReason(censoring_reason) if censoring_reason else None
+        ),
+        recorded_by=recorded_by or None,
+        review_status=ReviewStatus(review_status) if review_status else None,
+        reviewed_at=reviewed_at,
+        work_started_at=work_started_at,
+        work_completed_at=work_completed_at,
+        expected_completion_at=expected_completion_at,
+        finalized_at=finalized_at,
+        notes=notes or None,
+        outcome_update_id=outcome_update_id,
     )
     return (store or EstimateRequestStore(capture_store_path())).update_outcome(update)
 
@@ -638,7 +664,22 @@ def _render_outcome_recording(st: object, response: EstimateResponse) -> None:
     cols[3].metric("Completion", f"{100 * float(summary['outcome_completion_rate']):.1f}%")
     with st.expander("Outcome follow-up backlog"):
         backlog = store.outcome_backlog()
-        st.dataframe(backlog, use_container_width=True, hide_index=True)
+        priorities = ["all"] + sorted(
+            backlog.get("priority", pd.Series(dtype=str)).dropna().unique().tolist()
+        )
+        priority_filter = st.selectbox(
+            "Queue priority", priorities, key="outcome_queue_priority"
+        )
+        visible = (
+            backlog
+            if priority_filter == "all"
+            else backlog[backlog["priority"].eq(priority_filter)]
+        )
+        st.caption(
+            "Priority is a transparent rule based on completion gaps, provenance, "
+            "interval warning, evidence fallback, linkage, value, and age."
+        )
+        st.dataframe(visible, use_container_width=True, hide_index=True)
     request_ids = frame.get("estimate_request_id", pd.Series(dtype=str)).astype(str).tolist()
     default_id = response.estimate_request_id or "request ID unavailable"
     if default_id not in request_ids:
@@ -690,6 +731,9 @@ def _render_outcome_recording(st: object, response: EstimateResponse) -> None:
     receipt_link = st.text_input(
         "Receipt or invoice link (optional)", key="receipt_link"
     )
+    source_reference = st.text_input(
+        "Outcome source reference (optional)", key="outcome_source_reference"
+    )
     project_id = st.text_input("Project ID (optional)", key="outcome_project_id")
     property_id = st.text_input("Property ID (optional)", key="outcome_property_id")
     linked_job_id = st.text_input("Linked job ID (optional)", key="linked_job_id")
@@ -698,6 +742,15 @@ def _render_outcome_recording(st: object, response: EstimateResponse) -> None:
     )
     correction_reason = st.text_area(
         "Outcome notes or correction reason (optional)", key="correction_reason"
+    )
+    recorded_by = st.text_input(
+        "Recorded by (operator ID, optional)", key="outcome_recorded_by"
+    )
+    review_status = st.selectbox(
+        "Review status",
+        [status.value for status in ReviewStatus],
+        format_func=humanize,
+        key="outcome_review_status",
     )
     with st.expander("Outcome scope details, if confirmed"):
         outcome_quantity = st.number_input(
@@ -727,6 +780,27 @@ def _render_outcome_recording(st: object, response: EstimateResponse) -> None:
             [""] + [value.value for value in CostComposition],
             key="outcome_cost_composition",
         ) or None
+    with st.expander("Work timing, if known"):
+        started_known = st.checkbox(
+            "Work start date is known", key="outcome_started_known"
+        )
+        started_date = st.date_input(
+            "Work started", value=date.today(), key="outcome_started_date"
+        )
+        completed_known = st.checkbox(
+            "Work completion date is known", key="outcome_completed_known"
+        )
+        completed_date = st.date_input(
+            "Work completed", value=date.today(), key="outcome_completed_date"
+        )
+        expected_known = st.checkbox(
+            "Expected completion date is known", key="outcome_expected_known"
+        )
+        expected_date = st.date_input(
+            "Expected completion",
+            value=date.today(),
+            key="outcome_expected_date",
+        )
     outcome_date = st.date_input(
         "Outcome or evidence date", value=date.today(), key="outcome_date"
     )
@@ -752,6 +826,36 @@ def _render_outcome_recording(st: object, response: EstimateResponse) -> None:
                 linked_job_id=linked_job_id,
                 linked_transaction_id=linked_transaction_id,
                 correction_reason=correction_reason,
+                notes=correction_reason,
+                outcome_source_reference=source_reference,
+                recorded_by=recorded_by,
+                review_status=review_status,
+                reviewed_at=(
+                    datetime.now(timezone.utc)
+                    if review_status == ReviewStatus.verified.value
+                    else None
+                ),
+                work_started_at=(
+                    datetime.combine(
+                        started_date, datetime.min.time(), tzinfo=timezone.utc
+                    )
+                    if started_known
+                    else None
+                ),
+                work_completed_at=(
+                    datetime.combine(
+                        completed_date, datetime.min.time(), tzinfo=timezone.utc
+                    )
+                    if completed_known
+                    else None
+                ),
+                expected_completion_at=(
+                    datetime.combine(
+                        expected_date, datetime.min.time(), tzinfo=timezone.utc
+                    )
+                    if expected_known
+                    else None
+                ),
                 quantity=outcome_quantity,
                 unit=outcome_unit,
                 room=outcome_room,
@@ -842,7 +946,22 @@ def main() -> None:  # pragma: no cover - Streamlit shell over tested helpers
                 "Quantity", min_value=0.0, value=0.0, step=1.0
             ) or None
             unit_label = st.selectbox(
-                "Unit", ["Not specified", "each", "sqft", "linear_ft", "hour", "room", "job", "day"]
+                "Unit",
+                [
+                    "Not specified",
+                    "each",
+                    "sqft",
+                    "linear_ft",
+                    "cubic_yard",
+                    "room",
+                    "fixture",
+                    "opening",
+                    "appliance",
+                    "hour",
+                    "day",
+                    "job",
+                    "not_applicable",
+                ],
             )
             unit = None if unit_label == "Not specified" else unit_label
             property_label = st.selectbox(
@@ -856,7 +975,17 @@ def main() -> None:  # pragma: no cover - Streamlit shell over tested helpers
             )
             work_action_label = st.selectbox(
                 "Repair or replacement",
-                ["Not specified", "repair", "replace", "install", "unknown"],
+                [
+                    "Not specified",
+                    "repair",
+                    "partial_replacement",
+                    "full_replacement",
+                    "new_installation",
+                    "inspection_or_diagnostic",
+                    "maintenance",
+                    "unknown",
+                    "not_applicable",
+                ],
                 key="work_action",
             )
             work_action = (
@@ -869,8 +998,10 @@ def main() -> None:  # pragma: no cover - Streamlit shell over tested helpers
                     "material_only",
                     "labor_only",
                     "labor_and_material",
+                    "subcontracted_full_scope",
                     "other",
                     "unknown",
+                    "not_applicable",
                 ],
                 format_func=humanize,
                 key="cost_composition",
