@@ -24,6 +24,7 @@ def test_repository_pilot_baseline_is_valid() -> None:
     ("field", "value", "error"),
     [
         ("artifact_id", "drifted", "artifact_id mismatch"),
+        ("governance_adr", "docs/adr/other.md", "governance_adr mismatch"),
         ("model_version", "model.v999", "model_version mismatch"),
         ("calibration_version", "calibration.v999", "calibration_version mismatch"),
         ("feature_contract_version", "features.v999", "feature_contract_version mismatch"),

@@ -39,8 +39,10 @@
   must pass before pilot evaluation.
 
 Reproduce with `PYTHONPATH=src python scripts/run_positive_billing_remediation.py`.
-See `reports/positive_billing_estimator_remediation.md`, ADR 0012, and ADR
-0013.
+See `reports/positive_billing_estimator_remediation.md`, ADR 0012 for the
+scientific estimator boundary, ADR 0013 for the feedback-loop priority and
+modeling moratorium, and ADR 0014 for serving and prospective-pilot
+governance.
 
 ### Operational feedback-loop contract
 
@@ -53,15 +55,16 @@ See `reports/positive_billing_estimator_remediation.md`, ADR 0012, and ADR
 - Interval policy `relative-width-severity-provisional.v2` classifies relative
   width `<=2` as `NORMAL`, `>2` through `5` as `BROAD`, and `>5` as
   `VERY_BROAD`; conformal endpoints are unchanged. The v1 policy remains
-  readable for historical responses.
+  readable for historical responses. ADR 0014 supersedes v1 prospectively.
 - Outcome status reporting is read-only until a user records documented real
   evidence. Quotes, invoices, receipts, and final paid amounts remain distinct.
 - The real store remains 12 requests, zero finalized actuals. The separate
   prospective report therefore renders
   `NO_PROSPECTIVE_OUTCOMES_AVAILABLE`; retrospective metrics are never
   substituted.
-- ADR 0013 places high-capacity ML, geographic pricing, project-total and
-  recurring prediction, and occurrence ML under a data-readiness moratorium.
+- ADR 0013 retains the data-readiness modeling moratorium; ADR 0014 adds
+  measurable review gates and makes clear that reaching them does not
+  authorize automatic retraining or promotion.
 
 Date: 2026-07-23 (refreshed; previous edition 2026-07-22). Audience: anyone
 who needs the honest one-page status.

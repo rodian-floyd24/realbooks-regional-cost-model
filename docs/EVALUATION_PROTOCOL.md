@@ -57,6 +57,8 @@ in any tier evaluated independently. These are minimum review gates, not
 automatic proof or promotion. Retraining or promotion also requires explicit
 human review, a new versioned artifact, repeated hard-split validation,
 prospective comparison with the frozen baseline, and a documented decision.
+ADR 0014 is the governing decision for this separation and these minimum
+review gates.
 
 ## The baseline
 

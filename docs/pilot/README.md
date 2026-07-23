@@ -3,7 +3,9 @@
 The frozen baseline is
 `positive-billing-pilot-caab2afe37f66d59.v1`, backed by artifact
 `caab2afe37f66d59`. Its machine-readable manifest is
-`positive_billing_pilot_baseline.json`.
+`positive_billing_pilot_baseline.json`. ADR 0014 is the governing decision;
+ADR 0012 continues to govern the estimator and ADR 0013 retains the
+feedback-loop priority and modeling moratorium.
 
 Validate the freeze without retraining:
 

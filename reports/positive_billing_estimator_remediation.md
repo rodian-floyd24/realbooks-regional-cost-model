@@ -11,7 +11,9 @@ paired `positive-billing-log-split-conformal.v2` calibrator and
 artifact identifier is `caab2afe37f66d59`. Geography has exactly zero
 point-estimate influence. No geography or high-capacity ML challenger was
 promoted. Response schema `5.0.0` now enforces tier-specific product statuses
-and governed global abstention.
+and governed global abstention. ADR 0014 records these serving and prospective
+pilot decisions without reopening the Accepted scientific decision in ADR
+0012 or the Accepted feedback-loop/moratorium decision in ADR 0013.
 
 The scientific target is positive billing-event cost conditional on a
 recorded event and controlled request-time category/subcategory. It is not
@@ -220,10 +222,12 @@ support.
 
 ADR 0013 records a modeling moratorium: no further LightGBM tuning, deep
 learning, geographic point-estimate modeling, high-capacity interactions,
-project-total prediction, recurring-service prediction, or billing-occurrence
-ML until linked genuine prospective outcomes and adequate property, time,
-scope, identity, and exposure coverage exist. Existing research code remains
-available but is not promoted.
+project-total ML, or billing-occurrence ML until linked actual outcomes and
+adequate property, time, scope, identity, and exposure coverage exist. ADR
+0014 governs evidence-tier serving, global abstention, graduated interval
+communication, the prospective baseline, measurable review gates, and the
+continued non-production status of recurring-service prediction. Existing
+research code remains available but is not promoted.
 
 ## Reproduction commands
 
@@ -250,10 +254,12 @@ sensitivity, controlled-stress, and smoke reports are tracked.
 - Seven observed ZIPs return the same General Contractor point and interval
   with geography weight `0.0`.
 - Serving/pilot/prospective/Streamlit suite: 113 passed in 48.32 seconds.
+- ADR-boundary and pilot-governance suite: 36 passed in 41.42 seconds; ADR
+  0013 matched its accepted `cbd95de4` content byte-for-byte.
 - Positive-billing and Stage 3/4 governance regression suite: 130 passed with
   66 known Stage-4 warnings in 123.10 seconds.
-- Full suite: 1,293 passed, 8 skipped, 66 known Stage-4 warnings in
-  172.18 seconds.
+- Full suite: 1,297 passed, 8 skipped, 66 known Stage-4 warnings in
+  209.11 seconds.
 - `python -m compileall -q src tests app scripts`: passed.
 - `git diff --check`: passed.
 - Real store: 12 pre-existing requests, zero actuals; no outcomes fabricated.

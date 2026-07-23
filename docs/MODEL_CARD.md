@@ -48,7 +48,10 @@ Artifact `caab2afe37f66d59` is frozen as prospective pilot
 `positive-billing-pilot-caab2afe37f66d59.v1`. Future outcomes are evaluated
 against the immutable prediction and versions captured at request time.
 There are currently zero eligible prospective outcomes, so prospective
-accuracy is unknown.
+accuracy is unknown. These serving, abstention, and pilot decisions are
+governed by ADR 0014; ADR 0012 remains the scientific estimator decision and
+ADR 0013 retains the operational feedback-loop priority and modeling
+moratorium.
 
 Project episodes are provisional 7/14/30-day constructions without real
 project IDs and are descriptive only. External benchmarks are priors and

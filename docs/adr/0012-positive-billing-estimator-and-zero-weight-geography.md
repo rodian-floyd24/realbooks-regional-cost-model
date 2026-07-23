@@ -43,3 +43,32 @@ claims would be scientifically invalid.
 Geography or a more complex challenger may be restored only through the
 existing promotion gates using request-time features, property-held-out and
 future-time validation, intact thresholds, and a new recorded decision.
+
+## Clarification — 2026-07-23 (decision unchanged)
+
+This clarification does not reopen or replace the Accepted decision above.
+It makes two existing scientific boundaries explicit:
+
+- Geographic invariance covers the full prediction. Identical controlled
+  scope returns the same point estimate, predictive interval, evidence tier,
+  and pooling metadata for every ZIP. Only diagnostic geographic metadata may
+  differ.
+- Conformal coverage is a retrospective marginal property of the serialized
+  estimator/calibrator under the governed validation splits. It is not a
+  guarantee of conditional coverage for every category, property, or
+  individual request.
+
+The promotion rule is interpreted as requiring all of the following:
+
+1. Correct request-time features.
+2. Training-only feature construction and support counts.
+3. Property-held-out and future-time improvement.
+4. No material tail-risk or calibration regression.
+5. Offline-to-service artifact equivalence.
+6. A new ADR or explicit recorded human promotion decision.
+7. Prospective evidence when the challenger relies on newly collected intake
+   fields.
+
+Evidence-tier presentation, global abstention, interval-utility communication,
+the prospective pilot freeze, and review gates are serving and operational
+governance decisions recorded separately in ADR 0014.

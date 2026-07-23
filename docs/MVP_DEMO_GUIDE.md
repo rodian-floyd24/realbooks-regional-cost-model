@@ -29,7 +29,8 @@ decision and censoring status, and attach documented later evidence atomically.
 
 The pilot is frozen as `positive-billing-pilot-caab2afe37f66d59.v1`.
 Prospective status is currently `NO_PROSPECTIVE_OUTCOMES_AVAILABLE` because
-the real store has 12 requests and zero finalized actuals.
+the real store has 12 requests and zero finalized actuals. ADR 0014 governs
+these serving and prospective-pilot semantics.
 
 Plain-language walkthrough for Aaron, Michael, and Olga. ~10 minutes.
 

@@ -2,6 +2,9 @@
 
 Current schema: `5.0.0`.
 
+ADR 0014 governs the evidence-tier presentation, global abstention, graduated
+interval communication, historical compatibility, and pilot lineage below.
+
 The response describes positive billing-event cost conditional on a recorded
 event and controlled category/subcategory. It is not a customer-facing quote,
 an occurrence prediction, a full-project total, a recurring-service

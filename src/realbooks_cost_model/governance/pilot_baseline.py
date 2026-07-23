@@ -14,6 +14,10 @@ from realbooks_cost_model.pricing import serving_policy as sp
 
 
 PILOT_BASELINE_ID = "positive-billing-pilot-caab2afe37f66d59.v1"
+FROZEN_GOVERNANCE_ADR = (
+    "docs/adr/"
+    "0014-evidence-tier-serving-global-abstention-and-prospective-pilot-governance.md"
+)
 FROZEN_ARTIFACT_ID = "caab2afe37f66d59"
 FROZEN_ARTIFACT_SHA256 = (
     "244edeb22105de69feca014827ea6e8c0b0a5a721545fe4703cff683fcbd971a"
@@ -85,6 +89,7 @@ def validate_pilot_baseline(
 
     expected_pairs = {
         "pilot_baseline_id": PILOT_BASELINE_ID,
+        "governance_adr": FROZEN_GOVERNANCE_ADR,
         "artifact_id": FROZEN_ARTIFACT_ID,
         "artifact_sha256": FROZEN_ARTIFACT_SHA256,
         "code_commit_generated_from": FROZEN_CODE_COMMIT,

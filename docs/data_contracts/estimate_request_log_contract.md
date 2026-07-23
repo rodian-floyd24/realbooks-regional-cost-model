@@ -13,6 +13,8 @@
 - **Loop context:** Stage 4 of
   `docs/prompts/estimate_workflow_shipping_loop.md`; this is the data
   stream that lets the model outgrow the 2023 Sarasota book.
+- **Governance:** ADR 0014 defines global-abstention capture, immutable
+  prospective lineage, primary outcome precedence, and minimum review gates.
 
 ## Fields
 

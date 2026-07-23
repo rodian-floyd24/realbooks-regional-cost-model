@@ -1,5 +1,6 @@
 {
   "pilot_baseline_id": "positive-billing-pilot-caab2afe37f66d59.v1",
+  "governance_adr": "docs/adr/0014-evidence-tier-serving-global-abstention-and-prospective-pilot-governance.md",
   "artifact_id": "caab2afe37f66d59",
   "artifact_sha256": "244edeb22105de69feca014827ea6e8c0b0a5a721545fe4703cff683fcbd971a",
   "code_commit_generated_from": "cbd95de4b0b2ba54fb8ad885d706adca8edc7b14",
