@@ -330,6 +330,67 @@ def test_final_actual_cannot_be_attached_to_an_open_job() -> None:
         )
 
 
+def test_abstained_request_is_logged_and_later_actual_does_not_create_prediction(
+    tmp_path,
+) -> None:
+    from datetime import datetime, timezone
+
+    from realbooks_cost_model.pricing.positive_billing_estimator import load_estimator
+    from realbooks_cost_model.serving.estimate_service import (
+        EstimateRequest,
+        serve_and_capture,
+    )
+
+    transactions = pd.DataFrame(
+        [
+            {
+                "service_category": "contractor_labor",
+                "sub_category": "general_contractor",
+                "amount": 100.0,
+                "zip_code": "34293",
+                "source_type": "live_transaction",
+            }
+        ]
+    )
+    store = EstimateRequestStore(tmp_path / "requests.csv")
+    response = serve_and_capture(
+        EstimateRequest(
+            location="34293",
+            service_category="unseen_category",
+            sub_category="unseen_subcategory",
+        ),
+        transactions,
+        pd.DataFrame(),
+        store,
+        datetime(2026, 7, 23, tzinfo=timezone.utc),
+        positive_billing_estimator=load_estimator(
+            "artifacts/positive_billing_estimator.json"
+        ),
+    )
+    before = store.load().iloc[0]
+    assert not bool(before["estimate_available"])
+    assert before["product_status"] == "ABSTAIN_INSUFFICIENT_EVIDENCE"
+    assert before["evidence_tier"] == "global_fallback"
+    assert pd.isna(before["estimate_returned"])
+    assert pd.isna(before["estimate_low"])
+    assert pd.isna(before["estimate_high"])
+
+    store.update_outcome(
+        EstimateOutcomeUpdate(
+            estimate_request_id=str(response.estimate_request_id),
+            actual_amount=725.0,
+            actual_source="invoice",
+            final_outcome_date=date(2026, 8, 1),
+        )
+    )
+    after = store.load()
+    assert len(after) == 1
+    row = after.iloc[0]
+    assert row["actual_amount"] == 725.0
+    assert pd.isna(row["estimate_returned"])
+    assert row["product_status"] == "ABSTAIN_INSUFFICIENT_EVIDENCE"
+
+
 def test_amount_type_cannot_contradict_provenance() -> None:
     with pytest.raises(ValidationError, match="must match"):
         EstimateOutcomeUpdate(

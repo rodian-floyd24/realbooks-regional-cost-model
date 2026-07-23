@@ -22,15 +22,19 @@
 | `ts_request` | datetime | capture sets it | **true event time** of the request — never the store-write time (batch-entry-timestamp defect class) |
 | `request_date` | date | no | derived from `ts_request`, for grouping |
 | `input_scope_fields` | JSON str | no | the full validated request payload (location as supplied — billing vs shipping never conflated; G2: actual request granularity only, no ZIP-grid joins) |
-| `estimate_returned` / `estimate_low` / `estimate_high` | float | yes | the served point + range |
+| `estimate_returned` / `estimate_low` / `estimate_high` | float | yes | immutable served point + predictive range; all null for governed abstention |
 | `confidence` | enum str | no | served confidence level |
 | `fallback_level` | str | yes | provenance of the serving tier |
+| `evidence_tier` / `estimate_available` / `product_status` | mixed | yes for legacy rows | artifact-derived tier and explicit availability/status; global abstention stays identifiable |
+| `interval_severity` | controlled str | yes for legacy rows | `NORMAL`, `BROAD`, `VERY_BROAD`, or `NOT_AVAILABLE` |
 | `manual_review_recommended` | bool | no | served review flag |
 | `estimate_grain` / `service_category` / `sub_category` | str | category fields may be null | learning-ready request-time scope |
 | `quantity` / `unit` / `room` / `building_system` / `property_type` | mixed | yes | user-declared context; never inferred from amount or completed outcome |
 | `finish_quality_tier` / `work_action` / `cost_composition` | controlled str | yes | request-time scope intake; not a current model feature |
 | `project_id` / `property_id` | str | yes | stable user-supplied linkage IDs; never inferred from text |
 | `model_version` / `calibration_version` / `validation_version` | str | yes | exact served artifact lineage |
+| `response_schema_version` / `serving_policy_version` / `evidence_policy_version` / `feature_contract_version` / `interval_policy_version` | str | yes for legacy rows | versioned response and decision contracts |
+| `pilot_baseline_id` / `artifact_id` | str | yes for legacy rows | immutable pilot/model lineage captured when served |
 | `estimate_use_tier` | str | yes | governed product guidance at serve time |
 | `decision_status` | controlled str | yes | later operational decision: pending/approved/declined/deferred/unknown |
 | `output_payload` | JSON str | yes | the FULL served response, verbatim |
@@ -61,6 +65,14 @@
    requires `outcome_status=completed`; a quote is not a final paid amount.
 6. Outcome updates replace exactly one row atomically by
    `estimate_request_id`; they never append a disconnected request.
+7. A global abstention is logged with `estimate_available=false` and null
+   point/bounds. A later actual enriches that row but cannot create or backfill
+   a historical prediction.
+8. Prospective scoring requires request time before finalized outcome time,
+   immutable numeric prediction fields, all required versions, explicit
+   censoring/status, valid controlled provenance, and linkage to the original
+   request. Historical rows lacking these fields remain readable but are not
+   silently declared prospective.
 
 ## Outcome workflow
 
@@ -74,6 +86,12 @@ latest update. This lane can eventually support occurrence modeling only after
 it also captures trustworthy exposure/non-event periods and censoring; today it
 supports future conditional-cost learning, error correction, calibration
 monitoring, and drift detection, none of which are claimed as trained models.
+
+The read-only outcome backlog reports request ID/date, scope, evidence tier,
+estimate availability, model version, decision/censoring state, provenance,
+days waiting, and follow-up need. Prospective reports live in a separate
+evaluation path. With the current 12 requests and zero actuals, the governed
+status is `NO_PROSPECTIVE_OUTCOMES_AVAILABLE`.
 
 ## Open questions for sign-off (Raymond)
 

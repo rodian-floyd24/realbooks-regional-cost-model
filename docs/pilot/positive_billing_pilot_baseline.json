@@ -1,0 +1,52 @@
+{
+  "pilot_baseline_id": "positive-billing-pilot-caab2afe37f66d59.v1",
+  "artifact_id": "caab2afe37f66d59",
+  "artifact_sha256": "244edeb22105de69feca014827ea6e8c0b0a5a721545fe4703cff683fcbd971a",
+  "code_commit_generated_from": "cbd95de4b0b2ba54fb8ad885d706adca8edc7b14",
+  "model_version": "positive-billing-partial-pool.v2",
+  "calibration_version": "positive-billing-log-split-conformal.v2",
+  "validation_version": "positive-billing-hard-holdout.v2",
+  "feature_contract_version": "category-subcategory-request-features.v1",
+  "evidence_policy_version": "artifact-support-routing.v1",
+  "interval_utility_policy_version": "relative-width-severity-provisional.v2",
+  "serving_policy_version": "positive-billing-serving-policy.v1",
+  "request_time_features": [
+    "service_category",
+    "sub_category"
+  ],
+  "artifact_evidence_policy": {
+    "supported_subcategory_min_events": 30,
+    "source": "serialized_point_fit_support_only"
+  },
+  "geographic_production_weight": 0.0,
+  "training_data_fingerprint": "fbff105186bba3db75dc14d3d98e5b1aa96c12d57657bc7af1b34ac8a5536be4",
+  "training_data_fingerprint_method": "sha256_file_bytes:outputs/canonical_expenses/transactions.csv",
+  "training_cutoff_date": "2023-09-25",
+  "creation_date": "2026-07-23",
+  "supported_prediction_target": "positive billing-event cost conditional on a recorded event and controlled request-time scope",
+  "unsupported_targets": [
+    "billing-event occurrence",
+    "billing-event timing",
+    "full-project total",
+    "recurring-service prediction",
+    "geographically adjusted point estimate"
+  ],
+  "retrospective_validation_summary": {
+    "supported_subcategory_property_holdout_n": 885,
+    "supported_subcategory_property_holdout_mae": 327.63,
+    "supported_subcategory_property_holdout_coverage": 0.9333,
+    "partially_pooled_property_holdout_mae": 802.64,
+    "parent_fallback_property_holdout_mae": 314.89,
+    "global_fallback_property_holdout_coverage": 0.6316,
+    "controlled_global_fallback_property_stress_coverage": 0.8128
+  },
+  "known_limitations": [
+    "single-market and narrow-time training evidence",
+    "positive billing events are not scoped contractor jobs",
+    "right-tail misses remain material",
+    "broad and very broad intervals are common",
+    "zero prospective finalized outcomes at freeze time"
+  ],
+  "immutability_statement": "Future outcomes are evaluated against the immutable prediction and model version recorded when each request was created.",
+  "promotion_rule": "Artifact changes require a new model version, repeated governed validation, prospective comparison, explicit human review, and a documented promotion decision."
+}

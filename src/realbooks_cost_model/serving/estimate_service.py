@@ -36,6 +36,7 @@ from realbooks_cost_model.data.transaction_schema import (
     VALID_REPAIR_OR_REPLACE,
     VALID_SCOPE_UNITS,
 )
+from realbooks_cost_model.governance import pilot_baseline as pilot
 from realbooks_cost_model.geo.normalization import (
     normalize_florida_metro,
     normalize_geo_name,
@@ -48,6 +49,7 @@ from realbooks_cost_model.pricing.product_contract import (
 )
 from realbooks_cost_model.pricing import positive_billing_estimator as pb
 from realbooks_cost_model.pricing import interval_utility as iu
+from realbooks_cost_model.pricing import serving_policy as sp
 from realbooks_cost_model.pricing.geographic_support import exclude_non_observed_sources
 
 _ZIP_RE = re.compile(r"^\d{5}$")
@@ -57,7 +59,8 @@ GEOGRAPHY_FALLBACK_LEVELS = frozenset(
     {"nearest_zip", "zone", "county", "cbsa", "state"}
 )
 
-ESTIMATE_RESPONSE_SCHEMA_VERSION = "4.0.0"
+ESTIMATE_RESPONSE_SCHEMA_VERSION = "5.0.0"
+LEGACY_ESTIMATE_RESPONSE_SCHEMA_VERSION = "4.0.0"
 LINE_ITEM_MODEL_VERSION = pb.MODEL_VERSION
 JOB_EPISODE_MODEL_VERSION = "descriptive-job-episode.v2"
 RECURRING_MODEL_VERSION = "descriptive-recurring-billing.v2"
@@ -270,6 +273,8 @@ class IntervalUtilityDiagnostic(BaseModel):
     explanation: str
     next_action: str
     requested_next_information: list[str]
+    broad_threshold: Optional[float] = None
+    very_broad_threshold: Optional[float] = None
 
 
 class HistoricalRangeEvidence(BaseModel):
@@ -280,6 +285,17 @@ class HistoricalRangeEvidence(BaseModel):
     n: int
     level: str
     method: str = "historical_p10_p90"
+
+
+class DescriptiveReference(BaseModel):
+    """A non-predictive benchmark that cannot populate estimate fields."""
+
+    label: str = sp.DESCRIPTIVE_REFERENCE_LABEL
+    value: Optional[float] = None
+    low: Optional[float] = None
+    high: Optional[float] = None
+    n: int = 0
+    basis: str
 
 
 class GeographyDiagnostic(BaseModel):
@@ -305,9 +321,13 @@ class EstimateResponse(BaseModel):
     estimate_request_id: Optional[str] = None
     estimate_grain: EstimateGrain
     interval_method: str
+    estimate_available: bool = True
+    product_status: sp.ProductStatus = sp.ProductStatus.PLANNING_ESTIMATE_AVAILABLE
+    status_explanation: str = ""
     predicted_cost: Optional[float] = None
     range: EstimateRange
     historical_range: Optional[HistoricalRangeEvidence] = None
+    descriptive_reference: Optional[DescriptiveReference] = None
     scope_interpretation: ScopeInterpretation
     geography_diagnostic: GeographyDiagnostic
     confidence: Confidence
@@ -330,11 +350,137 @@ class EstimateResponse(BaseModel):
     decision_guidance: DecisionGuidance
     resolver_version: str
     schema_version: str = ESTIMATE_RESPONSE_SCHEMA_VERSION
+    source_schema_version: Optional[str] = None
+    serving_policy_version: str = sp.SERVING_POLICY_VERSION
+    evidence_policy_version: str = sp.EVIDENCE_POLICY_VERSION
+    feature_contract_version: str = sp.FEATURE_CONTRACT_VERSION
+    interval_policy_version: str = iu.INTERVAL_UTILITY_POLICY_VERSION
+    pilot_baseline_id: str = "not_pilot_baseline"
     model_version: str
     calibration_version: str
     validation_version: str
     artifact_id: str
     data_snapshot_date: str
+
+    @model_validator(mode="before")
+    @classmethod
+    def migrate_legacy_response(cls, value: Any) -> Any:
+        """Safely upgrade stored v4 responses, especially global fallbacks."""
+
+        if not isinstance(value, dict) or value.get("schema_version") != (
+            LEGACY_ESTIMATE_RESPONSE_SCHEMA_VERSION
+        ):
+            return value
+        payload = dict(value)
+        payload["source_schema_version"] = LEGACY_ESTIMATE_RESPONSE_SCHEMA_VERSION
+        payload["schema_version"] = ESTIMATE_RESPONSE_SCHEMA_VERSION
+        payload.setdefault("serving_policy_version", "legacy-response-migration.v1")
+        payload.setdefault("evidence_policy_version", sp.EVIDENCE_POLICY_VERSION)
+        payload.setdefault("feature_contract_version", sp.FEATURE_CONTRACT_VERSION)
+        payload["pilot_baseline_id"] = "legacy_not_pilot"
+        payload.setdefault(
+            "interval_policy_version",
+            (payload.get("interval_utility") or {}).get(
+                "threshold_version", iu.LEGACY_INTERVAL_UTILITY_POLICY_VERSION
+            ),
+        )
+        tier = payload.get("evidence_tier")
+        status_by_tier = {
+            pb.EvidenceTier.supported_subcategory.value:
+                sp.ProductStatus.PLANNING_ESTIMATE_AVAILABLE.value,
+            pb.EvidenceTier.partially_pooled_subcategory.value:
+                sp.ProductStatus.LOW_CONFIDENCE_PLANNING_ESTIMATE.value,
+            pb.EvidenceTier.parent_category_fallback.value:
+                sp.ProductStatus.CATEGORY_LEVEL_PLANNING_ESTIMATE.value,
+        }
+        if tier == pb.EvidenceTier.global_fallback.value:
+            old_point = payload.get("predicted_cost")
+            historical = payload.get("historical_range") or {}
+            old_utility = payload.get("interval_utility") or {}
+            unavailable_utility = iu.unavailable_interval_utility(
+                "Legacy global fallback migrated to governed abstention; "
+                "interval severity is not applicable."
+            ).to_dict()
+            unavailable_utility["threshold"] = old_utility.get(
+                "threshold", iu.LEGACY_INTERVAL_UTILITY_THRESHOLD
+            )
+            unavailable_utility["threshold_version"] = old_utility.get(
+                "threshold_version", iu.LEGACY_INTERVAL_UTILITY_POLICY_VERSION
+            )
+            unavailable_utility["broad_threshold"] = None
+            unavailable_utility["very_broad_threshold"] = None
+            payload["descriptive_reference"] = {
+                "value": old_point,
+                "low": historical.get("low"),
+                "high": historical.get("high"),
+                "n": historical.get("n", 0),
+                "basis": "migrated legacy global descriptive reference",
+            }
+            payload["predicted_cost"] = None
+            payload["range"] = {"low": None, "high": None, "currency": "USD"}
+            payload["historical_range"] = None
+            payload["interval_utility"] = unavailable_utility
+            payload["interval_method"] = "not_available_abstained"
+            payload["estimate_available"] = False
+            payload["product_status"] = (
+                sp.ProductStatus.ABSTAIN_INSUFFICIENT_EVIDENCE.value
+            )
+            payload["status_explanation"] = (
+                "Legacy global fallback migrated to the governed abstention contract."
+            )
+        else:
+            payload.setdefault("estimate_available", payload.get("predicted_cost") is not None)
+            payload.setdefault(
+                "product_status",
+                status_by_tier.get(
+                    tier, sp.ProductStatus.ABSTAIN_UNVALIDATED_GRAIN.value
+                ),
+            )
+        return payload
+
+    @model_validator(mode="after")
+    def enforce_abstention_contract(self) -> "EstimateResponse":
+        expected_status = {
+            pb.EvidenceTier.supported_subcategory:
+                sp.ProductStatus.PLANNING_ESTIMATE_AVAILABLE,
+            pb.EvidenceTier.partially_pooled_subcategory:
+                sp.ProductStatus.LOW_CONFIDENCE_PLANNING_ESTIMATE,
+            pb.EvidenceTier.parent_category_fallback:
+                sp.ProductStatus.CATEGORY_LEVEL_PLANNING_ESTIMATE,
+            pb.EvidenceTier.global_fallback:
+                sp.ProductStatus.ABSTAIN_INSUFFICIENT_EVIDENCE,
+        }
+        if self.evidence_tier is not None:
+            expected = expected_status[self.evidence_tier]
+            if self.product_status != expected:
+                raise ValueError(
+                    f"{self.evidence_tier.value} requires product_status={expected.value}"
+                )
+        if self.product_status == sp.ProductStatus.ABSTAIN_INSUFFICIENT_EVIDENCE:
+            if self.estimate_available:
+                raise ValueError("global abstention cannot mark an estimate available")
+            if (
+                self.predicted_cost is not None
+                or self.range.low is not None
+                or self.range.high is not None
+            ):
+                raise ValueError(
+                    "global abstention cannot expose validated estimate fields"
+                )
+        elif self.evidence_tier is not None:
+            if not self.estimate_available:
+                raise ValueError(
+                    "non-global positive-billing tiers must mark an estimate available"
+                )
+            if (
+                self.predicted_cost is None
+                or self.range.low is None
+                or self.range.high is None
+            ):
+                raise ValueError(
+                    "available positive-billing estimates require point and bounds"
+                )
+        return self
 
 
 # ---------------------------------------------------------------------------
@@ -613,12 +759,15 @@ def _job_grain_response(
         )
     ]
     warnings = [
-        "This is an internal planning estimate, not a contractor quote.",
+        "This route is descriptive only; it is not a contractor quote or validated prediction.",
         reason,
     ]
     return EstimateResponse(
         estimate_grain=request.estimate_grain,
         interval_method=interval_method,
+        estimate_available=False,
+        product_status=sp.ProductStatus.ABSTAIN_UNVALIDATED_GRAIN,
+        status_explanation=reason,
         predicted_cost=predicted,
         range=EstimateRange(),
         historical_range=(
@@ -658,6 +807,11 @@ def _job_grain_response(
         estimate_use_tier=decision_tier,
         decision_guidance=decision,
         resolver_version="descriptive-grain-router.v2",
+        serving_policy_version=sp.SERVING_POLICY_VERSION,
+        evidence_policy_version="not_applicable",
+        feature_contract_version="not_applicable",
+        interval_policy_version="not_applicable",
+        pilot_baseline_id="not_applicable",
         model_version=model_version,
         calibration_version="not_applicable",
         validation_version="not_validated_for_prediction",
@@ -694,23 +848,39 @@ def serve_estimate(
         observed,
         data_snapshot_date=data_snapshot_date,
     )
+    served_artifact_id = estimator.artifact_id or estimator.to_dict()["artifact_id"]
+    served_pilot_baseline_id = (
+        pilot.PILOT_BASELINE_ID
+        if (
+            served_artifact_id == pilot.FROZEN_ARTIFACT_ID
+            and estimator.model_version == pilot.FROZEN_MODEL_VERSION
+            and estimator.calibration_version == pilot.FROZEN_CALIBRATION_VERSION
+            and estimator.validation_version == pilot.FROZEN_VALIDATION_VERSION
+        )
+        else "not_pilot_baseline"
+    )
     prediction = estimator.predict(request.service_category, request.sub_category)
+    policy = sp.apply_positive_billing_serving_policy(prediction)
     support = prediction.support
     support_count = support.n_events if support else 0
-    warnings = list(prediction.warnings)
-    warnings.extend(
-        [
-            "This is an internal planning estimate, not a customer-facing quote engine.",
-            "The target is conditional on a positive billing event; occurrence and full-project cost are not predicted.",
-        ]
+    warnings = (
+        list(prediction.warnings) if policy.estimate_available else []
+    ) + list(policy.warnings)
+    warnings.append(
+        (
+            "This is an internal planning estimate, not a customer-facing quote engine."
+            if policy.estimate_available
+            else "This response records an abstention, not a customer-facing quote or validated estimate."
+        )
+    )
+    warnings.append(
+        "The target is conditional on a positive billing event; occurrence and full-project cost are not predicted."
     )
     if not request.zip_code:
         warnings.append(
             "City-only location is unresolved diagnostic metadata; provide a ZIP for geography evidence."
         )
-    review_reasons: list[str] = []
-    if prediction.point_estimate is None:
-        review_reasons.append("no observed support for the controlled service category")
+    review_reasons: list[str] = list(policy.manual_review_reasons)
     if support is not None:
         if support.n_events < 25:
             review_reasons.append("fewer than 25 positive billing events support this scope")
@@ -718,40 +888,21 @@ def serve_estimate(
             review_reasons.append("scope evidence is concentrated in too few properties")
         if support.largest_observation_dollar_share > 0.50:
             review_reasons.append("one observation contributes more than half of scope dollars")
-    interval_diagnostic = _interval_diagnostic(
-        prediction.point_estimate,
-        prediction.interval_low,
-        prediction.interval_high,
-    )
-    if interval_diagnostic.warning_status:
-        review_reasons.append(
-            "validated predictive interval is broad relative to the point estimate"
-        )
-        warnings.append(
-            f"{interval_diagnostic.warning_code}: {interval_diagnostic.explanation}"
-        )
-    if prediction.evidence_tier == pb.EvidenceTier.global_fallback:
-        review_reasons.append("global fallback used because category support is unavailable")
+    interval_diagnostic = IntervalUtilityDiagnostic(**policy.interval_utility.to_dict())
     review_reasons = list(dict.fromkeys(review_reasons))
-    decision_tier, decision = decide_next_action(
-        predicted_cost=prediction.point_estimate,
-        interval_low=prediction.interval_low,
-        interval_high=prediction.interval_high,
-        confidence_level=prediction.confidence,
-        manual_review_reasons=review_reasons,
-        support_count=support_count,
+    decision_tier = EstimateUseTier(policy.estimate_use_tier)
+    decision = DecisionGuidance(
+        code=decision_tier.value,
+        title=policy.next_action_title,
+        body=policy.next_action_body,
     )
 
     historical = prediction.historical_range
     trace = [
         FallbackTraceStep(
             level=prediction.fallback_level,
-            decision="accepted" if prediction.point_estimate is not None else "rejected",
-            reason=(
-                f"subcategory_weight={prediction.subcategory_weight:.4f}"
-                if prediction.fallback_level == "partially_pooled_subcategory"
-                else "governed_parent_fallback"
-            ),
+            decision="accepted" if policy.estimate_available else "abstained",
+            reason=prediction.fallback_reason,
             support_count=support_count,
             identifier=pb.normalize_scope_token(request.sub_category)
             or pb.normalize_scope_token(request.service_category),
@@ -760,11 +911,14 @@ def serve_estimate(
 
     return EstimateResponse(
         estimate_grain=request.estimate_grain,
-        interval_method="fixed_tail_log_split_conformal_90pct",
-        predicted_cost=prediction.point_estimate,
+        interval_method=policy.interval_method,
+        estimate_available=policy.estimate_available,
+        product_status=policy.product_status,
+        status_explanation=policy.status_explanation,
+        predicted_cost=policy.point_estimate,
         range=EstimateRange(
-            low=prediction.interval_low,
-            high=prediction.interval_high,
+            low=policy.interval_low,
+            high=policy.interval_high,
         ),
         historical_range=(
             HistoricalRangeEvidence(
@@ -773,13 +927,25 @@ def serve_estimate(
                 n=historical.n,
                 level=historical.level,
             )
-            if historical
+            if historical and policy.estimate_available
+            else None
+        ),
+        descriptive_reference=(
+            DescriptiveReference(
+                value=policy.descriptive_reference_value,
+                low=historical.low if historical else None,
+                high=historical.high if historical else None,
+                n=historical.n if historical else 0,
+                basis=prediction.estimate_basis,
+            )
+            if not policy.estimate_available
+            and policy.descriptive_reference_value is not None
             else None
         ),
         scope_interpretation=_scope_interpretation(request),
         geography_diagnostic=_geography_diagnostic(request, transactions, geo_reference),
         confidence=Confidence(
-            level=prediction.confidence,
+            level=policy.confidence_level,
             reason=(
                 f"{support_count} events; calibration={prediction.calibration_level} "
                 f"(n={prediction.calibration_n})"
@@ -828,10 +994,15 @@ def serve_estimate(
         decision_guidance=decision,
         resolver_version="positive-billing-scope-resolver.v1",
         schema_version=ESTIMATE_RESPONSE_SCHEMA_VERSION,
+        serving_policy_version=sp.SERVING_POLICY_VERSION,
+        evidence_policy_version=sp.EVIDENCE_POLICY_VERSION,
+        feature_contract_version=sp.FEATURE_CONTRACT_VERSION,
+        interval_policy_version=iu.INTERVAL_UTILITY_POLICY_VERSION,
+        pilot_baseline_id=served_pilot_baseline_id,
         model_version=estimator.model_version,
         calibration_version=estimator.calibration_version,
         validation_version=estimator.validation_version,
-        artifact_id=estimator.artifact_id or estimator.to_dict()["artifact_id"],
+        artifact_id=served_artifact_id,
         data_snapshot_date=estimator.data_snapshot_date,
     )
 
@@ -908,6 +1079,12 @@ def serve_and_capture(
         estimate_high=response.range.high,
         confidence=response.confidence.level,
         fallback_level=response.fallback_level,
+        evidence_tier=(
+            response.evidence_tier.value if response.evidence_tier is not None else None
+        ),
+        estimate_available=response.estimate_available,
+        product_status=response.product_status.value,
+        interval_severity=response.interval_utility.severity,
         manual_review_recommended=response.manual_review,
         estimate_grain=response.estimate_grain.value,
         service_category=request.service_category,
@@ -930,6 +1107,13 @@ def serve_and_capture(
         model_version=response.model_version,
         calibration_version=response.calibration_version,
         validation_version=response.validation_version,
+        response_schema_version=response.schema_version,
+        serving_policy_version=response.serving_policy_version,
+        evidence_policy_version=response.evidence_policy_version,
+        feature_contract_version=response.feature_contract_version,
+        interval_policy_version=response.interval_policy_version,
+        pilot_baseline_id=response.pilot_baseline_id,
+        artifact_id=response.artifact_id,
         estimate_use_tier=response.estimate_use_tier.value,
         provenance=json.dumps(response.provenance.model_dump(mode="json"), sort_keys=True),
         purchase_channel=request.purchase_channel,

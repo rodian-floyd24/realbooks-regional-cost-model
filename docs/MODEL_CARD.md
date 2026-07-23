@@ -1,6 +1,6 @@
 # Model Card — RealBooks Regional Cost Model (current state)
 
-Last updated: 2026-07-22. Regenerate the numbers cited here from
+Last updated: 2026-07-23. Regenerate the numbers cited here from
 `reports/` and `data/DATA_SNAPSHOT.md`; do not hand-edit them elsewhere.
 
 ## Current production contract (supersedes legacy resolver descriptions below)
@@ -25,11 +25,30 @@ Evidence tiers are determined from support stored in the fitted point artifact:
   selected partial-pooling formula still applies.
 - `partially_pooled_subcategory`: recognized but below 30 point-fit events.
 - `parent_category_fallback`: missing or unseen subcategory with a known parent.
-- `global_fallback`: missing or unseen parent category.
+- `global_fallback`: missing or unseen parent category; the service abstains
+  and returns no validated point estimate or predictive bounds.
 
-The provisional interval-utility policy warns when relative width exceeds 3.0.
-It is an operational communication rule, not a coverage-promotion test, and it
-does not narrow the calibrated interval.
+Response schema `5.0.0` maps those tiers respectively to
+`PLANNING_ESTIMATE_AVAILABLE`, `LOW_CONFIDENCE_PLANNING_ESTIMATE`,
+`CATEGORY_LEVEL_PLANNING_ESTIMATE`, and
+`ABSTAIN_INSUFFICIENT_EVIDENCE`. The natural global-fallback property-holdout
+coverage was only 63.16%; controlled global masking reached 81.28%. Any
+retained global historical median is a separate
+`DESCRIPTIVE_REFERENCE_NOT_A_VALIDATED_ESTIMATE`, never a production point.
+
+Provisional interval policy `relative-width-severity-provisional.v2` uses
+`NORMAL` at relative width `<=2`, `BROAD` above 2 through 5, and `VERY_BROAD`
+above 5. The measured warning rates were 95.51%/100%/100% at threshold 2 and
+82.03%/95.17%/100% at threshold 5 for property/ZIP/future splits; broad
+intervals are normal under current data, not exceptional. This is a
+communication policy, not a coverage-promotion test, and it does not narrow
+the calibrated interval. Historical v1 records remain readable.
+
+Artifact `caab2afe37f66d59` is frozen as prospective pilot
+`positive-billing-pilot-caab2afe37f66d59.v1`. Future outcomes are evaluated
+against the immutable prediction and versions captured at request time.
+There are currently zero eligible prospective outcomes, so prospective
+accuracy is unknown.
 
 Project episodes are provisional 7/14/30-day constructions without real
 project IDs and are descriptive only. External benchmarks are priors and
@@ -139,8 +158,10 @@ median baseline.
   and subcategory.
 - **Modeling moratorium (ADR 0013).** Defer further LightGBM tuning, deep
   learning, geographic point modeling, high-capacity interactions,
-  project-total ML, and billing-occurrence ML until linked real outcomes and
-  the required scope/exposure coverage exist.
+  project-total prediction, recurring-service prediction, and
+  billing-occurrence ML until genuine prospective outcomes and the required
+  independent-property, time, identity, scope, and exposure coverage exist.
+  No future model is promoted automatically.
 
 - **Geography is not promotable on current evidence.** No pricing zone may
   be described or configured as validated until multi-metro evidence

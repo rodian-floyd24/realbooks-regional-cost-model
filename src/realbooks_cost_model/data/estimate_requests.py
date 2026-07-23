@@ -42,6 +42,18 @@ VALID_CONFIDENCE_LEVELS = frozenset({"high", "medium", "low", "low-medium", "non
 VALID_COST_COMPOSITIONS = frozenset(
     {"material_only", "labor_only", "labor_and_material", "other", "unknown"}
 )
+VALID_PRODUCT_STATUSES = frozenset(
+    {
+        "PLANNING_ESTIMATE_AVAILABLE",
+        "LOW_CONFIDENCE_PLANNING_ESTIMATE",
+        "CATEGORY_LEVEL_PLANNING_ESTIMATE",
+        "ABSTAIN_INSUFFICIENT_EVIDENCE",
+        "ABSTAIN_UNVALIDATED_GRAIN",
+    }
+)
+VALID_INTERVAL_SEVERITIES = frozenset(
+    {"NORMAL", "BROAD", "VERY_BROAD", "NOT_AVAILABLE"}
+)
 
 
 class ActualSource(StrEnum):
@@ -273,6 +285,10 @@ class EstimateRequestRecord(BaseModel):
     estimate_high: Optional[float] = Field(default=None, ge=0)
     confidence: str = "none"
     fallback_level: Optional[str] = None
+    evidence_tier: Optional[str] = None
+    estimate_available: Optional[bool] = None
+    product_status: Optional[str] = None
+    interval_severity: Optional[str] = None
     manual_review_recommended: bool = False
     estimate_grain: str = "individual_expense"
     service_category: Optional[str] = None
@@ -284,6 +300,13 @@ class EstimateRequestRecord(BaseModel):
     model_version: Optional[str] = None
     calibration_version: Optional[str] = None
     validation_version: Optional[str] = None
+    response_schema_version: Optional[str] = None
+    serving_policy_version: Optional[str] = None
+    evidence_policy_version: Optional[str] = None
+    feature_contract_version: Optional[str] = None
+    interval_policy_version: Optional[str] = None
+    pilot_baseline_id: Optional[str] = None
+    artifact_id: Optional[str] = None
     decision_status: DecisionStatus = DecisionStatus.unknown
     estimate_use_tier: Optional[str] = None
     room: Optional[str] = None
@@ -389,6 +412,27 @@ def estimate_requests_frame_schema() -> DataFrameSchema:
             "model_version": Column(str, nullable=True, required=False),
             "calibration_version": Column(str, nullable=True, required=False),
             "validation_version": Column(str, nullable=True, required=False),
+            "response_schema_version": Column(str, nullable=True, required=False),
+            "serving_policy_version": Column(str, nullable=True, required=False),
+            "evidence_policy_version": Column(str, nullable=True, required=False),
+            "feature_contract_version": Column(str, nullable=True, required=False),
+            "interval_policy_version": Column(str, nullable=True, required=False),
+            "pilot_baseline_id": Column(str, nullable=True, required=False),
+            "artifact_id": Column(str, nullable=True, required=False),
+            "evidence_tier": Column(str, nullable=True, required=False),
+            "estimate_available": Column(bool, nullable=True, coerce=True, required=False),
+            "product_status": Column(
+                str,
+                Check.isin(sorted(VALID_PRODUCT_STATUSES)),
+                nullable=True,
+                required=False,
+            ),
+            "interval_severity": Column(
+                str,
+                Check.isin(sorted(VALID_INTERVAL_SEVERITIES)),
+                nullable=True,
+                required=False,
+            ),
             "decision_status": Column(
                 str,
                 Check.isin([status.value for status in DecisionStatus]),
@@ -594,3 +638,12 @@ class EstimateRequestStore:
             "unknown_status_requests": int((status == OutcomeStatus.unknown.value).sum()),
             "outcome_completion_rate": float(actuals / total) if total else 0.0,
         }
+
+    def outcome_backlog(self, *, as_of: date | None = None) -> pd.DataFrame:
+        """Return the read-only prospective follow-up queue."""
+
+        from realbooks_cost_model.evaluation.prospective_pilot import (
+            build_outcome_backlog,
+        )
+
+        return build_outcome_backlog(self.load(), as_of=as_of)

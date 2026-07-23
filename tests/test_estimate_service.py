@@ -11,6 +11,10 @@ import pandas as pd
 import pytest
 from pydantic import ValidationError
 
+from realbooks_cost_model.pricing.serving_policy import (
+    DESCRIPTIVE_REFERENCE_LABEL,
+    ProductStatus,
+)
 from realbooks_cost_model.serving.estimate_service import (
     EstimateGrain,
     EstimateRequest,
@@ -68,13 +72,17 @@ def test_case_a_well_supported() -> None:
     assert response.fallback_trace
     assert response.estimate_use_tier == EstimateUseTier.written_quote_required
     assert response.resolver_version != "unknown"
-    assert response.schema_version == "4.0.0"
+    assert response.schema_version == "5.0.0"
+    assert response.pilot_baseline_id == "not_pilot_baseline"
+    assert response.estimate_available
+    assert response.product_status == ProductStatus.PLANNING_ESTIMATE_AVAILABLE
     assert response.model_version
     assert response.data_snapshot_date == "unknown"
 
 
 def test_case_b_low_support() -> None:
     response = serve_estimate(_request(), _tx("34293", 6), _geo())
+    assert response.product_status == ProductStatus.LOW_CONFIDENCE_PLANNING_ESTIMATE
     assert response.manual_review
     assert any("support below threshold" in w or "low" in w.lower() for w in response.warnings)
     assert response.support.real_rows == 4
@@ -89,6 +97,7 @@ def test_case_c_geography_is_diagnostic_only() -> None:
     response = serve_estimate(_request(location="34240", sub_category=None), tx, _geo())
     comparison = serve_estimate(_request(location="34293", sub_category=None), tx, _geo())
     assert response.fallback_level == "parent_category_fallback"
+    assert response.product_status == ProductStatus.CATEGORY_LEVEL_PLANNING_ESTIMATE
     assert response.predicted_cost == comparison.predicted_cost
     assert response.geography_diagnostic.production_weight == 0
     assert not response.geography_diagnostic.used_in_point_estimate
@@ -167,7 +176,16 @@ def test_unknown_category_uses_explicit_global_fallback() -> None:
     )
     assert response.evidence_tier.value == "global_fallback"
     assert response.fallback_level == "global_fallback"
-    assert response.predicted_cost is not None
+    assert not response.estimate_available
+    assert response.product_status == ProductStatus.ABSTAIN_INSUFFICIENT_EVIDENCE
+    assert response.predicted_cost is None
+    assert response.range.low is None
+    assert response.range.high is None
+    assert response.historical_range is None
+    assert response.descriptive_reference is not None
+    assert response.descriptive_reference.label == DESCRIPTIVE_REFERENCE_LABEL
+    assert response.descriptive_reference.value is not None
+    assert response.interval_utility.severity == "NOT_AVAILABLE"
     assert response.category_support_n == 0
     assert "global fallback" in response.fallback_reason
 

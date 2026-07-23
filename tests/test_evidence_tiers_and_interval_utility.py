@@ -76,22 +76,25 @@ def test_evidence_metadata_round_trips_stably(estimator, tmp_path) -> None:
 
 
 @pytest.mark.parametrize(
-    ("point", "low", "high", "warning", "ratio"),
+    ("point", "low", "high", "severity", "code", "ratio"),
     [
-        (100.0, 0.0, 200.0, False, 2.0),
-        (100.0, 0.0, 300.0, False, 3.0),
-        (100.0, 0.0, 300.01, True, 3.0001),
-        (0.0, 0.0, 1.0, True, 1e9),
-        (1e-12, 0.0, 1.0, True, 1e9),
-        (100.0, 0.0, 1e12, True, 1e10),
+        (100.0, 0.0, 200.0, "NORMAL", None, 2.0),
+        (100.0, 0.0, 200.01, "BROAD", iu.BROAD_PREDICTIVE_INTERVAL, 2.0001),
+        (100.0, 0.0, 500.0, "BROAD", iu.BROAD_PREDICTIVE_INTERVAL, 5.0),
+        (100.0, 0.0, 500.01, "VERY_BROAD", iu.VERY_BROAD_PREDICTIVE_INTERVAL, 5.0001),
+        (0.0, 0.0, 1.0, "VERY_BROAD", iu.VERY_BROAD_PREDICTIVE_INTERVAL, 1e9),
+        (1e-12, 0.0, 1.0, "VERY_BROAD", iu.VERY_BROAD_PREDICTIVE_INTERVAL, 1e9),
     ],
 )
-def test_interval_utility_boundaries(point, low, high, warning, ratio) -> None:
+def test_interval_utility_boundaries(point, low, high, severity, code, ratio) -> None:
     result = iu.evaluate_interval_utility(point, low, high)
-    assert result.warning_status is warning
+    assert result.warning_status is (code is not None)
     assert result.relative_interval_width == pytest.approx(ratio)
-    assert result.threshold == 3.0
-    assert result.threshold_version == "relative-width-provisional.v1"
+    assert result.severity == severity
+    assert result.warning_code == code
+    assert result.broad_threshold == 2.0
+    assert result.very_broad_threshold == 5.0
+    assert result.threshold_version == "relative-width-severity-provisional.v2"
 
 
 @pytest.mark.parametrize(
@@ -102,10 +105,17 @@ def test_interval_utility_invalid_inputs_are_not_available(point, low, high) -> 
     result = iu.evaluate_interval_utility(point, low, high)
     assert result.relative_interval_width is None
     assert not result.warning_status
-    assert result.severity == "not_available"
+    assert result.severity == "NOT_AVAILABLE"
 
 
 def test_general_contractor_ratio_triggers_provisional_warning() -> None:
     result = iu.evaluate_interval_utility(1594.21296296, 153.70811411, 9098.00846105)
     assert result.warning_status
+    assert result.warning_code == iu.VERY_BROAD_PREDICTIVE_INTERVAL
+    assert result.severity == "VERY_BROAD"
+
+
+def test_legacy_interval_policy_remains_readable() -> None:
+    result = iu.evaluate_interval_utility_v1(100.0, 0.0, 300.01)
+    assert result.threshold_version == "relative-width-provisional.v1"
     assert result.warning_code == iu.INSUFFICIENT_SCOPE_SPECIFICITY

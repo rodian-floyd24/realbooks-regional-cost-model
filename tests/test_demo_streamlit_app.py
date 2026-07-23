@@ -183,7 +183,12 @@ def test_general_contractor_demo_scenario_is_frozen(tmp_path) -> None:
     assert response.range.high == pytest.approx(9098.01, rel=2e-4)
     assert response.historical_range is not None
     assert response.historical_range.low == pytest.approx(526.725)
-    assert "scope evidence is concentrated" in response.manual_review_reasons[0]
+    assert any(
+        "scope evidence is concentrated" in reason
+        for reason in response.manual_review_reasons
+    )
+    assert response.product_status.value == "PLANNING_ESTIMATE_AVAILABLE"
+    assert response.interval_utility.severity == "VERY_BROAD"
     assert not response.decision_guidance.recommend_upper_allowance
 
 
@@ -198,7 +203,12 @@ def test_handyman_demo_scenario_is_frozen(tmp_path) -> None:
     assert response.range.high == pytest.approx(2966.55, rel=2e-4)
     assert response.historical_range is not None
     assert response.historical_range.low == pytest.approx(51.779, rel=1e-5)
-    assert "fewer than 25 positive billing events" in response.manual_review_reasons[0]
+    assert any(
+        "fewer than 25 positive billing events" in reason
+        for reason in response.manual_review_reasons
+    )
+    assert response.product_status.value == "LOW_CONFIDENCE_PLANNING_ESTIMATE"
+    assert response.interval_utility.severity == "VERY_BROAD"
     assert response.estimate_use_tier.value == "written_quote_required"
     assert response.fallback_trace[-1].level == "partially_pooled_subcategory"
     assert response.fallback_trace[-1].decision == "accepted"
@@ -249,6 +259,9 @@ def test_apptest_general_contractor_range_guidance_and_outcome_update(
     assert "$154 – $9,098" in rendered
     assert "$527 – $3,360" in rendered
     assert "Support: 106" in rendered
+    assert "PLANNING_ESTIMATE_AVAILABLE" in rendered
+    assert "Interval severity: `VERY_BROAD`" in rendered
+    assert "may not change the current estimate" in rendered
     assert "production weight: 0.0" in rendered
     assert "Get a written quote before budgeting" in rendered
     assert "Outcome recording" in rendered
@@ -280,9 +293,64 @@ def test_apptest_handyman_surfaces_review_fallback_and_quote_guidance(
     rendered = _rendered_text(app_test)
     assert "$50 – $2,967" in rendered
     assert "$52 – $7,062" in rendered
-    assert "Manual-review reasons: fewer than 25 positive billing events" in rendered
+    assert "LOW_CONFIDENCE_PLANNING_ESTIMATE" in rendered
+    assert "recognized subcategory has limited direct evidence" in rendered
+    assert "fewer than 25 positive billing events" in rendered
+    assert "Interval severity: `VERY_BROAD`" in rendered
     assert "Partially Pooled Subcategory (handyman)" in rendered
     assert "Geography diagnostic — not a pricing input" in rendered
     assert "Get a written quote before budgeting" in rendered
     assert "Outcome recording" in rendered
     assert app_test.button(key="save_outcome").label == "Save outcome to this request"
+
+
+class _RenderRecorder:
+    def __init__(self) -> None:
+        self.values: list[str] = []
+
+    def markdown(self, value, **_kwargs) -> None:
+        self.values.append(str(value))
+
+    def error(self, value, **_kwargs) -> None:
+        self.values.append(str(value))
+
+    def warning(self, value, **_kwargs) -> None:
+        self.values.append(str(value))
+
+    def write(self, value, **_kwargs) -> None:
+        self.values.append(str(value))
+
+    def caption(self, value, **_kwargs) -> None:
+        self.values.append(str(value))
+
+
+def test_global_abstention_renderer_has_no_normal_estimate_card(tmp_path) -> None:
+    from realbooks_cost_model.data.estimate_requests import EstimateRequestStore
+    from realbooks_cost_model.pricing.positive_billing_estimator import load_estimator
+
+    response = demo.run_estimate(
+        demo.load_transactions(),
+        estimate_grain="individual_expense",
+        service_category="unseen_category",
+        sub_category="unseen_subcategory",
+        room_or_job_type=None,
+        finish_tier=None,
+        quantity=None,
+        purchase_channel="unknown",
+        location="34293",
+        store=EstimateRequestStore(tmp_path / "abstained.csv"),
+        positive_billing_estimator=load_estimator(
+            "artifacts/positive_billing_estimator.json"
+        ),
+    )
+    recorder = _RenderRecorder()
+    demo._render_planning_range(recorder, response, "Unseen", "34293")
+    demo._render_historical_range(recorder, response)
+    rendered = "\n".join(recorder.values)
+    assert "Estimate unavailable" in rendered
+    assert "ABSTAIN_INSUFFICIENT_EVIDENCE" in rendered
+    assert "No validated point estimate or predictive interval" in rendered
+    assert "Requested scope information" in rendered
+    assert "DESCRIPTIVE_REFERENCE_NOT_A_VALIDATED_ESTIMATE" in rendered
+    assert "Global historical median" in rendered
+    assert "rb-range-card" not in rendered

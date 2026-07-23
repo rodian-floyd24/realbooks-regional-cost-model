@@ -1,6 +1,6 @@
 # Current State
 
-## 2026-07-22 estimator remediation (supersedes older serving descriptions)
+## 2026-07-23 pilot serving policy (supersedes older serving descriptions)
 
 - The interactive and offline path now uses one serialized
   `positive-billing-partial-pool.v2` estimator with its paired
@@ -26,6 +26,17 @@
 - The reproducible artifact is `caab2afe37f66d59` (artifact schema v2). Its
   request-time predictor contract is exactly `service_category` and
   `sub_category`; evidence thresholds and support counts are fitted metadata.
+- Response schema `5.0.0` gives every numerical tier a distinct product
+  status. Supported subcategories are `PLANNING_ESTIMATE_AVAILABLE`;
+  sparse partial pools are `LOW_CONFIDENCE_PLANNING_ESTIMATE`; parent
+  fallbacks are `CATEGORY_LEVEL_PLANNING_ESTIMATE`. Global fallback is
+  `ABSTAIN_INSUFFICIENT_EVIDENCE` and returns no validated point or bounds.
+  A retained global median is diagnostic only and labeled
+  `DESCRIPTIVE_REFERENCE_NOT_A_VALIDATED_ESTIMATE`.
+- The immutable prospective pilot baseline is
+  `positive-billing-pilot-caab2afe37f66d59.v1`. Artifact, training-data,
+  feature-contract, policy-version, and zero-geography-weight drift checks
+  must pass before pilot evaluation.
 
 Reproduce with `PYTHONPATH=src python scripts/run_positive_billing_remediation.py`.
 See `reports/positive_billing_estimator_remediation.md`, ADR 0012, and ADR
@@ -39,15 +50,20 @@ See `reports/positive_billing_estimator_remediation.md`, ADR 0012, and ADR
   repair/replace action, labor/material composition, and stable project/property
   IDs. They are user-supplied linkage/future-learning fields and do not change
   the current estimate.
-- Relative interval width above 3.0 emits
-  `INSUFFICIENT_SCOPE_SPECIFICITY` under
-  `relative-width-provisional.v1`; conformal endpoints are unchanged.
+- Interval policy `relative-width-severity-provisional.v2` classifies relative
+  width `<=2` as `NORMAL`, `>2` through `5` as `BROAD`, and `>5` as
+  `VERY_BROAD`; conformal endpoints are unchanged. The v1 policy remains
+  readable for historical responses.
 - Outcome status reporting is read-only until a user records documented real
   evidence. Quotes, invoices, receipts, and final paid amounts remain distinct.
-- ADR 0013 places high-capacity ML, geographic pricing, project-total ML, and
-  occurrence ML under a data-readiness moratorium.
+- The real store remains 12 requests, zero finalized actuals. The separate
+  prospective report therefore renders
+  `NO_PROSPECTIVE_OUTCOMES_AVAILABLE`; retrospective metrics are never
+  substituted.
+- ADR 0013 places high-capacity ML, geographic pricing, project-total and
+  recurring prediction, and occurrence ML under a data-readiness moratorium.
 
-Date: 2026-07-14 (refreshed; previous edition 2026-07-11). Audience: anyone
+Date: 2026-07-23 (refreshed; previous edition 2026-07-22). Audience: anyone
 who needs the honest one-page status.
 Refresh at every substantive merge: update the content, then stamp via
 `scripts/refresh_current_state.py` (CI fails the merge after 30 stale days).
@@ -85,7 +101,7 @@ ADR governance cleanup record:
 - **Product/serving surface live**: `product_estimate` (range + warnings +
   manual-review lane, never a bare regional point price) and
   `serve_estimate` (one callable, pydantic contracts, request capture
-  armed; no requests captured yet).
+  active; the current private store has 12 requests and zero actuals).
 - **Job-grain table built**: 478 job episodes (146 project-type) from 1,169
   line items; job-grain intervals served for project episodes only.
 - **Governance hardening**: artifact scanner runs in CI against the real

@@ -1,6 +1,6 @@
 # Governed Positive-Billing Estimator Remediation
 
-Date: 2026-07-22
+Date: 2026-07-23
 
 ## Executive result
 
@@ -10,7 +10,8 @@ paired `positive-billing-log-split-conformal.v2` calibrator and
 `positive-billing-hard-holdout.v2` validation contract. The reproducible v2
 artifact identifier is `caab2afe37f66d59`. Geography has exactly zero
 point-estimate influence. No geography or high-capacity ML challenger was
-promoted.
+promoted. Response schema `5.0.0` now enforces tier-specific product statuses
+and governed global abstention.
 
 The scientific target is positive billing-event cost conditional on a
 recorded event and controlled request-time category/subcategory. It is not
@@ -88,13 +89,13 @@ never full-data request-time counts:
 | `supported_subcategory` | Recognized child with at least 30 point-fit events; selected partial pooling still applies |
 | `partially_pooled_subcategory` | Recognized child below 30 events; materially borrows from its parent |
 | `parent_category_fallback` | Child is missing/unseen/malformed while the controlled parent is usable |
-| `global_fallback` | No usable controlled parent; global positive-billing distribution is used |
+| `global_fallback` | No usable controlled parent; serving abstains and exposes any global history only as a non-estimate diagnostic |
 
 Natural outer-holdout results are machine-readable in
 `reports/positive_billing_evidence_tier_validation.csv`. Selected property
 holdout results are:
 
-| Natural tier | n | Properties | MAE | Coverage | Warning rate |
+| Natural tier | n | Properties | MAE | Coverage | Historical v1 warn >3 |
 |---|---:|---:|---:|---:|---:|
 | Global fallback | 38 | 4 | $784.30 | 63.16% | 100.00% |
 | Parent fallback | 81 | 26 | $314.89 | 93.83% | 100.00% |
@@ -103,10 +104,14 @@ holdout results are:
 
 The future split has only two natural global and four natural parent fallback
 observations, so those cells do not validate future-time performance.
+Natural global coverage of 63.16%, together with 81.28% controlled-stress
+coverage, is the evidence for `ABSTAIN_INSUFFICIENT_EVIDENCE`: the production
+point and predictive bounds are null. A retained global historical median is
+separate and labeled `DESCRIPTIVE_REFERENCE_NOT_A_VALIDATED_ESTIMATE`.
 Controlled input masking is kept in a separate artifact because it tests
 routing robustness, not natural prevalence or production performance:
 
-| Controlled stress | Split | n | MAE | Coverage | Warning rate |
+| Controlled stress | Split | n | MAE | Coverage | Historical v1 warn >3 |
 |---|---|---:|---:|---:|---:|
 | Parent fallback | Property | 1,202 | $438.13 | 91.51% | 92.43% |
 | Global fallback | Property | 1,202 | $520.72 | 81.28% | 100.00% |
@@ -128,12 +133,13 @@ Relative interval width is:
 
 `(upper_bound - lower_bound) / max(abs(point_estimate), 1e-9)`.
 
-Policy `relative-width-provisional.v1` emits structured warning
-`INSUFFICIENT_SCOPE_SPECIFICITY` only when the ratio is greater than the
-provisional threshold 3.0. It requests better scope but does not promise that
-currently non-predictive fields will change the estimate. This operational
-communication rule neither invalidates conformal coverage nor changes the
-calibrated endpoints.
+Policy `relative-width-severity-provisional.v2` uses `NORMAL` at relative
+width `<=2`, `BROAD` above 2 through 5, and `VERY_BROAD` above 5. Broad and
+very-broad warning codes request better scope but state explicitly that these
+fields may not change the current estimate because the present model uses only
+category and subcategory. Global abstention precedes severity classification.
+The historical v1 binary rule remains readable. This communication rule
+neither invalidates conformal coverage nor changes calibrated endpoints.
 
 | Validation split | Warn @ 2.0 | Warn @ 3.0 | Warn @ 5.0 |
 |---|---:|---:|---:|
@@ -141,8 +147,8 @@ calibrated endpoints.
 | ZIP held out (diagnostic) | 100.00% | 95.17% | 95.17% |
 | Future time | 100.00% | 100.00% | 100.00% |
 
-The high warning rates are a product limitation, not a reason to narrow
-intervals.
+The high warning rates show that broad intervals are common, not exceptional;
+they are a product limitation, not a reason to narrow intervals.
 
 ## Outcome feedback loop
 
@@ -158,7 +164,22 @@ creation lineage and update the modification timestamp.
 
 At verification, the real store still contains **12 requests and zero actual
 outcomes**. All success and rollback tests use temporary stores. Prospective
-production accuracy therefore has not yet been measured.
+production accuracy therefore has not yet been measured. The frozen baseline
+is `positive-billing-pilot-caab2afe37f66d59.v1`; its manifest binds the
+artifact and training fingerprints, code commit, versions, two-feature
+contract, target, limitations, and geographic weight `0.0`.
+
+The separate prospective evaluator requires request-before-outcome ordering,
+immutable original numeric predictions, complete model/policy lineage,
+controlled finalized provenance, and explicit decision/censoring state. It
+reports by baseline, model, evidence and interval tier, property/project,
+provenance, and completion status. The honest current result is
+`NO_PROSPECTIVE_OUTCOMES_AVAILABLE`.
+
+Review gates are 30 eligible outcomes/10 properties for data integrity, then
+100 outcomes/20 properties/90 days/30 observations in any independently
+reviewed tier for a preliminary review. Neither gate promotes or retrains a
+model automatically.
 
 ## Geography invariance and canonical example
 
@@ -168,7 +189,7 @@ weight `0.0`; location is diagnostic evidence only.
 
 The General Contractor result is $1,594.21 with calibrated interval
 $153.71–$9,098.01, partial-pooling weight 0.9815, and 106 point-fit events. Its
-interval warning is active. Point, interval, evidence tier, and pooling weight
+interval severity is `VERY_BROAD`. Point, interval, evidence tier, and pooling weight
 were invariant across all seven observed ZIPs; diagnostic evidence could
 differ while production geography weight remained exactly `0.0`.
 
@@ -178,12 +199,15 @@ differ while production geography weight remained exactly `0.0`.
 two supported children, two sparse children, unknown/blank/malformed children,
 case-and-whitespace normalization, and global fallback. It also passed intake
 invariance, missing optional fields, interval extremes, an isolated atomic
-outcome update/rollback, and seven-ZIP invariance. Exact outputs are in
+outcome update/rollback, global-abstention capture with a later actual, the
+zero-outcome prospective report, and seven-ZIP invariance. Exact outputs are in
 `reports/positive_billing_operational_smoke_matrix.md`.
 
-Streamlit AppTest covers supported and sparse estimates, explicit fallback and
-warning rendering, the distinct historical range, geography-as-diagnostic,
-and an isolated provenance-required outcome save. No app exception occurred.
+Streamlit AppTest covers supported and sparse statuses, graduated severity,
+explicit fallback and warning rendering, the distinct historical range,
+geography-as-diagnostic, and an isolated provenance-required outcome save.
+A renderer regression also verifies that global abstention shows no normal
+estimate card and keeps its descriptive reference separate.
 
 ## Governance and data lanes
 
@@ -196,15 +220,18 @@ support.
 
 ADR 0013 records a modeling moratorium: no further LightGBM tuning, deep
 learning, geographic point-estimate modeling, high-capacity interactions,
-project-total ML, or billing-occurrence ML until linked real outcomes and
-adequate property, time, scope, identity, and exposure coverage exist. Existing
-research code remains available but is not promoted.
+project-total prediction, recurring-service prediction, or billing-occurrence
+ML until linked genuine prospective outcomes and adequate property, time,
+scope, identity, and exposure coverage exist. Existing research code remains
+available but is not promoted.
 
 ## Reproduction commands
 
 ```bash
 PYTHONPATH=src python scripts/run_positive_billing_remediation.py
 PYTHONPATH=src python scripts/run_positive_billing_smoke_matrix.py
+PYTHONPATH=src python scripts/validate_positive_billing_pilot_baseline.py
+PYTHONPATH=src python scripts/run_prospective_pilot_evaluation.py
 PYTHONPATH=src python scripts/run_stage3_honest_baseline.py
 PYTHONPATH=src python scripts/run_stage4_lightgbm_primary.py
 pytest -q
@@ -222,9 +249,11 @@ sensitivity, controlled-stress, and smoke reports are tracked.
   model, calibration, and validation v2. Repeated generation is deterministic.
 - Seven observed ZIPs return the same General Contractor point and interval
   with geography weight `0.0`.
-- Focused Streamlit/validation suite: 15 passed.
-- Full suite: 1,258 passed, 8 skipped, 66 known Stage-4 warnings in
-  131.25 seconds; focused operational suite: 90 passed in 32.02 seconds.
+- Serving/pilot/prospective/Streamlit suite: 113 passed in 48.32 seconds.
+- Positive-billing and Stage 3/4 governance regression suite: 130 passed with
+  66 known Stage-4 warnings in 123.10 seconds.
+- Full suite: 1,293 passed, 8 skipped, 66 known Stage-4 warnings in
+  172.18 seconds.
 - `python -m compileall -q src tests app scripts`: passed.
 - `git diff --check`: passed.
 - Real store: 12 pre-existing requests, zero actuals; no outcomes fabricated.

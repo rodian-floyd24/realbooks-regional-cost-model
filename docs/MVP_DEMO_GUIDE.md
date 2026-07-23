@@ -1,31 +1,46 @@
 # MVP Demo Guide
 
-## Current demo semantics (2026-07-22)
+## Current demo semantics (2026-07-23)
 
-The result screen shows, in order: interpreted scope; point and calibrated
-predictive interval; support/fallback evidence; validation findings; zero-
+The result screen shows, in order: interpreted scope; product status and,
+when available, point and calibrated predictive interval; support/fallback
+evidence; validation findings; zero-
 weight geography diagnostics; a separately labeled historical P10–P90 range;
 decision guidance; and outcome recording. Say plainly: “This estimates the
 amount of a positive billing event for the interpreted scope. It does not
 predict whether work occurs or a full project total.” Project and recurring
 choices show descriptive history and require manual review.
 
-The evidence section names the artifact-derived evidence tier, parent fallback
-reason, pooling weight, and support. A broad-interval warning asks for more
-specific scope but explicitly says those fields do not guarantee a different
-current prediction. The outcome section can locate a saved request, review its
-immutable original prediction/version, record decision and censoring status,
-and attach documented later evidence atomically.
+The strongest current production tier is a supported subcategory. A sparse
+recognized child is visibly `LOW_CONFIDENCE_PLANNING_ESTIMATE`; an unknown
+child under a known category is a `CATEGORY_LEVEL_PLANNING_ESTIMATE`. An
+unknown parent is `ABSTAIN_INSUFFICIENT_EVIDENCE`: the app renders “Estimate
+unavailable,” no normal estimate card, and no validated number or interval.
+Any global historical median appears only as
+`DESCRIPTIVE_REFERENCE_NOT_A_VALIDATED_ESTIMATE`.
+
+The evidence section names the artifact-derived evidence tier, exact fallback
+reason, pooling weight, support, and `NORMAL`/`BROAD`/`VERY_BROAD` interval
+severity. Broad intervals are common. Optional scope fields are collected for
+interpretation and future learning and may not change the current estimate,
+which uses only category and subcategory. The outcome section can locate a
+saved request, review its immutable original prediction/version, record
+decision and censoring status, and attach documented later evidence atomically.
+
+The pilot is frozen as `positive-billing-pilot-caab2afe37f66d59.v1`.
+Prospective status is currently `NO_PROSPECTIVE_OUTCOMES_AVAILABLE` because
+the real store has 12 requests and zero finalized actuals.
 
 Plain-language walkthrough for Aaron, Michael, and Olga. ~10 minutes.
 
 ## What the demo shows
 
-A user enters a **location** (ZIP or address) and a **repair/remodel item**
-(service category). RealBooks returns a **predicted cost** with honesty
-diagnostics: how many real transactions support it, how confident we are,
-and exactly which fallback produced it. All numbers come from Aaron's K5
-2023 transaction history — nothing is scraped or invented.
+A user enters a **location** (ZIP or plain city) and a **repair/remodel item**
+(service category). RealBooks returns a **planning estimate when the governed
+evidence policy allows one**, otherwise it abstains. Every response includes
+honesty diagnostics: support, confidence, interval severity, and exact
+fallback reason. All estimate numbers come from the frozen K5/receipt-promoted
+billing artifact; nothing is scraped or invented at request time.
 
 ## 1. Setup (once)
 
@@ -39,23 +54,25 @@ python scripts/prepare_k5_historical_transactions.py
 ## 2. The core estimate (no internet needed)
 
 ```bash
-python scripts/estimate_k5_cost.py --service-category repairs_maintenance --zip-code 34231
-```
-
-Read the output with them:
-- **estimate** — credibility-blended cost for that category near that ZIP;
-- **support count** — how many real K5 transactions back it;
-- **confidence / credibility weight** — engineering prior `n/(n+k)`, shrinks
-  thin local data toward the category baseline;
-- **fallback trace** — if ZIP-level data is thin, the system walks
-  nearest credible ZIP → zone → county → state → category baseline and says
-  exactly which step it used and why.
-
-The browser version of the same flow:
-
-```bash
 streamlit run app/demo_streamlit_app.py
 ```
+
+Read the result with them:
+
+- **product status** — supported, low-confidence partial pool, category-level
+  fallback, or abstention;
+- **predictive interval** — the calibrated range, distinct from historical
+  P10–P90;
+- **support and pooling** — artifact-fitted evidence behind the category and
+  subcategory;
+- **interval severity** — `NORMAL`, `BROAD`, or `VERY_BROAD`;
+- **fallback trace** — the exact category/subcategory routing reason;
+- **geography diagnostic** — visible context with production weight `0.0`.
+
+The General Contractor scenario is a supported-subcategory planning estimate
+near $1,594 with a $154–$9,098 interval and `VERY_BROAD` severity. Handyman is
+a low-confidence partial pool. Neither is a quote. An unrecognized parent
+category abstains and shows no validated number.
 
 ## 3. Location enrichment (new — live APIs, optional)
 

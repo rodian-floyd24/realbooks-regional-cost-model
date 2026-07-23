@@ -28,6 +28,36 @@ Baseline-first, out-of-sample, no overclaiming. This protocol governs every
 modeling claim in the repo — geographic features, enrichment features, and
 weak cost-label sources alike.
 
+## Separate prospective pilot protocol
+
+Retrospective rows and prospective outcomes are never combined. The frozen
+baseline is `positive-billing-pilot-caab2afe37f66d59.v1`; each eligible
+request must predate its outcome and retain its immutable point, interval,
+artifact/model/calibration/validation versions, serving/evidence/interval
+policy versions, decision/censoring status, and controlled outcome provenance.
+Quotes and approved estimates are pre-completion evidence. Open, canceled, or
+missing outcomes are not zero costs and are not scored. The primary accuracy
+outcome is a finalized invoice, receipt, final-paid, or documented actual
+linked to the original request.
+
+`evaluation/prospective_pilot.py` reports sample and unique property/project
+counts; MAE, median absolute error, signed error, underestimation and high-tail
+miss rates; interval coverage and absolute/relative width; abstention,
+completion, and time-to-outcome; and grouped results by pilot, model, evidence
+tier, interval severity, property, project, provenance, and completion status.
+MAE and median error receive deterministic bootstrap intervals; coverage and
+underestimation receive Wilson intervals. With no eligible outcomes, it
+returns `NO_PROSPECTIVE_OUTCOMES_AVAILABLE` and never substitutes
+retrospective results.
+
+The provisional data-integrity checkpoint requires at least 30 eligible
+outcomes across at least 10 properties. The preliminary review requires at
+least 100 eligible outcomes, 20 properties, 90 calendar days, and 30 outcomes
+in any tier evaluated independently. These are minimum review gates, not
+automatic proof or promotion. Retraining or promotion also requires explicit
+human review, a new versioned artifact, repeated hard-split validation,
+prospective comparison with the frozen baseline, and a documented decision.
+
 ## The baseline
 
 The **service-category median** is the reference model. Every candidate must

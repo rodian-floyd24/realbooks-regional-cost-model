@@ -106,7 +106,10 @@ FALLBACK_LEVEL_PLAIN = {
     "state": "State-level fallback evidence was used.",
     "refined_service_category": "The refined service-category baseline was used.",
     "service_category": "The broad service-category baseline was used.",
+    "supported_subcategory": "A governed supported subcategory supplied the planning estimate.",
     "partially_pooled_subcategory": "Subcategory evidence was shrunk toward its service-category parent.",
+    "parent_category_fallback": "A broader parent-category planning estimate was used.",
+    "global_fallback": "The system abstained because category-level evidence was unavailable.",
     "service_category_baseline": "The broad service-category baseline was used.",
     "job_episode": "Derived project episodes supplied the evidence.",
     "recurring_billing_event": "Recurring billing events supplied the evidence.",
@@ -421,12 +424,24 @@ def _render_planning_range(
     scope_label: str,
     location: str,
 ) -> None:
+    if not response.estimate_available:
+        st.markdown("## Estimate unavailable")
+        st.error(response.product_status.value)
+        st.write(response.status_explanation)
+        st.caption(
+            "No validated point estimate or predictive interval is returned for "
+            "this request."
+        )
+        st.caption(
+            "Requested scope information: "
+            + ", ".join(response.interval_utility.requested_next_information)
+        )
+        return
     range_title = "Validated predictive interval"
     st.markdown(f"## {range_title}")
     st.caption(f"{scope_label} · request location {location}")
-    if response.predicted_cost is None:
-        st.error("No defensible range is available at this grain.")
-        return
+    st.markdown(f"**{response.product_status.value}**")
+    st.caption(response.status_explanation)
     st.markdown(
         f"""
         <section class="rb-range-card" aria-label="Planning range result">
@@ -458,6 +473,11 @@ def _render_scope(st: object, response: EstimateResponse) -> None:
             "Captured but not learned by this model: "
             + ", ".join(scope.unused_declared_fields)
         )
+    st.caption(
+        "These fields are being collected for scope interpretation and future "
+        "model improvement. They may not change the current estimate because "
+        "the present estimator uses only category and subcategory."
+    )
 
 
 def _render_evidence(st: object, response: EstimateResponse) -> None:
@@ -474,6 +494,7 @@ def _render_evidence(st: object, response: EstimateResponse) -> None:
         st.write(f"Evidence tier: `{response.evidence_tier or 'not_applicable'}`")
         st.write(f"Pooling weight: {response.pooling_weight:.3f}")
         st.write(f"Interval method: `{response.interval_method}`")
+        st.write(f"Interval severity: `{response.interval_utility.severity}`")
     with right:
         st.markdown("**Estimate basis**")
         st.write(
@@ -515,6 +536,10 @@ def _render_evidence(st: object, response: EstimateResponse) -> None:
             st.write("No fallback steps were recorded.")
         st.write(f"Resolver version: `{response.resolver_version}`")
         st.write(f"Response schema: `{response.schema_version}`")
+        st.write(f"Serving policy: `{response.serving_policy_version}`")
+        st.write(f"Evidence policy: `{response.evidence_policy_version}`")
+        st.write(f"Interval policy: `{response.interval_policy_version}`")
+        st.write(f"Pilot baseline: `{response.pilot_baseline_id}`")
         st.write(f"Model version: `{response.model_version}`")
         st.write(f"Calibration version: `{response.calibration_version}`")
         st.write(f"Validation version: `{response.validation_version}`")
@@ -558,6 +583,18 @@ def _render_geography(st: object, response: EstimateResponse) -> None:
 
 
 def _render_historical_range(st: object, response: EstimateResponse) -> None:
+    reference = response.descriptive_reference
+    if reference is not None:
+        st.markdown("## Descriptive reference — not a validated estimate")
+        st.warning(reference.label)
+        st.write(f"Global historical median: {currency(reference.value)}")
+        if reference.low is not None and reference.high is not None:
+            st.write(f"Historical P10–P90: {currency(reference.low)} – {currency(reference.high)}")
+        st.caption(
+            f"{reference.basis}. This reference is diagnostic only and does not "
+            "populate the production point estimate or predictive interval."
+        )
+        return
     st.markdown("## Historical descriptive range")
     historical = response.historical_range
     if historical is None:
@@ -599,6 +636,9 @@ def _render_outcome_recording(st: object, response: EstimateResponse) -> None:
     cols[1].metric("With actuals", summary["requests_with_actuals"])
     cols[2].metric("Awaiting", summary["requests_awaiting_outcomes"])
     cols[3].metric("Completion", f"{100 * float(summary['outcome_completion_rate']):.1f}%")
+    with st.expander("Outcome follow-up backlog"):
+        backlog = store.outcome_backlog()
+        st.dataframe(backlog, use_container_width=True, hide_index=True)
     request_ids = frame.get("estimate_request_id", pd.Series(dtype=str)).astype(str).tolist()
     default_id = response.estimate_request_id or "request ID unavailable"
     if default_id not in request_ids:
@@ -786,8 +826,9 @@ def main() -> None:  # pragma: no cover - Streamlit shell over tested helpers
 
         with st.expander("Optional job context"):
             st.caption(
-                "These user-supplied fields improve scope interpretation, linkage, "
-                "and future learning. Only category and subcategory change today's model."
+                "These fields are being collected for scope interpretation and future "
+                "model improvement. They may not change the current estimate because "
+                "the present estimator uses only category and subcategory."
             )
             room_or_job_type = st.text_input("Room", key="room") or None
             building_system = st.text_input(
