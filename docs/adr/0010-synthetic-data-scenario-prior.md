@@ -145,3 +145,25 @@ Synthetic data gives us regional coverage scenarios and cold-start tests
 without pretending we have thousands of real rehab transactions. It cannot
 create real geographic signal; only receipts can. Diagnostics may later adopt
 SDV/SDMetrics (column shapes, pair trends, privacy metrics) if the lane grows.
+
+## Evidence update — 2026-07-27
+
+A separate, ignored empirical research simulator now fits robust aggregate
+category/subcategory distributions from fold-local RealBooks training rows.
+It is not the v2/v3 resolver scenario-prior lane, does not use CTGAN or another
+high-capacity learned generator, cannot enter the resolver fallback, and
+remains derived private data.
+
+The controlled A–E evaluation generated a fresh synthetic sample inside each
+of 20 repeated property-held-out real splits. Synthetic rows entered neither
+real calibration nor outer test sets, and real point-fit counts controlled
+evidence tiers for every arm. Synthetic-only, synthetic pretraining followed
+by real median fine-tuning, low-weight augmentation, and full-weight
+augmentation all worsened mean MAE, median absolute error, P90 tail MAE, and
+P95 tail MAE versus the real-only arm. Low-weight augmentation was closest but
+still worsened MAE by $2.82 and P90/P95 tail MAE by $53/$82.
+
+This is additional negative evidence under the existing promotion rule. It
+does not alter the Accepted architecture, authorize synthetic production
+training, or reopen the frozen estimator decision. See
+`reports/empirical_synthetic_training_arms.md`.

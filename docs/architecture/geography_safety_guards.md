@@ -1,5 +1,11 @@
 # Geography Safety Guards & Lanes (2026-06-09)
 
+> Historical resolver-lane classification. The current serving boundary is
+> [`estimator_surface.md`](estimator_surface.md): the Streamlit service uses
+> the frozen positive-billing category/subcategory estimator, and every
+> geographic production weight is `0.0`. The resolver described below remains
+> compatibility/research code rather than the current product estimator.
+
 Additive governance doc. It changes no behavior. It records the separate
 geography "lanes" in the repo and which ones may influence canonical pricing, so
 experimental / provider / administrative geography is never confused with

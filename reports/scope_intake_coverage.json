@@ -1,0 +1,62 @@
+{
+  "by_cohort": {
+    "calendar_month": [],
+    "category": [],
+    "evidence_tier": [],
+    "source_cohort": [],
+    "subcategory": []
+  },
+  "overall": {
+    "building_system": {
+      "coverage": 0.0,
+      "present": 0,
+      "total": 0
+    },
+    "cost_composition": {
+      "coverage": 0.0,
+      "present": 0,
+      "total": 0
+    },
+    "finish_quality_tier": {
+      "coverage": 0.0,
+      "present": 0,
+      "total": 0
+    },
+    "quantity": {
+      "coverage": 0.0,
+      "present": 0,
+      "total": 0
+    },
+    "quantity_and_unit": {
+      "coverage": 0.0,
+      "present": 0,
+      "total": 0
+    },
+    "repair_replacement": {
+      "coverage": 0.0,
+      "present": 0,
+      "total": 0
+    },
+    "room": {
+      "coverage": 0.0,
+      "present": 0,
+      "total": 0
+    },
+    "stable_project_id": {
+      "coverage": 0.0,
+      "present": 0,
+      "total": 0
+    },
+    "stable_property_id": {
+      "coverage": 0.0,
+      "present": 0,
+      "total": 0
+    },
+    "unit": {
+      "coverage": 0.0,
+      "present": 0,
+      "total": 0
+    }
+  },
+  "property_and_project_cohort_identifiers_suppressed": true
+}

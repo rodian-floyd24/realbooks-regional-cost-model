@@ -47,7 +47,7 @@ def exclude_non_observed_sources(df: pd.DataFrame) -> pd.DataFrame:
         mask |= source_type.isin(NON_OBSERVED_SOURCE_TYPES)
     if "model_role" in df.columns:
         model_role = df["model_role"].fillna("").astype(str).str.strip().str.lower()
-        mask |= model_role == "synthetic_scenario_prior"
+        mask |= model_role.str.startswith("synthetic_")
     if "observed_transaction" in df.columns:
         # Handles bool and CSV-string forms; NaN/unknown is NOT treated as
         # synthetic (absence of the label is not evidence of a prior).

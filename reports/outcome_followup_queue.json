@@ -1,0 +1,8 @@
+{
+  "by_follow_up_type": {},
+  "by_priority": {},
+  "operational_queue_location": "Streamlit outcome panel or EstimateRequestStore.outcome_backlog()",
+  "queue_contains_private_request_identifiers": false,
+  "requests_awaiting_follow_up": 0,
+  "total_requests": 0
+}

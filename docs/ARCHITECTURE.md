@@ -2,40 +2,43 @@
 
 > Visual system diagram (data flow, feedback loops, storage, serving):
 > [architecture/system_architecture.md](architecture/system_architecture.md)
+>
+> Current estimator classification:
+> [architecture/estimator_surface.md](architecture/estimator_surface.md).
 
 ## Conceptual separation
 
 | Concern | Where | Contract |
 |---|---|---|
-| Cost prediction | `src/realbooks_cost_model/pricing/` | Predicts cost from RealBooks transactions + seed priors; geography is fallback structure, not validated signal |
+| Serving | `src/realbooks_cost_model/serving/` | Validates requests, routes grain, applies decision guidance, and captures immutable predictions |
+| Current cost prediction | `pricing/positive_billing_estimator.py` + `pricing/serving_policy.py` | Category/subcategory partial pooling with paired conformal intervals and evidence-tier abstention |
 | Location normalize + enrich | `src/realbooks_cost_model/geo/` (`schemas.py`, `enrichment.py`, `zipcodes.py`, crosswalks) | Resolves identity/context for a location; never asserts costs |
 | Optional provider adapters | `src/realbooks_cost_model/geo/providers/` | Real live API clients, optional at runtime, normalize at the boundary |
 | Validation/evaluation | `src/realbooks_cost_model/evaluation/` | Baseline-first out-of-sample testing; promotion bar lives here |
-| Data load + validate | `src/realbooks_cost_model/data/` | Schemas, loaders, validators, provenance (`provenance.py`) |
+| Data load + feedback | `src/realbooks_cost_model/data/` | Schemas, loaders, provenance, immutable request capture, outcome updates, and linkage |
 | CLIs | `scripts/` (this repo's `cli/` layer) | `enrich_location.py`, `estimate_k5_cost.py`, evaluation/report scripts |
 | Decisions/reports | `docs/`, `docs/adr/`, generated `reports/` | Current truth in `docs/*.md`; history in `docs/archive/` |
 
-Supporting layers kept for the working MVP: `models/` (K5 baseline
-estimator), `modeling/` (legacy grouped-median blend used by demos; ADR 0001
-governs retirement), `seed/`, `taxonomy/`, `features/`, `analysis/`
-(experimental diagnostics).
+Supporting layers remain for research and compatibility: the geographic
+resolver under `pricing/`, baseline models under `models/`, the legacy
+grouped-median prototype under `modeling/`, seed priors, taxonomy, feature,
+and analysis modules. They are not the current Streamlit serving estimator.
 
-## Pricing vs. geography
+## Current estimator vs. geography
 
-`pricing.resolve_price_for_location(service_category, zip_code, transactions,
-geo_reference, ...)` is the one canonical estimation path. It works on
-minimum inputs (category + ZIP + observed data) with **no enrichment, no
-network, no credentials** — that is the MVP guarantee.
+`serving.estimate_service.serve_estimate` is the current stable callable.
+Individual-expense requests use the frozen positive-billing artifact. Only
+category and subcategory influence the point and calibrated interval.
+Geography is returned as diagnostic metadata with production weight `0.0`.
 
-It optionally accepts `enrichment=GeoEnrichmentResult`. Enrichment attaches
-county/CBSA/tract/block-group identity, parcel, flood, and supplier context
-to `metadata.geo_enrichment` and emits four named warnings
-(`external_geo_features_available_but_not_validated_for_pricing`,
-`parcel_context_used_as_covariate_not_cost_label`,
-`flood_context_available_not_direct_price_observation`,
-`supplier_context_available_not_direct_price_observation`). It never changes
-support counts, selected geography, credibility, or the estimate — because no
-external geo feature has demonstrated out-of-sample pricing lift.
+`pricing.resolve_price_for_location` remains a legacy/research compatibility
+surface for geographic fallback studies. New serving behavior must not route
+through it without a governed promotion decision.
+
+Optional enrichment attaches county/CBSA/tract/block-group identity, parcel,
+flood, and supplier context. It never changes the current production estimate
+because no external geographic feature has demonstrated governed
+out-of-sample lift.
 
 ## Adapter pattern (real live clients)
 
@@ -73,8 +76,7 @@ Every adapter returns a partial result with warnings on timeout, HTTP error,
 rate limit, or empty match — never an exception. Orchestration accumulates
 warnings and produces a usable `GeoEnrichmentResult` at whatever
 `enrichment_level` the providers could reach (`none`/`location`/`partial`/
-`full`). With zero providers, pricing still works (Invariant: MVP without
-enrichment).
+`full`). With zero providers, the core internal planning estimator still works.
 
 ## Two-tier test policy
 

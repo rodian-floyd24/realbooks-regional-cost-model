@@ -1,0 +1,12 @@
+{
+  "policy_version": "prespecified-training-upper-tail.v1",
+  "pilot_baseline_id": "positive-billing-pilot-caab2afe37f66d59.v1",
+  "artifact_id": "caab2afe37f66d59",
+  "training_data_fingerprint": "fbff105186bba3db75dc14d3d98e5b1aa96c12d57657bc7af1b34ac8a5536be4",
+  "training_rows": 1202,
+  "threshold_statistic": "positive_amount_p90",
+  "threshold_amount": 1712.0,
+  "frozen_on": "2026-07-23",
+  "retrospective_realized_decile_must_be_reported_separately": true,
+  "changes_production_estimate": false
+}

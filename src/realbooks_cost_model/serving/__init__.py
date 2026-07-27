@@ -1,4 +1,4 @@
-"""Serving layer: the one stable callable wrapping the canonical resolver."""
+"""Current governed request/response service for internal planning estimates."""
 
 from realbooks_cost_model.serving.estimate_service import (  # noqa: F401
     EstimateRequest,

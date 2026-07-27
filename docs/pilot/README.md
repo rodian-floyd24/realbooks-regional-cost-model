@@ -32,9 +32,9 @@ status. Quotes and approved estimates are not final outcomes; open, canceled,
 and missing outcomes are not zeros. Abstained requests remain visible for
 coverage learning but are excluded from numerical-error scoring.
 
-The current real store contains 12 requests and zero finalized actuals. The
-correct result is `NO_PROSPECTIVE_OUTCOMES_AVAILABLE`; prospective accuracy is
-unknown.
+The genuine live store contains zero requests and zero finalized actuals after
+app-test traffic was quarantined on 2026-07-23. The correct result is
+`NO_PROSPECTIVE_OUTCOMES_AVAILABLE`; prospective accuracy is unknown.
 
 Review gates are minimums, never automatic promotion:
 

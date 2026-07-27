@@ -90,8 +90,18 @@ class CostComposition(StrEnum):
     material_only = "material_only"
     labor_only = "labor_only"
     labor_and_material = "labor_and_material"
+    subcontracted_full_scope = "subcontracted_full_scope"
     other = "other"
     unknown = "unknown"
+    not_applicable = "not_applicable"
+
+
+class QuantityStatus(StrEnum):
+    """Explicit request-time quantity missingness."""
+
+    known = "known"
+    unknown = "unknown"
+    not_applicable = "not_applicable"
 
 
 # ---------------------------------------------------------------------------
@@ -104,8 +114,13 @@ class JobContext(BaseModel):
 
     room_or_job_type: Optional[str] = None
     finish_tier: Optional[str] = None
-    quantity: Optional[float] = Field(default=None, ge=0)
+    quantity: Optional[float] = Field(default=None, gt=0, allow_inf_nan=False)
     unit: Optional[str] = None
+    quantity_status: QuantityStatus = QuantityStatus.unknown
+    quantity_raw: Optional[str] = Field(default=None, max_length=128)
+    unit_raw: Optional[str] = Field(default=None, max_length=128)
+    quantity_conversion_method: Optional[str] = Field(default=None, max_length=64)
+    quantity_conversion_version: Optional[str] = Field(default=None, max_length=64)
     property_type: Optional[str] = None
     room: Optional[str] = Field(default=None, max_length=128)
     building_system: Optional[str] = Field(default=None, max_length=128)
@@ -114,6 +129,18 @@ class JobContext(BaseModel):
     cost_composition: Optional[CostComposition] = None
     project_id: Optional[str] = Field(default=None, max_length=128)
     property_id: Optional[str] = Field(default=None, max_length=128)
+
+    @model_validator(mode="before")
+    @classmethod
+    def preserve_raw_quantity_unit(cls, value: Any) -> Any:
+        if not isinstance(value, dict):
+            return value
+        payload = dict(value)
+        if payload.get("quantity") is not None and payload.get("quantity_raw") is None:
+            payload["quantity_raw"] = str(payload["quantity"])
+        if payload.get("unit") is not None and payload.get("unit_raw") is None:
+            payload["unit_raw"] = str(payload["unit"])
+        return payload
 
     @field_validator("unit", mode="before")
     @classmethod
@@ -164,6 +191,43 @@ class JobContext(BaseModel):
                     "finish_tier must map to the governed finish-quality vocabulary"
                 )
             self.finish_quality_tier = legacy
+        if self.quantity is not None:
+            if self.unit in {None, "unknown", "not_applicable"}:
+                raise ValueError(
+                    "a positive quantity requires a controlled, applicable unit"
+                )
+            if self.quantity_status not in {
+                QuantityStatus.unknown,
+                QuantityStatus.known,
+            }:
+                raise ValueError(
+                    "quantity_status must be known when quantity is supplied"
+                )
+            self.quantity_status = QuantityStatus.known
+            if self.quantity_raw is None:
+                self.quantity_raw = str(self.quantity)
+            if self.unit_raw is None:
+                self.unit_raw = self.unit
+            self.quantity_conversion_method = (
+                self.quantity_conversion_method or "identity"
+            )
+            self.quantity_conversion_version = (
+                self.quantity_conversion_version or "scope-unit-normalization.v1"
+            )
+        elif self.unit not in {None, "unknown", "not_applicable"}:
+            raise ValueError("quantity is required when a measurable unit is supplied")
+        elif self.quantity_status == QuantityStatus.known:
+            raise ValueError("quantity_status=known requires quantity and unit")
+        if self.unit == "not_applicable" and self.quantity is None:
+            self.quantity_status = QuantityStatus.not_applicable
+        if self.quantity_status == QuantityStatus.not_applicable:
+            if self.quantity is not None or self.unit not in {None, "not_applicable"}:
+                raise ValueError(
+                    "not_applicable quantity status cannot carry a measured quantity"
+                )
+            self.unit = "not_applicable"
+        elif self.quantity_status == QuantityStatus.unknown and self.unit is None:
+            self.unit = "unknown"
         return self
 
 
@@ -513,7 +577,15 @@ def _provenance_counts(transactions: pd.DataFrame, column: str) -> dict[str, int
 
 def _scope_interpretation(request: EstimateRequest) -> ScopeInterpretation:
     raw = request.job_context.model_dump(mode="json")
-    legacy = {"room_or_job_type", "finish_tier"}
+    legacy = {
+        "room_or_job_type",
+        "finish_tier",
+        "quantity_status",
+        "quantity_raw",
+        "unit_raw",
+        "quantity_conversion_method",
+        "quantity_conversion_version",
+    }
     declared = {
         name: value
         for name, value in raw.items()
@@ -1085,12 +1157,18 @@ def serve_and_capture(
         estimate_available=response.estimate_available,
         product_status=response.product_status.value,
         interval_severity=response.interval_utility.severity,
+        interval_warning_status=response.interval_utility.warning_status,
         manual_review_recommended=response.manual_review,
         estimate_grain=response.estimate_grain.value,
         service_category=request.service_category,
         sub_category=request.sub_category,
         quantity=request.job_context.quantity,
         unit=request.job_context.unit,
+        quantity_status=request.job_context.quantity_status.value,
+        quantity_raw=request.job_context.quantity_raw,
+        unit_raw=request.job_context.unit_raw,
+        quantity_conversion_method=request.job_context.quantity_conversion_method,
+        quantity_conversion_version=request.job_context.quantity_conversion_version,
         room_or_system=request.job_context.room,
         room=request.job_context.room,
         building_system=request.job_context.building_system,
@@ -1104,6 +1182,26 @@ def serve_and_capture(
         property_type=request.job_context.property_type,
         project_id=request.job_context.project_id,
         property_id=request.job_context.property_id,
+        request_project_id=request.job_context.project_id,
+        request_property_id=request.job_context.property_id,
+        property_linkage_method=(
+            "operator_entered" if request.job_context.property_id else None
+        ),
+        property_linkage_confidence=(
+            "unknown" if request.job_context.property_id else None
+        ),
+        property_linkage_review_status=(
+            "pending" if request.job_context.property_id else None
+        ),
+        project_linkage_method=(
+            "operator_entered" if request.job_context.project_id else None
+        ),
+        project_linkage_confidence=(
+            "unknown" if request.job_context.project_id else None
+        ),
+        project_linkage_review_status=(
+            "pending" if request.job_context.project_id else None
+        ),
         model_version=response.model_version,
         calibration_version=response.calibration_version,
         validation_version=response.validation_version,
@@ -1114,6 +1212,10 @@ def serve_and_capture(
         interval_policy_version=response.interval_policy_version,
         pilot_baseline_id=response.pilot_baseline_id,
         artifact_id=response.artifact_id,
+        subcategory_support_n=response.subcategory_support_n,
+        category_support_n=response.category_support_n,
+        pooling_weight=response.pooling_weight,
+        production_geography_weight=response.geography_diagnostic.production_weight,
         estimate_use_tier=response.estimate_use_tier.value,
         provenance=json.dumps(response.provenance.model_dump(mode="json"), sort_keys=True),
         purchase_channel=request.purchase_channel,

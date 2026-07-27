@@ -48,6 +48,8 @@ data/reference/*
 !data/reference/*.csv
 !data/reference/*.json
 !data/reference/README.md
+!data/reference/external_features/
+!data/reference/external_features/*.json
 # Local derived prompt inventory; contains private/provisional data and is
 # regenerated from ignored data/raw, data/processed, and data/external inputs.
 data/reference/cost_to_renovate_national_project_priors.csv
@@ -70,9 +72,11 @@ outputs/figures/*
 outputs/tables/*
 outputs/reports/*
 outputs/canonical_expenses/*
+outputs/synthetic/*
 !outputs/figures/.gitkeep
 !outputs/tables/.gitkeep
 !outputs/reports/.gitkeep
+!outputs/synthetic/.gitkeep
 !outputs/tables/angies_list_manual_collection_template.csv
 
 # Generated reports: markdown evidence summaries are tracked; CSV/JSON/figure
@@ -80,6 +84,13 @@ outputs/canonical_expenses/*
 reports/*
 !reports/.gitkeep
 !reports/*.md
+!reports/operational_feedback_lane_audit.json
+!reports/outcome_followup_queue.json
+!reports/scope_intake_coverage.json
+!reports/property_project_linkage_audit.json
+!reports/external_feature_store_readiness.json
+!reports/prospective_performance.json
+!reports/challenger_reevaluation_readiness.json
 !reports/demo_readiness/
 reports/demo_readiness/*
 !reports/demo_readiness/*.md

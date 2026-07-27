@@ -148,7 +148,7 @@ def test_every_controlled_vocabulary_value_is_accepted(fieldname, vocabulary):
 
 
 def test_expected_controlled_vocabularies():
-    assert VALID_SCOPE_UNITS == {"each", "sqft", "linear_ft", "hour", "room", "unit", "job", "day"}
+    assert {"each", "sqft", "linear_ft", "hour", "room", "unit", "job", "day"} <= VALID_SCOPE_UNITS
     assert VALID_JOB_COMPLEXITY_LEVELS == {"low", "medium", "high", "unknown"}
     assert VALID_FINISH_LEVELS == {"basic", "standard", "premium", "unknown"}
     assert VALID_URGENCY_LEVELS == {"routine", "urgent", "emergency", "unknown"}

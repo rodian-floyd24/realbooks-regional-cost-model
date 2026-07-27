@@ -1,73 +1,91 @@
 # Estimator Surface
 
-Date: 2026-06-11
+Date: 2026-07-23
 
-This document defines which code path may produce a quote/resolution estimate
-for demo or review. The goal is one auditable pricing surface and clearly fenced
-supporting layers.
+This document defines which code path serves the current RealBooks internal
+planning response and which layers are descriptive, legacy, or experimental.
+
+## Current serving path
+
+The stable service boundary is:
+
+```python
+from realbooks_cost_model.serving import EstimateRequest, serve_estimate
+```
+
+The Streamlit app uses
+`realbooks_cost_model.serving.estimate_service.serve_and_capture`, which calls
+the same service and then appends exactly one validated request record.
+
+For `individual_expense`, the service loads the frozen
+`positive_billing_estimator` artifact and applies the governed evidence-tier
+serving policy:
+
+```text
+EstimateRequest
+  -> serve_estimate
+  -> PositiveBillingEstimator.predict(category, subcategory)
+  -> apply_positive_billing_serving_policy
+  -> EstimateResponse
+```
+
+Only `service_category` and `sub_category` affect the point estimate.
+Geography is diagnostic with production weight `0.0`.
+
+## Surface classification
 
 | Layer | Module | Status | Used for |
-| --- | --- | --- | --- |
-| Canonical resolver | `pricing.resolve_price_for_location` | canonical | demo/quote/resolution |
-| Baseline models | `models/` | diagnostic/evaluation | benchmark reports and K5 baseline CLI |
-| Legacy grouped prototype | `modeling/` | legacy/prototype | compatibility only |
-| Seed pricing | `seed/` | prior layer | future sparse-cell support, not live observations |
-| Evaluation | `evaluation/` | offline validation | reports only |
-| Governed calibrated estimator | `evaluation.governed_estimators` + `scripts/run_governed_estimators.py` | offline planning artifact | batch billing-event/project-task estimates with held-out conformal ranges |
-| Experimental zones | `geo.zone_design`, `geo.experimental_candidate_zones` | experimental | candidate-zone studies only |
+|---|---|---|---|
+| Service contract | `serving.estimate_service` | **Current** | Request validation, grain routing, response contract, capture |
+| Positive-billing estimator | `pricing.positive_billing_estimator` | **Current** | Category/subcategory partial pooling and paired conformal interval |
+| Serving policy | `pricing.serving_policy` | **Current** | Evidence-tier presentation and global abstention |
+| Pilot governance | `governance.pilot_baseline` | **Current** | Artifact/version/feature/zero-geography drift checks |
+| Project/recurring router | `serving.estimate_service._job_grain_response` | Descriptive | Episode summaries with manual review; not validated predictions |
+| Geographic resolver | `pricing.resolve_price_for_location` | Legacy/research compatibility | Geographic fallback studies and older callers; not the current Streamlit estimator |
+| Baseline models | `models/` | Diagnostic/evaluation | Benchmark reports |
+| Legacy grouped prototype | `modeling/` | Legacy | Compatibility only |
+| Candidate geography/external mechanisms | `geo/`, `external/`, `features/`, `evaluation/` | Experimental | Governed research with production weights zero |
+| Synthetic data | `synthetic/`, `data/synthetic/` | Scenario prior | Stress/cold-start studies; never prospective evidence |
 
-## Canonical Quote Path
+## Frozen pilot contract
 
-Use:
+- artifact: `caab2afe37f66d59`;
+- pilot: `positive-billing-pilot-caab2afe37f66d59.v1`;
+- model: `positive-billing-partial-pool.v2`;
+- calibrator: `positive-billing-log-split-conformal.v2`;
+- official features: category and subcategory;
+- geography weight: `0.0`.
 
-```python
-from realbooks_cost_model.pricing import resolve_price_for_location
-```
-
-The package root also lazily exposes the same resolver:
-
-```python
-from realbooks_cost_model import resolve_price_for_location
-```
-
-This resolver owns quote/resolution behavior. It returns the selected geography,
-support count, credibility weight and label, warnings, empirical prediction band,
-and `fallback_trace`.
-
-## Supporting Surfaces
-
-`models.K5MVPBaselineEstimator` remains available because reports, tests, and
-the baseline diagnostic CLI use it. It is not the production-style quote path.
-
-`modeling.GroupedMedianEstimator` and the seed/external/live blend helpers are
-legacy/prototype compatibility surfaces. They remain intact for older demos and
-tests, but new quote-producing code should not depend on them.
-
-`models.baseline.train_baseline_model` trains a RandomForest benchmark for
-offline comparison only. It must not produce MVP quotes.
-
-`evaluation.governed_estimators` is the reproducible batch-planning surface for
-the 2026-07-14 all-data analysis. It keeps K5 billing events and the legacy
-project/task target separate, selects a hard-split winner, and emits 90%
-split-conformal ranges under `outputs/reports/`. It does not replace the
-canonical interactive resolver or authorize customer-facing quotes.
-
-## Credibility Boundaries
-
-- Canonical resolver: `pricing/credibility.py`, using
-  `support / (support + min_support)` with CV and recency penalties.
-- Baseline/evaluation layer: `models/credibility.py`, using `n / (n + 25)`.
-- Legacy grouped prototype: `modeling/credibility.py`, legacy/prototype only.
-
-## Governance
-
-Run the hygiene check before review:
+Validate the boundary without retraining:
 
 ```bash
-python scripts/check_artifact_governance.py
+PYTHONPATH=src python scripts/validate_positive_billing_pilot_baseline.py
 ```
 
-Candidate pricing zones are experimental unless they pass the unchanged
-statistical promotion bar and human review. Seed records are priors, not live
-support observations. Job-scope fields are additive future-accuracy inputs and do
-not change the canonical resolver today.
+## Product behavior
+
+Supported and sparse recognized subcategories receive numerical responses
+with different product statuses. A known parent with an unknown child receives
+an explicit category-level estimate. An unknown parent produces
+`ABSTAIN_INSUFFICIENT_EVIDENCE` with no validated point or interval.
+
+Every numerical response includes support, pooling, interval severity,
+fallback trace, versions, decision guidance, and zero-weight geography
+diagnostics. It is an internal planning response, not a customer quote.
+
+## Promotion boundary
+
+Legacy and research modules do not become production merely because they exist.
+Any replacement requires:
+
+1. correct request-time features;
+2. training-only feature construction and support counts;
+3. property-held-out and future-time improvement;
+4. no material tail-risk or calibration regression;
+5. offline-to-service artifact equivalence;
+6. prospective evidence when new intake fields are used; and
+7. an explicit recorded human promotion decision or new ADR.
+
+ADR 0012 defines the scientific estimator, ADR 0013 the modeling moratorium,
+ADR 0014 serving and prospective gates, and ADR 0015 the external/geographic
+research foundation.

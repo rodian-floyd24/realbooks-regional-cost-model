@@ -29,8 +29,9 @@ decision and censoring status, and attach documented later evidence atomically.
 
 The pilot is frozen as `positive-billing-pilot-caab2afe37f66d59.v1`.
 Prospective status is currently `NO_PROSPECTIVE_OUTCOMES_AVAILABLE` because
-the real store has 12 requests and zero finalized actuals. ADR 0014 governs
-these serving and prospective-pilot semantics.
+the genuine live store has zero requests and zero finalized actuals after
+app-test traffic was quarantined. ADR 0014 governs these serving and
+prospective-pilot semantics.
 
 Plain-language walkthrough for Aaron, Michael, and Olga. ~10 minutes.
 
@@ -49,14 +50,21 @@ billing artifact; nothing is scraped or invented at request time.
 python3.12 -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
 # place the private K5 workbook in data/raw/ (never committed), then:
-python scripts/prepare_k5_historical_transactions.py
+python scripts/prepare_k5_historical_transactions.py \
+  --input data/raw/K5_Investments_2023_historical_transactions.xlsx \
+  --output data/processed/k5_2023_historical_transactions_cleaned.csv \
+  --report reports/k5_2023_data_quality_summary.md
 ```
 
 ## 2. The core estimate (no internet needed)
 
 ```bash
-streamlit run app/demo_streamlit_app.py
+REALBOOKS_ESTIMATE_REQUEST_STORE=/tmp/realbooks_demo_requests.csv \
+  streamlit run app/demo_streamlit_app.py
 ```
+
+Use an isolated request store for demonstrations so app testing never enters
+the genuine prospective lane.
 
 Read the result with them:
 
@@ -96,12 +104,14 @@ any of it improves accuracy. That evaluation bar is in
 ## 4. What we tell stakeholders about geography
 
 Our out-of-sample testing keeps showing that **broad service-category
-medians beat premature geographic zones** on today's data volume. So ZIP
-pricing exists as the foundation and walking-fallback structure, county/
-parcel/flood/supplier context is collected and carried, and *no geographic
-zone is claimed validated*. When data volume grows (more transactions, more
-counties, scope fields), the same harness re-tests automatically — promotion
-requires evidence, not enthusiasm.
+medians beat premature geographic zones** on today's data volume. The current
+positive-billing estimator is therefore invariant across ZIPs and reports
+geography only as a zero-weight diagnostic. The older walking geographic
+fallback resolver remains available for research and compatibility, but it is
+not the Streamlit estimator. County/parcel/flood/supplier context remains
+research-only, and *no geographic zone is claimed validated*. When data volume
+grows, the governed harness can re-test named mechanisms—promotion requires
+evidence, not enthusiasm.
 
 ## 5. If something fails
 

@@ -58,15 +58,16 @@ governance.
   readable for historical responses. ADR 0014 supersedes v1 prospectively.
 - Outcome status reporting is read-only until a user records documented real
   evidence. Quotes, invoices, receipts, and final paid amounts remain distinct.
-- The real store remains 12 requests, zero finalized actuals. The separate
-  prospective report therefore renders
+- App-test traffic was quarantined from the genuine live lane on 2026-07-23.
+  The live store now has zero genuine requests and zero finalized actuals. The
+  separate prospective report therefore renders
   `NO_PROSPECTIVE_OUTCOMES_AVAILABLE`; retrospective metrics are never
   substituted.
 - ADR 0013 retains the data-readiness modeling moratorium; ADR 0014 adds
   measurable review gates and makes clear that reaching them does not
   authorize automatic retraining or promotion.
 
-Date: 2026-07-23 (refreshed; previous edition 2026-07-22). Audience: anyone
+Date: 2026-07-27 (refreshed; previous edition 2026-07-23). Audience: anyone
 who needs the honest one-page status.
 Refresh at every substantive merge: update the content, then stamp via
 `scripts/refresh_current_state.py` (CI fails the merge after 30 stale days).
@@ -104,7 +105,7 @@ ADR governance cleanup record:
 - **Product/serving surface live**: `product_estimate` (range + warnings +
   manual-review lane, never a bare regional point price) and
   `serve_estimate` (one callable, pydantic contracts, request capture
-  active; the current private store has 12 requests and zero actuals).
+  active; app-test traffic is isolated and the genuine live store is empty).
 - **Job-grain table built**: 478 job episodes (146 project-type) from 1,169
   line items; job-grain intervals served for project episodes only.
 - **Governance hardening**: artifact scanner runs in CI against the real
@@ -155,14 +156,18 @@ and property-context feature layer only**. Geography stays a candidate
 explanatory feature until out-of-sample validation proves it improves the
 cost model.
 
-## What works (canonical)
+## What works (current and supporting)
 
-- **Cost resolution** — `pricing.resolve_price_for_location`: service
-  category + ZIP → estimate with support counts, credibility weight,
-  confidence label, warnings, and a full fallback trace
-  (ZIP → nearest credible ZIP → zone → county → CBSA → state →
-  service-category baseline). Runs on minimum inputs with no enrichment and
-  no network. Built on the K5 2023 Sarasota history (1,169 cleaned rows).
+- **Current internal planning service** —
+  `serving.estimate_service.serve_estimate`: controlled category/subcategory
+  → evidence-tiered point and calibrated interval or governed abstention,
+  with support, pooling, warnings, versions, fallback trace, decision
+  guidance, and zero-weight geography diagnostics. The Streamlit app uses
+  `serve_and_capture` to append one immutable request record.
+- **Legacy geographic resolution support** —
+  `pricing.resolve_price_for_location`: retained for compatibility and
+  geographic fallback research. It is not the current Streamlit production
+  estimator and cannot promote geography by itself.
 - **Data loading/validation** — cleaned-transaction schema, ZIP-as-string
   normalization, optional job-scope fields (nullable, backward compatible),
   and provenance stamping (`data/provenance.py`: `source_type` × `cost_role`;
@@ -190,9 +195,38 @@ cost model.
 
 ## What's experimental (not canonical, opt-in)
 
+- The corrected 5,000-project operational simulation now drives a complete
+  `RESEARCH_SYNTHETIC_ONLY` future-state estimator suite: line, job, project,
+  quote-adjustment, change-order probability/magnitude, invoice/payment state,
+  conditional intervals, and high-cost routing. Evaluation uses repeated
+  property/project-disjoint synthetic splits, inverse sampling weights, tail
+  and calibration metrics, and explicit stress scenarios. A separate service
+  contract, Streamlit research lab, hash-addressed registry, JSONL monitor,
+  SQLite lifecycle rehearsal, and retraining command are implemented. This is
+  active model development under the current data constraint, but every metric
+  remains simulation-based and the frozen positive-billing pilot is unchanged.
+  See `docs/methodology/synthetic_research_estimator_suite.md` and
+  `reports/synthetic_research_estimator_suite.md`.
+- A local empirical synthetic lane can now generate 100,000 or more
+  positive-billing-event rows from robust aggregate category/subcategory
+  distributions. It uses partial pooling, heavy-tailed log-cost simulation,
+  opaque property/project groups, property-disjoint research splits, and zero
+  geographic cost effect. The artifact is ignored, derived private data and is
+  suitable for pipeline/model experiments only; it is not default production
+  training, real evaluation evidence, resolver fallback, or a prospective
+  outcome. See
+  `docs/methodology/empirical_synthetic_training_data.md`.
+- The controlled 20-split real-held-out A–E experiment found **negative
+  synthetic transfer**. Synthetic-only, synthetic-pretrained/real-fine-tuned,
+  low-weight augmentation, and full-weight augmentation all worsened mean MAE,
+  median absolute error, P90 tail MAE, and P95 tail MAE against the real-only
+  arm. Low-weight augmentation was closest but still worsened mean MAE by
+  $2.82 and P90/P95 tail MAE by $53/$82. No arm is promoted. Evidence:
+  `reports/empirical_synthetic_training_arms.md`.
 - The governed batch planning artifact (`evaluation.governed_estimators`) is
   hard-split evaluated and conformal-calibrated, but it does not replace the
-  canonical interactive resolver or authorize customer-facing quotes.
+  frozen positive-billing serving artifact or authorize customer-facing
+  quotes.
 - Cluster-built candidate pricing zones (ADR 0003) — latest run: **null
   result**; nothing cleared the promotion bar.
 - Scope residualization on real K5 data is currently a **documented no-op**
@@ -216,8 +250,19 @@ cost model.
 
 ## Next engineering step
 
-The permit-benchmark lane now has depth; the unresolved priority is real
-transaction identifiability. Grow qualified, scope-bearing RealBooks rows in
-additional Florida metros, then rerun ADR 0006's unchanged per-metro trigger
-and the baseline-first protocol before any geography promotion. Data
-acquisition still outranks modeling.
+The operational feedback lane is implemented, but infrastructure is not data.
+As of 2026-07-23 the genuine live store has zero requests and zero
+prospective-eligible finalized outcomes after app-test traffic was
+quarantined. The governed next step is to capture genuine requests and collect
+real finalized outcomes with controlled provenance, scope, and linkage.
+
+The bitemporal external-feature contract now enforces
+`available_at <= request time` and has one official BLS PPI fixture for offline
+contract testing. Live priority-source ingestion and real-request as-of
+coverage remain blocked/not run. External features are research-only and
+production geography remains exactly zero.
+
+Challenger reevaluation is `NOT_READY` under ADR 0014. Reaching 30 eligible
+outcomes and 10 properties permits an integrity review; 100 outcomes, 20
+properties, 90 days, and 30 outcomes in a tier permit preliminary review.
+Neither gate authorizes automatic retraining or promotion.

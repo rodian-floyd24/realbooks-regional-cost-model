@@ -80,7 +80,7 @@ def _validate_transactions(df: pd.DataFrame) -> pd.DataFrame:
 def _guard_synthetic_rows(df: pd.DataFrame, allow_synthetic_experiment_arm: bool) -> None:
     """Block synthetic scenario-prior rows from the default training path (ADR 0010).
 
-    Checks every synthetic label the ADR 0010 lane stamps (``source_type``,
+    Checks every synthetic label the governed lanes stamp (``source_type``,
     ``model_role``), so a frame that lost one column is still caught by the
     other rather than passing wholesale as observed data.
     """
@@ -90,11 +90,12 @@ def _guard_synthetic_rows(df: pd.DataFrame, allow_synthetic_experiment_arm: bool
         synthetic_mask |= source_type == "synthetic"
     if "model_role" in df.columns:
         model_role = df["model_role"].fillna("").astype(str).str.strip().str.lower()
-        synthetic_mask |= model_role == "synthetic_scenario_prior"
+        synthetic_mask |= model_role.str.startswith("synthetic_")
     n_synthetic = int(synthetic_mask.sum())
     if n_synthetic and not allow_synthetic_experiment_arm:
         raise ValueError(
-            f"{n_synthetic} synthetic scenario-prior rows in the training input. "
+            f"{n_synthetic} synthetic scenario-prior rows or empirical research "
+            "rows in the training input. "
             "Synthetic rows are not eligible training observations (ADR 0010); "
             "pass allow_synthetic_experiment_arm=True only for an explicit, "
             "real-holdout-evaluated experiment arm."

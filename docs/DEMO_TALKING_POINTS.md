@@ -1,5 +1,10 @@
 # Demo Talking Points
 
+> Historical pre-pilot script. Do not use its geographic-resolver commands as
+> the current product walkthrough. The current presentation path is
+> [`MVP_DEMO_GUIDE.md`](MVP_DEMO_GUIDE.md), which uses the frozen
+> positive-billing service and geography weight `0.0`.
+
 Audience: Aaron, Michael, Olga. Format: live screen-share of repo files and CLIs. Core time: 15-20 minutes plus Q&A.
 
 Pre-flight checklist: from repo root, confirm `data/processed/k5_2023_historical_transactions_cleaned.csv` exists, run `python scripts/estimate_k5_cost.py --input data/processed/k5_2023_historical_transactions_cleaned.csv --service-category repairs_maintenance --zip-code 34231 --json`, `python scripts/enrich_location.py --address "1660 Ringling Blvd, Sarasota, FL 34236" --json`, and the provider-failure snippet in Beat 4; expect slow Python imports on first run.

@@ -1,0 +1,26 @@
+{
+  "duplicate_key_rejection": true,
+  "fixture_observations": 1,
+  "fixture_snapshot_id": "794a21878fd1a5ab",
+  "historical_as_of_coverage_of_real_requests": 0.0,
+  "historical_as_of_join_implemented": true,
+  "implemented_source_fixture": "BLS PPI official public series",
+  "join_rule": "external_feature.available_at <= estimate_request.ts_request",
+  "live_ingestion_status": "BLOCKED_NOT_RUN",
+  "missingness_preserved": true,
+  "priority_sources_not_yet_live": [
+    "BLS QCEW",
+    "BLS OEWS",
+    "BLS ECI",
+    "BLS PPI",
+    "Census CBP",
+    "Census Nonemployer Statistics",
+    "HUD ZIP crosswalks",
+    "permit-process sources",
+    "FEMA disaster indicators",
+    "property/appraiser attributes"
+  ],
+  "production_serving_access": false,
+  "revision_tracking": true,
+  "schema_version": "external-feature-bitemporal.v1"
+}
