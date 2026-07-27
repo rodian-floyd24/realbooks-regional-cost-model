@@ -6,17 +6,15 @@ The live queue remains in the private store/UI. This tracked report contains cou
 
 | Metric | Value |
 |---|---:|
-| Total Requests | 12 |
-| Requests Awaiting Follow Up | 12 |
+| Total Requests | 0 |
+| Requests Awaiting Follow Up | 0 |
 
 ## Follow-up types
 
 | Metric | Value |
 |---|---:|
-| Initial Outcome Follow Up | 12 |
 
 ## Priority
 
 | Metric | Value |
 |---|---:|
-| Normal | 12 |

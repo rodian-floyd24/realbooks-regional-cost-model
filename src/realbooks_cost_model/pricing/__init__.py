@@ -1,10 +1,10 @@
-"""Canonical geographic pricing-resolution layer for the RealBooks MVP.
+"""Legacy-compatible geographic pricing-resolution helpers.
 
-``resolve_price_for_location`` is the canonical, auditable estimation entry point
-for the project. It walks the documented fallback hierarchy and returns an
-auditable result (support counts, credibility weight, confidence, warnings, and
-a full fallback trace). Provider/listing geography is summarized as a diagnostic
-signal only and never affects the final estimate.
+``resolve_price_for_location`` remains available for older callers and
+geographic research. The current Streamlit serving path is
+``realbooks_cost_model.serving.serve_estimate`` using the frozen
+positive-billing estimator. Provider/listing geography is diagnostic and has
+zero production weight.
 """
 
 from realbooks_cost_model.pricing.credibility import (

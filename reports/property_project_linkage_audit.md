@@ -6,7 +6,7 @@ Stable internal IDs support grouping and leakage prevention; addresses and deriv
 
 | Metric | Value |
 |---|---:|
-| Total Requests | 12 |
+| Total Requests | 0 |
 | Requests With Stable Property Id | 0 |
 | Stable Property Link Rate | 0.0000 |
 | Requests With Stable Project Id | 0 |

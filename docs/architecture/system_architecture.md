@@ -1,154 +1,133 @@
 # System Architecture
 
-Date: 2026-07-02
-Requested in the 2026-07-01 check-in (Aaron): a visual architecture diagram covering
-the model-refinement loop, feedback loops, library frameworks, data storage,
-and receipt/invoice integration.
+Date: 2026-07-23
 
-Rendered versions of this diagram: [`system_architecture.svg`](system_architecture.svg)
-(docs) and [`system_architecture.png`](system_architecture.png) (slides).
+This diagram separates the frozen serving path, the private operational
+feedback lane, and research-only challenger infrastructure. There is no
+automatic reinforcement learning or automatic retraining loop.
 
-## Terminology note (read first)
-
-What the check-in notes call "reinforcement training" is, in this system, a
-**receipt-driven feedback loop**: field receipts and invoices from completed
-projects flow back through CV parsing, triage, human review, and reconciliation to
-become new ground truth that refreshes the model. It is *not* reinforcement
-learning in the formal sense — there is no reward function, no policy, and no RL
-framework anywhere in the codebase, and none is planned. This doc and the diagram
-use "feedback loop" throughout to avoid implying otherwise. The canonical
-estimation method remains the service-category median baseline; LightGBM is an
-experimental benchmark only (see [`estimator_surface.md`](estimator_surface.md)).
-
-## Synthetic data policy (binding — see ADR 0010)
-
-Per the 2026-07-01 decision and
-[ADR 0010](../adr/0010-synthetic-data-scenario-prior.md): synthetic data is a
-**scenario prior** for coverage and cold-start testing, not transaction truth.
-Rows must (1) carry a `synthetic=true` label at all times (type-enforced by
-`synthetic/schemas.py`), (2) pass group verification *before* any training use,
-and (3) **never be promoted to production ground truth** — the
-reconciliation/promotion path in `reconciliation/` is reserved for observed
-receipts and K5 transactions, and the modeling contract structurally rejects
-`source_type='synthetic'`. Synthetic rows may enter training only as an
-experiment arm that beats the real-only baseline on held-out real data
-(`scripts/evaluate_synthetic_training_arms.py`); evaluation is always real-only.
+Rendered versions: [`system_architecture.svg`](system_architecture.svg) and
+[`system_architecture.png`](system_architecture.png).
 
 ## Diagram
 
 ```mermaid
 flowchart TB
-  subgraph SOURCES["Real Data Sources"]
-    K5["K5 2023 transactions<br/>(Aaron's Excel source of truth,<br/>1,169 cleaned rows)"]
-    RCPT["Expensify receipt reports<br/>(receipt images + invoices)"]
-    EXT["External benchmarks<br/>Angi cost guide · cost-to-renovate CSVs<br/>ZIP multipliers · BLS OEWS/PPI · Zillow ZHVI"]
+  subgraph SOURCES["Governed data roles"]
+    K5["RealBooks transactions<br/>preferred observed cost labels"]
+    RECEIPTS["Reviewed receipts and invoices<br/>reconciled actual evidence"]
+    EXT["External public sources<br/>benchmark/context only"]
+    SYNTH["Synthetic rows<br/>scenario priors and stress tests"]
   end
 
-  subgraph SYNTH["Synthetic Data Lane (planned — always labeled synthetic)"]
-    PR["Prompt collection<br/>(book data model + national averages)"]
-    GEN["AI generation<br/>top-50 metro extrapolation"]
-    SV{"Group verification gate<br/>(bounds / realism review)"}
-    PR --> GEN --> SV
+  subgraph DATA["Validated local data lanes"]
+    CANON["Canonical positive-billing table<br/>1,202 frozen training rows"]
+    REQUESTS["Private request store<br/>immutable prediction lineage"]
+    LEDGER["Private outcome-update ledger<br/>append-only corrections"]
+    EXTERNAL["Bitemporal external feature store<br/>historical-as-of research"]
   end
 
-  subgraph INGEST["Ingestion & Validation — pandas · pydantic · openpyxl"]
-    CV["CV receipt parse: SKU/parts →<br/>ReportExtraction JSON intermediate"]
-    TRIAGE["Receipt triage audit table<br/>ingestion/receipt_triage.py<br/>PII scrub · provenance · needs_manual_review"]
-    HR{"Human review<br/>(triage approval)"}
-    RECON["Reconciliation & promotion<br/>reconciliation/pipeline.py<br/>dedup vs K5 · ground-truth provenance"]
-    XLSX["Workbook & external ingestion<br/>ingestion/xlsx_reader · seed/external_ingestion"]
+  subgraph PILOT["Frozen production pilot"]
+    ARTIFACT["Artifact caab2afe37f66d59<br/>category/subcategory partial pooling<br/>paired conformal calibrator"]
+    POLICY["Evidence-tier serving policy<br/>estimate · low confidence · category fallback · abstain"]
+    GEO["Geography diagnostic<br/>production weight 0.0"]
   end
 
-  subgraph STORE["Data Storage — versioned CSV/JSON artifacts"]
-    PROC["data/processed<br/>k5 cleaned · modeling_dataset.csv"]
-    REF["data/reference<br/>ZIP/county/CBSA crosswalks · zone mappings"]
-    CANON["outputs/canonical_expenses<br/>transactions · receipt_lines · reconciliation"]
-    SYNSTORE["Synthetic training store<br/>labeled synthetic=true · group-verified<br/>NEVER production ground truth"]
+  subgraph SERVE["Internal planning service"]
+    UI["Streamlit interface"]
+    REQUEST["EstimateRequest + JobContext"]
+    SERVICE["serve_estimate / serve_and_capture"]
+    RESPONSE["EstimateResponse<br/>point/range or abstention<br/>support · versions · next action"]
   end
 
-  subgraph TRAIN["Training & Evaluation — scikit-learn · LightGBM · scipy"]
-    FEAT["Feature build<br/>pipelines/build_modeling_dataset · features/"]
-    BASE["Service-category median baseline<br/>models/ — CANONICAL"]
-    LGBM["LightGBM benchmark<br/>experimental only"]
-    EVAL{"Evaluation & promotion gates<br/>evaluation/ · out-of-sample tests"}
+  subgraph MONITOR["Operational monitoring"]
+    OUTCOME["Human-confirmed outcome<br/>controlled status and provenance"]
+    PROSPECTIVE["Prospective metrics<br/>eligible finalized outcomes only"]
+    READINESS["ADR 0014 readiness gates<br/>NOT_READY until data supports review"]
+    HUMAN{"Explicit human decision"}
   end
 
-  subgraph SERVE["Serving — Streamlit demo · CLI"]
-    RES["Canonical resolver<br/>pricing.resolve_price_for_location<br/>ZIP → nearest ZIP → zone → county →<br/>CBSA → state → category baseline<br/>+ credibility blend + fallback trace"]
-    DEMO["Streamlit demo · estimate_k5_cost.py CLI"]
+  subgraph RESEARCH["Research only"]
+    CHALLENGERS["Scope, geography, external,<br/>and low-capacity challengers"]
+    VALIDATION["Property-held-out + future-time<br/>tail, calibration, artifact checks"]
   end
 
-  FIELD(["Completed rehab projects<br/>(field reality)"])
-
-  K5 --> XLSX
-  EXT --> XLSX
-  XLSX --> PROC
-  XLSX --> REF
-  RCPT --> CV --> TRIAGE --> HR --> RECON --> CANON
-  PROC -- "K5 dedup basis" --> RECON
-  SV -. "labeled synthetic" .-> SYNSTORE
-
-  PROC --> FEAT
-  REF --> FEAT
-  CANON -- "scope ground truth" --> FEAT
-  SYNSTORE -. "training only" .-> FEAT
-  FEAT --> BASE
-  FEAT -.-> LGBM
-  BASE --> EVAL
-  LGBM -.-> EVAL
-  EVAL -. "promotion gate: only winners serve" .-> BASE
-
-  BASE --> RES
-  REF -- "geo fallback hierarchy" --> RES
-  RES --> DEMO
-  DEMO -- "estimates guide rehab budgets" --> FIELD
-  FIELD == "new receipts & invoices (FEEDBACK LOOP)" ==> RCPT
+  K5 --> CANON
+  RECEIPTS --> CANON
+  EXT --> EXTERNAL
+  SYNTH -. "never observed truth" .-> CHALLENGERS
+  CANON --> ARTIFACT
+  ARTIFACT --> SERVICE
+  POLICY --> SERVICE
+  GEO --> RESPONSE
+  UI --> REQUEST --> SERVICE --> RESPONSE --> UI
+  SERVICE --> REQUESTS
+  REQUESTS --> OUTCOME --> LEDGER
+  REQUESTS --> PROSPECTIVE
+  LEDGER --> PROSPECTIVE --> READINESS --> HUMAN
+  CANON --> CHALLENGERS
+  EXTERNAL --> CHALLENGERS
+  CHALLENGERS --> VALIDATION --> HUMAN
+  HUMAN -. "new versioned ADR/artifact required" .-> ARTIFACT
 ```
 
-## The three feedback loops
+## Serving boundary
 
-1. **Receipt-driven feedback loop (outer, solid).** Estimates guide rehab budgets on
-   real projects; completed projects produce receipts and invoices; CV parsing
-   extracts SKUs/parts into a `ReportExtraction` intermediate; the triage table
-   (PII-scrubbed, provenance-stamped, defaulting to `needs_manual_review`) goes
-   through human review; reconciliation dedups against K5 and promotes rows to
-   ground truth in `outputs/canonical_expenses/`; the modeling dataset is rebuilt
-   and the baselines refresh. Every pass adds real observations, so estimates
-   improve with use.
+The Streamlit app routes through
+`serving.estimate_service.serve_and_capture`. Individual-expense requests use
+the frozen positive-billing artifact. Project/task and recurring-service
+choices are descriptive episode summaries with manual review.
 
-2. **Evaluation promotion gate (inner).** Candidate methods (LightGBM, zone
-   candidates) are compared out-of-sample against the service-category median
-   baseline. Only methods that beat the baseline through the documented promotion
-   criteria may serve; to date none has, so the baseline remains canonical.
+Only category and subcategory affect the current point estimate. Optional
+scope fields and geography are retained for interpretation and future
+evaluation. Geography has production weight `0.0`.
 
-3. **Synthetic verification gate (planned).** Prompt-generated synthetic rows for
-   the top-50 metros are group-reviewed for realistic bounds before training, carry
-   a `synthetic=true` label at all times, and can never become production ground
-   truth — they never enter the reconciliation/promotion path and are excluded from
-   the production data store (per the 2026-07-01 decision; see the binding policy
-   above).
+## Feedback is data collection, not automatic training
+
+Every genuine served request captures its original prediction and versions.
+Later human-confirmed evidence updates that request atomically and appends an
+audit entry. Quotes and approvals remain distinct from finalized costs.
+
+Prospective metrics use only eligible finalized outcomes. Reaching an ADR 0014
+gate permits review; it does not start retraining or authorize promotion.
+
+## Research boundary
+
+External benchmarks, permits, geography, synthetic rows, and newly collected
+scope may support governed challenger experiments. They do not enter the
+production point model by availability alone.
+
+A challenger must use request-time information, construct features within
+training folds, improve property-held-out and future-time performance, avoid
+material tail/calibration regression, reproduce offline behavior in the
+service artifact, and receive an explicit human promotion decision.
 
 ## Storage summary
 
-| Store | Contents | Role |
+| Store | Contents | Git policy |
 |---|---|---|
-| `data/raw/` | Private source workbooks (K5, Angi guide, BRRRS calculator) | Immutable inputs, not committed publicly |
-| `data/processed/` | `k5_2023_historical_transactions_cleaned.csv` (1,169 rows), `modeling_dataset.csv` | Cleaned training inputs |
-| `data/reference/` | ZIP/county/CBSA crosswalks, zone mappings, rehab category crosswalk | Geo fallback hierarchy + taxonomy |
-| `outputs/canonical_expenses/` | `transactions.csv`, `receipt_lines.csv`, reconciliation report | Receipt-derived ground truth |
-| `outputs/reports/` | Calibration artifacts, residuals | Evaluation evidence |
-| Synthetic training store (planned) | `synthetic=true` labeled rows, top-50 metros | Training feature build only; never production ground truth |
+| `data/raw/` | Authorized private source workbooks | Ignored; never commit |
+| `data/processed/` | Generated cleaned/modeling inputs | Ignored unless explicitly governed |
+| `data/reference/` | Stable nonprivate crosswalks and fixtures | Tracked |
+| `outputs/canonical_expenses/` | Canonical private transaction outputs | Ignored |
+| `outputs/estimate_requests/` | Live requests, outcomes, and private audit ledger | Ignored |
+| `artifacts/positive_billing_estimator.json` | Frozen pilot artifact | Tracked and drift-checked |
+| `reports/` | Aggregate decision evidence | Tracked only when privacy-safe |
 
-## Library frameworks
+## Libraries
 
-pandas + numpy (dataframes), pydantic (schema validation), openpyxl (workbook
-ingestion), scikit-learn + LightGBM (experimental benchmarks), scipy (statistics),
-matplotlib (report figures), Streamlit (demo UI), pytest (two-tier offline test
-suite), stdlib `urllib` (geo provider adapters — zero extra HTTP dependencies).
+- pandas/numpy: tables and numerical transforms;
+- pydantic/pandera: request, outcome, and frame contracts;
+- scikit-learn/scipy/LightGBM: retrospective research and calibration;
+- Streamlit: internal planning interface;
+- pytest: offline behavior and governance verification;
+- geopandas/shapely and provider adapters: optional geographic research.
 
-## Regenerating the rendered diagram
+## Regenerate rendered diagrams
 
 ```bash
-dot -Tsvg docs/architecture/system_architecture.dot -o docs/architecture/system_architecture.svg
-dot -Tpng -Gdpi=150 docs/architecture/system_architecture.dot -o docs/architecture/system_architecture.png
+dot -Tsvg docs/architecture/system_architecture.dot \
+  -o docs/architecture/system_architecture.svg
+dot -Tpng -Gdpi=150 docs/architecture/system_architecture.dot \
+  -o docs/architecture/system_architecture.png
 ```

@@ -105,7 +105,10 @@ python scripts/ingest_combined_reference_workbook.py            # public referen
 python scripts/extract_angi_provider_listings.py                # private diagnostic provider outputs
 python scripts/audit_transactions.py --current data/raw/aaron_transactions_original.csv \
   --output reports/data_audit.md --summary-output reports/data_quality_summary.csv
-python scripts/prepare_k5_historical_transactions.py        # cleaned dataset + quality summary
+python scripts/prepare_k5_historical_transactions.py \
+  --input data/raw/K5_Investments_2023_historical_transactions.xlsx \
+  --output data/processed/k5_2023_historical_transactions_cleaned.csv \
+  --report reports/k5_2023_data_quality_summary.md
 
 # EDA
 python scripts/run_k5_eda.py                                # EDA report, profile, figures, tables

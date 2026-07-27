@@ -101,8 +101,9 @@ monitoring, and drift detection, none of which are claimed as trained models.
 The read-only outcome backlog reports request ID/date, scope, evidence tier,
 estimate availability, model version, decision/censoring state, provenance,
 days waiting, and follow-up need. Prospective reports live in a separate
-evaluation path. With the current 12 requests and zero actuals, the governed
-status is `NO_PROSPECTIVE_OUTCOMES_AVAILABLE`.
+evaluation path. With zero genuine live requests and zero actuals after
+app-test traffic was quarantined, the governed status is
+`NO_PROSPECTIVE_OUTCOMES_AVAILABLE`.
 
 ## Open questions for sign-off (Raymond)
 

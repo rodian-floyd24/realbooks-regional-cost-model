@@ -1,209 +1,285 @@
 # RealBooks Regional Cost Model
 
-Auditable MVP for estimating real-estate rehab/repair costs by service category
-and geography, built on Aaron's K5 2023 Sarasota transaction history
-(1,169 cleaned source records; all current row counts and what each one means
-live in [data/DATA_SNAPSHOT.md](data/DATA_SNAPSHOT.md)). Florida-first,
-ZIP-based static pricing now, with an
-evidence-gated path toward dynamic clustering once data supports it. The likely
-product connection is the Dollar Bill AI general contractor workflow inside
-RealBooks.
+Internal decision-support prototype for estimating the cost of a **positive
+rehab billing event** from controlled RealBooks service category and
+subcategory data.
 
-The current-state model card — what the estimator is, what the data supports,
-and the binding no-promotion / data-first policies — is
-[docs/MODEL_CARD.md](docs/MODEL_CARD.md).
-The original planning brief lives in [docs/project_brief.md](docs/project_brief.md);
-a guided tour of the codebase is in [docs/archive/repo_learning_guide.md](docs/archive/repo_learning_guide.md).
-The system architecture diagram (data flow, feedback loops, storage, serving) is
-in [docs/architecture/system_architecture.md](docs/architecture/system_architecture.md).
+This is not a customer-facing quote engine. It does not predict whether work
+will occur, when it will occur, total property spend, or a complete renovation
+project. Geography, property context, external benchmarks, and newly collected
+scope fields are diagnostic or research inputs unless governed validation
+promotes them.
 
----
+## Current production boundary
 
-## Important geography terminology note
+The Streamlit demo and service layer use the frozen positive-billing pilot:
 
-Administrative crosswalk consistency is not pricing validation. ZIP/county/CBSA
-checks confirm that observed geography aligns with reference geography; they do
-not prove that a zone is a valid pricing market. All current pricing zones remain
-provisional or experimental unless explicitly promoted through evidence-gated
-validation. No regional pricing zone is currently statistically validated.
-Candidate C remains experimental; diagnostic clusters remain diagnostic only.
-Current estimates are directional, and credibility weights are engineering
-priors. Legacy report labels such as `validated_exact` / `validated_with_warning`
-mean administrative crosswalk consistency only, not pricing validation. See
-`docs/architecture/geography_safety_guards.md` and `src/realbooks_cost_model/geo/zone_registry.py`.
+| Contract | Current value |
+|---|---|
+| Artifact | `caab2afe37f66d59` |
+| Pilot | `positive-billing-pilot-caab2afe37f66d59.v1` |
+| Point model | `positive-billing-partial-pool.v2` |
+| Calibration | `positive-billing-log-split-conformal.v2` |
+| Official predictors | `service_category`, `sub_category` |
+| Geography weight | `0.0` |
+| Response schema | `5.0.0` |
 
----
+The estimator is a transparent category/subcategory median hierarchy with
+training-selected partial pooling and a paired 90% split-conformal interval.
+Identical controlled scope receives the same point estimate and interval for
+every ZIP; only diagnostic geographic metadata may differ.
 
-## 1. What the project does
+**Administrative crosswalk consistency is not pricing validation.** Geographic
+identity checks can verify that ZIP, county, metro, and state fields agree;
+they cannot establish a geographic cost effect or authorize geographic
+adjustment.
 
-Given a service category and a location (ZIP), the estimator resolves the most
-credible cost estimate it can defend: it walks a documented geographic fallback
-hierarchy (ZIP → nearest credible ZIP → zone → county → CBSA → state →
-service-category baseline), enforces minimum support at every tier, blends the
-local estimate toward the category baseline with a credibility weight, and
-returns support counts, confidence, warnings, and a full fallback trace.
+Serving behavior is evidence-tiered:
 
-## 2. Current modeling conclusion (read this first)
+| Evidence tier | Product behavior |
+|---|---|
+| `supported_subcategory` | `PLANNING_ESTIMATE_AVAILABLE` |
+| `partially_pooled_subcategory` | `LOW_CONFIDENCE_PLANNING_ESTIMATE` |
+| `parent_category_fallback` | `CATEGORY_LEVEL_PLANNING_ESTIMATE` |
+| `global_fallback` | `ABSTAIN_INSUFFICIENT_EVIDENCE`; no validated point or interval |
 
-- The **service-category baseline remains the strongest method** out-of-sample.
-- **Geography remains experimental.** No pricing zone is statistically
-  validated; zone vocabularies are provisional.
-- **Static ZIP logic exists as the MVP foundation**, exactly as the assignment's
-  phase-1 strategy requires.
-- **Dynamic clustering is a next-step research path, not canonical.** Candidate
-  zones (including "Candidate C") have not met the promotion criteria; see
-  `reports/zone_candidate_evaluation_summary.md`.
-- Credibility weights are engineering priors, not learned parameters; estimates
-  are directional, not production quotes.
+Historical P10-P90 values are displayed separately from the calibrated
+predictive interval. A global historical median, when shown, is descriptive
+evidence—not a validated estimate.
 
-## 3. Canonical Estimator Surface
+## Start here
 
-The canonical quote/resolution path is:
+| If you want to… | Read or run |
+|---|---|
+| Understand what is live today | [`docs/CURRENT_STATE.md`](docs/CURRENT_STATE.md) |
+| Understand model behavior and limitations | [`docs/MODEL_CARD.md`](docs/MODEL_CARD.md) |
+| Demo the interface | [`docs/MVP_DEMO_GUIDE.md`](docs/MVP_DEMO_GUIDE.md) |
+| Learn the codebase | [`docs/REPO_LEARNING_GUIDE.md`](docs/REPO_LEARNING_GUIDE.md) |
+| See the serving boundary | [`docs/architecture/estimator_surface.md`](docs/architecture/estimator_surface.md) |
+| Understand outcome collection | [`docs/OPERATIONAL_FEEDBACK_AND_RESEARCH_READINESS.md`](docs/OPERATIONAL_FEEDBACK_AND_RESEARCH_READINESS.md) |
+| Generate large synthetic research data | [`docs/methodology/empirical_synthetic_training_data.md`](docs/methodology/empirical_synthetic_training_data.md) |
+| Train the future-state synthetic research suite | [`docs/methodology/synthetic_research_estimator_suite.md`](docs/methodology/synthetic_research_estimator_suite.md) |
+| Review the July 27 research update | [`docs/presentations/RealBooks_Progress_Update_2026-07-27.pptx`](docs/presentations/RealBooks_Progress_Update_2026-07-27.pptx) |
+| Review evaluation and promotion rules | [`docs/EVALUATION_PROTOCOL.md`](docs/EVALUATION_PROTOCOL.md) |
+| Review binding decisions | [`docs/adr/`](docs/adr/) |
 
-```python
-from realbooks_cost_model.pricing import resolve_price_for_location
-```
+The governing decisions for the current pilot are:
 
-`realbooks_cost_model.resolve_price_for_location` is also exposed as a lazy
-top-level convenience import. `models/` is baseline/evaluation support, and
-`modeling/` is legacy/prototype compatibility. See
-`docs/architecture/estimator_surface.md`.
+- ADR 0012: scientific target and transparent estimator.
+- ADR 0013: feedback-loop priority and modeling moratorium.
+- ADR 0014: evidence-tier serving, abstention, and prospective review gates.
+- ADR 0015: bitemporal external features and stable geographic identity.
 
-### Canonical vs. experimental map
+## Quickstart
 
-| Layer | Status | Notes |
-|---|---|---|
-| `pricing/` — `resolve_price_for_location` | **Canonical** | The one auditable estimation path |
-| `data/`, `taxonomy/`, `geo/` (schemas, crosswalks, registry, validation) | Canonical support | Zone *vocabularies* are provisional; the registry records status |
-| `models/` — K5 baseline estimator, credibility | Support | Powers the K5 CLI and demo |
-| `modeling/` — 3-tier blend, grouped median | Legacy/support | Documented non-canonical (ADR 0001) |
-| `models/baseline.py` (RandomForest) | **Experimental** | Fenced; never used for quotes |
-| `geo/clustering.py`, `geo/zone_design.py`, `geo/candidate_pricing_zones.py`, `analysis/` | **Experimental** | Zone-candidate research and diagnostics |
-| `synthetic/` + `data/synthetic/` | **Scenario prior** | Labeled synthetic coverage/cold-start data (ADR 0010); never production ground truth, never evaluation data, currently in no training path |
-| `app/`, `examples/` | Demo | Illustrations, not production |
-
-## 4. Install
+Python 3.11 or newer is required.
 
 ```bash
-python3.12 -m venv .venv
+python3 -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
 pip install -e .
 ```
 
-## 5. Run tests
+Validate the frozen artifact without retraining:
+
+```bash
+PYTHONPATH=src python scripts/validate_positive_billing_pilot_baseline.py
+```
+
+Run the Streamlit demo with an isolated request store so demonstrations do not
+enter the genuine prospective lane:
+
+```bash
+REALBOOKS_ESTIMATE_REQUEST_STORE=/tmp/realbooks_demo_requests.csv \
+  streamlit run app/demo_streamlit_app.py
+```
+
+The app loads the first available transaction file from:
+
+1. `outputs/canonical_expenses/transactions.csv`
+2. `data/processed/k5_2023_with_purchase_channel.csv`
+3. `data/processed/k5_2023_historical_transactions_cleaned.csv`
+
+Those files are private or generated and are intentionally not supplied by the
+GitHub repository. To rebuild the cleaned K5 fallback locally, place the
+authorized private workbook under `data/raw/` and run:
+
+```bash
+python scripts/prepare_k5_historical_transactions.py \
+  --input data/raw/K5_Investments_2023_historical_transactions.xlsx \
+  --output data/processed/k5_2023_historical_transactions_cleaned.csv \
+  --report reports/k5_2023_data_quality_summary.md
+```
+
+Never commit the source workbook or generated private transaction files.
+
+## Operational feedback lane
+
+The default live request store is
+`outputs/estimate_requests/estimate_requests.csv`. Every genuine served
+request retains its immutable prediction, interval, evidence tier, artifact
+and policy versions, request-time scope, and zero geography weight. Later
+outcomes update that request atomically and append to a private correction
+ledger.
+
+Quotes and approved estimates are not final costs. Prospective scoring requires
+a completed request with controlled invoice, receipt, final-paid, or other
+eligible documented actual provenance.
+
+Generate privacy-safe aggregate reports:
+
+```bash
+PYTHONPATH=src python scripts/report_operational_feedback_lane.py \
+  --as-of 2026-07-23
+```
+
+Render the separate prospective report:
+
+```bash
+PYTHONPATH=src python scripts/run_prospective_pilot_evaluation.py
+```
+
+As of 2026-07-23, the genuine live store is empty after app-test traffic was
+quarantined locally. The operational queue therefore has 0 genuine requests,
+0 eligible finalized outcomes, and challenger status `NOT_READY`. The generated
+aggregate sources of truth are:
+
+- [`reports/operational_feedback_lane_audit.md`](reports/operational_feedback_lane_audit.md)
+- [`reports/outcome_followup_queue.md`](reports/outcome_followup_queue.md)
+- [`reports/prospective_performance.md`](reports/prospective_performance.md)
+- [`reports/challenger_reevaluation_readiness.md`](reports/challenger_reevaluation_readiness.md)
+
+Review gates permit investigation; they never authorize automatic retraining:
+
+- Data-integrity review: 30 eligible outcomes and 10 unique properties.
+- Preliminary review: 100 eligible outcomes, 20 properties, 90 days, and at
+  least 30 outcomes in any independently evaluated evidence tier.
+- Any model change still requires hard-split validation and an explicit human
+  promotion decision.
+
+## Repository map
+
+| Path | Responsibility |
+|---|---|
+| `app/` | Streamlit interface; routes estimates through the governed service and capture path |
+| `artifacts/` | Frozen serialized estimator used by the pilot |
+| `src/realbooks_cost_model/serving/` | Request/response contracts, grain routing, decision guidance, and capture |
+| `src/realbooks_cost_model/pricing/positive_billing_estimator.py` | Current category/subcategory point model and calibrator |
+| `src/realbooks_cost_model/pricing/serving_policy.py` | Evidence-tier product behavior and global abstention |
+| `src/realbooks_cost_model/data/` | Request store, schemas, validation, provenance, and property/project linkage |
+| `src/realbooks_cost_model/evaluation/` | Retrospective validation, prospective monitoring, and readiness gates |
+| `src/realbooks_cost_model/geo/` | Geographic identity, enrichment, and research-only diagnostics |
+| `src/realbooks_cost_model/external/` | Provenance-stamped, bitemporal external-feature research foundation |
+| `src/realbooks_cost_model/synthetic/` | Governed prior-driven scenarios and empirical research simulators |
+| `scripts/` | Reproducible CLIs for validation, reports, audits, and research |
+| `tests/` | Deterministic behavior and governance checks |
+| `docs/adr/` | Accepted and proposed architecture decisions |
+| `docs/presentations/` | Dated internal meeting decks with simulation and governance boundaries |
+| `reports/` | Aggregate decision evidence; never raw private request details |
+| `data/reference/` | Stable, nonprivate reference files and offline fixtures |
+| `data/raw/`, `data/processed/`, `outputs/` | Private or generated local lanes; ignored by Git |
+
+### Current, descriptive, and legacy surfaces
+
+- **Current serving:** `serving.estimate_service.serve_estimate` and
+  `serve_and_capture`; the Streamlit app uses `serve_and_capture`.
+- **Current point model:** `pricing.positive_billing_estimator`.
+- **Descriptive grain routing:** project/task and recurring-service selections
+  summarize derived episodes and require manual review; they are not validated
+  predictive models.
+- **Legacy geographic resolver:** `pricing.resolve_price_for_location` remains
+  for compatibility and geographic research. It is not the current Streamlit
+  production estimator.
+- **Research-only:** candidate geography, external mechanisms, PCA, Ridge,
+  PCR, PLS, LightGBM, resampling challengers, synthetic training arms, and the
+  operational-synthetic multi-grain estimator suite.
+
+## Data roles
+
+| Data | Governed role |
+|---|---|
+| RealBooks finalized transactions | Preferred observed cost labels |
+| Quotes and approved estimates | Supplementary pre-completion evidence |
+| Public cost guides and scraped prices | `benchmark_prior`, never transaction truth |
+| Permits | Benchmark/context unless explicitly promoted |
+| Geography and external market data | Diagnostic/research features with production weight zero |
+| Synthetic rows | Scenario priors, pipeline/model experiments, and stress tests; never real support, default production training, evaluation truth, or prospective outcomes |
+| App fixtures and demo requests | Isolated test data; never prospective evidence |
+
+ZIP codes are strings and must retain leading zeros. External observations must
+retain source URL, retrieval/release dates, vintage, role, and missingness.
+Historical experiments may use only information available as of each request
+time.
+
+## Model moratorium
+
+Do not tune or promote new production models merely because the algorithms are
+available. ADR 0013 keeps high-capacity ML, geographic adjustment,
+project-total prediction, and occurrence modeling out of production until the
+prospective lane has materially better outcome, scope, linkage, property,
+market, and time coverage.
+
+External and geographic research may continue only inside the governed,
+historical-as-of protocol. All such production coefficients remain `0.0`.
+
+Large empirical synthetic data may also be generated locally for pipeline and
+model-development experiments. It remains derived private data and is excluded
+from Git. Experiments intended to compare with the governed billing-event
+baseline use held-out real evaluation. The separate operational-synthetic
+future-state suite uses property/project-disjoint synthetic evaluation and
+labels every result as simulation-based. See
+[`docs/methodology/empirical_synthetic_training_data.md`](docs/methodology/empirical_synthetic_training_data.md).
+
+For operational schema and interface preparation, generate a relational
+synthetic population with stable project/job/line identifiers, quantities and
+units, work actions, labor/material components, physical scope, finish tiers,
+quote/invoice/payment states, dates, change orders, and intentional
+large-quoted-project sampling:
+
+```bash
+python scripts/generate_operational_rehab_synthetic_data.py
+PYTHONPATH=src python scripts/train_synthetic_research_estimators.py
+PYTHONPATH=src python scripts/check_synthetic_research_estimators.py
+streamlit run app/research_synthetic_streamlit_app.py
+```
+
+The files remain ignored under `outputs/synthetic/rehab_operations_v1/` and are
+never RealBooks truth. The live replacement contract and public-source field
+map are documented in
+[`docs/data_contracts/rehab_operational_outcomes_contract.md`](docs/data_contracts/rehab_operational_outcomes_contract.md)
+and
+[`data/reference/rehab_operational_source_catalog.csv`](data/reference/rehab_operational_source_catalog.csv).
+The active modeling architecture and genuine-data replacement path are in
+[`docs/methodology/synthetic_research_estimator_suite.md`](docs/methodology/synthetic_research_estimator_suite.md).
+
+## Verification
+
+Run before review:
 
 ```bash
 pytest -q
 python -m compileall src tests
-```
-
-## 6. Run the main demo
-
-```bash
-streamlit run app/demo_streamlit_app.py     # K5-only demo UI
-python examples/demo_realbooks_mvp_estimator.py
-python scripts/estimate_k5_cost.py \
-  --input data/processed/k5_2023_historical_transactions_cleaned.csv \
-  --service-category repairs_maintenance --zip-code 34231
-```
-
-The demo requires the cleaned K5 dataset at
-`data/processed/k5_2023_historical_transactions_cleaned.csv` (regenerate it via
-`scripts/prepare_k5_historical_transactions.py` with the private workbook in
-`data/raw/`).
-
-## 7. Regenerate key reports
-
-See `docs/methodology/artifact_governance.md` for the full policy and command
-list. Most-used:
-
-```bash
-python scripts/run_k5_eda.py
-python scripts/validate_statistical_performance.py
-python scripts/validate_geographic_pricing_resolution.py
-python scripts/evaluate_zone_candidates.py
-python scripts/generate_expert_demo_briefing.py
-```
-
-Synthetic scenario-prior lane (deterministic; see `data/synthetic/README.md`
-and ADR 0010):
-
-```bash
-python scripts/generate_synthetic_training_data.py   # regenerate (byte-identical)
-python scripts/verify_synthetic_data.py              # group-review checks
-python scripts/evaluate_synthetic_training_arms.py   # promotion rule (real-only eval)
-```
-
-Markdown summaries under `reports/` are tracked as decision evidence;
-CSV/JSON/figure outputs are regenerated, never hand-edited.
-
-## 8. Data Hygiene and Private Artifacts
-
-Raw client data, processed transaction outputs, exported workbooks, PDFs, and
-local CSV handoff files must stay in ignored locations such as `data/raw/`,
-`data/processed/`, `data/interim/`, `data/external/`, `data/private/`,
-`reports/` (non-markdown outputs), `outputs/`, or `archive/`.
-
-- Do not commit private transaction workbooks
-  (`K5_Investments_2023_historical_transactions.xlsx`, `BRRRS Calculator (1).xlsx`).
-- Put raw private data in `data/raw/`; meeting notes and personal exports in
-  `data/private/`; superseded local artifacts in `archive/`.
-- Put generated processed outputs in `data/processed/` or `reports/`.
-- Root-level spreadsheet, CSV, and PDF artifacts are gitignored to prevent
-  accidental commits.
-- Reference templates in `data/reference/` and `data/templates/` are tracked
-  when they contain no private client/user data.
-
-Before review or commit, run the automated hygiene check:
-
-```bash
 python scripts/check_artifact_governance.py
+PYTHONPATH=src python scripts/validate_positive_billing_pilot_baseline.py
+git diff --check
 ```
 
-To audit a local raw transaction CSV without hard-coded machine paths, run:
+The default test suite is offline. Live provider checks are opt-in and must
+respect public-source terms:
 
 ```bash
-python scripts/audit_transactions.py --current data/raw/aaron_transactions_original.csv --output reports/data_audit.md --summary-output reports/data_quality_summary.csv
+REALBOOKS_LIVE_TESTS=1 pytest tests/test_live_geo_providers.py
 ```
 
-To compare a current curated CSV against a historical CSV export, pass
-`--historical` (both files must be CSV; workbook inputs are rejected by the
-audit CLI):
+## Privacy and Git hygiene
 
-```bash
-python scripts/audit_transactions.py \
-  --current data/raw/current_transactions.csv \
-  --historical data/raw/historical_transactions.csv \
-  --output reports/data_audit.md \
-  --summary-output reports/data_quality_summary.csv \
-  --json-output reports/data_audit.json
-```
+- Never commit credentials, `.env`, private workbooks, addresses, invoices,
+  receipts, raw notes, or the live estimate-request store.
+- Keep private source files under `data/raw/` or another ignored private lane.
+- Keep generated private outputs under `outputs/`.
+- Commit only aggregate, privacy-safe reports.
+- Preserve ZIP codes as strings.
+- Run `python scripts/check_artifact_governance.py` before staging.
 
-Record matching uses `transaction_id` when available, then `invoice_id` or
-`receipt_id`, then a conservative composite key from service/category, ZIP,
-observed cost, and transaction date. If no reliable key exists, the audit
-reports schema and row-count drift without claiming exact record-level
-reconciliation.
-
-## 9. Where things live
-
-- `src/realbooks_cost_model/` — package code (see table above)
-- `tests/` — the suite that pins all behavior
-- `scripts/` — report/evaluation CLIs
-- `docs/` — `architecture/`, `adr/`, `methodology/`, `stakeholder/`,
-  `reports/` (engineering phase reports), `planning/`
-- `data/templates/`, `data/reference/` — tracked templates and small reference files
-- `data/synthetic/` — labeled synthetic scenario priors (tracked; ADR 0010)
-- `reports/` — generated evidence (markdown tracked, tables/figures regenerated)
-
-## 10. Data rules
-
-- ZIP codes are identifiers, **strings always** (leading zeros preserved).
-- Live scraping of legally accessible public sources is allowed and encouraged
-  (rate-limited, provenance-stamped, `benchmark_prior` role only — see
-  `AGENTS.md` Data Policy); manual-collection templates remain available for
-  sources that resist automation.
-- Provider/listing geography is diagnostic and never changes a price.
-- New data must pass validation before it can influence any estimate.
-- See `AGENTS.md` for the full guardrail list.
+See [`AGENTS.md`](AGENTS.md) for the full development and data policy.

@@ -61,3 +61,14 @@ appearance and then creates a separate canonical-provider table plus diagnostic
 support features. Provider addresses, search areas, ratings, and listing
 frequency are market-supply/data-quality context only; they are not observed
 job locations and cannot modify price estimates.
+
+## Rehab operational source map
+
+`rehab_operational_source_catalog.csv` maps public procurement, bid, funded
+project, transaction, and change-order sources against the operational fields
+needed for future rehab learning. These sources are benchmark and schema
+references only. None is residential RealBooks final-paid truth.
+
+The catalog deliberately places future RealBooks invoice/payment capture first.
+Public sources may help design identifiers, quantity/unit fields, revision
+lineage, and tail sampling, but they cannot satisfy prospective outcome gates.

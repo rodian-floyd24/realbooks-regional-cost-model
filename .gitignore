@@ -72,9 +72,11 @@ outputs/figures/*
 outputs/tables/*
 outputs/reports/*
 outputs/canonical_expenses/*
+outputs/synthetic/*
 !outputs/figures/.gitkeep
 !outputs/tables/.gitkeep
 !outputs/reports/.gitkeep
+!outputs/synthetic/.gitkeep
 !outputs/tables/angies_list_manual_collection_template.csv
 
 # Generated reports: markdown evidence summaries are tracked; CSV/JSON/figure

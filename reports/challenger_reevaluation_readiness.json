@@ -32,7 +32,7 @@
     "requests_with_stable_property_id": 0,
     "stable_project_link_rate": 0.0,
     "stable_property_link_rate": 0.0,
-    "total_requests": 12,
+    "total_requests": 0,
     "unique_projects": 0,
     "unique_properties": 0
   },
@@ -55,52 +55,52 @@
     "building_system": {
       "coverage": 0.0,
       "present": 0,
-      "total": 12
+      "total": 0
     },
     "cost_composition": {
       "coverage": 0.0,
       "present": 0,
-      "total": 12
+      "total": 0
     },
     "finish_quality_tier": {
       "coverage": 0.0,
       "present": 0,
-      "total": 12
+      "total": 0
     },
     "quantity": {
       "coverage": 0.0,
       "present": 0,
-      "total": 12
+      "total": 0
     },
     "quantity_and_unit": {
       "coverage": 0.0,
       "present": 0,
-      "total": 12
+      "total": 0
     },
     "repair_replacement": {
       "coverage": 0.0,
       "present": 0,
-      "total": 12
+      "total": 0
     },
     "room": {
       "coverage": 0.0,
       "present": 0,
-      "total": 12
+      "total": 0
     },
     "stable_project_id": {
       "coverage": 0.0,
       "present": 0,
-      "total": 12
+      "total": 0
     },
     "stable_property_id": {
       "coverage": 0.0,
       "present": 0,
-      "total": 12
+      "total": 0
     },
     "unit": {
       "coverage": 0.0,
       "present": 0,
-      "total": 12
+      "total": 0
     }
   },
   "statistical_support": {
