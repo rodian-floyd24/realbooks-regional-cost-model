@@ -1,0 +1,778 @@
+{
+  "schema_version": "positive-billing-artifact.v2",
+  "target_definition": "positive billing-event cost conditional on a recorded event and controlled request-time scope",
+  "model_version": "positive-billing-partial-pool.v2",
+  "calibration_version": "positive-billing-log-split-conformal.v2",
+  "validation_version": "positive-billing-hard-holdout.v2",
+  "request_time_features": [
+    "service_category",
+    "sub_category"
+  ],
+  "evidence_policy": {
+    "supported_subcategory_min_events": 30,
+    "source": "serialized_point_fit_support_only"
+  },
+  "data_snapshot_date": "2026-07-14",
+  "n_point_fit": 963,
+  "n_calibration": 239,
+  "point_fit_end": "2023-09-25",
+  "calibration_start": "2023-09-26",
+  "calibration_end": "2023-12-31",
+  "point_model": {
+    "global_median": 140.08,
+    "global_support": {
+      "median": 140.08,
+      "n_events": 963,
+      "n_properties": 27,
+      "n_vendors": 100,
+      "largest_property_row_share": 0.2201453790238837,
+      "largest_vendor_row_share": 0.19937694704049844,
+      "largest_observation_dollar_share": 0.024093880359186755,
+      "date_span_days": 371
+    },
+    "shrinkage_strength": 2.0,
+    "category_stats": {
+      "contractor_labor": {
+        "median": 1585.625,
+        "n_events": 140,
+        "n_properties": 15,
+        "n_vendors": 36,
+        "largest_property_row_share": 0.45714285714285713,
+        "largest_vendor_row_share": 0.37857142857142856,
+        "largest_observation_dollar_share": 0.05186481229216797,
+        "date_span_days": 262
+      },
+      "debris_removal": {
+        "median": 293.25,
+        "n_events": 9,
+        "n_properties": 3,
+        "n_vendors": 3,
+        "largest_property_row_share": 0.6666666666666666,
+        "largest_vendor_row_share": 0.6666666666666666,
+        "largest_observation_dollar_share": 0.19973027876884208,
+        "date_span_days": 183
+      },
+      "electrical": {
+        "median": 1092.65,
+        "n_events": 3,
+        "n_properties": 1,
+        "n_vendors": 1,
+        "largest_property_row_share": 1.0,
+        "largest_vendor_row_share": 1.0,
+        "largest_observation_dollar_share": 0.6246687684957737,
+        "date_span_days": 101
+      },
+      "fees_permits": {
+        "median": 176.75,
+        "n_events": 2,
+        "n_properties": 1,
+        "n_vendors": 1,
+        "largest_property_row_share": 1.0,
+        "largest_vendor_row_share": 1.0,
+        "largest_observation_dollar_share": 0.9476661951909476,
+        "date_span_days": 0
+      },
+      "fencing": {
+        "median": 310.68,
+        "n_events": 2,
+        "n_properties": 1,
+        "n_vendors": 1,
+        "largest_property_row_share": 1.0,
+        "largest_vendor_row_share": 1.0,
+        "largest_observation_dollar_share": 0.8449208188489764,
+        "date_span_days": 20
+      },
+      "furnishings": {
+        "median": 1026.6499999999999,
+        "n_events": 22,
+        "n_properties": 1,
+        "n_vendors": 9,
+        "largest_property_row_share": 1.0,
+        "largest_vendor_row_share": 0.18181818181818182,
+        "largest_observation_dollar_share": 0.15916280732883953,
+        "date_span_days": 188
+      },
+      "hvac": {
+        "median": 290.0,
+        "n_events": 9,
+        "n_properties": 9,
+        "n_vendors": 1,
+        "largest_property_row_share": 0.1111111111111111,
+        "largest_vendor_row_share": 1.0,
+        "largest_observation_dollar_share": 0.7539763903848566,
+        "date_span_days": 56
+      },
+      "inspections": {
+        "median": 387.5,
+        "n_events": 6,
+        "n_properties": 3,
+        "n_vendors": 4,
+        "largest_property_row_share": 0.5,
+        "largest_vendor_row_share": 0.5,
+        "largest_observation_dollar_share": 0.27009917704156994,
+        "date_span_days": 52
+      },
+      "landscaping": {
+        "median": 120.0,
+        "n_events": 120,
+        "n_properties": 18,
+        "n_vendors": 3,
+        "largest_property_row_share": 0.06666666666666667,
+        "largest_vendor_row_share": 0.9666666666666667,
+        "largest_observation_dollar_share": 0.3022693452380953,
+        "date_span_days": 230
+      },
+      "materials": {
+        "median": 91.855,
+        "n_events": 32,
+        "n_properties": 6,
+        "n_vendors": 12,
+        "largest_property_row_share": 0.5,
+        "largest_vendor_row_share": 0.25,
+        "largest_observation_dollar_share": 0.1702639116202946,
+        "date_span_days": 364
+      },
+      "pest_control": {
+        "median": 315.65,
+        "n_events": 25,
+        "n_properties": 22,
+        "n_vendors": 2,
+        "largest_property_row_share": 0.08,
+        "largest_vendor_row_share": 0.88,
+        "largest_observation_dollar_share": 0.08565952480378616,
+        "date_span_days": 235
+      },
+      "plumbing": {
+        "median": 544.5,
+        "n_events": 12,
+        "n_properties": 8,
+        "n_vendors": 3,
+        "largest_property_row_share": 0.25,
+        "largest_vendor_row_share": 0.5833333333333334,
+        "largest_observation_dollar_share": 0.25376796672668805,
+        "date_span_days": 117
+      },
+      "pool_service": {
+        "median": 110.0,
+        "n_events": 9,
+        "n_properties": 1,
+        "n_vendors": 1,
+        "largest_property_row_share": 1.0,
+        "largest_vendor_row_share": 1.0,
+        "largest_observation_dollar_share": 0.1111111111111111,
+        "date_span_days": 252
+      },
+      "repairs_maintenance": {
+        "median": 104.88499999999999,
+        "n_events": 448,
+        "n_properties": 15,
+        "n_vendors": 18,
+        "largest_property_row_share": 0.28125,
+        "largest_vendor_row_share": 0.42857142857142855,
+        "largest_observation_dollar_share": 0.05550165190463705,
+        "date_span_days": 265
+      },
+      "sealing": {
+        "median": 2700.0,
+        "n_events": 3,
+        "n_properties": 3,
+        "n_vendors": 1,
+        "largest_property_row_share": 0.3333333333333333,
+        "largest_vendor_row_share": 1.0,
+        "largest_observation_dollar_share": 0.39759036144578314,
+        "date_span_days": 71
+      },
+      "septic": {
+        "median": 3150.0,
+        "n_events": 4,
+        "n_properties": 2,
+        "n_vendors": 1,
+        "largest_property_row_share": 0.75,
+        "largest_vendor_row_share": 1.0,
+        "largest_observation_dollar_share": 0.3827751196172249,
+        "date_span_days": 122
+      },
+      "utilities": {
+        "median": 115.91,
+        "n_events": 117,
+        "n_properties": 14,
+        "n_vendors": 10,
+        "largest_property_row_share": 0.2222222222222222,
+        "largest_vendor_row_share": 0.5811965811965812,
+        "largest_observation_dollar_share": 0.03424421718771869,
+        "date_span_days": 265
+      }
+    },
+    "subcategory_stats": {
+      "contractor_labor/closet_install": {
+        "median": 6000.0,
+        "n_events": 1,
+        "n_properties": 1,
+        "n_vendors": 1,
+        "largest_property_row_share": 1.0,
+        "largest_vendor_row_share": 1.0,
+        "largest_observation_dollar_share": 1.0,
+        "date_span_days": 0
+      },
+      "contractor_labor/electrical": {
+        "median": 2485.5,
+        "n_events": 1,
+        "n_properties": 1,
+        "n_vendors": 1,
+        "largest_property_row_share": 1.0,
+        "largest_vendor_row_share": 1.0,
+        "largest_observation_dollar_share": 1.0,
+        "date_span_days": 0
+      },
+      "contractor_labor/general_contractor": {
+        "median": 1594.375,
+        "n_events": 106,
+        "n_properties": 10,
+        "n_vendors": 16,
+        "largest_property_row_share": 0.5283018867924528,
+        "largest_vendor_row_share": 0.5,
+        "largest_observation_dollar_share": 0.04722693676005708,
+        "date_span_days": 262
+      },
+      "contractor_labor/handyman": {
+        "median": 427.14,
+        "n_events": 23,
+        "n_properties": 11,
+        "n_vendors": 14,
+        "largest_property_row_share": 0.17391304347826086,
+        "largest_vendor_row_share": 0.13043478260869565,
+        "largest_observation_dollar_share": 0.2437993552203624,
+        "date_span_days": 262
+      },
+      "contractor_labor/hvac": {
+        "median": 190.0,
+        "n_events": 1,
+        "n_properties": 1,
+        "n_vendors": 1,
+        "largest_property_row_share": 1.0,
+        "largest_vendor_row_share": 1.0,
+        "largest_observation_dollar_share": 1.0,
+        "date_span_days": 0
+      },
+      "contractor_labor/landscaping": {
+        "median": 4415.3,
+        "n_events": 2,
+        "n_properties": 1,
+        "n_vendors": 2,
+        "largest_property_row_share": 1.0,
+        "largest_vendor_row_share": 0.5,
+        "largest_observation_dollar_share": 0.509591647226689,
+        "date_span_days": 13
+      },
+      "contractor_labor/painting": {
+        "median": 1500.0,
+        "n_events": 2,
+        "n_properties": 1,
+        "n_vendors": 1,
+        "largest_property_row_share": 1.0,
+        "largest_vendor_row_share": 1.0,
+        "largest_observation_dollar_share": 0.5666666666666667,
+        "date_span_days": 7
+      },
+      "contractor_labor/property_management": {
+        "median": 2990.77,
+        "n_events": 1,
+        "n_properties": 1,
+        "n_vendors": 1,
+        "largest_property_row_share": 1.0,
+        "largest_vendor_row_share": 1.0,
+        "largest_observation_dollar_share": 1.0,
+        "date_span_days": 0
+      },
+      "contractor_labor/roofing": {
+        "median": 2900.0,
+        "n_events": 3,
+        "n_properties": 1,
+        "n_vendors": 1,
+        "largest_property_row_share": 1.0,
+        "largest_vendor_row_share": 1.0,
+        "largest_observation_dollar_share": 0.43529411764705883,
+        "date_span_days": 11
+      },
+      "debris_removal/dumpster": {
+        "median": 293.25,
+        "n_events": 9,
+        "n_properties": 3,
+        "n_vendors": 3,
+        "largest_property_row_share": 0.6666666666666666,
+        "largest_vendor_row_share": 0.6666666666666666,
+        "largest_observation_dollar_share": 0.19973027876884208,
+        "date_span_days": 183
+      },
+      "electrical/service": {
+        "median": 1092.65,
+        "n_events": 3,
+        "n_properties": 1,
+        "n_vendors": 1,
+        "largest_property_row_share": 1.0,
+        "largest_vendor_row_share": 1.0,
+        "largest_observation_dollar_share": 0.6246687684957737,
+        "date_span_days": 101
+      },
+      "fees_permits/city_permit": {
+        "median": 176.75,
+        "n_events": 2,
+        "n_properties": 1,
+        "n_vendors": 1,
+        "largest_property_row_share": 1.0,
+        "largest_vendor_row_share": 1.0,
+        "largest_observation_dollar_share": 0.9476661951909476,
+        "date_span_days": 0
+      },
+      "furnishings/home_goods": {
+        "median": 1026.6499999999999,
+        "n_events": 22,
+        "n_properties": 1,
+        "n_vendors": 9,
+        "largest_property_row_share": 1.0,
+        "largest_vendor_row_share": 0.18181818181818182,
+        "largest_observation_dollar_share": 0.15916280732883953,
+        "date_span_days": 188
+      },
+      "hvac/service": {
+        "median": 290.0,
+        "n_events": 9,
+        "n_properties": 9,
+        "n_vendors": 1,
+        "largest_property_row_share": 0.1111111111111111,
+        "largest_vendor_row_share": 1.0,
+        "largest_observation_dollar_share": 0.7539763903848566,
+        "date_span_days": 56
+      },
+      "inspections/cost_segregation": {
+        "median": 375.25,
+        "n_events": 4,
+        "n_properties": 2,
+        "n_vendors": 2,
+        "largest_property_row_share": 0.75,
+        "largest_vendor_row_share": 0.75,
+        "largest_observation_dollar_share": 0.42967438737831487,
+        "date_span_days": 0
+      },
+      "inspections/home_inspection": {
+        "median": 380.0,
+        "n_events": 1,
+        "n_properties": 1,
+        "n_vendors": 1,
+        "largest_property_row_share": 1.0,
+        "largest_vendor_row_share": 1.0,
+        "largest_observation_dollar_share": 1.0,
+        "date_span_days": 0
+      },
+      "inspections/septic_inspection": {
+        "median": 500.0,
+        "n_events": 1,
+        "n_properties": 1,
+        "n_vendors": 1,
+        "largest_property_row_share": 1.0,
+        "largest_vendor_row_share": 1.0,
+        "largest_observation_dollar_share": 1.0,
+        "date_span_days": 0
+      },
+      "landscaping/lawn_service": {
+        "median": 120.0,
+        "n_events": 120,
+        "n_properties": 18,
+        "n_vendors": 3,
+        "largest_property_row_share": 0.06666666666666667,
+        "largest_vendor_row_share": 0.9666666666666667,
+        "largest_observation_dollar_share": 0.3022693452380953,
+        "date_span_days": 230
+      },
+      "plumbing/service": {
+        "median": 492.0,
+        "n_events": 7,
+        "n_properties": 5,
+        "n_vendors": 1,
+        "largest_property_row_share": 0.2857142857142857,
+        "largest_vendor_row_share": 1.0,
+        "largest_observation_dollar_share": 0.4264246068719526,
+        "date_span_days": 69
+      },
+      "plumbing/water_treatment": {
+        "median": 1120.23,
+        "n_events": 5,
+        "n_properties": 4,
+        "n_vendors": 2,
+        "largest_property_row_share": 0.4,
+        "largest_vendor_row_share": 0.6,
+        "largest_observation_dollar_share": 0.3137232937249181,
+        "date_span_days": 117
+      },
+      "pool_service/pool_maintenance": {
+        "median": 110.0,
+        "n_events": 9,
+        "n_properties": 1,
+        "n_vendors": 1,
+        "largest_property_row_share": 1.0,
+        "largest_vendor_row_share": 1.0,
+        "largest_observation_dollar_share": 0.1111111111111111,
+        "date_span_days": 252
+      },
+      "repairs_maintenance/flooring_materials": {
+        "median": 457.505,
+        "n_events": 18,
+        "n_properties": 5,
+        "n_vendors": 3,
+        "largest_property_row_share": 0.3888888888888889,
+        "largest_vendor_row_share": 0.6111111111111112,
+        "largest_observation_dollar_share": 0.26623423772297117,
+        "date_span_days": 196
+      },
+      "repairs_maintenance/general": {
+        "median": 1234.895,
+        "n_events": 16,
+        "n_properties": 10,
+        "n_vendors": 5,
+        "largest_property_row_share": 0.1875,
+        "largest_vendor_row_share": 0.6875,
+        "largest_observation_dollar_share": 0.12434848085281063,
+        "date_span_days": 211
+      },
+      "repairs_maintenance/general_materials": {
+        "median": 94.33,
+        "n_events": 401,
+        "n_properties": 13,
+        "n_vendors": 7,
+        "largest_property_row_share": 0.2942643391521197,
+        "largest_vendor_row_share": 0.47880299251870323,
+        "largest_observation_dollar_share": 0.08842569598853094,
+        "date_span_days": 265
+      },
+      "repairs_maintenance/kitchen_bath_materials": {
+        "median": 1000.0,
+        "n_events": 4,
+        "n_properties": 2,
+        "n_vendors": 1,
+        "largest_property_row_share": 0.5,
+        "largest_vendor_row_share": 1.0,
+        "largest_observation_dollar_share": 0.28125,
+        "date_span_days": 99
+      },
+      "repairs_maintenance/owner_reimbursement": {
+        "median": 2636.25,
+        "n_events": 9,
+        "n_properties": 6,
+        "n_vendors": 2,
+        "largest_property_row_share": 0.2222222222222222,
+        "largest_vendor_row_share": 0.8888888888888888,
+        "largest_observation_dollar_share": 0.28240973323900437,
+        "date_span_days": 184
+      },
+      "sealing/concrete_or_grout": {
+        "median": 2700.0,
+        "n_events": 3,
+        "n_properties": 3,
+        "n_vendors": 1,
+        "largest_property_row_share": 0.3333333333333333,
+        "largest_vendor_row_share": 1.0,
+        "largest_observation_dollar_share": 0.39759036144578314,
+        "date_span_days": 71
+      },
+      "septic/service": {
+        "median": 3150.0,
+        "n_events": 4,
+        "n_properties": 2,
+        "n_vendors": 1,
+        "largest_property_row_share": 0.75,
+        "largest_vendor_row_share": 1.0,
+        "largest_observation_dollar_share": 0.3827751196172249,
+        "date_span_days": 122
+      },
+      "utilities/electric": {
+        "median": 152.32,
+        "n_events": 68,
+        "n_properties": 13,
+        "n_vendors": 1,
+        "largest_property_row_share": 0.14705882352941177,
+        "largest_vendor_row_share": 1.0,
+        "largest_observation_dollar_share": 0.04003534168708679,
+        "date_span_days": 262
+      },
+      "utilities/fire_dept_fee": {
+        "median": 85.0,
+        "n_events": 1,
+        "n_properties": 1,
+        "n_vendors": 1,
+        "largest_property_row_share": 1.0,
+        "largest_vendor_row_share": 1.0,
+        "largest_observation_dollar_share": 1.0,
+        "date_span_days": 0
+      },
+      "utilities/internet": {
+        "median": 80.0,
+        "n_events": 11,
+        "n_properties": 2,
+        "n_vendors": 1,
+        "largest_property_row_share": 0.7272727272727273,
+        "largest_vendor_row_share": 1.0,
+        "largest_observation_dollar_share": 0.13873473917869034,
+        "date_span_days": 233
+      },
+      "utilities/municipal": {
+        "median": 125.25,
+        "n_events": 15,
+        "n_properties": 3,
+        "n_vendors": 4,
+        "largest_property_row_share": 0.6,
+        "largest_vendor_row_share": 0.6,
+        "largest_observation_dollar_share": 0.22400329732853672,
+        "date_span_days": 216
+      },
+      "utilities/water": {
+        "median": 71.91,
+        "n_events": 20,
+        "n_properties": 4,
+        "n_vendors": 2,
+        "largest_property_row_share": 0.35,
+        "largest_vendor_row_share": 0.8,
+        "largest_observation_dollar_share": 0.3108105935133223,
+        "date_span_days": 249
+      }
+    }
+  },
+  "calibrator": {
+    "coverage_level": 0.9,
+    "global_bounds": {
+      "lower_log_residual": -2.339080012274624,
+      "upper_log_residual": 1.7416753648306436,
+      "n": 239
+    },
+    "category_bounds": {
+      "landscaping": {
+        "lower_log_residual": -0.6931471805599453,
+        "upper_log_residual": 0.9808292530117262,
+        "n": 62
+      },
+      "repairs_maintenance": {
+        "lower_log_residual": -2.905575322408918,
+        "upper_log_residual": 2.2673092106057586,
+        "n": 85
+      },
+      "utilities": {
+        "lower_log_residual": -1.4428891051228028,
+        "upper_log_residual": 0.9649568670659778,
+        "n": 55
+      }
+    },
+    "subcategory_bounds": {
+      "landscaping/lawn_service": {
+        "lower_log_residual": -0.6931471805599453,
+        "upper_log_residual": 0.9808292530117262,
+        "n": 62
+      },
+      "repairs_maintenance/general_materials": {
+        "lower_log_residual": -3.3779730662411107,
+        "upper_log_residual": 3.2783222547939954,
+        "n": 77
+      },
+      "utilities/electric": {
+        "lower_log_residual": -1.4289670545281763,
+        "upper_log_residual": 0.9742072557867072,
+        "n": 35
+      }
+    }
+  },
+  "historical_category_ranges": {
+    "contractor_labor": {
+      "low": 336.7200000000001,
+      "high": 4280.36,
+      "n": 165,
+      "level": "service_category"
+    },
+    "debris_removal": {
+      "low": 82.88,
+      "high": 572.2,
+      "n": 9,
+      "level": "service_category"
+    },
+    "electrical": {
+      "low": 385.9,
+      "high": 2374.82,
+      "n": 5,
+      "level": "service_category"
+    },
+    "furnishings": {
+      "low": 112.88700000000001,
+      "high": 2925.6740000000013,
+      "n": 22,
+      "level": "service_category"
+    },
+    "hvac": {
+      "low": 200.0,
+      "high": 1392.000000000001,
+      "n": 13,
+      "level": "service_category"
+    },
+    "inspections": {
+      "low": 252.90000000000003,
+      "high": 604.6,
+      "n": 7,
+      "level": "service_category"
+    },
+    "landscaping": {
+      "low": 60.0,
+      "high": 140.0,
+      "n": 182,
+      "level": "service_category"
+    },
+    "materials": {
+      "low": 16.294,
+      "high": 457.92600000000004,
+      "n": 33,
+      "level": "service_category"
+    },
+    "pest_control": {
+      "low": 315.65,
+      "high": 612.5200000000001,
+      "n": 27,
+      "level": "service_category"
+    },
+    "plumbing": {
+      "low": 186.705,
+      "high": 1120.24,
+      "n": 12,
+      "level": "service_category"
+    },
+    "pool_service": {
+      "low": 110.0,
+      "high": 110.0,
+      "n": 9,
+      "level": "service_category"
+    },
+    "repairs_maintenance": {
+      "low": 17.124000000000002,
+      "high": 1063.0220000000008,
+      "n": 533,
+      "level": "service_category"
+    },
+    "utilities": {
+      "low": 40.895,
+      "high": 266.636,
+      "n": 172,
+      "level": "service_category"
+    }
+  },
+  "historical_subcategory_ranges": {
+    "contractor_labor/general_contractor": {
+      "low": 526.725,
+      "high": 3360.0000000000023,
+      "n": 122,
+      "level": "subcategory"
+    },
+    "contractor_labor/handyman": {
+      "low": 51.77900000000001,
+      "high": 7062.4580000000005,
+      "n": 30,
+      "level": "subcategory"
+    },
+    "debris_removal/dumpster": {
+      "low": 82.88,
+      "high": 572.2,
+      "n": 9,
+      "level": "subcategory"
+    },
+    "electrical/service": {
+      "low": 385.9,
+      "high": 2374.82,
+      "n": 5,
+      "level": "subcategory"
+    },
+    "furnishings/home_goods": {
+      "low": 112.88700000000001,
+      "high": 2925.6740000000013,
+      "n": 22,
+      "level": "subcategory"
+    },
+    "hvac/service": {
+      "low": 200.0,
+      "high": 1392.000000000001,
+      "n": 13,
+      "level": "subcategory"
+    },
+    "landscaping/lawn_service": {
+      "low": 60.0,
+      "high": 140.0,
+      "n": 182,
+      "level": "subcategory"
+    },
+    "plumbing/service": {
+      "low": 431.31600000000003,
+      "high": 1253.4000000000005,
+      "n": 7,
+      "level": "subcategory"
+    },
+    "plumbing/water_treatment": {
+      "low": 92.12,
+      "high": 1120.24,
+      "n": 5,
+      "level": "subcategory"
+    },
+    "pool_service/pool_maintenance": {
+      "low": 110.0,
+      "high": 110.0,
+      "n": 9,
+      "level": "subcategory"
+    },
+    "repairs_maintenance/flooring_materials": {
+      "low": 29.150000000000002,
+      "high": 2920.000000000001,
+      "n": 18,
+      "level": "subcategory"
+    },
+    "repairs_maintenance/general": {
+      "low": 326.14,
+      "high": 2541.53,
+      "n": 21,
+      "level": "subcategory"
+    },
+    "repairs_maintenance/general_materials": {
+      "low": 16.014,
+      "high": 626.857,
+      "n": 478,
+      "level": "subcategory"
+    },
+    "repairs_maintenance/owner_reimbursement": {
+      "low": 133.13700000000006,
+      "high": 4487.169,
+      "n": 12,
+      "level": "subcategory"
+    },
+    "utilities/electric": {
+      "low": 50.00400000000001,
+      "high": 319.486,
+      "n": 103,
+      "level": "subcategory"
+    },
+    "utilities/internet": {
+      "low": 72.0,
+      "high": 98.00000000000001,
+      "n": 17,
+      "level": "subcategory"
+    },
+    "utilities/municipal": {
+      "low": 52.206,
+      "high": 219.28800000000015,
+      "n": 22,
+      "level": "subcategory"
+    },
+    "utilities/water": {
+      "low": 15.565,
+      "high": 116.355,
+      "n": 26,
+      "level": "subcategory"
+    }
+  },
+  "historical_global_range": {
+    "low": 28.349,
+    "high": 1711.9980000000005,
+    "n": 1202,
+    "level": "global"
+  },
+  "artifact_id": "caab2afe37f66d59"
+}

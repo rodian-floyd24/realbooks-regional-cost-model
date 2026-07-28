@@ -1,16 +1,51 @@
 # RealBooks Regional Cost Model
 
-Internal decision-support prototype for estimating the cost of a **positive
-rehab billing event** from controlled RealBooks service category and
-subcategory data.
+Internal decision-support prototype with two intentionally separate planning
+lanes:
+
+1. a predefined Faster Freedom scope catalog for component-level allowances
+   and transparent operational feedback; and
+2. the frozen positive-billing pilot for estimating the cost of a recorded
+   rehab billing event from controlled RealBooks category/subcategory data.
 
 This is not a customer-facing quote engine. It does not predict whether work
-will occur, when it will occur, total property spend, or a complete renovation
-project. Geography, property context, external benchmarks, and newly collected
-scope fields are diagnostic or research inputs unless governed validation
-promotes them.
+will occur or when it will occur. Scope-catalog totals are planning allowances,
+not contractor quotes or validated production accuracy. Nearby geography has
+no separate ZIP-level price effect. The scope-catalog lane uses versioned
+state and broad Florida-market benchmark priors for static initialization;
+these are not observed geographic effects.
 
-## Current production boundary
+## Current planning surfaces
+
+The Streamlit interface opens on the predefined scope catalog implemented by
+ADR 0016. Its versioned reference contains 56 reusable scopes extracted from
+the Faster Freedom workbook with component, action, labor trade, material
+class, quantity basis, unit, static price, and workbook lineage.
+
+The catalog price is a `static_catalog_prior`. Eligible finalized outcomes
+from the exact scope and broad market gradually replace its static geographic
+weight through:
+
+```text
+observed_weight = n_eff / (n_eff + 25)
+```
+
+Paid and invoice evidence has the highest weight. Quotes are supplementary;
+manual adjustments have weight `0.10` and are capped. Synthetic, fixture,
+unlinked, invalid, and unreviewed anomalous evidence has zero influence.
+
+Every scope also has two explicitly non-learning evidence summaries:
+
+- a historical RealBooks category/subcategory proxy aggregate with count,
+  total, mean, median, P10/P90, property count, ZIP count, and match level; and
+- exact-schema synthetic scenarios spanning all 56 scopes and 55 broad
+  geography profiles.
+
+Historical rows predate `scope_id`, so the proxies are descriptive and may be
+shared across scopes. Synthetic rows are simulation only. Both have dynamic
+weight fixed at zero.
+
+The observed-billing comparison mode retains the frozen pilot:
 
 The Streamlit demo and service layer use the frozen positive-billing pilot:
 
@@ -57,6 +92,7 @@ evidence—not a validated estimate.
 | Learn the codebase | [`docs/REPO_LEARNING_GUIDE.md`](docs/REPO_LEARNING_GUIDE.md) |
 | See the serving boundary | [`docs/architecture/estimator_surface.md`](docs/architecture/estimator_surface.md) |
 | Understand outcome collection | [`docs/OPERATIONAL_FEEDBACK_AND_RESEARCH_READINESS.md`](docs/OPERATIONAL_FEEDBACK_AND_RESEARCH_READINESS.md) |
+| Understand the scope catalog and stack | [`docs/architecture/scope_catalog_feedback_architecture.md`](docs/architecture/scope_catalog_feedback_architecture.md) |
 | Generate large synthetic research data | [`docs/methodology/empirical_synthetic_training_data.md`](docs/methodology/empirical_synthetic_training_data.md) |
 | Train the future-state synthetic research suite | [`docs/methodology/synthetic_research_estimator_suite.md`](docs/methodology/synthetic_research_estimator_suite.md) |
 | Review the July 27 research update | [`docs/presentations/RealBooks_Progress_Update_2026-07-27.pptx`](docs/presentations/RealBooks_Progress_Update_2026-07-27.pptx) |
@@ -69,6 +105,8 @@ The governing decisions for the current pilot are:
 - ADR 0013: feedback-loop priority and modeling moratorium.
 - ADR 0014: evidence-tier serving, abstention, and prospective review gates.
 - ADR 0015: bitemporal external features and stable geographic identity.
+- ADR 0016: predefined scope catalog, credibility feedback, and anomaly review.
+- ADR 0017: static broad-geography priors, scope evidence, and dynamic transition.
 
 ## Quickstart
 
@@ -87,6 +125,25 @@ Validate the frozen artifact without retraining:
 PYTHONPATH=src python scripts/validate_positive_billing_pilot_baseline.py
 ```
 
+Inspect or estimate the predefined scope catalog:
+
+```bash
+python scripts/estimate_scope_catalog.py --list
+python scripts/estimate_scope_catalog.py \
+  --scope-id kitchen__full_replacement \
+  --quantity 1
+```
+
+When the authorized local workbook changes, regenerate and verify the curated
+reference:
+
+```bash
+python scripts/build_faster_freedom_scope_catalog.py
+python scripts/build_faster_freedom_scope_catalog.py --check
+python scripts/build_scope_evidence_products.py
+python scripts/build_scope_evidence_products.py --check
+```
+
 Run the Streamlit demo with an isolated request store so demonstrations do not
 enter the genuine prospective lane:
 
@@ -95,7 +152,9 @@ REALBOOKS_ESTIMATE_REQUEST_STORE=/tmp/realbooks_demo_requests.csv \
   streamlit run app/demo_streamlit_app.py
 ```
 
-The app loads the first available transaction file from:
+The default scope-catalog mode works from the tracked reference file and does
+not require private transaction data. The observed-billing pilot loads the
+first available transaction file from:
 
 1. `outputs/canonical_expenses/transactions.csv`
 2. `data/processed/k5_2023_with_purchase_channel.csv`
@@ -122,6 +181,12 @@ request retains its immutable prediction, interval, evidence tier, artifact
 and policy versions, request-time scope, and zero geography weight. Later
 outcomes update that request atomically and append to a private correction
 ledger.
+
+Scope-catalog requests use the same immutable request IDs and audited outcome
+updates. The catalog feedback adapter normalizes costs to the selected scope
+unit, applies explicit evidence weights, and creates a human-review queue for
+extreme prior ratios, robust peer outliers, unit mismatches, invalid quantities,
+or missing stable linkage.
 
 Quotes and approved estimates are not final costs. Prospective scoring requires
 a completed request with controlled invoice, receipt, final-paid, or other
@@ -162,10 +227,12 @@ Review gates permit investigation; they never authorize automatic retraining:
 
 | Path | Responsibility |
 |---|---|
-| `app/` | Streamlit interface; routes estimates through the governed service and capture path |
+| `app/` | Streamlit interface; defaults to the scope catalog and retains the frozen billing-pilot mode |
 | `artifacts/` | Frozen serialized estimator used by the pilot |
 | `src/realbooks_cost_model/serving/` | Request/response contracts, grain routing, decision guidance, and capture |
 | `src/realbooks_cost_model/pricing/positive_billing_estimator.py` | Current category/subcategory point model and calibrator |
+| `src/realbooks_cost_model/pricing/scope_catalog.py` | Predefined scope catalog, evidence weighting, anomaly gate, and request projection |
+| `src/realbooks_cost_model/pricing/scope_evidence.py` | Broad-market static priors, descriptive RealBooks proxy aggregates, and exact-schema synthetic scenarios |
 | `src/realbooks_cost_model/pricing/serving_policy.py` | Evidence-tier product behavior and global abstention |
 | `src/realbooks_cost_model/data/` | Request store, schemas, validation, provenance, and property/project linkage |
 | `src/realbooks_cost_model/evaluation/` | Retrospective validation, prospective monitoring, and readiness gates |
@@ -182,9 +249,10 @@ Review gates permit investigation; they never authorize automatic retraining:
 
 ### Current, descriptive, and legacy surfaces
 
-- **Current serving:** `serving.estimate_service.serve_estimate` and
-  `serve_and_capture`; the Streamlit app uses `serve_and_capture`.
-- **Current point model:** `pricing.positive_billing_estimator`.
+- **Default planning surface:** `pricing.scope_catalog.estimate_scope_cost`;
+  static catalog prior plus governed operational feedback.
+- **Frozen observed-billing pilot:** `serving.estimate_service.serve_estimate`
+  and `serve_and_capture`, backed by `pricing.positive_billing_estimator`.
 - **Descriptive grain routing:** project/task and recurring-service selections
   summarize derived episodes and require manual review; they are not validated
   predictive models.
@@ -199,11 +267,14 @@ Review gates permit investigation; they never authorize automatic retraining:
 
 | Data | Governed role |
 |---|---|
+| Faster Freedom scope catalog | `static_catalog_prior`; initial allowance, never observed truth |
+| Historical RealBooks scope proxies | Descriptive category/subcategory aggregates; never direct `scope_id` support |
 | RealBooks finalized transactions | Preferred observed cost labels |
 | Quotes and approved estimates | Supplementary pre-completion evidence |
 | Public cost guides and scraped prices | `benchmark_prior`, never transaction truth |
 | Permits | Benchmark/context unless explicitly promoted |
-| Geography and external market data | Diagnostic/research features with production weight zero |
+| Scope-catalog broad geography | Static benchmark prior that initializes catalog price; ZIPs within a profile are invariant |
+| Frozen-pilot geography and external market data | Diagnostic/research features with production weight zero |
 | Synthetic rows | Scenario priors, pipeline/model experiments, and stress tests; never real support, default production training, evaluation truth, or prospective outcomes |
 | App fixtures and demo requests | Isolated test data; never prospective evidence |
 
@@ -215,10 +286,11 @@ time.
 ## Model moratorium
 
 Do not tune or promote new production models merely because the algorithms are
-available. ADR 0013 keeps high-capacity ML, geographic adjustment,
-project-total prediction, and occurrence modeling out of production until the
+available. ADR 0013 keeps high-capacity ML, automatic geographic adjustment,
+project-total ML, and occurrence modeling out of production until the
 prospective lane has materially better outcome, scope, linkage, property,
-market, and time coverage.
+market, and time coverage. The deterministic ADR 0016 catalog policy is not an
+ML promotion and does not replace the frozen billing pilot.
 
 External and geographic research may continue only inside the governed,
 historical-as-of protocol. All such production coefficients remain `0.0`.

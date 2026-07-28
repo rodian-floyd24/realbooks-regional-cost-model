@@ -1,6 +1,25 @@
 # MVP Demo Guide
 
-## Current demo semantics (2026-07-23)
+## Current demo semantics (2026-07-27)
+
+The app opens on **Predefined scope catalog**, the July 27 meeting direction.
+Choose a component/action from the Faster Freedom catalog, enter its declared
+quantity, and calculate an internal allowance. The screen explains:
+
+- the component, work action, labor trade, material class, and physical scope;
+- whether square footage is an actual scope unit or intentionally unused;
+- the static-catalog and observed-outcome weights;
+- finalized, quote, and manual evidence precedence;
+- pending anomaly-review records;
+- zero nearby-geography influence; and
+- the immutable request ID for later outcome linkage.
+
+The catalog is a static planning prior, not a customer quote. With no eligible
+finalized outcomes its observed weight is 0%. As real outcomes accumulate,
+the weight becomes `n_eff/(n_eff+25)`.
+
+Switch to **Observed billing pilot** for the frozen category/subcategory
+demonstration described below.
 
 The result screen shows, in order: interpreted scope; product status and,
 when available, point and calibrated predictive interval; support/fallback

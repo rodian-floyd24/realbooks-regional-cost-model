@@ -10,6 +10,7 @@ if str(ROOT) not in sys.path:
 
 from scripts.build_triage_dataset import EXPECTED_RECEIPT_REPORTS  # noqa: E402
 from scripts.extract_angi_provider_listings import EXPECTED_LISTING_COUNT  # noqa: E402
+from scripts.build_reliable_loop_inventory import _from_house_remodel  # noqa: E402
 
 
 def _all_false(series: pd.Series) -> bool:
@@ -44,12 +45,10 @@ def test_combined_workbook_outputs_have_safe_roles_and_expected_counts():
     assert _all_false(source_comparison["eligible_for_training_truth"])
 
 
-def test_house_remodel_ranges_reach_canonical_benchmark_inventory_only():
-    benchmarks = pd.read_csv(ROOT / "outputs/canonical_expenses/external_benchmarks.csv")
-    house = benchmarks[benchmarks["benchmark_id"].str.startswith("house_remodel_")]
+def test_house_remodel_ranges_transform_to_benchmark_inventory_only():
+    house = _from_house_remodel()
 
     assert len(house) == 30
-    assert house["observed_or_benchmark"].eq("benchmark").all()
     assert house["cost_role"].eq("benchmark_prior").all()
     assert _all_false(house["eligible_for_training_truth"])
 

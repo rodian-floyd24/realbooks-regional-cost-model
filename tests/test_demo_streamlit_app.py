@@ -12,6 +12,7 @@ GroupedMedianEstimator entry points — which Stage 3 removed by mandate.)
 from __future__ import annotations
 
 from importlib.util import module_from_spec, spec_from_file_location
+import json
 import os
 from pathlib import Path
 
@@ -92,6 +93,19 @@ def _run(tx: pd.DataFrame, tmp_path, **overrides):
     return demo.run_estimate(tx, **kwargs), store
 
 
+def _require_local_observed_demo_data() -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Skip observed-pilot tests when private generated inputs are unavailable."""
+
+    transactions = demo.load_transactions()
+    job_table = demo.load_job_table()
+    if transactions is None or job_table is None:
+        pytest.skip(
+            "observed billing-pilot scenario requires ignored local transaction "
+            "and job-table outputs"
+        )
+    return transactions, job_table
+
+
 def test_case_a_well_supported_renders_range_and_no_banner(tmp_path) -> None:
     response, store = _run(_tx("34293", 40), tmp_path)
     assert response.fallback_level == "supported_subcategory"
@@ -133,9 +147,7 @@ def test_geo_reference_derived_from_data_only() -> None:
 
 
 def test_initial_grain_routes_available_categories() -> None:
-    transactions = demo.load_transactions()
-    job_table = demo.load_job_table()
-    assert transactions is not None and job_table is not None
+    transactions, job_table = _require_local_observed_demo_data()
     individual = demo.categories_for_grain(
         transactions, job_table, demo.EstimateGrain.individual_expense
     )
@@ -153,9 +165,7 @@ def test_initial_grain_routes_available_categories() -> None:
 def _canonical_demo_response(tmp_path, *, sub_category: str, location: str):
     from realbooks_cost_model.data.estimate_requests import EstimateRequestStore
 
-    transactions = demo.load_transactions()
-    job_table = demo.load_job_table()
-    assert transactions is not None and job_table is not None
+    transactions, job_table = _require_local_observed_demo_data()
     return demo.run_estimate(
         transactions,
         estimate_grain="individual_expense",
@@ -234,15 +244,54 @@ def _drive_line_item_scenario(
     sub_category_label: str,
     location: str,
 ) -> AppTest:
+    _require_local_observed_demo_data()
     store_path = tmp_path / f"apptest-{sub_category_label}.csv"
     monkeypatch.setenv("REALBOOKS_ESTIMATE_REQUEST_STORE", str(store_path))
     app_test = AppTest.from_file(str(_APP_PATH), default_timeout=30).run()
+    assert not app_test.exception
+    app_test.radio(key="planning_mode").set_value("Observed billing pilot").run()
     assert not app_test.exception
     app_test.selectbox(key="sub_category").select(sub_category_label).run()
     app_test.text_input(key="location").input(location).run()
     app_test.button(key="calculate_estimate").click().run()
     assert not app_test.exception
     return app_test
+
+
+def test_apptest_scope_catalog_is_default_and_captures_lineage(
+    tmp_path, monkeypatch
+) -> None:
+    store_path = tmp_path / "catalog-requests.csv"
+    monkeypatch.setenv("REALBOOKS_ESTIMATE_REQUEST_STORE", str(store_path))
+    app_test = AppTest.from_file(str(_APP_PATH), default_timeout=30).run()
+    assert not app_test.exception
+    assert app_test.radio(key="planning_mode").value == "Predefined scope catalog"
+    assert app_test.selectbox(key="catalog_category").value == "Kitchen"
+    assert "Full Replacement" in app_test.selectbox(key="catalog_scope").value
+
+    app_test.button(key="catalog_calculate").click().run()
+    assert not app_test.exception
+    rendered = _rendered_text(app_test)
+    assert "Scope-catalog estimate" in rendered
+    assert "$8,000" in rendered
+    assert "observed_weight = 0.000" in rendered
+    assert "ZIPs inside the same broad market" in rendered
+    assert "Historical RealBooks aggregate" in rendered
+    assert "Synthetic scope scenarios" in rendered
+    assert "dynamic weight is fixed at 0%" in rendered
+
+    captured = pd.read_csv(store_path)
+    assert len(captured) == 1
+    assert (
+        captured.loc[0, "model_version"]
+        == "static-geography-scope-credibility.v2"
+    )
+    scope = json.loads(captured.loc[0, "input_scope_fields"])
+    assert scope["scope_id"] == "kitchen__full_replacement"
+    assert (
+        scope["geography"]["profile_id"]
+        == "metro:FL:north-port-sarasota-bradenton"
+    )
 
 
 def test_apptest_general_contractor_range_guidance_and_outcome_update(
@@ -328,8 +377,9 @@ def test_global_abstention_renderer_has_no_normal_estimate_card(tmp_path) -> Non
     from realbooks_cost_model.data.estimate_requests import EstimateRequestStore
     from realbooks_cost_model.pricing.positive_billing_estimator import load_estimator
 
+    transactions, _ = _require_local_observed_demo_data()
     response = demo.run_estimate(
-        demo.load_transactions(),
+        transactions,
         estimate_grain="individual_expense",
         service_category="unseen_category",
         sub_category="unseen_subcategory",

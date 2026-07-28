@@ -1,11 +1,38 @@
 # Estimator Surface
 
-Date: 2026-07-23
+Date: 2026-07-28
 
-This document defines which code path serves the current RealBooks internal
-planning response and which layers are descriptive, legacy, or experimental.
+This document defines the two current RealBooks internal planning paths and
+which layers are descriptive, legacy, or experimental.
 
-## Current serving path
+## Default scope-catalog path
+
+The Streamlit app opens on the predefined Faster Freedom scope catalog:
+
+```text
+ScopeEstimateRequest
+  -> load_scope_catalog
+  -> resolve_scope_geography
+  -> attach RealBooks proxy + synthetic scenario aggregates
+  -> build_scope_feedback_observations
+  -> exact-market anomaly and linkage gate
+  -> estimate_scope_cost
+  -> ScopeCatalogEstimate
+  -> immutable EstimateRequestRecord
+```
+
+The selected component and work action define the scope. Quantity uses the
+catalog row's declared unit; square footage is accepted only for explicitly
+per-square-foot scopes. The initial price combines a static catalog prior with
+a broad geography benchmark prior. Eligible direct outcomes for the exact
+scope and market gradually replace the static side through
+`n_eff/(n_eff+25)`. Historical RealBooks proxies and synthetic scenarios are
+display-only and receive zero weight.
+
+This path is an internal planning allowance, not a calibrated predictive model
+or a customer quote.
+
+## Frozen observed-billing path
 
 The stable service boundary is:
 
@@ -13,7 +40,7 @@ The stable service boundary is:
 from realbooks_cost_model.serving import EstimateRequest, serve_estimate
 ```
 
-The Streamlit app uses
+The Streamlit comparison mode uses
 `realbooks_cost_model.serving.estimate_service.serve_and_capture`, which calls
 the same service and then appends exactly one validated request record.
 
@@ -36,8 +63,12 @@ Geography is diagnostic with production weight `0.0`.
 
 | Layer | Module | Status | Used for |
 |---|---|---|---|
-| Service contract | `serving.estimate_service` | **Current** | Request validation, grain routing, response contract, capture |
-| Positive-billing estimator | `pricing.positive_billing_estimator` | **Current** | Category/subcategory partial pooling and paired conformal interval |
+| Scope catalog | `pricing.scope_catalog` | **Default planning surface** | Predefined scope prior, quantity normalization, feedback weighting, anomaly review |
+| Scope catalog reference | `data/reference/faster_freedom_scope_catalog.csv` | **Current static prior** | Versioned components, action, labor trade, material, unit, price, and lineage |
+| Scope geography profiles | `data/reference/scope_geography_profiles.csv` | **Current static prior** | State and Florida-metro benchmark initialization; no ZIP-level learning |
+| Scope evidence products | `pricing.scope_evidence` | **Current descriptive support** | RealBooks old-taxonomy proxy aggregates and exact-schema synthetic scenarios, both dynamic weight zero |
+| Service contract | `serving.estimate_service` | **Frozen pilot** | Request validation, grain routing, response contract, capture |
+| Positive-billing estimator | `pricing.positive_billing_estimator` | **Frozen pilot** | Category/subcategory partial pooling and paired conformal interval |
 | Serving policy | `pricing.serving_policy` | **Current** | Evidence-tier presentation and global abstention |
 | Pilot governance | `governance.pilot_baseline` | **Current** | Artifact/version/feature/zero-geography drift checks |
 | Project/recurring router | `serving.estimate_service._job_grain_response` | Descriptive | Episode summaries with manual review; not validated predictions |
@@ -86,6 +117,8 @@ Any replacement requires:
 6. prospective evidence when new intake fields are used; and
 7. an explicit recorded human promotion decision or new ADR.
 
-ADR 0012 defines the scientific estimator, ADR 0013 the modeling moratorium,
-ADR 0014 serving and prospective gates, and ADR 0015 the external/geographic
-research foundation.
+ADR 0012 defines the scientific billing estimator, ADR 0013 the modeling
+moratorium, ADR 0014 billing-pilot serving and prospective gates, ADR 0015 the
+external/geographic research foundation, and ADR 0016 the predefined scope
+catalog and operational credibility loop. ADR 0017 defines the scope-catalog
+static geography, aggregate evidence, and same-market dynamic transition.

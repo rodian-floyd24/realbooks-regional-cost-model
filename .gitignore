@@ -50,10 +50,8 @@ data/reference/*
 !data/reference/README.md
 !data/reference/external_features/
 !data/reference/external_features/*.json
-# Local derived prompt inventory; contains private/provisional data and is
-# regenerated from ignored data/raw, data/processed, and data/external inputs.
-data/reference/cost_to_renovate_national_project_priors.csv
-data/reference/cost_to_renovate_state_multiplier_priors.csv
+# Public, provenance-stamped benchmark priors are intentionally tracked.
+# They remain benchmark/prior evidence and are never transaction truth.
 
 # Private local artifacts (meeting notes, personal exports): never tracked
 data/private/
@@ -119,9 +117,12 @@ docs/**/*.log
 .vscode/
 .idea/
 
-# Model artifacts (root-level only; do NOT ignore the src/.../models package)
+# Model artifacts (root-level only; do NOT ignore the src/.../models package).
+# The governed pilot baseline is the sole tracked exception so a clean
+# checkout can verify and serve the frozen baseline without private data.
 /models/
-/artifacts/
+/artifacts/*
+!/artifacts/positive_billing_estimator.json
 
 # Test, type-check, and coverage outputs
 .pytest_cache/

@@ -4,6 +4,9 @@
 
 | Lane | Current role |
 |---|---|
+| Faster Freedom predefined scopes | Initial static catalog prior |
+| RealBooks scope proxy aggregates | Descriptive old-taxonomy support; never direct scope credibility |
+| Public state/metro profiles | Static broad-geography benchmark prior |
 | Canonical billing events | Primary positive-cost labels |
 | Legacy projects/tasks | Separate historical target |
 | Derived job table | Descriptive episode research |
@@ -40,8 +43,12 @@ context — never ground truth.
 | Public cost-guide ranges | `public_cost_guide` | free public | National/regional priors; lowest trust. Wave 2. |
 
 ### Benchmark priors
-- Seed pricing workbook (BRRRS-derived rule-of-thumb priors) — internal,
-  already integrated as Tier-1 priors with reviewed crosswalk gating.
+- Faster Freedom / BRRRS scope catalog — internal static planning prior,
+  integrated as the default scope-planning lane with workbook cell and
+  snapshot-hash lineage. It never counts as an observed outcome.
+- Scope geography profiles — public state renovation indices rebased to the
+  Florida catalog anchor and Florida metro labor indices. They initialize the
+  static catalog side only; they are not learned geographic transaction truth.
 - HUD program datasets — secondary benchmark/program context only.
 
 ### Context features (never the target)

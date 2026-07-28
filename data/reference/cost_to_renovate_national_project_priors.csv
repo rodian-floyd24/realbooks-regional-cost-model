@@ -1,0 +1,240 @@
+source_name,source_url,project_category,project_name,national_average_cost,geography_precision,cost_role,eligible_for_training_truth
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,Painting & Walls,Accent Wall Installation,900,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,Outdoor Living,ADU / In-Law Suite Construction,150000,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,HVAC & Energy,Whole-House Air Purifier Installation,2500,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,Kitchen,Kitchen Appliance Package Upgrade,5500,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,Outdoor Living,Artificial Turf Installation,12750,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,Exterior,Asphalt Driveway Repair,1200,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,Structural,Attic Conversion,50000,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,HVAC & Energy,Attic Fan Installation,550,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,HVAC & Energy,Attic Insulation,2000,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,Structural,Attic Ladder Installation,600,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,Basement,Basement Bar Buildout,8500,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,Basement,Basement Bathroom Addition,12500,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,Basement,Basement Ceiling Options (Drop vs Drywall vs Exposed),3200,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,Basement,Basement Egress Window Installation,3200,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,Basement,Basement Finishing,22000,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,Basement,Basement Flooring Installation,4800,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,Basement,Basement Home Theater,22000,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,Basement,Basement Insulation,3500,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,Basement,Basement Staircase Remodel,4500,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,Structural,Basement Support Column Replacement,2500,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,Basement,Basement Waterproofing,5500,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,Bathroom,Bathroom Accessibility Conversion,8500,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,Bathroom,Bathroom Exhaust Fan Upgrade,375,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,Electrical,Bathroom Exhaust Fan Wiring,400,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,Plumbing,Bathroom Faucet Replacement,350,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,Bathroom,Bathroom Flooring,1800,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,Bathroom,Bathroom Lighting Upgrade,850,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,Bathroom,Bathroom Mirror Installation,200,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,Bathroom,Bathroom Plumbing Rough-In,4500,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,Bathroom,Full Bathroom Remodel,12000,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,Bathroom,Bathroom Tile Installation (Floor & Wall),2800,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,Bathroom,Bathroom Vanity Replacement,2000,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,Bathroom,Bathroom Ventilation Fan Installation,380,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,Bathroom,Bathtub Refinishing,480,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,Bathroom,Bathtub Replacement,3500,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,Bathroom,Bathtub to Shower Conversion,5500,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,HVAC & Energy,Boiler Replacement,8200,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,Structural,Bump-Out Addition,22000,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,Flooring,Carpet Installation,2500,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,Electrical,Ceiling Fan Installation,250,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,HVAC & Energy,Central AC Installation,7500,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,Structural,Chimney Repair and Rebuild,2500,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,Bathroom,Clawfoot Tub Installation,3500,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,Structural,Closet Addition,2500,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,Painting & Walls,Closet Organizer Installation,2000,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,Exterior,Concrete Crack Repair,500,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,Exterior,Concrete Driveway Repair,1800,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,Flooring,Concrete Floor Polishing,3500,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,Exterior,Concrete Resurfacing,2200,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,Exterior,Concrete Sidewalk Repair,700,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,Kitchen,Countertop Replacement,4500,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,Basement,Crawl Space Encapsulation,7000,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,Painting & Walls,Crown Molding Installation,1500,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,Exterior,Composite Deck Building,14000,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,Structural,Deck Repair,2000,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,Flooring,Deck Staining and Sealing,800,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,HVAC & Energy,Whole-House Dehumidifier Installation,2800,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,Outdoor Living,Detached Garage Construction,35000,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,Electrical,Dimmer Switch Installation,175,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,Kitchen,Dishwasher Installation,190,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,Electrical,Video Doorbell Installation,350,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,Exterior,Driveway Replacement,5000,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,HVAC & Energy,Dryer Vent Cleaning,130,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,Painting & Walls,Drywall Installation,2200,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,Painting & Walls,Drywall Repair,450,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,HVAC & Energy,Ductless Mini-Split Installation,4000,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,HVAC & Energy,Ductwork Installation,3800,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,Structural,Earthquake Retrofitting / Seismic Retrofit,5000,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,Electrical,Electrical Panel Upgrade,2000,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,HVAC & Energy,Energy Audit and Weatherization,2800,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,Exterior,Entry Door Replacement,1800,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,Flooring,Epoxy Garage Floor Coating,2500,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,Electrical,EV Charger Installation,1200,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,Exterior,Exterior Lighting Installation,2800,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,Painting & Walls,Exterior House Painting,4500,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,Exterior,Exterior Shutters Installation,2400,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,Exterior,Exterior Trim Repair,550,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,Exterior,Wood Privacy Fence Installation,4500,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,Exterior,Fence Repair,650,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,Outdoor Living,Fire Pit Installation,1200,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,Exterior,Flat Roof Repair,1500,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,Structural,Floor Joist Repair,3500,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,Flooring,Floor Leveling,2800,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,Structural,Foundation Crack Repair,2500,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,Structural,Foundation Repair,5000,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,Bathroom,Frameless Glass Shower Door,1800,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,Exterior,French Door Installation,3500,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,Exterior,French Drain Installation,5500,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,Basement,French Drain Installation (Basement),5000,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,Bathroom,Full Bathroom Remodel (Primary),18000,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,Kitchen,Full Kitchen Remodel,27000,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,HVAC & Energy,Furnace Replacement,4500,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,Structural,Garage Conversion,20000,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,Exterior,Garage Door Opener Installation,350,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,Exterior,Garage Door Replacement,1400,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,Flooring,Garage Floor Repair,600,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,Kitchen,Garbage Disposal Installation,375,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,Plumbing,Gas Line Installation,550,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,Electrical,Generator Transfer Switch Installation,1200,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,HVAC & Energy,Geothermal Heat Pump Installation,22000,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,Exterior,Gutter Cleaning,175,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,Exterior,Gutter Guard Installation,1800,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,Exterior,Gutter Installation and Replacement,2000,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,Bathroom,Half Bath Addition,8500,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,Flooring,Hardwood Floor Installation,6500,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,Flooring,Hardwood Floor Refinishing,1800,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,Flooring,Hardwood Floor Repair,500,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,HVAC & Energy,Heat Pump Installation,8000,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,Bathroom,Heated Bathroom Floor,1600,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,Flooring,Heated Floor Installation,3500,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,Smart Home & Tech,Home Automation Hub Setup,1800,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,Smart Home & Tech,Home Network / Structured Wiring,2800,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,Painting & Walls,Home Office Renovation,5500,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,Smart Home & Tech,Home Security System Installation,1200,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,Electrical,Home Security System Wiring,3500,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,Outdoor Living,Hot Tub / Spa Installation,8500,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,Plumbing,Hot Water Recirculation Pump Installation,750,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,HVAC & Energy,Whole-House Humidifier Installation,1100,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,Painting & Walls,Interior Painting,7500,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,Kitchen,Kitchen Backsplash Installation,1500,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,Painting & Walls,Kitchen Cabinet Painting,3800,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,Kitchen,Kitchen Cabinet Refacing,7500,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,Kitchen,Kitchen Cabinet Replacement,15000,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,Kitchen,Kitchen Demolition,2200,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,Kitchen,Kitchen Electrical Upgrade,5500,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,Plumbing,Kitchen Faucet Replacement,425,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,Kitchen,Kitchen Island Installation,5500,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,Kitchen,Kitchen Lighting Upgrade,3200,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,Kitchen,Kitchen Plumbing Rough-In,4500,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,Kitchen,Small Kitchen Remodel,25000,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,Kitchen,Kitchen Sink Replacement,700,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,Flooring,Laminate Flooring Installation,3500,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,Outdoor Living,Professional Landscaping / Landscape Design,12000,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,Outdoor Living,Landscape Lighting Design & Installation,3800,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,Electrical,Landscape Lighting,3200,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,Exterior,Landscaping Design and Installation,6500,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,Plumbing,Laundry Room Renovation,5000,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,Structural,Load-Bearing Wall Removal,3500,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,Exterior,Mailbox Installation,350,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,Plumbing,Main Water Shut-Off Valve Replacement,375,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,Structural,Mold Remediation,2500,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,Smart Home & Tech,Motorized Window Shades Installation,2800,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,Painting & Walls,Mudroom Renovation,4500,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,Kitchen,Open Concept Kitchen Conversion (Wall Removal),7500,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,Plumbing,Outdoor Faucet / Spigot Installation,300,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,Outdoor Living,Outdoor Fireplace Construction,7500,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,Outdoor Living,Outdoor Kitchen Installation,13000,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,Outdoor Living,Outdoor Kitchen Building,15000,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,Outdoor Living,Outdoor Shower Installation,3500,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,Electrical,Outlet & Switch Installation,220,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,Kitchen,Pantry Buildout / Walk-In Pantry,4500,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,Exterior,Paver Patio Installation,4500,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,Outdoor Living,Pergola / Gazebo Installation,5500,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,Plumbing,Pipe Insulation,500,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,Outdoor Living,Playset / Playscape Installation,3500,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,Outdoor Living,Pond & Water Feature Installation,5500,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,Outdoor Living,Pool Heater Installation,3500,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,Painting & Walls,Popcorn Ceiling Removal,1800,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,Kitchen,Pot Filler Installation,1200,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,Exterior,Pressure Washing,400,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,Bathroom,Primary Bathroom Remodel,25000,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,HVAC & Energy,Hydronic Radiant Floor Heating,14500,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,Outdoor Living,Raised Garden Bed Installation,1200,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,Kitchen,Range Hood Installation,900,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,Electrical,Recessed Lighting Installation,200,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,Exterior,Retaining Wall Construction,5500,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,Exterior,Retaining Wall Construction (Tiered),5500,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,Exterior,Roof Flashing Repair,400,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,Exterior,Roof Repair,950,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,Exterior,Roof Replacement (Asphalt Shingles),9500,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,Structural,Room Addition,55000,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,Outdoor Living,Screen Porch / Three-Season Room Addition,18000,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,Outdoor Living,Screened Porch Addition,22000,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,Structural,Second Story Addition,175000,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,Plumbing,Sewer Line Repair / Replacement,4500,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,Outdoor Living,Shade Sail / Awning Installation,2800,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,Outdoor Living,Shed Building / Installation,3500,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,Outdoor Living,Shed Installation,3500,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,Bathroom,Shower Door Replacement,1200,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,Bathroom,Shower Replacement/Remodel,5500,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,Plumbing,Shower Valve Replacement,550,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,Exterior,Vinyl Siding Replacement,12000,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,Painting & Walls,Skim Coat Walls,1400,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,Exterior,Skylight Installation,2200,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,Exterior,Sliding Glass Door Installation,2500,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,Smart Home & Tech,Smart Lock Installation,350,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,HVAC & Energy,Smart Thermostat Installation,280,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,Electrical,Smoke & CO Detector Installation,1400,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,HVAC & Energy,Solar Panel Installation,20000,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,HVAC & Energy,Spray Foam Insulation,3500,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,Exterior,Sprinkler System Installation,3500,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,Flooring,Staircase Carpet Runner,1400,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,Structural,Staircase Remodel,4500,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,Exterior,Stamped Concrete Patio and Driveway,3800,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,Exterior,Storm Door Installation,450,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,Smart Home & Tech,Structured Wiring Installation,2800,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,Exterior,Stucco Repair,900,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,Flooring,Subfloor Repair & Replacement,2500,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,Flooring,Subfloor Repair,550,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,Plumbing,Sump Pump Installation,1200,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,Plumbing,Sump Pump Installation (Battery Backup),1200,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,Structural,Support Beam / Header Replacement,6500,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,Electrical,Whole-House Surge Protector Installation,350,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,Outdoor Living,In-Ground Swimming Pool Installation,45000,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,HVAC & Energy,Tankless Water Heater Installation,2500,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,Structural,Termite Damage Repair,3500,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,Electrical,Three-Way Switch Installation,300,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,Flooring,Tile Floor Installation,2200,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,Flooring,Tile Flooring Installation,2200,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,Flooring,Tile Grout Repair,600,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,Bathroom,Tile Shower Pan Repair,850,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,Plumbing,Toilet Installation,450,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,Bathroom,Toilet Replacement,500,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,Outdoor Living,Tree Removal,750,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,Electrical,Under-Cabinet Kitchen Lighting Installation,900,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,Flooring,Vinyl Plank Flooring (LVP) Installation,5500,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,Painting & Walls,Wainscoting and Board and Batten Installation,2500,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,Bathroom,Walk-in Shower Installation,7500,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,HVAC & Energy,Wall Insulation (Blown-In),2500,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,Painting & Walls,Wallpaper Installation,1800,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,Painting & Walls,Wallpaper Removal,1200,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,Structural,Water Damage Restoration,3300,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,Plumbing,Whole-House Water Filtration System,2000,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,HVAC & Energy,Water Heater Replacement,1200,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,Plumbing,Water Main Replacement,3500,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,Plumbing,Water Softener Installation,1500,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,Smart Home & Tech,Whole-House Audio System,4500,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,HVAC & Energy,Whole-House Fan Installation,1500,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,HVAC & Energy,Whole-House Generator Installation,12000,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,Plumbing,Whole-House Repiping,8500,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,Electrical,Whole-House Rewiring,8000,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,Painting & Walls,Window Blind Installation,800,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,Exterior,Window Caulking & Weatherstripping,250,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,Exterior,Window Replacement,750,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,Structural,Wood Rot Repair,1200,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,Kitchen,Countertop Replacement (Stone/Quartz),4500,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,Bathroom,Shower Replacement,5500,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,Outdoor Living,Swimming Pool Installation,45000,national,benchmark_prior,False
+Cost To Renovate,https://www.costtorenovate.com/cost-by-zip/,Smart Home & Tech,Smart Home Wiring,3000,national,benchmark_prior,False

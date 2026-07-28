@@ -1,8 +1,10 @@
 # Job-Scope Fields (Optional, Additive)
 
 _Status: additive schema fields. **Optional for all existing data** — historical
-rows validate unchanged. None of these fields feed the canonical resolver, the
-demo, or any production estimate today._
+rows validate unchanged. They remain unused by the frozen positive-billing
+pilot. The predefined scope-catalog planner now uses an explicit catalog scope,
+quantity, and unit; the remaining fields are collected for catalog refinement
+and operational feedback._
 
 ## Why job-scope fields matter
 
@@ -60,7 +62,7 @@ appended after the original canonical columns).
 ## What these fields are NOT
 
 - Not required. Do not block ingestion on them.
-- Not resolver inputs. `tests/test_job_scope_fields.py` asserts that adding
+- Not frozen-pilot resolver inputs. `tests/test_job_scope_fields.py` asserts that adding
   them (along with `candidate_pricing_zone` and `vendor_base_zip`) leaves
   canonical resolver estimates byte-identical.
 - Not retroactively inferable. Amount-derived "scope buckets" leak the target

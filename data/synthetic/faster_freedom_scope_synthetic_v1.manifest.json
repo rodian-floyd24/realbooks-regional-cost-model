@@ -1,0 +1,34 @@
+{
+  "artifact_version": "scope-aligned-synthetic.v1",
+  "artifacts": {
+    "geography_profiles": {
+      "path": "data/reference/scope_geography_profiles.csv",
+      "sha256": "4bb4f5d65ff884488be36d3bd1b157366e0cb00896ee72be301bdb4a84e32211"
+    },
+    "synthetic_aggregates": {
+      "path": "data/synthetic/faster_freedom_scope_synthetic_v1_aggregates.csv",
+      "sha256": "0d710e446ed140eb99c85d2d6090f6a7dfe6d4ed5353ccbc333ee9341d6154be"
+    },
+    "synthetic_rows": {
+      "path": "data/synthetic/faster_freedom_scope_synthetic_v1.csv.gz",
+      "sha256": "07bf1404e27de8229d2df421bfc921dc062de3b8cd5baf8aff6b7722bc5e4e13"
+    }
+  },
+  "catalog_version": "faster-freedom-scope-catalog.v2",
+  "eligible_for_dynamic_weight": false,
+  "geography_profile_count": 55,
+  "geography_profile_version": "scope-static-geography-prior.v1",
+  "inputs": {
+    "scope_catalog": "data/reference/faster_freedom_scope_catalog.csv",
+    "state_priors": "data/reference/cost_to_renovate_state_multiplier_priors.csv",
+    "wage_index": "data/reference/oews_fl_metro_wage_index.csv"
+  },
+  "model_role": "synthetic_scope_scenario_prior",
+  "realbooks_aggregate_version": "scope-realbooks-proxy-aggregate.v1",
+  "realbooks_rows_used_to_generate_synthetic": 0,
+  "rows_per_scope_profile": 6,
+  "scope_count": 56,
+  "seed": 20260728,
+  "synthetic_aggregate_row_count": 3080,
+  "synthetic_row_count": 18480
+}

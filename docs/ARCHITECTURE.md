@@ -5,13 +5,17 @@
 >
 > Current estimator classification:
 > [architecture/estimator_surface.md](architecture/estimator_surface.md).
+>
+> Focused scope-catalog and technology-stack diagram:
+> [architecture/scope_catalog_feedback_architecture.md](architecture/scope_catalog_feedback_architecture.md).
 
 ## Conceptual separation
 
 | Concern | Where | Contract |
 |---|---|---|
-| Serving | `src/realbooks_cost_model/serving/` | Validates requests, routes grain, applies decision guidance, and captures immutable predictions |
-| Current cost prediction | `pricing/positive_billing_estimator.py` + `pricing/serving_policy.py` | Category/subcategory partial pooling with paired conformal intervals and evidence-tier abstention |
+| Default scope planning | `pricing/scope_catalog.py` + `pricing/scope_evidence.py` | Predefined scope, static broad-market prior, descriptive scope aggregates, exact-market credibility weights, anomaly review, immutable capture |
+| Frozen billing serving | `src/realbooks_cost_model/serving/` | Validates requests, routes grain, applies decision guidance, and captures immutable predictions |
+| Frozen billing prediction | `pricing/positive_billing_estimator.py` + `pricing/serving_policy.py` | Category/subcategory partial pooling with paired conformal intervals and evidence-tier abstention |
 | Location normalize + enrich | `src/realbooks_cost_model/geo/` (`schemas.py`, `enrichment.py`, `zipcodes.py`, crosswalks) | Resolves identity/context for a location; never asserts costs |
 | Optional provider adapters | `src/realbooks_cost_model/geo/providers/` | Real live API clients, optional at runtime, normalize at the boundary |
 | Validation/evaluation | `src/realbooks_cost_model/evaluation/` | Baseline-first out-of-sample testing; promotion bar lives here |
@@ -25,6 +29,13 @@ grouped-median prototype under `modeling/`, seed priors, taxonomy, feature,
 and analysis modules. They are not the current Streamlit serving estimator.
 
 ## Current estimator vs. geography
+
+The default scope-catalog surface uses a separate ADR 0017 geography policy:
+state benchmark profiles and five Florida metro labor profiles initialize the
+static side of a scope allowance. ZIPs within a broad profile are invariant.
+Only direct finalized outcomes for the same scope and broad market can
+gradually replace that static weight. Historical proxy aggregates and
+synthetic scenarios have weight zero.
 
 `serving.estimate_service.serve_estimate` is the current stable callable.
 Individual-expense requests use the frozen positive-billing artifact. Only

@@ -1,6 +1,6 @@
 # System Architecture
 
-Date: 2026-07-23
+Date: 2026-07-28
 
 This diagram separates the frozen serving path, the private operational
 feedback lane, and research-only challenger infrastructure. There is no
@@ -8,6 +8,9 @@ automatic reinforcement learning or automatic retraining loop.
 
 Rendered versions: [`system_architecture.svg`](system_architecture.svg) and
 [`system_architecture.png`](system_architecture.png).
+
+For the smaller July 27 scope-catalog decision flow and technology stack, see
+[`scope_catalog_feedback_architecture.md`](scope_catalog_feedback_architecture.md).
 
 ## Diagram
 
@@ -73,14 +76,22 @@ flowchart TB
 
 ## Serving boundary
 
-The Streamlit app routes through
-`serving.estimate_service.serve_and_capture`. Individual-expense requests use
-the frozen positive-billing artifact. Project/task and recurring-service
-choices are descriptive episode summaries with manual review.
+The Streamlit app now has two explicit modes. The default scope-catalog mode
+routes through `pricing.scope_catalog.estimate_scope_cost`, then projects the
+result into the same immutable private request store. The observed-billing
+comparison mode routes through `serving.estimate_service.serve_and_capture`
+and retains the frozen positive-billing artifact.
 
-Only category and subcategory affect the current point estimate. Optional
-scope fields and geography are retained for interpretation and future
-evaluation. Geography has production weight `0.0`.
+In the catalog mode, the predefined component/action and its declared quantity
+unit affect the allowance. Square footage is used only for explicitly
+per-square-foot scopes. A static state or broad Florida-market benchmark
+initializes the catalog side; ZIPs within that profile receive the same price.
+Only direct same-scope, same-market finalized outcomes can gradually replace
+the static weight. Historical RealBooks proxies and exact-schema synthetic
+scenarios remain display-only.
+
+In the frozen pilot, only category and subcategory affect the point estimate;
+geography retains production weight `0.0`.
 
 ## Feedback is data collection, not automatic training
 
@@ -109,6 +120,10 @@ service artifact, and receive an explicit human promotion decision.
 | `data/raw/` | Authorized private source workbooks | Ignored; never commit |
 | `data/processed/` | Generated cleaned/modeling inputs | Ignored unless explicitly governed |
 | `data/reference/` | Stable nonprivate crosswalks and fixtures | Tracked |
+| `data/reference/faster_freedom_scope_catalog.csv` | Curated static scope prior and source lineage | Tracked |
+| `data/reference/scope_geography_profiles.csv` | Static state/metro benchmark profiles | Tracked |
+| `data/synthetic/faster_freedom_scope_synthetic_v1*` | Exact-schema research scenarios and aggregates | Tracked; never observed truth |
+| `outputs/canonical_expenses/faster_freedom_scope_realbooks_aggregates.csv` | Private descriptive old-taxonomy scope proxies | Ignored; regenerate locally |
 | `outputs/canonical_expenses/` | Canonical private transaction outputs | Ignored |
 | `outputs/estimate_requests/` | Live requests, outcomes, and private audit ledger | Ignored |
 | `artifacts/positive_billing_estimator.json` | Frozen pilot artifact | Tracked and drift-checked |

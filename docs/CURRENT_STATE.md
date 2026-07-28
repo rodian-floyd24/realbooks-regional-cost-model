@@ -1,5 +1,46 @@
 # Current State
 
+## 2026-07-28 scope evidence and static-geography implementation
+
+- The Streamlit interface now opens on the Faster Freedom predefined scope
+  catalog. The frozen positive-billing pilot remains available as a separate
+  comparison mode and its artifact is unchanged.
+- The tracked catalog contains 56 reusable scopes across 12 trade/system
+  categories. Each row carries component, operation, controlled work action,
+  labor trade, material class, physical scope, quantity basis, unit, static
+  cost, workbook cells, and source snapshot hash.
+- Whole-property square footage does not adjust fixed job scopes. It is used
+  only for catalog rows whose source price is explicitly per square foot.
+- The static price has role `static_catalog_prior`. It is not an observed
+  RealBooks outcome or a claim of production accuracy.
+- Final paid and invoice outcomes earn the strongest feedback weight. Receipts,
+  other finalized evidence, quotes, and manual adjustments have progressively
+  lower explicit weights. Manual effective support is capped.
+- The observed share is `n_eff/(n_eff+25)`. This is a transparent engineering
+  policy, not learned ML or an automatic replacement of the frozen pilot.
+- Extreme prior ratios and robust peer outliers are excluded pending human
+  review. Invalid quantity/unit pairs and unlinked finalized outcomes remain
+  excluded until corrected; review status cannot substitute for stable
+  linkage. Decisions use the existing audited outcome-update ledger.
+- Catalog v2 maps every scope to a versioned historical RealBooks
+  category/subcategory proxy. Each summary exposes count, total, distribution,
+  property/ZIP support, match level, and shared-scope count. These rows predate
+  `scope_id`, remain descriptive, and have dynamic weight zero.
+- Scope-aligned synthetic v1 contains 18,480 rows across all 56 scopes and 55
+  broad geography profiles. It uses the new scope, action, labor/material,
+  quantity/unit, and geography fields; it has dynamic and prospective weight
+  zero.
+- Static price starts from a broad geography profile: 50 state benchmarks
+  rebased to Florida plus five Florida metro labor profiles. Nearby ZIPs inside
+  one profile remain invariant. The static factor is a benchmark prior, not an
+  observed geographic effect.
+- Only direct, eligible, same-scope and same-market finalized outcomes can
+  replace the static share through `n_eff/(n_eff+25)`. Historical proxies and
+  synthetic scenarios never enter `n_eff`.
+- ADR 0016 defines the scope catalog and feedback gate; ADR 0017 defines the
+  evidence and geography boundary. The focused architecture and technology
+  stack are in `docs/architecture/scope_catalog_feedback_architecture.md`.
+
 ## 2026-07-23 pilot serving policy (supersedes older serving descriptions)
 
 - The interactive and offline path now uses one serialized

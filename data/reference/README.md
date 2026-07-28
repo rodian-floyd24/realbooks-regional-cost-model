@@ -4,6 +4,41 @@ This directory stores small, stable lookup and reference files that are safe to
 track. Generated local priors and private client-derived artifacts remain
 ignored unless explicitly reviewed for source rights and data sensitivity.
 
+## Faster Freedom predefined scope catalog
+
+`faster_freedom_scope_catalog.csv` is the reviewed, curated planning catalog
+from the private Faster Freedom / BRRRS workbook. The workbook stays ignored.
+The reference contains only reusable scope definitions, static typical prices,
+units, and cell/hash lineage.
+
+Every row has role `static_catalog_prior`; none is an observed transaction or
+production-accuracy label. Regenerate and compare it with:
+
+```bash
+python scripts/build_faster_freedom_scope_catalog.py
+python scripts/build_faster_freedom_scope_catalog.py --check
+```
+
+Catalog v2 also records a labor-share engineering prior and a transparent
+mapping to the narrowest historical RealBooks accounting bucket. Those
+mappings support descriptive aggregates only; they are not direct scope
+labels.
+
+## Scope geography profiles
+
+`scope_geography_profiles.csv` contains 50 state benchmark profiles rebased to
+the Florida catalog anchor plus five Florida metro labor profiles. The profiles
+set initial static scope prices. They do not represent learned ZIP effects or
+observed RealBooks geographic accuracy.
+
+Generate profiles, local RealBooks proxy aggregates, and tracked exact-schema
+synthetic scope scenarios with:
+
+```bash
+python scripts/build_scope_evidence_products.py
+python scripts/build_scope_evidence_products.py --check
+```
+
 ## Cost To Renovate ZIP Expansion Guard
 
 The `cost_to_renovate_by_zip.xlsx` workbook contains an `All Data` sheet with a
