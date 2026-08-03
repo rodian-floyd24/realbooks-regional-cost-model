@@ -19,3 +19,14 @@ Final outcomes distinguish price variance on the originally defined work from ap
 - Planning low/high remains source dispersion unless prospective coverage is demonstrated.
 - Passing a sample gate permits the named evaluation; it does not authorize an accuracy claim.
 - No estimate accuracy claim is made by this decision.
+
+## Governance remediation - 2026-08-03
+
+`property-product-contract.v2` supersedes v1 for new operational capture. It
+deduplicates eligible evidence by stable property/project identity, excludes
+demo and nonpositive records from gates, requires accepted-bid ownership,
+rejects comparison version mismatches, and serves construction medians only
+from production-eligible SHA-verified manifests. The changed taxonomy and
+application versions are `construction-taxonomy.v1.1` and
+`realbooks-property-estimator.v1.1`. Existing v1 snapshots remain immutable and
+must not be silently relabeled.

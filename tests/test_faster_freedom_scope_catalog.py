@@ -5,6 +5,7 @@ from datetime import datetime, timezone
 
 import pandas as pd
 import pytest
+from realbooks_cost_model.governance.median_artifact import VerifiedMedianArtifact
 from pydantic import ValidationError
 
 from realbooks_cost_model.pricing.scope_catalog import (
@@ -398,12 +399,16 @@ def test_estimator_uses_florida_construction_median_before_catalog_fallback() ->
         ScopeEstimateRequest(
             scope_id=scope_id,
             construction_subcategory="stucco",
+            construction_confirmed=True,
             job_type="new_installation",
             quantity=1000,
             unit="sqft",
         ),
         catalog,
-        median_price_table=build_median_price_table(observations),
+        median_price_table=VerifiedMedianArtifact(
+            frame=build_median_price_table(observations),
+            artifact_version="test-median-artifact", artifact_sha256="0" * 64,
+        ),
     )
     assert estimate.construction_family == "exterior_wall_finish"
     assert estimate.construction_subcategory == "stucco"
@@ -411,6 +416,21 @@ def test_estimator_uses_florida_construction_median_before_catalog_fallback() ->
     assert estimate.starting_price_summary is not None
     assert estimate.starting_price_summary.median_unit_cost == 10.0
     assert estimate.base_static_total == 10000.0
+
+
+def test_single_scope_path_preserves_unconfirmed_construction_and_missing_job() -> None:
+    catalog = load_scope_catalog()
+    estimate = estimate_scope_cost(
+        ScopeEstimateRequest(
+            scope_id="exterior__vinyl_siding", quantity=1000, unit="sqft"
+        ),
+        catalog,
+        median_price_table=None,
+    )
+    assert estimate.construction_subcategory is None
+    assert estimate.job_type is None
+    assert estimate.construction_confirmed is False
+    assert estimate.construction_suggestion in {"stucco", "vinyl_siding", "concrete_block"}
 
 
 def test_every_scope_has_a_descriptive_realbooks_proxy_and_exact_synthetic_schema() -> None:

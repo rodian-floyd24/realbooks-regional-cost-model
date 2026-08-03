@@ -6,6 +6,12 @@
 
 ## Decision
 
+For starting-price construction, this decision supersedes ADR 0016's catalog-
+only starting allowance and ADR 0017's direct static-geography initialization.
+Their scope catalog, evidence roles, credibility feedback, anomaly review, and
+no-ZIP-learning controls remain in force. ADR 0018 makes the all-source median
+hierarchy the default property-estimator starting-price path.
+
 The 56 Faster Freedom scopes remain the primary catalog. Each estimate also
 records a construction subcategory and controlled job type. Job type means the
 action performed on the construction system: full or partial replacement, new
@@ -52,3 +58,13 @@ hierarchy. Quick mode only proposes a basket; detailed mode exposes the full
 taxonomy. Overrides remain separate from resolved medians, property square
 footage is diagnostic only, and contingency is a deterministic planning policy.
 This clarification does not reopen or alter the accepted taxonomy decision.
+
+## Artifact and missingness clarification - 2026-08-03
+
+A generated median is usable only with a matching SHA-256 manifest, complete
+governed input hashes, generation metadata, and a production-eligible status.
+Missing or unverified artifacts fail to the visibly versioned catalog fallback;
+they are never labeled `construction-price-medians.v1`. Missing job type and
+unconfirmed construction remain null and select broader hierarchy nodes.
+Reviewed, accounting-resolved operational line outcomes are an explicit builder
+input; property-level lump sums cannot be forced into exact median nodes.

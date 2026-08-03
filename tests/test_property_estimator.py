@@ -6,6 +6,7 @@ from datetime import datetime, timezone
 
 import pandas as pd
 import pytest
+from realbooks_cost_model.governance.median_artifact import VerifiedMedianArtifact
 
 from realbooks_cost_model.pricing.construction_taxonomy import build_median_price_table
 from realbooks_cost_model.pricing.property_estimator import (
@@ -32,7 +33,7 @@ from realbooks_cost_model.pricing.scope_catalog import load_scope_catalog
 from realbooks_cost_model.pricing.property_exports import write_property_estimate_pdf
 
 
-def _median_table() -> pd.DataFrame:
+def _median_table() -> VerifiedMedianArtifact:
     rows = []
     examples = {
         "kitchen__full_replacement": ("kitchen__full_replacement__unspecified", "full_replacement", [7000, 8000, 9000]),
@@ -54,7 +55,11 @@ def _median_table() -> pd.DataFrame:
                     "mapping_confidence": 1.0,
                 }
             )
-    return build_median_price_table(pd.DataFrame(rows))
+    return VerifiedMedianArtifact(
+        frame=build_median_price_table(pd.DataFrame(rows)),
+        artifact_version="test-median-artifact",
+        artifact_sha256="0" * 64,
+    )
 
 
 def _example_lines() -> list[ScopeLineInput]:
@@ -168,6 +173,13 @@ def test_hierarchy_unknowns_and_missing_artifact_fallback_are_truthful() -> None
     assert fallback.selected_hierarchy_level == "static_catalog_prior"
     assert fallback.evidence.evidence_role.value == "catalog_only"
 
+    with pytest.raises(ValueError, match="SHA-verified"):
+        calculate_property_estimate(
+            PropertyEstimateInput(scope_lines=[unconfirmed], inspection_completeness="complete"),
+            catalog=catalog,
+            median_price_table=pd.DataFrame({"scope_id": [unconfirmed.scope_id]}),  # type: ignore[arg-type]
+        )
+
 
 def test_geography_suggests_but_zip_never_confirms_or_changes_price() -> None:
     line = _example_lines()[0].model_copy(update={"construction_confirmed": False})
@@ -252,6 +264,7 @@ def test_csv_comparison_underwriting_and_photo_metadata_preserve_roles() -> None
 
     comparison = PropertyComparison(
         property_estimate_id=estimate.property_estimate_id,
+        version_contract={"calculation": estimate.calculation_version},
         scope_amounts=[
             ScopeAmountComparison(
                 line_id=estimate.scope_lines[0].line_id,
@@ -266,6 +279,14 @@ def test_csv_comparison_underwriting_and_photo_metadata_preserve_roles() -> None
     assert comparison.totals()["contractor_bid"] == 9000
     assert comparison.scope_amounts[0].final_paid_amount == 9200
     assert comparison.scope_amounts[0].contractor_bid == 9000
+
+    with pytest.raises(ValueError, match="version mismatch"):
+        PropertyComparison(
+            property_estimate_id=estimate.property_estimate_id,
+            version_contract={"catalog": "v1"},
+            compared_version_contracts=[{"catalog": "v2"}],
+            scope_amounts=comparison.scope_amounts,
+        )
 
     underwriting = calculate_underwriting(
         estimate,

@@ -36,7 +36,8 @@ back to scope/subcategory, scope, and finally the Faster Freedom catalog price.
 Each median exposes row count, P10/P90, source composition, and mapping
 confidence.
 
-The property estimator is frozen as `property-product-contract.v1` for
+The remediated property estimator is frozen as `property-product-contract.v2`
+for
 prospective evaluation. Operational use follows an append-only estimate → bid
 → approved change order → final outcome sequence with stable property/project
 identifiers and explicit version lineage. Ambiguous bid lump sums remain
@@ -130,6 +131,8 @@ The governing decisions for the current pilot are:
 - ADR 0015: bitemporal external features and stable geographic identity.
 - ADR 0016: predefined scope catalog, credibility feedback, and anomaly review.
 - ADR 0017: static broad-geography priors, scope evidence, and dynamic transition.
+- ADR 0018: construction taxonomy and all-source median hierarchy.
+- ADR 0019: frozen property contract and prospective operational learning.
 
 ## Quickstart
 
@@ -165,7 +168,9 @@ python scripts/build_faster_freedom_scope_catalog.py
 python scripts/build_faster_freedom_scope_catalog.py --check
 python scripts/build_scope_evidence_products.py
 python scripts/build_scope_evidence_products.py --check
-PYTHONPATH=src python scripts/build_construction_price_medians.py
+PYTHONPATH=src python scripts/build_construction_price_medians.py \
+  --artifact-version construction-price-medians.v2 \
+  --promotion-record outputs/property_operations/approved_median_promotion.json
 ```
 
 Run the Streamlit demo with an isolated request store so demonstrations do not
@@ -174,6 +179,7 @@ enter the genuine prospective lane:
 ```bash
 REALBOOKS_ESTIMATE_REQUEST_STORE=/tmp/realbooks_demo_requests.csv \
 REALBOOKS_PROPERTY_ESTIMATE_STORE=/tmp/realbooks_property_estimates.sqlite \
+REALBOOKS_OPERATIONAL_LEARNING_STORE=/tmp/realbooks_demo_property_operations.sqlite \
   streamlit run app/demo_streamlit_app.py
 ```
 
@@ -256,7 +262,8 @@ Review gates permit investigation; they never authorize automatic retraining:
 | `artifacts/` | Frozen serialized estimator used by the pilot |
 | `src/realbooks_cost_model/serving/` | Request/response contracts, grain routing, decision guidance, and capture |
 | `src/realbooks_cost_model/pricing/positive_billing_estimator.py` | Current category/subcategory point model and calibrator |
-| `src/realbooks_cost_model/pricing/scope_catalog.py` | Predefined scope catalog, evidence weighting, anomaly gate, and request projection |
+| `src/realbooks_cost_model/pricing/property_estimator.py` | Default multi-scope hierarchy, contingency, persistence, and export contract |
+| `src/realbooks_cost_model/pricing/scope_catalog.py` | Controlled catalog, single-scope compatibility, feedback weighting, and anomaly gate |
 | `src/realbooks_cost_model/pricing/scope_evidence.py` | Broad-market static priors, descriptive RealBooks proxy aggregates, and exact-schema synthetic scenarios |
 | `src/realbooks_cost_model/pricing/serving_policy.py` | Evidence-tier product behavior and global abstention |
 | `src/realbooks_cost_model/data/` | Request store, schemas, validation, provenance, and property/project linkage |
@@ -274,8 +281,10 @@ Review gates permit investigation; they never authorize automatic retraining:
 
 ### Current, descriptive, and legacy surfaces
 
-- **Default planning surface:** `pricing.scope_catalog.estimate_scope_cost`;
-  static catalog prior plus governed operational feedback.
+- **Default planning surface:** `pricing.property_estimator.calculate_property_estimate`;
+  multi-scope hierarchy resolution with immutable property snapshots.
+- **Single-scope compatibility:** `pricing.scope_catalog.estimate_scope_cost`;
+  governed feedback with explicit construction confirmation.
 - **Frozen observed-billing pilot:** `serving.estimate_service.serve_estimate`
   and `serve_and_capture`, backed by `pricing.positive_billing_estimator`.
 - **Descriptive grain routing:** project/task and recurring-service selections

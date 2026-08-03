@@ -1,0 +1,28 @@
+{
+  "schema_version": "construction-median-manifest.v1",
+  "artifact_version": "construction-price-medians.v1",
+  "artifact_path": "outputs/scope_pricing/construction_price_medians.csv",
+  "artifact_sha256": "41dab161fcdf7fe4db239f026a73d53f436934a3750be1f6a8d581c5d70d9425",
+  "generated_at": "2026-07-31T15:25:31Z",
+  "row_count": 204,
+  "production_eligible": false,
+  "status": "frozen_research_only_missing_external_and_operational_inputs",
+  "inputs": [
+    {
+      "role": "historical",
+      "path": "outputs/canonical_expenses/transactions.csv",
+      "required": true,
+      "present": true,
+      "sha256": "fbff105186bba3db75dc14d3d98e5b1aa96c12d57657bc7af1b34ac8a5536be4"
+    },
+    {
+      "role": "synthetic",
+      "path": "data/synthetic/faster_freedom_scope_synthetic_v1.csv.gz",
+      "required": true,
+      "present": true,
+      "sha256": "07bf1404e27de8229d2df421bfc921dc062de3b8cd5baf8aff6b7722bc5e4e13"
+    },
+    {"role": "external", "path": "data/processed/external_scope_observations.csv", "required": true, "present": false, "sha256": null},
+    {"role": "operational", "path": "outputs/property_operations/property_learning.sqlite", "required": true, "present": false, "sha256": null}
+  ]
+}

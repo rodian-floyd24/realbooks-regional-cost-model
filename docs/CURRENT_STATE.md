@@ -1,5 +1,23 @@
 # Current State
 
+## 2026-08-03 property estimator and operational-learning contract
+
+- The default Streamlit surface is the multi-scope property estimator governed
+  by ADRs 0018-0019. Quick mode builds a visible basket; detailed mode exposes
+  all 56 scopes and the construction taxonomy.
+- Scope and explicit quantity drive price. Property square footage is a final
+  diagnostic only. Geography suggests construction but cannot confirm it or
+  silently activate a ZIP multiplier.
+- Construction-aware medians require a content-addressed, input-hashed manifest.
+  The frozen July 31 artifact is research-only because external and operational
+  inputs were absent. The current contract therefore records the explicit
+  catalog fallback instead of mislabeling that artifact as production v1.
+- Prospective gates count only live, positive, independently linked evidence,
+  deduplicated by stable property/project identity. Demo, fixture, synthetic,
+  backfill, zero-dollar, ambiguous, and incomplete records do not count.
+- Comparisons require six-version lineage and reject mismatches. The frozen
+  positive-billing pilot remains unchanged in its separate lane.
+
 ## 2026-07-28 scope evidence and static-geography implementation
 
 - The Streamlit interface now opens on the Faster Freedom predefined scope

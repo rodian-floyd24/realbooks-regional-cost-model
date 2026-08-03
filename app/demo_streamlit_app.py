@@ -89,20 +89,27 @@ from realbooks_cost_model.pricing.property_estimator import (  # noqa: E402
     calculate_underwriting,
     duplicate_scope,
     property_estimate_csv,
+    property_version_contract,
     remove_scope,
     suggest_contingency,
 )
 from realbooks_cost_model.pricing.property_exports import (  # noqa: E402
     write_property_estimate_pdf,
 )
+from realbooks_cost_model.governance.median_artifact import (  # noqa: E402
+    load_verified_median_artifact,
+)
 from realbooks_cost_model.evaluation.property_operations import (  # noqa: E402
     BidMappingStatus,
+    ChangeOrderRecord,
+    CompletionStatus,
     ContractorBidRecord,
     FinalOutcomeRecord,
     NormalizedBidLine,
     OperationalLearningStore,
     ProspectiveEstimateRecord,
     VarianceCause,
+    eligible_gate_counts,
     estimate_maturity,
     operational_gates,
 )
@@ -130,6 +137,9 @@ DATA_CANDIDATES = (
 )
 CONSTRUCTION_MEDIANS_PATH = (
     PROJECT_ROOT / "outputs/scope_pricing/construction_price_medians.csv"
+)
+CONSTRUCTION_MEDIANS_MANIFEST_PATH = (
+    PROJECT_ROOT / "outputs/scope_pricing/construction_price_medians.manifest.json"
 )
 DEFAULT_PROPERTY_STORE_PATH = (
     PROJECT_ROOT / "outputs/property_estimates/property_estimates.sqlite"
@@ -224,12 +234,12 @@ def load_transactions() -> pd.DataFrame | None:
 
 
 def load_construction_medians() -> pd.DataFrame | None:
-    """Load the generated all-source aggregate without requiring private rows."""
+    """Load only a content-verified artifact; otherwise use explicit fallback."""
 
-    if not CONSTRUCTION_MEDIANS_PATH.exists():
-        return None
     try:
-        return pd.read_csv(CONSTRUCTION_MEDIANS_PATH)
+        return load_verified_median_artifact(
+            CONSTRUCTION_MEDIANS_PATH, CONSTRUCTION_MEDIANS_MANIFEST_PATH
+        )
     except (OSError, ValueError):
         return None
 
@@ -1377,6 +1387,13 @@ def property_store_path() -> Path:
     return Path(configured) if configured else DEFAULT_PROPERTY_STORE_PATH
 
 
+def operational_store_path() -> Path:
+    """Keep demos and live operational evidence in explicitly separate stores."""
+
+    configured = os.getenv("REALBOOKS_OPERATIONAL_LEARNING_STORE")
+    return Path(configured) if configured else Path("outputs/property_operations/property_learning.sqlite")
+
+
 def _basket_from_state(st: object) -> list[ScopeLineInput]:
     raw = st.session_state.setdefault("property_scope_basket", [])
     return [ScopeLineInput.model_validate(item) for item in raw]
@@ -1681,7 +1698,7 @@ def _render_property_results(st: object, estimate: PropertyEstimate) -> None:
 def _render_operational_learning(st: object, estimate: PropertyEstimate) -> None:
     """Capture prospective records without changing the estimate snapshot."""
 
-    store = OperationalLearningStore()
+    store = OperationalLearningStore(operational_store_path())
     estimates = store.list("estimate")
     bids = store.list("bid")
     outcomes = store.list("outcome")
@@ -1703,6 +1720,13 @@ def _render_operational_learning(st: object, estimate: PropertyEstimate) -> None
             document = cols[1].text_input("Original bid document reference", key="ops_document")
             bid_amount = cols[2].number_input("Bid line amount", min_value=0.0, key="ops_bid_amount")
             description = st.text_input("Original bid description", key="ops_bid_description")
+            document_text = st.text_area("Original bid document text", key="ops_bid_document_text")
+            inclusions = st.text_input("Inclusions (semicolon separated)", key="ops_bid_inclusions")
+            exclusions = st.text_input("Exclusions (semicolon separated)", key="ops_bid_exclusions")
+            detail_cols = st.columns(3)
+            tax_amount = detail_cols[0].number_input("Tax", min_value=0.0, key="ops_bid_tax")
+            markup_amount = detail_cols[1].number_input("Markup", min_value=0.0, key="ops_bid_markup")
+            permit_amount = detail_cols[2].number_input("Permits", min_value=0.0, key="ops_bid_permits")
             ambiguous = st.checkbox("Ambiguous lump sum (leave unmapped)", value=False, key="ops_bid_ambiguous")
             scope_options = [line.scope_id for line in estimate.scope_lines]
             selected_scope = st.selectbox("Normalized controlled scope", scope_options, disabled=ambiguous, key="ops_bid_scope")
@@ -1713,11 +1737,16 @@ def _render_operational_learning(st: object, estimate: PropertyEstimate) -> None
                         operational_estimate_id=operational_id,
                         contractor_identity_token=contractor,
                         original_document_reference=document,
+                        original_document_text=document_text or None,
                         received_at=datetime.now(timezone.utc),
                         lines=[NormalizedBidLine(
                             original_description=description, amount=bid_amount,
                             normalized_scope_id=None if ambiguous else selected_scope,
                             mapping_confidence=0 if ambiguous else confidence,
+                            inclusions=[item.strip() for item in inclusions.split(";") if item.strip()],
+                            exclusions=[item.strip() for item in exclusions.split(";") if item.strip()],
+                            tax_amount=tax_amount or None, markup_amount=markup_amount or None,
+                            permit_amount=permit_amount or None,
                             mapping_status=BidMappingStatus.ambiguous_lump_sum if ambiguous else BidMappingStatus.mapped,
                         )],
                     )
@@ -1730,23 +1759,45 @@ def _render_operational_learning(st: object, estimate: PropertyEstimate) -> None
             linked_bids = [item for item in bids if item["operational_estimate_id"] == operational_id]
             accepted = st.selectbox("Accepted bid", [""] + [str(item["bid_id"]) for item in linked_bids], key="ops_accepted_bid")
             final_paid = st.number_input("Final paid amount", min_value=0.0, key="ops_final_paid")
+            final_invoice = st.number_input("Final invoice amount", min_value=0.0, key="ops_final_invoice")
             completion = st.selectbox("Completion status", ["completed", "partial", "cancelled"], key="ops_completion")
             cause = st.selectbox("Primary variance cause", [item.value for item in VarianceCause], key="ops_variance_cause")
             reason = st.text_input("Cancellation, partial completion, or variance note", key="ops_outcome_reason")
+            final_quantities_text = st.text_area("Final quantities as line_id=quantity, one per line", key="ops_final_quantities")
+            co_cols = st.columns(3)
+            change_amount = co_cols[0].number_input("Approved change-order amount", min_value=0.0, key="ops_change_amount")
+            change_cause = co_cols[1].selectbox("Change-order cause", [item.value for item in VarianceCause], key="ops_change_cause")
+            change_description = co_cols[2].text_input("Change-order description", key="ops_change_description")
             if st.button("Append final outcome", key="ops_save_outcome"):
-                record = FinalOutcomeRecord(
-                    operational_estimate_id=operational_id, accepted_bid_id=accepted or None,
-                    final_paid_amount=final_paid, completion_status=completion,
-                    cancellation_or_partial_reason=reason or None,
-                    variance_cause=cause,
-                    completed_at=datetime.now(timezone.utc) if completion == "completed" else None,
-                )
-                store.append_outcome(record)
-                st.success(f"Captured final outcome {record.outcome_id}.")
-                st.rerun()
-        completed_properties = len({item["operational_estimate_id"] for item in outcomes if item["completion_status"] == "completed"})
-        comparable_bid_projects = len({item["operational_estimate_id"] for item in bids if any(line["mapping_status"] == "mapped" for line in item["lines"])})
-        st.dataframe(pd.DataFrame([item.model_dump() for item in operational_gates(complete_estimates=len(estimates), comparable_bid_projects=comparable_bid_projects, completed_properties=completed_properties)]), hide_index=True, width="stretch")
+                try:
+                    final_quantities = {}
+                    for raw in final_quantities_text.splitlines():
+                        if raw.strip():
+                            key, value = raw.split("=", 1)
+                            final_quantities[key.strip()] = float(value)
+                    changes = []
+                    if change_amount or change_description:
+                        changes.append(ChangeOrderRecord(amount=change_amount, cause=change_cause, description=change_description))
+                    record = FinalOutcomeRecord(
+                        operational_estimate_id=operational_id, accepted_bid_id=accepted or None,
+                        final_invoice_amount=final_invoice or None, final_paid_amount=final_paid or None,
+                        completion_status=completion, cancellation_or_partial_reason=reason or None,
+                        final_quantities=final_quantities, approved_change_orders=changes,
+                        variance_cause=cause,
+                        completed_at=datetime.now(timezone.utc) if completion == CompletionStatus.completed else None,
+                    )
+                    store.append_outcome(record)
+                except (ValidationError, ValueError) as exc:
+                    st.error(f"Outcome was not captured: {exc}")
+                else:
+                    st.success(f"Captured final outcome {record.outcome_id}.")
+                    st.rerun()
+        counts = eligible_gate_counts(
+            [ProspectiveEstimateRecord.model_validate(item) for item in estimates],
+            [ContractorBidRecord.model_validate(item) for item in bids],
+            [FinalOutcomeRecord.model_validate(item) for item in outcomes],
+        )
+        st.dataframe(pd.DataFrame([item.model_dump() for item in operational_gates(**counts.model_dump())]), hide_index=True, width="stretch")
     comparable_current_bids = sum(item["operational_estimate_id"] == operational_id for item in bids) if operational_id else 0
     completed_current = sum(item["operational_estimate_id"] == operational_id and item["completion_status"] == "completed" for item in outcomes) if operational_id else 0
     with st.expander("Estimate maturity and accuracy feedback"):
@@ -1895,6 +1946,7 @@ def _render_bid_outcome_comparison(st: object, estimate: PropertyEstimate) -> No
             )
         comparison = PropertyComparison(
             property_estimate_id=estimate.property_estimate_id,
+            version_contract=property_version_contract(estimate),
             scope_amounts=comparisons,
         )
         totals = comparison.totals()

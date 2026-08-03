@@ -1,33 +1,31 @@
 # Estimator Surface
 
-Date: 2026-07-28
+Date: 2026-08-03
 
 This document defines the two current RealBooks internal planning paths and
 which layers are descriptive, legacy, or experimental.
 
-## Default scope-catalog path
+## Default multi-scope property path
 
-The Streamlit app opens on the predefined Faster Freedom scope catalog:
+The Streamlit app opens on a property basket composed from the Faster Freedom
+scope catalog:
 
 ```text
-ScopeEstimateRequest
+PropertyEstimateInput
   -> load_scope_catalog
-  -> resolve_scope_geography
-  -> attach RealBooks proxy + synthetic scenario aggregates
-  -> build_scope_feedback_observations
-  -> exact-market anomaly and linkage gate
-  -> estimate_scope_cost
-  -> ScopeCatalogEstimate
-  -> immutable EstimateRequestRecord
+  -> load SHA-verified median artifact (or explicit catalog fallback)
+  -> confirm construction only from user-supplied information
+  -> resolve each line through exact / subcategory / scope / catalog hierarchy
+  -> calculate contingency once and reconcile category/property totals
+  -> PropertyEstimate
+  -> immutable snapshot and optional prospective operational record
 ```
 
-The selected component and work action define the scope. Quantity uses the
-catalog row's declared unit; square footage is accepted only for explicitly
-per-square-foot scopes. The initial price combines a static catalog prior with
-a broad geography benchmark prior. Eligible direct outcomes for the exact
-scope and market gradually replace the static side through
-`n_eff/(n_eff+25)`. Historical RealBooks proxies and synthetic scenarios are
-display-only and receive zero weight.
+Historical, external, synthetic, operational, and catalog rows may contribute
+to a starting median while retaining their source roles. Operational rows must
+be reviewed, accounting-resolved, unit-comparable line outcomes. The separate
+`estimate_scope_cost` function remains a single-scope compatibility surface and
+shares the explicit construction-confirmation and missingness invariant.
 
 This path is an internal planning allowance, not a calibrated predictive model
 or a customer quote.

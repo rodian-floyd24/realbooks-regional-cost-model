@@ -20,12 +20,26 @@ from realbooks_cost_model.pricing.construction_taxonomy import (
     job_type_for,
 )
 from realbooks_cost_model.pricing.scope_catalog import load_scope_catalog
+from realbooks_cost_model.evaluation.property_operations import (
+    CompletionStatus,
+    FinalOutcomeRecord,
+    OperationalLearningStore,
+    ProspectiveEstimateRecord,
+    RecordOrigin,
+)
+from realbooks_cost_model.governance.median_artifact import (
+    MedianInputRecord,
+    sha256_file,
+    write_median_manifest,
+)
 
 
 DEFAULT_CANONICAL = Path("outputs/canonical_expenses/transactions.csv")
 DEFAULT_SYNTHETIC = Path("data/synthetic/faster_freedom_scope_synthetic_v1.csv.gz")
 DEFAULT_EXTERNAL = Path("data/processed/external_scope_observations.csv")
 DEFAULT_OUTPUT = Path("outputs/scope_pricing/construction_price_medians.csv")
+DEFAULT_MANIFEST = Path("outputs/scope_pricing/construction_price_medians.manifest.json")
+DEFAULT_OPERATIONAL_STORE = Path("outputs/property_operations/property_learning.sqlite")
 OBSERVATION_COLUMNS = [
     "scope_id", "construction_subcategory", "job_type",
     "normalized_unit_cost", "source_role", "mapping_confidence",
@@ -132,18 +146,92 @@ def _standardized_external_observations(path: Path) -> pd.DataFrame:
     return result
 
 
+def _operational_outcome_observations(path: Path) -> pd.DataFrame:
+    if not path.exists():
+        return pd.DataFrame(columns=OBSERVATION_COLUMNS)
+    store = OperationalLearningStore(path)
+    estimates = {
+        item.operational_estimate_id: item
+        for item in (ProspectiveEstimateRecord.model_validate(raw) for raw in store.list("estimate"))
+        if item.record_origin == RecordOrigin.prospective_live and item.eligible_for_prospective_gates
+    }
+    rows: list[dict[str, object]] = []
+    for raw in store.list("outcome"):
+        outcome = FinalOutcomeRecord.model_validate(raw)
+        estimate = estimates.get(outcome.operational_estimate_id)
+        if estimate is None or outcome.completion_status != CompletionStatus.completed:
+            continue
+        by_line = {line.line_id: line for line in estimate.scope_lines}
+        for final in outcome.scope_outcomes:
+            line = by_line.get(final.scope_line_id)
+            if line is None or not final.accounting_ambiguity_resolved or not final.reviewed_for_median:
+                continue
+            if final.unit != line.unit:
+                continue
+            rows.append({
+                "scope_id": line.scope_id,
+                "construction_subcategory": line.construction_subcategory,
+                "job_type": line.job_type,
+                "normalized_unit_cost": final.final_amount / final.final_quantity,
+                "source_role": "finalized_operational_outcome",
+                "mapping_confidence": final.mapping_confidence,
+                "maximum_specificity": (
+                    "exact_scope_subcategory_job"
+                    if line.construction_subcategory and line.job_type
+                    else "scope_subcategory" if line.construction_subcategory else "scope"
+                ),
+            })
+    return pd.DataFrame(rows, columns=OBSERVATION_COLUMNS)
+
+
+def _require_sources(paths: dict[str, Path], allowed_missing: set[str]) -> list[MedianInputRecord]:
+    records = []
+    for role, path in paths.items():
+        present = path.exists()
+        required = role not in allowed_missing
+        if required and not present:
+            raise FileNotFoundError(f"required median input is missing: {role}={path}")
+        records.append(MedianInputRecord(
+            role=role, path=str(path), required=required, present=present,
+            sha256=sha256_file(path) if present else None,
+        ))
+    return records
+
+
+def _validate_promotion_record(path: Path, artifact_version: str) -> dict[str, object]:
+    if not path.exists():
+        raise FileNotFoundError("a recorded evidence-promotion decision is required")
+    payload = json.loads(path.read_text())
+    required = {"promotion_id", "approved_by", "approved_at", "to_artifact_version"}
+    missing = required.difference(payload)
+    if missing:
+        raise ValueError(f"promotion record missing fields: {sorted(missing)}")
+    if payload["to_artifact_version"] != artifact_version:
+        raise ValueError("promotion record does not authorize this artifact version")
+    if artifact_version == "construction-price-medians.v1":
+        raise ValueError("the frozen research-only v1 version cannot be overwritten")
+    return payload
+
+
 def build_all_source_medians(
     canonical: Path = DEFAULT_CANONICAL,
     synthetic: Path = DEFAULT_SYNTHETIC,
     external: Path = DEFAULT_EXTERNAL,
+    operational_store: Path = DEFAULT_OPERATIONAL_STORE,
+    allowed_missing: set[str] | None = None,
 ) -> pd.DataFrame:
     """Map usable sources and calculate exact and fallback medians."""
 
+    _require_sources(
+        {"historical": canonical, "synthetic": synthetic, "external": external, "operational": operational_store},
+        allowed_missing or set(),
+    )
     sources = [
             _catalog_observations(),
             _historical_observations(canonical),
             _standardized_external_observations(external),
             _synthetic_observations(synthetic),
+            _operational_outcome_observations(operational_store),
     ]
     observations = pd.concat(
         [source for source in sources if not source.empty], ignore_index=True
@@ -161,11 +249,25 @@ def main() -> int:
     parser.add_argument("--synthetic", type=Path, default=DEFAULT_SYNTHETIC)
     parser.add_argument("--external", type=Path, default=DEFAULT_EXTERNAL)
     parser.add_argument("--output", type=Path, default=DEFAULT_OUTPUT)
+    parser.add_argument("--manifest", type=Path, default=DEFAULT_MANIFEST)
+    parser.add_argument("--artifact-version", required=True)
+    parser.add_argument("--promotion-record", type=Path, required=True)
+    parser.add_argument("--operational-store", type=Path, default=DEFAULT_OPERATIONAL_STORE)
+    parser.add_argument("--allow-missing", action="append", choices=["historical", "synthetic", "external", "operational"], default=[])
     args = parser.parse_args()
-    result = build_all_source_medians(args.canonical, args.synthetic, args.external)
+    promotion = _validate_promotion_record(args.promotion_record, args.artifact_version)
+    input_paths = {"historical": args.canonical, "synthetic": args.synthetic, "external": args.external, "operational": args.operational_store}
+    input_records = _require_sources(input_paths, set(args.allow_missing))
+    result = build_all_source_medians(args.canonical, args.synthetic, args.external, args.operational_store, set(args.allow_missing))
     args.output.parent.mkdir(parents=True, exist_ok=True)
     result.to_csv(args.output, index=False)
-    print(f"Wrote {args.output} ({len(result)} median levels)")
+    manifest = write_median_manifest(
+        artifact=args.output, manifest_path=args.manifest,
+        artifact_version=args.artifact_version, inputs=input_records,
+        row_count=len(result), promotion_id=str(promotion["promotion_id"]),
+        promotion_record_sha256=sha256_file(args.promotion_record),
+    )
+    print(f"Wrote {args.output} ({len(result)} median levels; sha256={manifest.artifact_sha256})")
     return 0
 
 

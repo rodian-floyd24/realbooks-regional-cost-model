@@ -1,10 +1,10 @@
 {
-  "application_version": "realbooks-property-estimator.v1",
+  "application_version": "realbooks-property-estimator.v1.1",
   "calculation_policy_version": "scope-basket-calculation.v1",
   "catalog_version": "faster-freedom-scope-catalog.v2",
   "contingency_policy_version": "transparent-contingency.v1",
-  "contract_version": "property-product-contract.v1",
-  "median_artifact_version": "construction-price-medians.v1",
+  "contract_version": "property-product-contract.v2",
+  "median_artifact_version": "catalog-fallback.no-median-artifact",
   "status": "accepted_baseline",
-  "taxonomy_version": "construction-taxonomy.v1"
+  "taxonomy_version": "construction-taxonomy.v1.1"
 }

@@ -36,6 +36,7 @@ from realbooks_cost_model.pricing.construction_taxonomy import (
     job_type_for,
     select_median_price,
 )
+from realbooks_cost_model.governance.median_artifact import VerifiedMedianArtifact
 
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[3]
@@ -330,6 +331,7 @@ class ScopeEstimateRequest(BaseModel):
 
     scope_id: str
     construction_subcategory: str | None = None
+    construction_confirmed: bool = False
     job_type: str | None = None
     quantity: float = Field(gt=0, allow_inf_nan=False)
     unit: str
@@ -400,8 +402,10 @@ class ScopeCatalogEstimate(BaseModel):
     interval_policy_version: str = SCOPE_INTERVAL_POLICY_VERSION
     scope_id: str
     construction_family: str
-    construction_subcategory: str
-    job_type: str
+    construction_subcategory: str | None
+    construction_suggestion: str | None = None
+    construction_confirmed: bool = False
+    job_type: str | None
     starting_price_summary: MedianPriceSummary | None = None
     category: str
     scope_name: str
@@ -763,9 +767,12 @@ def estimate_scope_cost(
     credibility_k: float = DEFAULT_CREDIBILITY_K,
     realbooks_aggregates: pd.DataFrame | None = None,
     synthetic_aggregates: pd.DataFrame | None = None,
-    median_price_table: pd.DataFrame | None = None,
+    median_price_table: VerifiedMedianArtifact | None = None,
 ) -> ScopeCatalogEstimate:
     """Blend a construction-aware starting median with direct outcomes."""
+
+    if median_price_table is not None and not isinstance(median_price_table, VerifiedMedianArtifact):
+        raise ValueError("median pricing requires a SHA-verified artifact wrapper")
 
     entry = catalog.get(request.scope_id)
     if request.unit != entry.unit:
@@ -786,18 +793,18 @@ def estimate_scope_cost(
         catalog_subcategory=catalog_subcategory,
     )
     construction_subcategory = (
-        request.construction_subcategory or construction_rule.default_subcategory
+        request.construction_subcategory if request.construction_confirmed else None
     )
-    if construction_subcategory not in construction_rule.applicable_subcategories:
+    if request.construction_confirmed and construction_subcategory is None:
+        raise ValueError("construction_confirmed requires a construction subcategory")
+    if construction_subcategory is not None and construction_subcategory not in construction_rule.applicable_subcategories:
         raise ValueError(
             f"construction subcategory {construction_subcategory!r} is not "
             f"applicable to {construction_family} in {request.geography.state}"
         )
-    resolved_job_type = request.job_type or job_type_for(
-        entry.operation, entry.work_action
-    ).value
+    resolved_job_type = request.job_type
     starting_price_summary = select_median_price(
-        median_price_table,
+        median_price_table.frame if median_price_table is not None else None,
         scope_id=entry.scope_id,
         construction_subcategory=construction_subcategory,
         job_type=resolved_job_type,
@@ -973,6 +980,8 @@ def estimate_scope_cost(
         scope_id=entry.scope_id,
         construction_family=construction_family,
         construction_subcategory=construction_subcategory,
+        construction_suggestion=construction_rule.default_subcategory,
+        construction_confirmed=request.construction_confirmed,
         job_type=resolved_job_type,
         starting_price_summary=starting_price_summary,
         category=entry.category,

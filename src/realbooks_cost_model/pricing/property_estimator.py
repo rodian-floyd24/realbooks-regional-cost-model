@@ -32,14 +32,16 @@ from realbooks_cost_model.pricing.construction_taxonomy import (
     select_median_price,
 )
 from realbooks_cost_model.pricing.scope_catalog import ScopeCatalog
+from realbooks_cost_model.governance.median_artifact import VerifiedMedianArtifact
 
 
 PROPERTY_ESTIMATE_SCHEMA_VERSION = "property-estimate.v1"
 PROPERTY_CALCULATION_VERSION = "scope-basket-calculation.v1"
 CONTINGENCY_POLICY_VERSION = "transparent-contingency.v1"
-MEDIAN_ARTIFACT_VERSION = "construction-price-medians.v1"
-PROPERTY_APPLICATION_VERSION = "realbooks-property-estimator.v1"
-PROPERTY_PRODUCT_CONTRACT_VERSION = "property-product-contract.v1"
+CATALOG_FALLBACK_MEDIAN_VERSION = "catalog-fallback.no-median-artifact"
+MEDIAN_ARTIFACT_VERSION = CATALOG_FALLBACK_MEDIAN_VERSION
+PROPERTY_APPLICATION_VERSION = "realbooks-property-estimator.v1.1"
+PROPERTY_PRODUCT_CONTRACT_VERSION = "property-product-contract.v2"
 PERSISTENCE_SCHEMA_VERSION = 1
 DEFAULT_PROPERTY_STORE = Path("outputs/property_estimates/property_estimates.sqlite")
 
@@ -331,7 +333,7 @@ def resolve_scope_line(
     line: ScopeLineInput,
     *,
     catalog: ScopeCatalog,
-    median_price_table: pd.DataFrame | None,
+    median_price_table: VerifiedMedianArtifact | None,
     project_contingency_rate: float,
     state: str,
 ) -> ScopeEstimateLine:
@@ -355,8 +357,9 @@ def resolve_scope_line(
             raise ValueError(
                 f"construction {selected_construction!r} is not applicable to {family} in {state}"
             )
+    median_frame = median_price_table.frame if median_price_table is not None else None
     summary = _select_starting_summary(
-        median_price_table,
+        median_frame,
         scope_id=line.scope_id,
         construction_subcategory=selected_construction,
         construction_confirmed=line.construction_confirmed,
@@ -440,6 +443,11 @@ def resolve_scope_line(
             evidence_role=_evidence_role(composition),
             retrieval_as_of=datetime.now(timezone.utc).date().isoformat(),
             catalog_version=catalog.version,
+            median_artifact_version=(
+                CATALOG_FALLBACK_MEDIAN_VERSION
+                if median_price_table is None
+                else median_price_table.artifact_version
+            ),
         ),
         manual_override=override,
         manual_override_amount=line.manual_override_amount,
@@ -453,10 +461,13 @@ def calculate_property_estimate(
     request: PropertyEstimateInput,
     *,
     catalog: ScopeCatalog,
-    median_price_table: pd.DataFrame | None = None,
+    median_price_table: VerifiedMedianArtifact | None = None,
     now: datetime | None = None,
 ) -> PropertyEstimate:
     """Calculate one property basket; all authoritative totals live here."""
+
+    if median_price_table is not None and not isinstance(median_price_table, VerifiedMedianArtifact):
+        raise ValueError("median pricing requires a SHA-verified artifact wrapper")
 
     timestamp = now or datetime.now(timezone.utc)
     suggested, reason = suggest_contingency(
@@ -517,6 +528,11 @@ def calculate_property_estimate(
             f"Aggregated planning range is incomplete; {len(missing)} row(s) lack low/high evidence.",
         )
     estimate_id = request.property_estimate_id or f"pe_{uuid.uuid4().hex[:20]}"
+    median_version = (
+        CATALOG_FALLBACK_MEDIAN_VERSION
+        if median_price_table is None
+        else median_price_table.artifact_version
+    )
     return PropertyEstimate(
         property_estimate_id=estimate_id,
         name=request.name,
@@ -541,6 +557,7 @@ def calculate_property_estimate(
         created_at=timestamp,
         updated_at=timestamp,
         catalog_version=catalog.version,
+        median_artifact_version=median_version,
         total_before_contingency=before,
         contingency_dollars=contingency,
         final_planning_allowance=final,
@@ -869,8 +886,29 @@ class ScopeAmountComparison(BaseModel):
 
 class PropertyComparison(BaseModel):
     property_estimate_id: str
+    version_contract: dict[str, str]
+    compared_version_contracts: list[dict[str, str]] = Field(default_factory=list)
     scope_amounts: list[ScopeAmountComparison]
 
+    @model_validator(mode="after")
+    def reject_unlike_versions(self) -> "PropertyComparison":
+        mismatches = self.version_mismatches()
+        if mismatches:
+            raise ValueError(f"comparison version mismatch: {mismatches}")
+        return self
+
+    def version_mismatches(self) -> list[dict[str, tuple[str | None, str | None]]]:
+        result = []
+        for other in self.compared_version_contracts:
+            names = set(self.version_contract) | set(other)
+            difference = {
+                name: (self.version_contract.get(name), other.get(name))
+                for name in names
+                if self.version_contract.get(name) != other.get(name)
+            }
+            if difference:
+                result.append(difference)
+        return result
     def totals(self) -> dict[str, float]:
         names = (
             "catalog_or_median_allowance", "manual_underwriting_override",
@@ -896,6 +934,17 @@ class PropertyComparison(BaseModel):
             for name in names:
                 bucket[name] += float(getattr(row, name) or 0)
         return result
+
+
+def property_version_contract(estimate: PropertyEstimate) -> dict[str, str]:
+    return {
+        "calculation_policy_version": estimate.calculation_version,
+        "taxonomy_version": estimate.taxonomy_version,
+        "catalog_version": estimate.catalog_version,
+        "median_artifact_version": estimate.median_artifact_version,
+        "contingency_policy_version": estimate.contingency_policy.policy_version,
+        "application_version": estimate.application_version,
+    }
 
 
 class UnderwritingInput(BaseModel):

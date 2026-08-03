@@ -16,7 +16,7 @@ import numpy as np
 import pandas as pd
 from pydantic import BaseModel, Field
 
-CONSTRUCTION_TAXONOMY_VERSION = "construction-taxonomy.v1"
+CONSTRUCTION_TAXONOMY_VERSION = "construction-taxonomy.v1.1"
 
 
 class JobType(StrEnum):

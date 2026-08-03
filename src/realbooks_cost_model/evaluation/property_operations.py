@@ -26,7 +26,7 @@ from realbooks_cost_model.governance.property_product_contract import (
 from realbooks_cost_model.pricing.property_estimator import PropertyEstimate
 
 DEFAULT_OPERATIONAL_STORE = Path("outputs/property_operations/property_learning.sqlite")
-OPERATIONAL_SCHEMA_VERSION = 1
+OPERATIONAL_SCHEMA_VERSION = 2
 PERFORMANCE_POLICY_VERSION = "prospective-performance.v1"
 PROMOTION_POLICY_VERSION = "evidence-promotion.v1"
 GATE_POLICY_VERSION = "operational-gates.v1"
@@ -36,6 +36,20 @@ class Missingness(StrEnum):
     unknown = "unknown"
     not_collected = "not_collected"
     not_applicable = "not_applicable"
+
+
+class RecordOrigin(StrEnum):
+    prospective_live = "prospective_live"
+    demo = "demo"
+    fixture = "fixture"
+    synthetic = "synthetic"
+    backfill = "backfill"
+
+
+class CompletionStatus(StrEnum):
+    completed = "completed"
+    partial = "partial"
+    cancelled = "cancelled"
 
 
 class OperationalScopeLine(BaseModel):
@@ -63,7 +77,17 @@ class ProspectiveEstimateRecord(BaseModel):
     versions: ProductContractVersions
     scope_lines: list[OperationalScopeLine]
     original_estimate_snapshot: dict[str, object]
+    record_origin: RecordOrigin = RecordOrigin.prospective_live
+    eligible_for_prospective_gates: bool = True
     recorded_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+
+    @model_validator(mode="after")
+    def govern_origin(self) -> "ProspectiveEstimateRecord":
+        if self.record_origin != RecordOrigin.prospective_live and self.eligible_for_prospective_gates:
+            raise ValueError("demo, fixture, synthetic, and backfill estimates are gate-ineligible")
+        if not self.scope_lines:
+            raise ValueError("a complete prospective estimate requires at least one scope line")
+        return self
 
     @classmethod
     def from_estimate(cls, estimate: PropertyEstimate) -> "ProspectiveEstimateRecord":
@@ -106,6 +130,7 @@ class NormalizedBidLine(BaseModel):
     quantity: float | None = Field(default=None, gt=0)
     unit: str | None = None
     labor_material_inclusion: str = "unknown"
+    inclusions: list[str] = Field(default_factory=list)
     tax_amount: float | None = Field(default=None, ge=0)
     markup_amount: float | None = Field(default=None, ge=0)
     permit_amount: float | None = Field(default=None, ge=0)
@@ -119,6 +144,8 @@ class NormalizedBidLine(BaseModel):
             raise ValueError("ambiguous or unmapped bid lines cannot be forced to a scope")
         if self.mapping_status == BidMappingStatus.mapped and not self.normalized_scope_id:
             raise ValueError("mapped bid lines require a normalized scope")
+        if self.mapping_status == BidMappingStatus.mapped and self.amount <= 0:
+            raise ValueError("comparable mapped bid lines require a positive amount")
         return self
 
 
@@ -128,6 +155,7 @@ class ContractorBidRecord(BaseModel):
     contractor_identity_token: str = Field(min_length=1)
     original_document_reference: str = Field(min_length=1)
     original_document_sha256: str | None = Field(default=None, pattern=r"^[a-f0-9]{64}$")
+    original_document_text: str | None = None
     received_at: datetime
     lines: list[NormalizedBidLine]
     recorded_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
@@ -154,6 +182,16 @@ class ChangeOrderRecord(BaseModel):
     description: str = Field(min_length=1)
 
 
+class FinalScopeOutcome(BaseModel):
+    scope_line_id: str
+    final_amount: float = Field(gt=0)
+    final_quantity: float = Field(gt=0)
+    unit: str = Field(min_length=1)
+    accounting_ambiguity_resolved: bool = False
+    reviewed_for_median: bool = False
+    mapping_confidence: float = Field(default=1.0, ge=0, le=1)
+
+
 class FinalOutcomeRecord(BaseModel):
     outcome_id: str = Field(default_factory=lambda: f"fo_{uuid.uuid4().hex[:20]}")
     operational_estimate_id: str
@@ -161,12 +199,24 @@ class FinalOutcomeRecord(BaseModel):
     approved_change_orders: list[ChangeOrderRecord] = Field(default_factory=list)
     final_invoice_amount: float | None = Field(default=None, ge=0)
     final_paid_amount: float | None = Field(default=None, ge=0)
-    completion_status: str
+    completion_status: CompletionStatus
     cancellation_or_partial_reason: str | None = None
     final_quantities: dict[str, float] = Field(default_factory=dict)
+    scope_outcomes: list[FinalScopeOutcome] = Field(default_factory=list)
     variance_cause: VarianceCause = VarianceCause.unresolved
     completed_at: datetime | None = None
     recorded_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+
+    @model_validator(mode="after")
+    def require_finalized_evidence(self) -> "FinalOutcomeRecord":
+        if self.completion_status == CompletionStatus.completed:
+            if self.final_paid_amount is None or self.final_paid_amount <= 0:
+                raise ValueError("completed outcomes require a positive final paid amount")
+            if self.completed_at is None:
+                raise ValueError("completed outcomes require completed_at")
+        elif not self.cancellation_or_partial_reason:
+            raise ValueError("partial or cancelled outcomes require a reason")
+        return self
 
     @property
     def approved_scope_growth(self) -> float:
@@ -198,14 +248,63 @@ class OperationalLearningStore:
         return ProspectiveEstimateRecord.model_validate(record)
 
     def append_estimate(self, record: ProspectiveEstimateRecord) -> None:
+        if record.eligible_for_prospective_gates:
+            existing = [ProspectiveEstimateRecord.model_validate(item) for item in self.list("estimate")]
+            if any(
+                item.eligible_for_prospective_gates
+                and (
+                    (item.property_id == record.property_id and item.project_id == record.project_id)
+                    or item.property_estimate_id == record.property_estimate_id
+                )
+                for item in existing
+            ):
+                raise ValueError("an eligible prospective record already exists for this property/project")
         self._insert("estimate", record.operational_estimate_id, record.property_id, record.project_id, record.recorded_at, record.model_dump(mode="json"))
 
     def append_bid(self, record: ContractorBidRecord) -> None:
         estimate = self._estimate(record.operational_estimate_id)
+        existing = [ContractorBidRecord.model_validate(item) for item in self.list("bid")]
+        if any(
+            item.operational_estimate_id == record.operational_estimate_id
+            and (
+                record.original_document_sha256 is not None
+                and item.original_document_sha256 == record.original_document_sha256
+                or (
+                    item.contractor_identity_token == record.contractor_identity_token
+                    and item.original_document_reference == record.original_document_reference
+                )
+            )
+            for item in existing
+        ):
+            raise ValueError("this contractor document lineage is already captured")
         self._insert("bid", record.bid_id, estimate.property_id, estimate.project_id, record.recorded_at, record.model_dump(mode="json"))
 
     def append_outcome(self, record: FinalOutcomeRecord) -> None:
         estimate = self._estimate(record.operational_estimate_id)
+        existing_outcomes = [FinalOutcomeRecord.model_validate(item) for item in self.list("outcome")]
+        if any(
+            item.operational_estimate_id == record.operational_estimate_id
+            and (
+                item.outcome_id == record.outcome_id
+                or (
+                    item.completion_status == CompletionStatus.completed
+                    and record.completion_status == CompletionStatus.completed
+                )
+                or bool(
+                    {change.change_order_id for change in item.approved_change_orders}
+                    & {change.change_order_id for change in record.approved_change_orders}
+                )
+            )
+            for item in existing_outcomes
+        ):
+            raise ValueError("duplicate final outcome or change-order lineage")
+        if record.accepted_bid_id is not None:
+            try:
+                bid = ContractorBidRecord.model_validate(self.get("bid", record.accepted_bid_id))
+            except KeyError as exc:
+                raise ValueError("accepted_bid_id does not exist") from exc
+            if bid.operational_estimate_id != record.operational_estimate_id:
+                raise ValueError("accepted bid belongs to a different operational estimate")
         self._insert("outcome", record.outcome_id, estimate.property_id, estimate.project_id, record.recorded_at, record.model_dump(mode="json"))
 
     def _insert(self, kind: str, record_id: str, property_id: str, project_id: str, recorded_at: datetime, payload: dict[str, object]) -> None:
@@ -226,6 +325,7 @@ class OperationalLearningStore:
 
 
 class EvaluationObservation(BaseModel):
+    versions: ProductContractVersions
     property_id: str
     project_id: str
     line_id: str | None = None
@@ -276,6 +376,10 @@ def summarize_performance(rows: Iterable[EvaluationObservation], *, amount_field
     observations = list(rows)
     if not observations:
         raise ValueError("at least one evaluation observation is required")
+    baseline = observations[0].versions
+    for row in observations[1:]:
+        if row.versions != baseline:
+            raise ValueError("performance comparison contains unlike product versions")
     pairs = [(float(getattr(row, amount_field)), row.comparable_final if exclude_scope_growth else row.final_amount) for row in observations if getattr(row, amount_field) is not None]
     if not pairs:
         raise ValueError(f"no values are available for {amount_field}")
@@ -349,6 +453,57 @@ def operational_gates(*, complete_estimates: int, comparable_bid_projects: int, 
         GateStatus(gate="calibration_candidate", requirement="30+ completed independently linked properties", current_count=completed_properties, threshold=30, passed=completed_properties >= 30, result="Test interval calibration"),
         GateStatus(gate="accuracy_claim", requirement="larger multi-market prospective sample with stable results and Ray approval", current_count=completed_properties, threshold=None, passed=False, result=f"Decision required; markets represented: {market_count}"),
     ]
+
+
+class EligibleGateCounts(BaseModel):
+    complete_estimates: int
+    comparable_bid_projects: int
+    completed_properties: int
+    market_count: int
+
+
+def eligible_gate_counts(
+    estimates: Iterable[ProspectiveEstimateRecord],
+    bids: Iterable[ContractorBidRecord],
+    outcomes: Iterable[FinalOutcomeRecord],
+) -> EligibleGateCounts:
+    """Count only positive, live, independently linked prospective evidence."""
+
+    eligible = {
+        item.operational_estimate_id: item
+        for item in estimates
+        if item.record_origin == RecordOrigin.prospective_live
+        and item.eligible_for_prospective_gates
+        and item.property_id
+        and item.project_id
+        and item.scope_lines
+    }
+    unique_pairs = {(item.property_id, item.project_id) for item in eligible.values()}
+    comparable_projects = {
+        eligible[bid.operational_estimate_id].project_id
+        for bid in bids
+        if bid.operational_estimate_id in eligible
+        and any(line.mapping_status == BidMappingStatus.mapped and line.amount > 0 for line in bid.lines)
+    }
+    completed_properties = {
+        eligible[outcome.operational_estimate_id].property_id
+        for outcome in outcomes
+        if outcome.operational_estimate_id in eligible
+        and outcome.completion_status == CompletionStatus.completed
+        and outcome.final_paid_amount is not None
+        and outcome.final_paid_amount > 0
+    }
+    markets = {
+        str(item.original_estimate_snapshot.get("state", "")).strip()
+        for item in eligible.values()
+        if str(item.original_estimate_snapshot.get("state", "")).strip()
+    }
+    return EligibleGateCounts(
+        complete_estimates=len(unique_pairs),
+        comparable_bid_projects=len(comparable_projects),
+        completed_properties=len(completed_properties),
+        market_count=len(markets),
+    )
 
 
 class PromotionCandidate(BaseModel):

@@ -1,5 +1,10 @@
 # ADR 0001 — Disposition of the `modeling/` package (Phase 2B)
 
+> **Dated clarification - 2026-08-03:** The geographic resolver named below is
+> canonical only for its retained legacy geographic-research concern. It is not
+> the current application estimator. ADRs 0012-0014 govern the frozen billing
+> pilot; ADRs 0018-0019 govern the default property planning surface.
+
 - **Status:** Accepted
 - **Decision date:** 2026-07-11
 - **Implementation:** implemented

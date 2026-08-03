@@ -13,6 +13,31 @@ The accepted baseline is recorded in `data/reference/property_estimator_product_
 
 The default local store is `outputs/property_operations/property_learning.sqlite`. It follows the repository's ignored-output convention and contains no private aggregate artifact committed to source control.
 
+Only `prospective_live` records may count toward gates. Eligible estimates are
+deduplicated by stable property/project pair; comparable bids require a positive
+mapped line and are counted by project; completed outcomes require a positive
+final paid amount and are counted by independent property. Demo, fixture,
+synthetic, backfill, zero-dollar, partial, cancelled, and ambiguous records are
+excluded. Set `REALBOOKS_OPERATIONAL_LEARNING_STORE` to a separate temporary
+database for demonstrations.
+
+Original contractor document text is private operational evidence. It is stored
+only inside the ignored local operational database, is never written to the
+median artifact, CSV/PDF aggregate reports, tracked reference manifests, or
+committed fixtures, and must not be copied into review documentation.
+
+Construction medians are loaded only when the CSV SHA-256 matches its manifest,
+every governed input is present and hashed, and the manifest is production
+eligible. The frozen July 31 v1 file is retained as research lineage but is not
+served because external and reviewed operational inputs were absent. Until a
+complete artifact is built, estimates visibly record
+`catalog-fallback.no-median-artifact`.
+
+Reviewed outcomes never mutate an existing median artifact. A rebuild requires
+a new artifact version, a recorded promotion decision naming that version, a
+new content hash and input manifest, and the ordinary human promotion process.
+The frozen research-only v1 version cannot be overwritten.
+
 ## Prospective evaluation
 
 The evaluation service calculates median absolute error, WAPE, signed error, underestimation rate, P90/P95 absolute tail error, low/high coverage, and range width. It supports grouping by line, category, property, evidence level, scope, and construction type, plus catalog, hierarchy, confirmed-construction, bid, and override comparisons.
