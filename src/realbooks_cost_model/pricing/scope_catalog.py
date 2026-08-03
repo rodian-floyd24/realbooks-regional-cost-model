@@ -28,6 +28,14 @@ from realbooks_cost_model.pricing.scope_evidence import (
     ScopeEvidenceSummary,
     select_scope_evidence,
 )
+from realbooks_cost_model.pricing.construction_taxonomy import (
+    MedianPriceSummary,
+    construction_family_for,
+    construction_subcategory_for,
+    geography_construction_rule,
+    job_type_for,
+    select_median_price,
+)
 
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[3]
@@ -321,6 +329,8 @@ class ScopeEstimateRequest(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
 
     scope_id: str
+    construction_subcategory: str | None = None
+    job_type: str | None = None
     quantity: float = Field(gt=0, allow_inf_nan=False)
     unit: str
     location: str | None = Field(default=None, max_length=128)
@@ -389,6 +399,10 @@ class ScopeCatalogEstimate(BaseModel):
     geography_policy_version: str = SCOPE_GEOGRAPHY_POLICY_VERSION
     interval_policy_version: str = SCOPE_INTERVAL_POLICY_VERSION
     scope_id: str
+    construction_family: str
+    construction_subcategory: str
+    job_type: str
+    starting_price_summary: MedianPriceSummary | None = None
     category: str
     scope_name: str
     component: str
@@ -749,8 +763,9 @@ def estimate_scope_cost(
     credibility_k: float = DEFAULT_CREDIBILITY_K,
     realbooks_aggregates: pd.DataFrame | None = None,
     synthetic_aggregates: pd.DataFrame | None = None,
+    median_price_table: pd.DataFrame | None = None,
 ) -> ScopeCatalogEstimate:
-    """Blend a geographic static prior with direct same-market outcomes."""
+    """Blend a construction-aware starting median with direct outcomes."""
 
     entry = catalog.get(request.scope_id)
     if request.unit != entry.unit:
@@ -760,6 +775,38 @@ def estimate_scope_cost(
         )
     if credibility_k <= 0 or not math.isfinite(credibility_k):
         raise ValueError("credibility_k must be finite and positive")
+
+    construction_family = construction_family_for(entry.category, entry.scope_name)
+    catalog_subcategory = construction_subcategory_for(
+        entry.material_class, entry.scope_id
+    )
+    construction_rule = geography_construction_rule(
+        state=request.geography.state,
+        construction_family=construction_family,
+        catalog_subcategory=catalog_subcategory,
+    )
+    construction_subcategory = (
+        request.construction_subcategory or construction_rule.default_subcategory
+    )
+    if construction_subcategory not in construction_rule.applicable_subcategories:
+        raise ValueError(
+            f"construction subcategory {construction_subcategory!r} is not "
+            f"applicable to {construction_family} in {request.geography.state}"
+        )
+    resolved_job_type = request.job_type or job_type_for(
+        entry.operation, entry.work_action
+    ).value
+    starting_price_summary = select_median_price(
+        median_price_table,
+        scope_id=entry.scope_id,
+        construction_subcategory=construction_subcategory,
+        job_type=resolved_job_type,
+    )
+    starting_unit_cost = (
+        starting_price_summary.median_unit_cost
+        if starting_price_summary is not None
+        else entry.static_unit_cost
+    )
 
     observations = [
         observation
@@ -798,7 +845,7 @@ def estimate_scope_cost(
     )
     static_weight = 1.0 - credibility_weight
     geography_multiplier = request.geography.multiplier
-    geographic_static_unit_cost = entry.static_unit_cost * geography_multiplier
+    geographic_static_unit_cost = starting_unit_cost * geography_multiplier
     estimated_unit_cost = (
         geographic_static_unit_cost
         if observed_unit_cost is None
@@ -811,7 +858,7 @@ def estimate_scope_cost(
         / entry.basis_quantity
     )
     base_static_total = (
-        entry.static_unit_cost * request.quantity / entry.basis_quantity
+        starting_unit_cost * request.quantity / entry.basis_quantity
     )
     static_total = base_static_total * geography_multiplier
 
@@ -892,8 +939,14 @@ def estimate_scope_cost(
 
     explanation_steps = [
         (
-            f"Static prior: ${entry.static_unit_cost:,.2f} per "
+            f"Starting {'aggregated median' if starting_price_summary else 'catalog fallback'}: "
+            f"${starting_unit_cost:,.2f} per "
             f"{entry.basis_quantity:g} {entry.unit}."
+        ),
+        (
+            f"Construction hierarchy: {construction_family} / "
+            f"{construction_subcategory} / {resolved_job_type}; "
+            f"fallback={starting_price_summary.fallback_level if starting_price_summary else 'static_catalog_prior'}."
         ),
         (
             f"Broad-geography static factor={geography_multiplier:.4f} for "
@@ -918,6 +971,10 @@ def estimate_scope_cost(
     return ScopeCatalogEstimate(
         catalog_version=catalog.version,
         scope_id=entry.scope_id,
+        construction_family=construction_family,
+        construction_subcategory=construction_subcategory,
+        job_type=resolved_job_type,
+        starting_price_summary=starting_price_summary,
         category=entry.category,
         scope_name=entry.scope_name,
         component=entry.component,
@@ -1004,6 +1061,8 @@ def build_scope_catalog_request_record(
     )
     payload = {
         "scope_id": request.scope_id,
+        "construction_subcategory": request.construction_subcategory,
+        "job_type": request.job_type,
         "quantity": request.quantity,
         "unit": request.unit,
         "location": request.location,

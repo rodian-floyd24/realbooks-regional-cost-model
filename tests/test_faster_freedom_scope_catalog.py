@@ -25,6 +25,13 @@ from realbooks_cost_model.pricing.scope_evidence import (
     load_geography_profiles,
     resolve_scope_geography,
 )
+from realbooks_cost_model.pricing.construction_taxonomy import (
+    build_median_price_table,
+    construction_family_for,
+    construction_subcategory_for,
+    geography_construction_rule,
+    select_median_price,
+)
 
 
 def _feedback_row(
@@ -299,6 +306,111 @@ def test_static_geography_profiles_are_broad_reproducible_and_scope_specific() -
         profiles["metro:FL:tampa-st-petersburg-clearwater"],
     )
     assert tampa_kitchen.multiplier != tampa_paint.multiplier
+
+
+def test_florida_construction_defaults_drive_exact_then_broader_median_fallback() -> None:
+    catalog = load_scope_catalog()
+    exterior = catalog.get("exterior__vinyl_siding")
+    family = construction_family_for(exterior.category, exterior.scope_name)
+    rule = geography_construction_rule(
+        state="FL",
+        construction_family=family,
+        catalog_subcategory=construction_subcategory_for(
+            exterior.material_class, exterior.scope_id
+        ),
+    )
+    assert family == "exterior_wall_finish"
+    assert rule.default_subcategory == "vinyl_siding"
+    assert "stucco" in rule.applicable_subcategories
+
+    observations = pd.DataFrame(
+        [
+            {
+                "scope_id": exterior.scope_id,
+                "construction_subcategory": "stucco",
+                "job_type": "new_installation",
+                "normalized_unit_cost": cost,
+                "source_role": role,
+                "mapping_confidence": confidence,
+            }
+            for cost, role, confidence in (
+                (8.0, "observed_transaction", 1.0),
+                (10.0, "finalized_operational_outcome", 1.0),
+                (12.0, "external_benchmark_prior", 0.7),
+            )
+        ]
+        + [
+            {
+                "scope_id": exterior.scope_id,
+                "construction_subcategory": "vinyl_siding",
+                "job_type": "new_installation",
+                "normalized_unit_cost": 6.0,
+                "source_role": "static_catalog_prior",
+                "mapping_confidence": 1.0,
+            }
+        ]
+    )
+    table = build_median_price_table(observations)
+    exact = select_median_price(
+        table,
+        scope_id=exterior.scope_id,
+        construction_subcategory="stucco",
+        job_type="new_installation",
+    )
+    assert exact is not None
+    assert exact.fallback_level == "exact_scope_subcategory_job"
+    assert exact.median_unit_cost == 10.0
+    assert exact.observation_count == 3
+    assert exact.source_composition == {
+        "observed_transaction": 1,
+        "finalized_operational_outcome": 1,
+        "external_benchmark_prior": 1,
+    }
+
+    broader = select_median_price(
+        table,
+        scope_id=exterior.scope_id,
+        construction_subcategory="stucco",
+        job_type="repair",
+    )
+    assert broader is not None
+    assert broader.fallback_level == "scope_subcategory"
+    assert broader.median_unit_cost == 10.0
+
+
+def test_estimator_uses_florida_construction_median_before_catalog_fallback() -> None:
+    catalog = load_scope_catalog()
+    scope_id = "exterior__vinyl_siding"
+    observations = pd.DataFrame(
+        [
+            {
+                "scope_id": scope_id,
+                "construction_subcategory": "stucco",
+                "job_type": "new_installation",
+                "normalized_unit_cost": cost,
+                "source_role": "observed_transaction",
+                "mapping_confidence": 1.0,
+            }
+            for cost in (8.0, 10.0, 12.0)
+        ]
+    )
+    estimate = estimate_scope_cost(
+        ScopeEstimateRequest(
+            scope_id=scope_id,
+            construction_subcategory="stucco",
+            job_type="new_installation",
+            quantity=1000,
+            unit="sqft",
+        ),
+        catalog,
+        median_price_table=build_median_price_table(observations),
+    )
+    assert estimate.construction_family == "exterior_wall_finish"
+    assert estimate.construction_subcategory == "stucco"
+    assert estimate.job_type == "new_installation"
+    assert estimate.starting_price_summary is not None
+    assert estimate.starting_price_summary.median_unit_cost == 10.0
+    assert estimate.base_static_total == 10000.0
 
 
 def test_every_scope_has_a_descriptive_realbooks_proxy_and_exact_synthetic_schema() -> None:

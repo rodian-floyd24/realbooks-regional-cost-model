@@ -71,6 +71,9 @@ outputs/tables/*
 outputs/reports/*
 outputs/canonical_expenses/*
 outputs/synthetic/*
+outputs/scope_pricing/*
+outputs/property_estimates/*
+outputs/property_operations/*
 !outputs/figures/.gitkeep
 !outputs/tables/.gitkeep
 !outputs/reports/.gitkeep
@@ -125,6 +128,7 @@ docs/**/*.log
 !/artifacts/positive_billing_estimator.json
 
 # Test, type-check, and coverage outputs
+tmp/
 .pytest_cache/
 .mypy_cache/
 .ruff_cache/

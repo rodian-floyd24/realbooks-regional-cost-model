@@ -106,3 +106,7 @@ prospective evaluation. Catalog feedback does not mutate that artifact.
 
 ADR 0017 supersedes ADR 0016 only for scope-catalog geography initialization
 and the scope evidence products. It does not change the frozen pilot.
+
+The multi-scope composition layer is documented in
+`docs/architecture/property_estimator.md`. It consumes scope estimates and
+does not change this feedback or frozen-pilot boundary.

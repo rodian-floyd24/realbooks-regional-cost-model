@@ -1,0 +1,21 @@
+# ADR 0019: Frozen property contract and prospective operational learning
+
+- Status: Accepted
+- Date: 2026-08-03
+- Decision owner: Raymond
+
+## Decision
+
+Freeze the current scope-first property estimator as `property-product-contract.v1` and put the estimate → bid → approved change order → final outcome loop around immutable estimate snapshots. Every captured estimate records calculation policy, construction taxonomy, scope catalog, median artifact, contingency policy, and application versions. Comparisons must expose version differences rather than silently combine unlike estimates.
+
+Operational estimates require stable property and project identifiers. Missing construction type, job type, or inspection information remains missing. Contractor documents retain an identity token, document reference, original text, inclusions, exclusions, amounts, and mapping confidence. Ambiguous lump sums remain unmapped instead of being divided into falsely precise scope rows.
+
+Final outcomes distinguish price variance on the originally defined work from approved scope growth and quantity changes. Prospective metrics are diagnostic until the specified gates are met. Evidence can become eligible for Raymond's review only after all promotion criteria pass; the application never promotes evidence automatically.
+
+## Consequences
+
+- The pricing hierarchy and frozen positive-billing pilot are unchanged.
+- Operational records are append-only and do not mutate estimates or source medians.
+- Planning low/high remains source dispersion unless prospective coverage is demonstrated.
+- Passing a sample gate permits the named evaluation; it does not authorize an accuracy claim.
+- No estimate accuracy claim is made by this decision.

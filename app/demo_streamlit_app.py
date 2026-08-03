@@ -66,6 +66,46 @@ from realbooks_cost_model.pricing.scope_catalog import (  # noqa: E402
     estimate_scope_cost,
     load_scope_catalog,
 )
+from realbooks_cost_model.pricing.construction_taxonomy import (  # noqa: E402
+    construction_family_for,
+    construction_subcategory_for,
+    geography_construction_rule,
+    job_type_for,
+)
+from realbooks_cost_model.pricing.property_estimator import (  # noqa: E402
+    EstimateMode,
+    InspectionCompleteness,
+    PhotoReference,
+    PropertyComparison,
+    PropertyEstimate,
+    PropertyEstimateInput,
+    PropertyEstimateStore,
+    QuickEstimateAnswers,
+    ScopeLineInput,
+    ScopeAmountComparison,
+    UnderwritingInput,
+    build_quick_scope_basket,
+    calculate_property_estimate,
+    calculate_underwriting,
+    duplicate_scope,
+    property_estimate_csv,
+    remove_scope,
+    suggest_contingency,
+)
+from realbooks_cost_model.pricing.property_exports import (  # noqa: E402
+    write_property_estimate_pdf,
+)
+from realbooks_cost_model.evaluation.property_operations import (  # noqa: E402
+    BidMappingStatus,
+    ContractorBidRecord,
+    FinalOutcomeRecord,
+    NormalizedBidLine,
+    OperationalLearningStore,
+    ProspectiveEstimateRecord,
+    VarianceCause,
+    estimate_maturity,
+    operational_gates,
+)
 from realbooks_cost_model.pricing.scope_evidence import (  # noqa: E402
     DEFAULT_REALBOOKS_AGGREGATES_PATH,
     DEFAULT_SYNTHETIC_AGGREGATES_PATH,
@@ -87,6 +127,12 @@ DATA_CANDIDATES = (
     PROJECT_ROOT / "outputs/canonical_expenses/transactions.csv",
     PROJECT_ROOT / "data/processed/k5_2023_with_purchase_channel.csv",
     PROJECT_ROOT / "data/processed/k5_2023_historical_transactions_cleaned.csv",
+)
+CONSTRUCTION_MEDIANS_PATH = (
+    PROJECT_ROOT / "outputs/scope_pricing/construction_price_medians.csv"
+)
+DEFAULT_PROPERTY_STORE_PATH = (
+    PROJECT_ROOT / "outputs/property_estimates/property_estimates.sqlite"
 )
 JOB_TABLE_PATH = PROJECT_ROOT / "data/processed/job_level_modeling_table.csv"
 DATA_SNAPSHOT_PATH = PROJECT_ROOT / "data/data_snapshot.json"
@@ -175,6 +221,17 @@ def load_transactions() -> pd.DataFrame | None:
             except (OSError, ValueError):
                 continue
     return None
+
+
+def load_construction_medians() -> pd.DataFrame | None:
+    """Load the generated all-source aggregate without requiring private rows."""
+
+    if not CONSTRUCTION_MEDIANS_PATH.exists():
+        return None
+    try:
+        return pd.read_csv(CONSTRUCTION_MEDIANS_PATH)
+    except (OSError, ValueError):
+        return None
 
 
 def load_job_table() -> pd.DataFrame | None:
@@ -967,6 +1024,29 @@ def _render_scope_catalog_result(
         f"finish tier: {humanize(estimate.finish_tier)} · "
         f"labor/material composition: {humanize(estimate.cost_composition)}."
     )
+    st.write(
+        f"Construction: **{humanize(estimate.construction_subcategory)}** · "
+        f"job type: **{humanize(estimate.job_type)}** · "
+        f"family: **{humanize(estimate.construction_family)}**"
+    )
+    if estimate.starting_price_summary is not None:
+        summary = estimate.starting_price_summary
+        median_cols = st.columns(4)
+        median_cols[0].metric("Starting median", currency(summary.median_unit_cost))
+        median_cols[1].metric("Usable rows", summary.observation_count)
+        median_cols[2].metric("P10-P90", f"{currency(summary.p10_unit_cost)}–{currency(summary.p90_unit_cost)}")
+        median_cols[3].metric(
+            "Mapping confidence", f"{100 * summary.mapping_confidence_mean:.0f}%"
+        )
+        st.caption(
+            f"Fallback: {humanize(summary.fallback_level)} · source composition: "
+            + ", ".join(
+                f"{humanize(role)}={count}"
+                for role, count in sorted(summary.source_composition.items())
+            )
+        )
+    else:
+        st.caption("No usable aggregate median was available; catalog price fallback used.")
     if estimate.square_footage_role == "direct_scope_quantity":
         st.info(
             "Square footage is used because this exact scope is priced per "
@@ -1290,6 +1370,628 @@ def _render_scope_catalog_review_queue(st: object, catalog: object) -> None:
                 st.success("Human review recorded in the outcome-update ledger.")
 
 
+def property_store_path() -> Path:
+    """Return the private local property-estimate database path."""
+
+    configured = os.getenv("REALBOOKS_PROPERTY_ESTIMATE_STORE")
+    return Path(configured) if configured else DEFAULT_PROPERTY_STORE_PATH
+
+
+def _basket_from_state(st: object) -> list[ScopeLineInput]:
+    raw = st.session_state.setdefault("property_scope_basket", [])
+    return [ScopeLineInput.model_validate(item) for item in raw]
+
+
+def _save_basket_state(st: object, lines: list[ScopeLineInput]) -> None:
+    st.session_state["property_scope_basket"] = [
+        line.model_dump(mode="json") for line in lines
+    ]
+
+
+def _render_quick_basket_builder(st: object) -> None:
+    st.markdown("### Rapid scope builder")
+    cols = st.columns(2)
+    kitchen = cols[0].selectbox(
+        "Kitchen plan", ["none", "full_replacement"],
+        format_func=humanize, key="quick_kitchen",
+    )
+    bathrooms = cols[1].number_input(
+        "Bathrooms to remodel", min_value=0, max_value=20, value=0,
+        step=1, key="quick_bathrooms",
+    )
+    flooring_type = cols[0].selectbox(
+        "Flooring", [None, "lvp", "laminate", "carpet", "sheet_vinyl", "hardwood_refinish"],
+        format_func=lambda value: "None" if value is None else humanize(value),
+        key="quick_flooring_type",
+    )
+    flooring_quantity = cols[1].number_input(
+        "Flooring quantity (sqft)", min_value=0.0, value=0.0,
+        step=100.0, key="quick_flooring_quantity",
+    )
+    paint_quantity = cols[0].number_input(
+        "Interior paint quantity (sqft)", min_value=0.0, value=0.0,
+        step=100.0, key="quick_paint_quantity",
+    )
+    roof = cols[1].selectbox(
+        "Roof", ["none", "replace"], format_func=humanize, key="quick_roof"
+    )
+    roof_quantity = cols[1].number_input(
+        "Roof quantity (sqft)", min_value=0.0, value=0.0, step=100.0,
+        key="quick_roof_quantity", disabled=roof != "replace",
+    )
+    hvac = cols[0].selectbox(
+        "HVAC", ["none", "replace"], format_func=humanize, key="quick_hvac"
+    )
+    plumbing = cols[1].selectbox(
+        "Plumbing", ["none", "stack_replacement"],
+        format_func=humanize, key="quick_plumbing",
+    )
+    electrical = cols[0].selectbox(
+        "Electrical", ["none", "panel"], format_func=humanize,
+        key="quick_electrical",
+    )
+    if st.button("Generate proposed basket", key="quick_generate_basket"):
+        _save_basket_state(
+            st,
+            build_quick_scope_basket(
+                QuickEstimateAnswers(
+                    kitchen_action=kitchen,
+                    bathrooms_to_remodel=int(bathrooms),
+                    flooring_type=flooring_type,
+                    flooring_quantity=float(flooring_quantity),
+                    paint_quantity=float(paint_quantity),
+                    roof_action=roof,
+                    roof_quantity=float(roof_quantity),
+                    hvac_action=hvac,
+                    plumbing_action=plumbing,
+                    electrical_action=electrical,
+                )
+            ),
+        )
+        st.success("Proposed controlled scopes added. Review them below before calculating.")
+
+
+def _render_add_detailed_scope(st: object, catalog: object, state: str) -> None:
+    with st.expander("Add one of the 56 controlled scopes", expanded=not _basket_from_state(st)):
+        category = st.selectbox("Category", catalog.categories(), key="property_add_category")
+        entries = catalog.scopes_for_category(category)
+        scope_ids = [entry.scope_id for entry in entries]
+        scope_id = st.selectbox(
+            "Scope", scope_ids,
+            format_func=lambda value: catalog.get(value).scope_name,
+            key="property_add_scope",
+        )
+        entry = catalog.get(scope_id)
+        family = construction_family_for(entry.category, entry.scope_name)
+        catalog_subcategory = construction_subcategory_for(entry.material_class, entry.scope_id)
+        rule = geography_construction_rule(
+            state=state, construction_family=family,
+            catalog_subcategory=catalog_subcategory,
+        )
+        asks_construction = family != "scope_material_system"
+        if asks_construction:
+            construction = st.selectbox(
+                "Construction type (geographic suggestion; confirm below)",
+                rule.applicable_subcategories,
+                index=rule.applicable_subcategories.index(rule.default_subcategory),
+                format_func=humanize,
+                key="property_add_construction",
+            )
+            confirmed = st.checkbox(
+                "I confirmed this construction type for the property",
+                value=False, key="property_add_construction_confirmed",
+            )
+        else:
+            construction = catalog_subcategory
+            confirmed = catalog_subcategory != f"{entry.scope_id}__unspecified"
+            st.caption("No additional construction question affects this controlled scope.")
+        job = st.selectbox(
+            "Job type", [job_type_for(entry.operation, entry.work_action).value],
+            format_func=humanize, key="property_add_job_type",
+        )
+        quantity = st.number_input(
+            f"Quantity ({entry.unit})", min_value=0.01, value=1.0,
+            step=100.0 if entry.unit == "sqft" else 1.0,
+            key="property_add_quantity",
+        )
+        if st.button("Add scope to property", key="property_add_scope_button"):
+            lines = _basket_from_state(st)
+            lines.append(
+                ScopeLineInput(
+                    scope_id=entry.scope_id,
+                    construction_subcategory=construction,
+                    construction_confirmed=confirmed,
+                    job_type=job,
+                    quantity=float(quantity),
+                    unit=entry.unit,
+                )
+            )
+            _save_basket_state(st, lines)
+            st.success(f"Added {entry.scope_name}.")
+
+
+def _render_editable_basket(st: object, catalog: object, state: str) -> list[ScopeLineInput]:
+    lines = _basket_from_state(st)
+    st.markdown(f"### Itemized budget basket ({len(lines)} scopes)")
+    if not lines:
+        st.info("Add scopes or generate a quick basket to begin.")
+        return []
+    edited: list[ScopeLineInput] = []
+    action: tuple[str, str] | None = None
+    for index, line in enumerate(lines):
+        entry = catalog.get(line.scope_id)
+        with st.expander(f"{index + 1}. {entry.category} - {entry.scope_name}", expanded=True):
+            family = construction_family_for(entry.category, entry.scope_name)
+            catalog_subcategory = construction_subcategory_for(entry.material_class, entry.scope_id)
+            rule = geography_construction_rule(
+                state=state, construction_family=family,
+                catalog_subcategory=catalog_subcategory,
+            )
+            asks_construction = family != "scope_material_system"
+            options = list(rule.applicable_subcategories)
+            current_construction = line.construction_subcategory or rule.default_subcategory
+            if current_construction not in options:
+                options.append(current_construction)
+            row_cols = st.columns(3)
+            if asks_construction:
+                construction = row_cols[0].selectbox(
+                    "Construction type", options,
+                    index=options.index(current_construction), format_func=humanize,
+                    key=f"basket_construction_{line.line_id}",
+                )
+                confirmed = row_cols[1].checkbox(
+                    "Confirmed", value=line.construction_confirmed,
+                    key=f"basket_confirmed_{line.line_id}",
+                )
+            else:
+                construction = current_construction
+                confirmed = line.construction_confirmed
+                row_cols[0].caption(f"Construction: {humanize(current_construction)}")
+                row_cols[1].caption("No conditional construction question")
+            job = row_cols[2].text_input(
+                "Job type", value=line.job_type or "",
+                key=f"basket_job_{line.line_id}",
+            ) or None
+            quantity = row_cols[0].number_input(
+                f"Quantity ({line.unit})", min_value=0.01, value=float(line.quantity),
+                step=100.0 if line.unit == "sqft" else 1.0,
+                key=f"basket_quantity_{line.line_id}",
+            )
+            contingency_override_percent = row_cols[1].number_input(
+                "Row contingency % (-1 = project)", min_value=-1.0, max_value=100.0,
+                value=(
+                    -1.0 if line.contingency_rate_override is None
+                    else 100 * line.contingency_rate_override
+                ), step=1.0, key=f"basket_contingency_{line.line_id}",
+            )
+            override = row_cols[2].number_input(
+                "Manual override ($; 0 = none)", min_value=0.0,
+                value=float(line.manual_override_amount or 0), step=100.0,
+                key=f"basket_override_{line.line_id}",
+            )
+            override_reason = st.text_input(
+                "Override reason", value=line.manual_override_reason or "",
+                key=f"basket_override_reason_{line.line_id}",
+            )
+            notes = st.text_area(
+                "Walkthrough notes", value=line.notes or "",
+                key=f"basket_notes_{line.line_id}",
+            )
+            buttons = st.columns(4)
+            if buttons[0].button("Duplicate", key=f"basket_duplicate_{line.line_id}"):
+                action = ("duplicate", line.line_id)
+            if buttons[1].button("Remove", key=f"basket_remove_{line.line_id}"):
+                action = ("remove", line.line_id)
+            if index > 0 and buttons[2].button("Move up", key=f"basket_up_{line.line_id}"):
+                action = ("up", line.line_id)
+            if index < len(lines) - 1 and buttons[3].button("Move down", key=f"basket_down_{line.line_id}"):
+                action = ("down", line.line_id)
+            edited.append(
+                ScopeLineInput(
+                    **{
+                        **line.model_dump(),
+                        "construction_subcategory": construction,
+                        "construction_confirmed": confirmed,
+                        "job_type": job,
+                        "quantity": float(quantity),
+                        "contingency_rate_override": (
+                            None if contingency_override_percent < 0
+                            else contingency_override_percent / 100
+                        ),
+                        "manual_override_amount": override or None,
+                        "manual_override_reason": override_reason or None,
+                        "notes": notes or None,
+                    }
+                )
+            )
+    if action:
+        kind, line_id = action
+        if kind == "duplicate":
+            edited = duplicate_scope(edited, line_id)
+        elif kind == "remove":
+            edited = remove_scope(edited, line_id)
+        else:
+            current = next(i for i, item in enumerate(edited) if item.line_id == line_id)
+            target = current - 1 if kind == "up" else current + 1
+            moved = edited.pop(current)
+            edited.insert(target, moved)
+    _save_basket_state(st, edited)
+    if action:
+        st.rerun()
+    return edited
+
+
+def _render_property_results(st: object, estimate: PropertyEstimate) -> None:
+    st.markdown("## Property planning allowance")
+    primary = st.columns(4)
+    primary[0].metric("Total allowance", currency(estimate.final_planning_allowance))
+    primary[1].metric("Before contingency", currency(estimate.total_before_contingency))
+    primary[2].metric(
+        f"Contingency ({100 * estimate.contingency_policy.selected_rate:.0f}%)",
+        currency(estimate.contingency_dollars),
+    )
+    primary[3].metric("Scopes", estimate.scope_count)
+    if estimate.range_complete:
+        st.info(
+            f"Aggregated planning range: {currency(estimate.planning_low or 0)} - "
+            f"{currency(estimate.planning_high or 0)}"
+        )
+    for warning in estimate.important_warnings:
+        st.warning(warning)
+    if estimate.largest_three_categories:
+        st.write(
+            "Largest categories: "
+            + " | ".join(
+                f"{item.category}: {currency(item.final)}"
+                for item in estimate.largest_three_categories
+            )
+        )
+    st.markdown("### Category subtotals")
+    st.dataframe(
+        pd.DataFrame([item.model_dump() for item in estimate.category_subtotals]),
+        hide_index=True, width="stretch",
+    )
+    if estimate.cost_per_property_square_foot is not None:
+        st.metric(
+            "Diagnostic cost per property sqft",
+            currency(estimate.cost_per_property_square_foot),
+            help="This diagnostic does not influence any scope price.",
+        )
+    with st.expander("Evidence, formulas, and versions"):
+        for line in estimate.scope_lines:
+            st.write(
+                f"**{line.scope_name}** - {humanize(line.selected_hierarchy_level)}; "
+                f"n={line.evidence.observation_count}; role={humanize(line.evidence.evidence_role.value)}; "
+                f"mapping confidence={100 * line.evidence.mapping_confidence:.0f}%"
+            )
+            st.caption(
+                f"median {currency(line.normalized_median_unit_cost)} x "
+                f"quantity {line.quantity:g} x construction {line.construction_factor:g} x "
+                f"approved region {line.applicable_region_factor:g} = "
+                f"{currency(line.resolved_median_allowance)}"
+            )
+        st.code(
+            f"schema={estimate.schema_version}\ncalculation={estimate.calculation_version}\n"
+            f"taxonomy={estimate.taxonomy_version}\ncatalog={estimate.catalog_version}\n"
+            f"median={estimate.median_artifact_version}\ncontingency={estimate.contingency_policy.policy_version}\n"
+            f"application={estimate.application_version}\ncontract={estimate.product_contract_version}"
+        )
+
+
+def _render_operational_learning(st: object, estimate: PropertyEstimate) -> None:
+    """Capture prospective records without changing the estimate snapshot."""
+
+    store = OperationalLearningStore()
+    estimates = store.list("estimate")
+    bids = store.list("bid")
+    outcomes = store.list("outcome")
+    current = [item for item in estimates if item["property_estimate_id"] == estimate.property_estimate_id]
+    operational_id = str(current[-1]["operational_estimate_id"]) if current else None
+    with st.expander("Operational estimate → bid → final outcome"):
+        st.caption("Records are append-only. Missing construction and job details remain explicitly null; ambiguous lump sums remain unmapped.")
+        if not estimate.property_id or not estimate.project_id:
+            st.warning("Add stable property and project identifiers, recalculate, then capture this prospective estimate.")
+        elif st.button("Capture prospective estimate", key="capture_operational_estimate"):
+            record = ProspectiveEstimateRecord.from_estimate(estimate)
+            store.append_estimate(record)
+            st.success(f"Captured {record.operational_estimate_id} with its complete version contract.")
+            st.rerun()
+        if operational_id:
+            st.write(f"Operational estimate: `{operational_id}`")
+            cols = st.columns(3)
+            contractor = cols[0].text_input("Contractor identity token", key="ops_contractor")
+            document = cols[1].text_input("Original bid document reference", key="ops_document")
+            bid_amount = cols[2].number_input("Bid line amount", min_value=0.0, key="ops_bid_amount")
+            description = st.text_input("Original bid description", key="ops_bid_description")
+            ambiguous = st.checkbox("Ambiguous lump sum (leave unmapped)", value=False, key="ops_bid_ambiguous")
+            scope_options = [line.scope_id for line in estimate.scope_lines]
+            selected_scope = st.selectbox("Normalized controlled scope", scope_options, disabled=ambiguous, key="ops_bid_scope")
+            confidence = st.slider("Mapping confidence", 0.0, 1.0, 0.8, disabled=ambiguous, key="ops_bid_confidence")
+            if st.button("Append contractor bid", key="ops_save_bid"):
+                try:
+                    record = ContractorBidRecord(
+                        operational_estimate_id=operational_id,
+                        contractor_identity_token=contractor,
+                        original_document_reference=document,
+                        received_at=datetime.now(timezone.utc),
+                        lines=[NormalizedBidLine(
+                            original_description=description, amount=bid_amount,
+                            normalized_scope_id=None if ambiguous else selected_scope,
+                            mapping_confidence=0 if ambiguous else confidence,
+                            mapping_status=BidMappingStatus.ambiguous_lump_sum if ambiguous else BidMappingStatus.mapped,
+                        )],
+                    )
+                    store.append_bid(record)
+                except (ValidationError, ValueError) as exc:
+                    st.error(f"Bid was not captured: {exc}")
+                else:
+                    st.success(f"Captured bid {record.bid_id}; the original estimate is unchanged.")
+                    st.rerun()
+            linked_bids = [item for item in bids if item["operational_estimate_id"] == operational_id]
+            accepted = st.selectbox("Accepted bid", [""] + [str(item["bid_id"]) for item in linked_bids], key="ops_accepted_bid")
+            final_paid = st.number_input("Final paid amount", min_value=0.0, key="ops_final_paid")
+            completion = st.selectbox("Completion status", ["completed", "partial", "cancelled"], key="ops_completion")
+            cause = st.selectbox("Primary variance cause", [item.value for item in VarianceCause], key="ops_variance_cause")
+            reason = st.text_input("Cancellation, partial completion, or variance note", key="ops_outcome_reason")
+            if st.button("Append final outcome", key="ops_save_outcome"):
+                record = FinalOutcomeRecord(
+                    operational_estimate_id=operational_id, accepted_bid_id=accepted or None,
+                    final_paid_amount=final_paid, completion_status=completion,
+                    cancellation_or_partial_reason=reason or None,
+                    variance_cause=cause,
+                    completed_at=datetime.now(timezone.utc) if completion == "completed" else None,
+                )
+                store.append_outcome(record)
+                st.success(f"Captured final outcome {record.outcome_id}.")
+                st.rerun()
+        completed_properties = len({item["operational_estimate_id"] for item in outcomes if item["completion_status"] == "completed"})
+        comparable_bid_projects = len({item["operational_estimate_id"] for item in bids if any(line["mapping_status"] == "mapped" for line in item["lines"])})
+        st.dataframe(pd.DataFrame([item.model_dump() for item in operational_gates(complete_estimates=len(estimates), comparable_bid_projects=comparable_bid_projects, completed_properties=completed_properties)]), hide_index=True, width="stretch")
+    comparable_current_bids = sum(item["operational_estimate_id"] == operational_id for item in bids) if operational_id else 0
+    completed_current = sum(item["operational_estimate_id"] == operational_id and item["completion_status"] == "completed" for item in outcomes) if operational_id else 0
+    with st.expander("Estimate maturity and accuracy feedback"):
+        st.caption("Planning dispersion is not calibrated predictive uncertainty. Coverage is shown only after completed prospective outcomes exist.")
+        for line in estimate.scope_lines:
+            maturity = estimate_maturity(line.evidence.evidence_role.value, comparable_bid_count=comparable_current_bids, completed_outcome_count=completed_current)
+            st.write(f"**{line.scope_name}:** {maturity}; fallback `{line.selected_hierarchy_level}`")
+        if not completed_current:
+            st.info("No comparable final outcome yet; historical estimate-to-final error and demonstrated range coverage are unavailable.")
+        if estimate.contingency_policy.inspection_completeness.value != "complete":
+            st.warning("Inspection is incomplete; major systems and unresolved high-cost risks may require specialist inspection or bids.")
+
+
+def _render_property_persistence_exports(st: object, estimate: PropertyEstimate) -> None:
+    st.markdown("### Save and export")
+    store = PropertyEstimateStore(property_store_path())
+    cols = st.columns(3)
+    if cols[0].button("Save property estimate", key="property_save"):
+        snapshot_id = store.save(estimate)
+        st.success(f"Saved immutable snapshot {snapshot_id}.")
+    if cols[1].button("Duplicate saved estimate", key="property_duplicate_saved"):
+        store.save(estimate)
+        duplicate = store.duplicate(estimate.property_estimate_id)
+        st.success(f"Created {duplicate.name} ({duplicate.property_estimate_id}).")
+    rename = cols[2].text_input("Rename", value=estimate.name, key="property_rename")
+    if st.button("Save new name", key="property_rename_save"):
+        store.save(estimate)
+        store.rename(estimate.property_estimate_id, rename)
+        st.success("Saved the new name as another immutable snapshot.")
+    st.download_button(
+        "Download itemized CSV", property_estimate_csv(estimate),
+        file_name=f"{estimate.property_estimate_id}.csv", mime="text/csv",
+        key="property_csv_export",
+    )
+    pdf_path = PROJECT_ROOT / "output/pdf" / f"{estimate.property_estimate_id}.pdf"
+    try:
+        write_property_estimate_pdf(estimate, pdf_path)
+    except RuntimeError as exc:
+        st.caption(str(exc))
+    else:
+        st.download_button(
+            "Download underwriting PDF", pdf_path.read_bytes(),
+            file_name=pdf_path.name, mime="application/pdf",
+            key="property_pdf_export",
+        )
+
+
+def _render_saved_property_estimates(st: object) -> None:
+    """Open immutable snapshots without silently recalculating them."""
+
+    store = PropertyEstimateStore(property_store_path())
+    saved = store.list_estimates()
+    if not saved:
+        return
+    with st.expander("Open a saved property estimate"):
+        by_id = {item["property_estimate_id"]: item for item in saved}
+        selected_id = st.selectbox(
+            "Saved estimate", list(by_id),
+            format_func=lambda value: f"{by_id[value]['name']} ({value})",
+            key="property_open_saved_id",
+        )
+        if st.button("Open original snapshot", key="property_open_saved"):
+            estimate = store.load(selected_id)
+            st.session_state["property_last_result"] = estimate.model_dump(mode="json")
+            st.session_state["property_current_id"] = estimate.property_estimate_id
+            _save_basket_state(
+                st,
+                [
+                    ScopeLineInput(
+                        line_id=line.line_id,
+                        scope_id=line.scope_id,
+                        construction_subcategory=line.construction_subcategory,
+                        construction_confirmed=line.construction_confirmed,
+                        job_type=line.job_type,
+                        quantity=line.quantity,
+                        unit=line.unit,
+                        labor_material_composition=line.labor_material_composition,
+                        construction_factor=line.construction_factor,
+                        applicable_region_factor=line.applicable_region_factor,
+                        region_factor_provenance=line.region_factor_provenance,
+                        contingency_rate_override=line.contingency_rate,
+                        manual_override_amount=line.manual_override_amount,
+                        manual_override_reason=(
+                            line.manual_override.reason if line.manual_override else None
+                        ),
+                        notes=line.notes,
+                    )
+                    for line in estimate.scope_lines
+                ],
+            )
+            st.info(
+                "Opened the immutable original calculation. Use Calculate property "
+                "allowance explicitly to recalculate under current artifacts."
+            )
+            st.rerun()
+
+
+def _render_underwriting(st: object, estimate: PropertyEstimate) -> None:
+    with st.expander("Downstream fix-and-flip / BRRRR underwriting"):
+        cols = st.columns(3)
+        purchase = cols[0].number_input("Purchase price", min_value=0.0, value=0.0, key="uw_purchase")
+        arv = cols[1].number_input("ARV", min_value=1.0, value=1.0, key="uw_arv")
+        holding = cols[2].number_input("Holding costs", min_value=0.0, value=0.0, key="uw_holding")
+        financing = cols[0].number_input("Financing costs", min_value=0.0, value=0.0, key="uw_financing")
+        selling = cols[1].number_input("Selling costs", min_value=0.0, value=0.0, key="uw_selling")
+        target = cols[2].number_input("Target profit %", min_value=0.0, max_value=100.0, value=30.0, key="uw_target")
+        summary = calculate_underwriting(
+            estimate,
+            UnderwritingInput(
+                purchase_price=purchase, arv=arv, holding_costs=holding,
+                financing_costs=financing, selling_costs=selling,
+                target_profit_rate=target / 100,
+            ),
+        )
+        st.write(
+            f"Rehab allowance **{currency(summary.rehab_allowance)}** | "
+            f"Projected profit **{currency(summary.projected_profit)}** | "
+            f"Maximum allowable offer **{currency(summary.maximum_allowable_offer)}**"
+        )
+
+
+def _render_bid_outcome_comparison(st: object, estimate: PropertyEstimate) -> None:
+    with st.expander("Compare bids, estimates, and final outcomes"):
+        st.caption(
+            "These amounts remain provenance-separated and do not mutate the original estimate."
+        )
+        comparisons: list[ScopeAmountComparison] = []
+        for line in estimate.scope_lines:
+            st.write(f"**{line.category} - {line.scope_name}**")
+            cols = st.columns(5)
+            bid = cols[0].number_input("Contractor bid", min_value=0.0, value=0.0, key=f"compare_bid_{line.line_id}")
+            approved = cols[1].number_input("Approved estimate", min_value=0.0, value=0.0, key=f"compare_approved_{line.line_id}")
+            invoice = cols[2].number_input("Invoice", min_value=0.0, value=0.0, key=f"compare_invoice_{line.line_id}")
+            receipt = cols[3].number_input("Receipt actual", min_value=0.0, value=0.0, key=f"compare_receipt_{line.line_id}")
+            final_paid = cols[4].number_input("Final paid", min_value=0.0, value=0.0, key=f"compare_final_{line.line_id}")
+            comparisons.append(
+                ScopeAmountComparison(
+                    line_id=line.line_id, scope_id=line.scope_id,
+                    category=line.category,
+                    catalog_or_median_allowance=line.resolved_median_allowance,
+                    manual_underwriting_override=line.manual_override_amount,
+                    contractor_bid=bid or None, approved_estimate=approved or None,
+                    invoice=invoice or None, receipt_supported_actual=receipt or None,
+                    final_paid_amount=final_paid or None,
+                )
+            )
+        comparison = PropertyComparison(
+            property_estimate_id=estimate.property_estimate_id,
+            scope_amounts=comparisons,
+        )
+        totals = comparison.totals()
+        st.dataframe(
+            pd.DataFrame(
+                [{"amount_type": key, "property_total": value,
+                  "variance_from_original": value - totals["catalog_or_median_allowance"]}
+                 for key, value in totals.items()]
+            ), hide_index=True, width="stretch",
+        )
+        with st.expander("Category comparison totals"):
+            st.json(comparison.category_totals())
+
+
+def _render_property_estimator(st: object) -> None:
+    catalog = load_scope_catalog()
+    st.caption(
+        "Build one property budget from controlled Faster Freedom scopes. "
+        "Property square footage is a final diagnostic only."
+    )
+    _render_saved_property_estimates(st)
+    mode = st.radio(
+        "Estimate workflow", [EstimateMode.quick.value, EstimateMode.detailed.value],
+        horizontal=True, format_func=humanize, key="property_estimate_mode",
+    )
+    with st.container(border=True):
+        cols = st.columns(3)
+        name = cols[0].text_input("Estimate name", value="Untitled property estimate", key="property_name")
+        state = cols[1].selectbox("State", ["FL", "OH"] + [code for code in ("TX", "GA", "NC")], key="property_state")
+        property_zip = cols[2].text_input("Property ZIP", max_chars=10, key="property_zip")
+        square_feet = cols[0].number_input("Property sqft (diagnostic)", min_value=0.0, value=0.0, key="property_sqft")
+        year_built = cols[1].number_input("Year built (0 = unknown)", min_value=0, max_value=2200, value=0, key="property_year")
+        finish = cols[2].selectbox("Finish level", ["economy", "standard", "premium"], index=1, key="property_finish")
+        inspection = cols[0].selectbox(
+            "Inspection completeness", [item.value for item in InspectionCompleteness],
+            format_func=humanize, key="property_inspection",
+        )
+        structural = cols[1].checkbox("Known structural work", value=False, key="property_structural")
+        contingency_percent = cols[2].number_input("Selected contingency %", min_value=0.0, max_value=100.0, value=15.0, key="property_contingency")
+        property_id = cols[0].text_input("Stable property ID (required for operational capture)", key="property_id")
+        project_id = cols[1].text_input("Stable project ID (required for operational capture)", key="project_id")
+    if mode == EstimateMode.quick.value:
+        _render_quick_basket_builder(st)
+    else:
+        _render_add_detailed_scope(st, catalog, state)
+    lines = _render_editable_basket(st, catalog, state)
+    suggested_rate, suggested_reason = suggest_contingency(
+        year_built=int(year_built) or None,
+        scope_inputs=lines,
+        inspection_completeness=InspectionCompleteness(inspection),
+        structural_work=structural,
+    )
+    st.info(
+        f"Suggested contingency: {100 * suggested_rate:.0f}% - {suggested_reason}. "
+        f"Selected contingency: {contingency_percent:.0f}%."
+    )
+    with st.expander("Optional photo documentation metadata"):
+        photo_id = st.text_input("Photo identifier", key="property_photo_id")
+        photo_caption = st.text_input("Photo caption", key="property_photo_caption")
+        if st.button("Attach photo metadata", key="property_photo_add") and photo_id:
+            photos = st.session_state.setdefault("property_photos", [])
+            photos.append(PhotoReference(photo_id=photo_id, caption=photo_caption or None).model_dump(mode="json"))
+    if not lines:
+        return
+    if st.button("Calculate property allowance", type="primary", key="property_calculate"):
+        try:
+            estimate = calculate_property_estimate(
+                PropertyEstimateInput(
+                    property_estimate_id=st.session_state.get("property_current_id"),
+                    name=name, property_id=property_id or None, project_id=project_id or None,
+                    property_zip=property_zip, state=state,
+                    property_square_feet=square_feet or None,
+                    property_year_built=int(year_built) or None,
+                    finish_level=finish, estimate_mode=mode,
+                    inspection_completeness=inspection,
+                    structural_work=structural,
+                    selected_contingency_rate=contingency_percent / 100,
+                    scope_lines=lines,
+                    photos=[PhotoReference.model_validate(item) for item in st.session_state.get("property_photos", [])],
+                ),
+                catalog=catalog,
+                median_price_table=load_construction_medians(),
+            )
+        except (ValidationError, ValueError, KeyError) as exc:
+            st.error(f"Property estimate could not be calculated: {exc}")
+        else:
+            st.session_state["property_last_result"] = estimate.model_dump(mode="json")
+    saved = st.session_state.get("property_last_result")
+    if saved:
+        estimate = PropertyEstimate.model_validate(saved)
+        _render_property_results(st, estimate)
+        _render_property_persistence_exports(st, estimate)
+        _render_bid_outcome_comparison(st, estimate)
+        _render_operational_learning(st, estimate)
+        _render_underwriting(st, estimate)
+
+
 def _render_scope_catalog_planner(st: object) -> None:
     catalog = load_scope_catalog()
     geography_profiles = load_geography_profiles()
@@ -1392,7 +2094,41 @@ def _render_scope_catalog_planner(st: object) -> None:
             "This uses a static public benchmark; it is not a ZIP-level model."
         )
 
-        st.markdown("### 4. Add linkage and diagnostic ZIP")
+        st.markdown("### 4. Confirm construction and job type")
+        construction_family = construction_family_for(
+            entry.category, entry.scope_name
+        )
+        catalog_subcategory = construction_subcategory_for(
+            entry.material_class, entry.scope_id
+        )
+        construction_rule = geography_construction_rule(
+            state=selected_state,
+            construction_family=construction_family,
+            catalog_subcategory=catalog_subcategory,
+        )
+        construction_subcategory = st.selectbox(
+            "Construction subcategory",
+            construction_rule.applicable_subcategories,
+            index=construction_rule.applicable_subcategories.index(
+                construction_rule.default_subcategory
+            ),
+            format_func=humanize,
+            key="catalog_construction_subcategory",
+            help=(
+                "The state supplies an editable construction default. The selected "
+                "construction system, rather than geography alone, determines the "
+                "pricing hierarchy."
+            ),
+        )
+        default_job_type = job_type_for(entry.operation, entry.work_action).value
+        job_type = st.selectbox(
+            "Job type",
+            [default_job_type],
+            format_func=humanize,
+            key="catalog_job_type",
+        )
+
+        st.markdown("### 5. Add linkage and diagnostic ZIP")
         location = st.text_input(
             "Property ZIP (diagnostic only)",
             max_chars=5,
@@ -1427,6 +2163,8 @@ def _render_scope_catalog_planner(st: object) -> None:
         "project_id": project_id,
         "property_id": property_id,
         "geography_profile_id": profile.profile_id,
+        "construction_subcategory": construction_subcategory,
+        "job_type": job_type,
     }
     if submitted:
         try:
@@ -1437,6 +2175,8 @@ def _render_scope_catalog_planner(st: object) -> None:
                 location=location or None,
                 project_id=project_id,
                 property_id=property_id,
+                construction_subcategory=construction_subcategory,
+                job_type=job_type,
                 geography=geography,
             )
             estimate = estimate_scope_cost(
@@ -1449,6 +2189,7 @@ def _render_scope_catalog_planner(st: object) -> None:
                 synthetic_aggregates=load_scope_aggregate_frame(
                     DEFAULT_SYNTHETIC_AGGREGATES_PATH
                 ),
+                median_price_table=load_construction_medians(),
             )
             record = build_scope_catalog_request_record(request, estimate)
             EstimateRequestStore(capture_store_path()).append(record)
@@ -1520,7 +2261,7 @@ def main() -> None:  # pragma: no cover - Streamlit shell over tested helpers
         ),
     )
     if planning_mode == PLANNING_MODES[0]:
-        _render_scope_catalog_planner(st)
+        _render_property_estimator(st)
         return
 
     transactions = load_transactions()

@@ -258,40 +258,61 @@ def _drive_line_item_scenario(
     return app_test
 
 
-def test_apptest_scope_catalog_is_default_and_captures_lineage(
+def test_apptest_property_quick_mode_builds_basket_and_calculates(
     tmp_path, monkeypatch
 ) -> None:
-    store_path = tmp_path / "catalog-requests.csv"
-    monkeypatch.setenv("REALBOOKS_ESTIMATE_REQUEST_STORE", str(store_path))
+    store_path = tmp_path / "property-estimates.sqlite"
+    monkeypatch.setenv("REALBOOKS_PROPERTY_ESTIMATE_STORE", str(store_path))
     app_test = AppTest.from_file(str(_APP_PATH), default_timeout=30).run()
     assert not app_test.exception
     assert app_test.radio(key="planning_mode").value == "Predefined scope catalog"
-    assert app_test.selectbox(key="catalog_category").value == "Kitchen"
-    assert "Full Replacement" in app_test.selectbox(key="catalog_scope").value
-
-    app_test.button(key="catalog_calculate").click().run()
+    assert app_test.radio(key="property_estimate_mode").value == "quick"
+    app_test.selectbox(key="quick_kitchen").select("Full Replacement")
+    app_test.number_input(key="quick_bathrooms").set_value(2)
+    app_test.selectbox(key="quick_flooring_type").select("Lvp")
+    app_test.number_input(key="quick_flooring_quantity").set_value(1400)
+    app_test.number_input(key="quick_paint_quantity").set_value(1850)
+    app_test.selectbox(key="quick_roof").select("Replace")
+    app_test.number_input(key="quick_roof_quantity").set_value(1800)
+    app_test.selectbox(key="quick_hvac").select("Replace")
+    app_test.button(key="quick_generate_basket").click().run()
+    assert not app_test.exception
+    assert "Itemized budget basket (6 scopes)" in _rendered_text(app_test)
+    app_test.button(key="property_calculate").click().run()
     assert not app_test.exception
     rendered = _rendered_text(app_test)
-    assert "Scope-catalog estimate" in rendered
-    assert "$8,000" in rendered
-    assert "observed_weight = 0.000" in rendered
-    assert "ZIPs inside the same broad market" in rendered
-    assert "Historical RealBooks aggregate" in rendered
-    assert "Synthetic scope scenarios" in rendered
-    assert "dynamic weight is fixed at 0%" in rendered
+    assert "Property planning allowance" in rendered
+    assert "Largest categories" in rendered
+    assert any(
+        expander.label == "Evidence, formulas, and versions"
+        for expander in app_test.expander
+    )
+    assert "Synthetic scope scenarios" not in rendered
 
-    captured = pd.read_csv(store_path)
-    assert len(captured) == 1
-    assert (
-        captured.loc[0, "model_version"]
-        == "static-geography-scope-credibility.v2"
+
+def test_apptest_switching_to_detailed_preserves_editable_rows(tmp_path, monkeypatch) -> None:
+    monkeypatch.setenv(
+        "REALBOOKS_PROPERTY_ESTIMATE_STORE", str(tmp_path / "properties.sqlite")
     )
-    scope = json.loads(captured.loc[0, "input_scope_fields"])
-    assert scope["scope_id"] == "kitchen__full_replacement"
-    assert (
-        scope["geography"]["profile_id"]
-        == "metro:FL:north-port-sarasota-bradenton"
-    )
+    app_test = AppTest.from_file(str(_APP_PATH), default_timeout=30).run()
+    app_test.selectbox(key="quick_kitchen").select("Full Replacement")
+    app_test.button(key="quick_generate_basket").click().run()
+    assert "Itemized budget basket (1 scopes)" in _rendered_text(app_test)
+    app_test.radio(key="property_estimate_mode").set_value("detailed").run()
+    assert not app_test.exception
+    assert "Itemized budget basket (1 scopes)" in _rendered_text(app_test)
+    assert len(app_test.selectbox(key="property_add_scope").options) >= 1
+    app_test.selectbox(key="property_add_category").select("Exterior").run()
+    app_test.selectbox(key="property_add_scope").set_value("exterior__vinyl_siding").run()
+    assert app_test.checkbox(key="property_add_construction_confirmed").value is False
+    app_test.button(key="property_add_scope_button").click().run()
+    assert "Itemized budget basket (2 scopes)" in _rendered_text(app_test)
+    duplicate_buttons = [button for button in app_test.button if button.label == "Duplicate"]
+    duplicate_buttons[0].click().run()
+    assert "Itemized budget basket (3 scopes)" in _rendered_text(app_test)
+    remove_buttons = [button for button in app_test.button if button.label == "Remove"]
+    remove_buttons[0].click().run()
+    assert "Itemized budget basket (2 scopes)" in _rendered_text(app_test)
 
 
 def test_apptest_general_contractor_range_guidance_and_outcome_update(

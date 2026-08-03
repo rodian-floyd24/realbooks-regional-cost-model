@@ -1,0 +1,10 @@
+{
+  "application_version": "realbooks-property-estimator.v1",
+  "calculation_policy_version": "scope-basket-calculation.v1",
+  "catalog_version": "faster-freedom-scope-catalog.v2",
+  "contingency_policy_version": "transparent-contingency.v1",
+  "contract_version": "property-product-contract.v1",
+  "median_artifact_version": "construction-price-medians.v1",
+  "status": "accepted_baseline",
+  "taxonomy_version": "construction-taxonomy.v1"
+}

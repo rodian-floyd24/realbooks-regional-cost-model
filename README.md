@@ -17,10 +17,33 @@ these are not observed geographic effects.
 
 ## Current planning surfaces
 
+The default Streamlit surface is now a multi-scope property estimator. Quick
+mode proposes a visible controlled-scope basket; detailed mode exposes all 56
+scopes and the construction taxonomy. Both use the same property calculation
+contract, immutable local snapshots, and reconciled CSV/PDF exports. See
+[`docs/PROPERTY_ESTIMATOR_WORKFLOW.md`](docs/PROPERTY_ESTIMATOR_WORKFLOW.md).
+
 The Streamlit interface opens on the predefined scope catalog implemented by
 ADR 0016. Its versioned reference contains 56 reusable scopes extracted from
 the Faster Freedom workbook with component, action, labor trade, material
 class, quantity basis, unit, static price, and workbook lineage.
+
+ADR 0018 adds explicit construction subcategories and controlled job types.
+Geography proposes applicable construction defaults (for example, Florida
+stucco versus other regional wall systems) before price resolution. Starting
+prices use the exact scope/subcategory/job median when available, then fall
+back to scope/subcategory, scope, and finally the Faster Freedom catalog price.
+Each median exposes row count, P10/P90, source composition, and mapping
+confidence.
+
+The property estimator is frozen as `property-product-contract.v1` for
+prospective evaluation. Operational use follows an append-only estimate → bid
+→ approved change order → final outcome sequence with stable property/project
+identifiers and explicit version lineage. Ambiguous bid lump sums remain
+unmapped, and approved scope growth is separated from original-scope pricing
+error. See [`docs/OPERATIONAL_ACCURACY_LOOP.md`](docs/OPERATIONAL_ACCURACY_LOOP.md)
+and [ADR 0019](docs/adr/0019-frozen-product-contract-and-operational-learning.md).
+No prospective accuracy claim is made.
 
 The catalog price is a `static_catalog_prior`. Eligible finalized outcomes
 from the exact scope and broad market gradually replace its static geographic
@@ -142,6 +165,7 @@ python scripts/build_faster_freedom_scope_catalog.py
 python scripts/build_faster_freedom_scope_catalog.py --check
 python scripts/build_scope_evidence_products.py
 python scripts/build_scope_evidence_products.py --check
+PYTHONPATH=src python scripts/build_construction_price_medians.py
 ```
 
 Run the Streamlit demo with an isolated request store so demonstrations do not
@@ -149,6 +173,7 @@ enter the genuine prospective lane:
 
 ```bash
 REALBOOKS_ESTIMATE_REQUEST_STORE=/tmp/realbooks_demo_requests.csv \
+REALBOOKS_PROPERTY_ESTIMATE_STORE=/tmp/realbooks_property_estimates.sqlite \
   streamlit run app/demo_streamlit_app.py
 ```
 
