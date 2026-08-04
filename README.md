@@ -20,7 +20,10 @@ these are not observed geographic effects.
 The default Streamlit surface is now a multi-scope property estimator. Quick
 mode proposes a visible controlled-scope basket; detailed mode exposes all 56
 scopes and the construction taxonomy. Both use the same property calculation
-contract, immutable local snapshots, and reconciled CSV/PDF exports. See
+contract, immutable local snapshots, and reconciled CSV/PDF exports. New
+results carry `estimate-input-fingerprint.v1`; governed edits make a displayed
+result stale until explicit recalculation. PDF rendering is explicit and in
+memory rather than an ordinary-rerun side effect. See
 [`docs/PROPERTY_ESTIMATOR_WORKFLOW.md`](docs/PROPERTY_ESTIMATOR_WORKFLOW.md).
 
 The Streamlit interface opens on the predefined scope catalog implemented by

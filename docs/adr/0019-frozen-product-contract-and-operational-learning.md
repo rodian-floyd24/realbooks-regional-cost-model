@@ -30,3 +30,12 @@ from production-eligible SHA-verified manifests. The changed taxonomy and
 application versions are `construction-taxonomy.v1.1` and
 `realbooks-property-estimator.v1.1`. Existing v1 snapshots remain immutable and
 must not be silently relabeled.
+
+## Governed application implementation note - 2026-08-03
+
+New calculations are bound to `estimate-input-fingerprint.v1`. The application
+service rejects stale and legacy-unverifiable snapshots and enforces explicit
+roles below Streamlit. Append-only document, acceptance, change-order, reviewed
+line, terminal-outcome, and audit tables surround the frozen estimator. This
+does not change numerical pricing, authorize an accuracy claim, promote the
+research median, or authorize automatic artifact replacement.

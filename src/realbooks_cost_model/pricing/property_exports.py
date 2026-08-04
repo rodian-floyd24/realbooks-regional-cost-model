@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import io
 from pathlib import Path
 from typing import Any
 
@@ -9,8 +10,8 @@ from realbooks_cost_model.pricing.property_estimator import PropertyEstimate
 
 
 def write_property_estimate_pdf(
-    estimate: PropertyEstimate, output_path: str | Path
-) -> Path:
+    estimate: PropertyEstimate, output_path: str | Path | io.BytesIO
+) -> Path | io.BytesIO:
     """Write a static underwriting/SOW report whose totals match the estimate."""
 
     try:
@@ -24,11 +25,17 @@ def write_property_estimate_pdf(
     except ImportError as exc:  # pragma: no cover
         raise RuntimeError("reportlab is required for PDF export") from exc
 
-    destination = Path(output_path)
-    destination.parent.mkdir(parents=True, exist_ok=True)
+    destination: Path | io.BytesIO
+    if isinstance(output_path, io.BytesIO):
+        destination = output_path
+        target: Any = destination
+    else:
+        destination = Path(output_path)
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        target = str(destination)
     styles = getSampleStyleSheet()
     doc = SimpleDocTemplate(
-        str(destination), pagesize=letter,
+        target, pagesize=letter,
         rightMargin=0.45 * inch, leftMargin=0.45 * inch,
         topMargin=0.5 * inch, bottomMargin=0.5 * inch,
         title=f"RealBooks property estimate - {estimate.name}",
@@ -164,6 +171,14 @@ def write_property_estimate_pdf(
     )
     doc.build(story, onFirstPage=_page_number, onLaterPages=_page_number)
     return destination
+
+
+def property_estimate_pdf_bytes(estimate: PropertyEstimate) -> bytes:
+    """Render only on explicit command and retain no shared or persistent file."""
+
+    buffer = io.BytesIO()
+    write_property_estimate_pdf(estimate, buffer)
+    return buffer.getvalue()
 
 
 def _money(value: float | None) -> str:

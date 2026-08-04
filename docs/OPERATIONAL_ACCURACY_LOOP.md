@@ -6,6 +6,25 @@ The accepted baseline is recorded in `data/reference/property_estimator_product_
 
 ## Capture sequence
 
+The authoritative stored sequence is immutable estimate snapshot → contractor
+document draft and normalized lines → submitted document → accepted-bid event
+→ append-only change orders → reviewed line outcomes → terminal final outcome
+→ read-only comparison. Documents reconcile at a versioned one-cent tolerance;
+exceptions require reasoned reviewer approval. File-byte and UTF-8-text hashes
+have distinct labels. Ambiguous lump sums remain unmapped.
+
+Every write has an authenticated actor. Estimators prepare estimates and
+documents; reviewers own acceptance, reconciliation resolution, approved
+change orders, accounting resolution, and line review. Administrators may
+inspect governance but cannot promote artifacts merely by role. Demo actors
+write only explicit demo-origin, gate-ineligible evidence. Manual entry is
+labeled **Unsaved what-if comparison** and never enters evidence.
+
+Production-stack review is permitted, not automatically authorized, when
+concurrent operators, role workflows, operational-scale documents, mobile use,
+deep links, notifications, external integration, or a multi-instance durable
+database becomes necessary.
+
 1. Calculate a prospective estimate with stable property and project identifiers.
 2. Capture it before reviewing project outcomes. Selected scopes preserve construction and job type, quantity/unit, finish level, inspection completeness, evidence role, fallback, and explicit missing values.
 3. Normalize bids to the 56-scope taxonomy only where the mapping is defensible. Keep the document reference, contractor token, original description, labor/material treatment, tax, markup, permits, exclusions, and mapping confidence. Leave ambiguous lump sums unmapped.

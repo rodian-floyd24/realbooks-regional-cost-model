@@ -8,6 +8,7 @@ square footage is used only for the final cost-per-square-foot diagnostic.
 from __future__ import annotations
 
 import csv
+import hashlib
 import io
 import json
 import math
@@ -17,7 +18,8 @@ from collections import defaultdict
 from datetime import datetime, timezone
 from enum import StrEnum
 from pathlib import Path
-from typing import Any, Iterable
+from decimal import Decimal
+from typing import Any, Iterable, Literal
 
 import pandas as pd
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
@@ -43,6 +45,7 @@ MEDIAN_ARTIFACT_VERSION = CATALOG_FALLBACK_MEDIAN_VERSION
 PROPERTY_APPLICATION_VERSION = "realbooks-property-estimator.v1.1"
 PROPERTY_PRODUCT_CONTRACT_VERSION = "property-product-contract.v2"
 PERSISTENCE_SCHEMA_VERSION = 1
+FINGERPRINT_SCHEMA_VERSION = "estimate-input-fingerprint.v1"
 DEFAULT_PROPERTY_STORE = Path("outputs/property_estimates/property_estimates.sqlite")
 
 
@@ -64,6 +67,33 @@ class EvidenceRole(StrEnum):
     synthetic_prior_supported = "synthetic_prior_supported"
     catalog_only = "catalog_only"
     mixed = "mixed"
+
+
+class EstimateInputFingerprint(BaseModel):
+    """Transport-neutral binding between normalized inputs and a calculation."""
+
+    fingerprint_schema_version: Literal["estimate-input-fingerprint.v1"] = (
+        FINGERPRINT_SCHEMA_VERSION
+    )
+    canonical_payload: dict[str, object]
+    canonical_input_sha256: str = Field(pattern=r"^[a-f0-9]{64}$")
+
+
+class StaleEstimateError(ValueError):
+    """Raised when a downstream command receives inputs unlike its snapshot."""
+
+    def __init__(
+        self,
+        *,
+        expected_sha256: str,
+        observed_sha256: str,
+        changed_fields: Iterable[str] = (),
+    ) -> None:
+        self.expected_sha256 = expected_sha256
+        self.observed_sha256 = observed_sha256
+        self.changed_fields = tuple(sorted(set(changed_fields)))
+        detail = ", ".join(self.changed_fields) or "normalized governed inputs"
+        super().__init__(f"Estimate is stale ({detail} changed); recalculate before continuing.")
 
 
 class PhotoReference(BaseModel):
@@ -201,6 +231,11 @@ class PropertyEstimate(BaseModel):
     photos: list[PhotoReference] = Field(default_factory=list)
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
     updated_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+    calculated_at: datetime | None = None
+    fingerprint_schema_version: str | None = None
+    canonical_input_sha256: str | None = None
+    canonical_input_payload: dict[str, object] | None = None
+    complete_version_contract: dict[str, str] | None = None
     schema_version: str = PROPERTY_ESTIMATE_SCHEMA_VERSION
     calculation_version: str = PROPERTY_CALCULATION_VERSION
     taxonomy_version: str = CONSTRUCTION_TAXONOMY_VERSION
@@ -248,6 +283,145 @@ class PropertyEstimateInput(BaseModel):
     @classmethod
     def preserve_zip(cls, value: object) -> str:
         return "" if value is None else str(value).strip()
+
+
+def _canonical_number(value: float | int) -> str:
+    """Return a JSON-safe base-10 number string without binary-float artifacts."""
+
+    decimal = Decimal(str(value))
+    if not decimal.is_finite():
+        raise ValueError("canonical numeric inputs must be finite")
+    normalized = format(decimal.normalize(), "f")
+    if "." in normalized:
+        normalized = normalized.rstrip("0").rstrip(".")
+    return "0" if normalized in {"-0", ""} else normalized
+
+
+def canonical_serialize(payload: dict[str, object]) -> bytes:
+    """Serialize canonical payload as deterministic UTF-8 JSON.
+
+    Numbers in governed input builders are normalized to base-10 strings. Mapping
+    keys are sorted, explicit nulls remain present, and list order is preserved.
+    """
+
+    return json.dumps(
+        payload, ensure_ascii=False, sort_keys=True, separators=(",", ":"),
+        allow_nan=False,
+    ).encode("utf-8")
+
+
+def _input_version_contract(
+    *, catalog_version: str, median_artifact_version: str
+) -> dict[str, str]:
+    return {
+        "schema_version": PROPERTY_ESTIMATE_SCHEMA_VERSION,
+        "calculation_policy_version": PROPERTY_CALCULATION_VERSION,
+        "taxonomy_version": CONSTRUCTION_TAXONOMY_VERSION,
+        "catalog_version": catalog_version,
+        "median_artifact_version": median_artifact_version,
+        "contingency_policy_version": CONTINGENCY_POLICY_VERSION,
+        "application_version": PROPERTY_APPLICATION_VERSION,
+        "product_contract_version": PROPERTY_PRODUCT_CONTRACT_VERSION,
+    }
+
+
+def estimate_input_fingerprint(
+    request: PropertyEstimateInput,
+    *,
+    catalog_version: str,
+    median_artifact_version: str = CATALOG_FALLBACK_MEDIAN_VERSION,
+    as_of_year: int | None = None,
+) -> EstimateInputFingerprint:
+    """Build the one authoritative fingerprint for a normalized estimate request."""
+
+    suggested_rate, suggested_reason = suggest_contingency(
+        year_built=request.property_year_built,
+        scope_inputs=request.scope_lines,
+        inspection_completeness=request.inspection_completeness,
+        structural_work=request.structural_work,
+        as_of_year=as_of_year,
+    )
+    payload: dict[str, object] = {
+        "property": {
+            "property_id": request.property_id,
+            "project_id": request.project_id,
+            "estimate_mode": request.estimate_mode.value,
+            "property_zip": request.property_zip,
+            "state": request.state,
+            "property_square_feet": None if request.property_square_feet is None else _canonical_number(request.property_square_feet),
+            "property_year_built": request.property_year_built,
+            "finish_level": request.finish_level,
+            "inspection_completeness": request.inspection_completeness.value,
+            "structural_work": request.structural_work,
+        },
+        "ordered_basket": [
+            {
+                "line_id": line.line_id,
+                "scope_id": line.scope_id,
+                "construction_subcategory": line.construction_subcategory,
+                "construction_confirmed": line.construction_confirmed,
+                "job_type": line.job_type,
+                "quantity": _canonical_number(line.quantity),
+                "unit": line.unit,
+                "labor_material_composition": line.labor_material_composition,
+                "construction_factor": _canonical_number(line.construction_factor),
+                "applicable_region_factor": _canonical_number(line.applicable_region_factor),
+                "region_factor_provenance": line.region_factor_provenance,
+                "contingency_rate_override": None if line.contingency_rate_override is None else _canonical_number(line.contingency_rate_override),
+                "manual_override_amount": None if line.manual_override_amount is None else _canonical_number(line.manual_override_amount),
+                "manual_override_reason": line.manual_override_reason,
+                "notes": line.notes,
+            }
+            for line in request.scope_lines
+        ],
+        "contingency": {
+            "selected_rate": None if request.selected_contingency_rate is None else _canonical_number(request.selected_contingency_rate),
+            "suggested_rate": _canonical_number(suggested_rate),
+            "suggested_reason": suggested_reason,
+            "inspection_completeness": request.inspection_completeness.value,
+            "structural_work": request.structural_work,
+        },
+        "version_contract": _input_version_contract(
+            catalog_version=catalog_version,
+            median_artifact_version=median_artifact_version,
+        ),
+    }
+    digest = hashlib.sha256(canonical_serialize(payload)).hexdigest()
+    return EstimateInputFingerprint(canonical_payload=payload, canonical_input_sha256=digest)
+
+
+def fingerprint_changed_fields(
+    stored: dict[str, object], current: dict[str, object], prefix: str = ""
+) -> tuple[str, ...]:
+    """Return deterministic dotted paths whose canonical values differ."""
+
+    paths: list[str] = []
+    keys = sorted(set(stored) | set(current))
+    for key in keys:
+        path = f"{prefix}.{key}" if prefix else key
+        left, right = stored.get(key), current.get(key)
+        if isinstance(left, dict) and isinstance(right, dict):
+            paths.extend(fingerprint_changed_fields(left, right, path))
+        elif left != right:
+            paths.append(path)
+    return tuple(paths)
+
+
+def require_fresh_estimate(
+    estimate: PropertyEstimate, current_fingerprint: EstimateInputFingerprint
+) -> None:
+    """Reject legacy-unverifiable and stale snapshots at service boundaries."""
+
+    if not estimate.canonical_input_sha256 or estimate.canonical_input_payload is None:
+        raise ValueError("Legacy estimate has no verifiable input fingerprint; recalculate first.")
+    if estimate.canonical_input_sha256 != current_fingerprint.canonical_input_sha256:
+        raise StaleEstimateError(
+            expected_sha256=estimate.canonical_input_sha256,
+            observed_sha256=current_fingerprint.canonical_input_sha256,
+            changed_fields=fingerprint_changed_fields(
+                estimate.canonical_input_payload, current_fingerprint.canonical_payload
+            ),
+        )
 
 
 def suggest_contingency(
@@ -533,6 +707,13 @@ def calculate_property_estimate(
         if median_price_table is None
         else median_price_table.artifact_version
     )
+    fingerprint = estimate_input_fingerprint(
+        request, catalog_version=catalog.version, median_artifact_version=median_version,
+        as_of_year=timestamp.year,
+    )
+    version_contract = _input_version_contract(
+        catalog_version=catalog.version, median_artifact_version=median_version
+    )
     return PropertyEstimate(
         property_estimate_id=estimate_id,
         name=request.name,
@@ -556,6 +737,11 @@ def calculate_property_estimate(
         photos=request.photos,
         created_at=timestamp,
         updated_at=timestamp,
+        calculated_at=timestamp,
+        fingerprint_schema_version=fingerprint.fingerprint_schema_version,
+        canonical_input_sha256=fingerprint.canonical_input_sha256,
+        canonical_input_payload=fingerprint.canonical_payload,
+        complete_version_contract=version_contract,
         catalog_version=catalog.version,
         median_artifact_version=median_version,
         total_before_contingency=before,
@@ -937,13 +1123,15 @@ class PropertyComparison(BaseModel):
 
 
 def property_version_contract(estimate: PropertyEstimate) -> dict[str, str]:
-    return {
+    return estimate.complete_version_contract or {
+        "schema_version": estimate.schema_version,
         "calculation_policy_version": estimate.calculation_version,
         "taxonomy_version": estimate.taxonomy_version,
         "catalog_version": estimate.catalog_version,
         "median_artifact_version": estimate.median_artifact_version,
         "contingency_policy_version": estimate.contingency_policy.policy_version,
         "application_version": estimate.application_version,
+        "product_contract_version": estimate.product_contract_version,
     }
 
 

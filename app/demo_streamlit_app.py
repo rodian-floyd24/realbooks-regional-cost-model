@@ -88,13 +88,14 @@ from realbooks_cost_model.pricing.property_estimator import (  # noqa: E402
     calculate_property_estimate,
     calculate_underwriting,
     duplicate_scope,
+    estimate_input_fingerprint,
     property_estimate_csv,
     property_version_contract,
     remove_scope,
     suggest_contingency,
 )
 from realbooks_cost_model.pricing.property_exports import (  # noqa: E402
-    write_property_estimate_pdf,
+    property_estimate_pdf_bytes,
 )
 from realbooks_cost_model.governance.median_artifact import (  # noqa: E402
     load_verified_median_artifact,
@@ -1832,15 +1833,16 @@ def _render_property_persistence_exports(st: object, estimate: PropertyEstimate)
         file_name=f"{estimate.property_estimate_id}.csv", mime="text/csv",
         key="property_csv_export",
     )
-    pdf_path = PROJECT_ROOT / "output/pdf" / f"{estimate.property_estimate_id}.pdf"
-    try:
-        write_property_estimate_pdf(estimate, pdf_path)
-    except RuntimeError as exc:
-        st.caption(str(exc))
-    else:
+    if st.button("Generate underwriting PDF", key="property_generate_pdf"):
+        try:
+            st.session_state["property_pdf_bytes"] = property_estimate_pdf_bytes(estimate)
+        except RuntimeError as exc:
+            st.caption(str(exc))
+    pdf_bytes = st.session_state.get("property_pdf_bytes")
+    if pdf_bytes:
         st.download_button(
-            "Download underwriting PDF", pdf_path.read_bytes(),
-            file_name=pdf_path.name, mime="application/pdf",
+            "Download underwriting PDF", pdf_bytes,
+            file_name=f"{estimate.property_estimate_id}.pdf", mime="application/pdf",
             key="property_pdf_export",
         )
 
@@ -1920,9 +1922,9 @@ def _render_underwriting(st: object, estimate: PropertyEstimate) -> None:
 
 
 def _render_bid_outcome_comparison(st: object, estimate: PropertyEstimate) -> None:
-    with st.expander("Compare bids, estimates, and final outcomes"):
+    with st.expander("Unsaved what-if comparison"):
         st.caption(
-            "These amounts remain provenance-separated and do not mutate the original estimate."
+            "Non-operational, session-local analysis only. These values never enter evidence, gates, performance evaluation, or median building."
         )
         comparisons: list[ScopeAmountComparison] = []
         for line in estimate.scope_lines:
@@ -2011,24 +2013,26 @@ def _render_property_estimator(st: object) -> None:
             photos.append(PhotoReference(photo_id=photo_id, caption=photo_caption or None).model_dump(mode="json"))
     if not lines:
         return
+    current_request = PropertyEstimateInput(
+        property_estimate_id=st.session_state.get("property_current_id"),
+        name=name, property_id=property_id or None, project_id=project_id or None,
+        property_zip=property_zip, state=state,
+        property_square_feet=square_feet or None,
+        property_year_built=int(year_built) or None,
+        finish_level=finish, estimate_mode=mode,
+        inspection_completeness=inspection,
+        structural_work=structural,
+        selected_contingency_rate=contingency_percent / 100,
+        scope_lines=lines,
+        photos=[PhotoReference.model_validate(item) for item in st.session_state.get("property_photos", [])],
+    )
+    median_artifact = load_construction_medians()
     if st.button("Calculate property allowance", type="primary", key="property_calculate"):
         try:
             estimate = calculate_property_estimate(
-                PropertyEstimateInput(
-                    property_estimate_id=st.session_state.get("property_current_id"),
-                    name=name, property_id=property_id or None, project_id=project_id or None,
-                    property_zip=property_zip, state=state,
-                    property_square_feet=square_feet or None,
-                    property_year_built=int(year_built) or None,
-                    finish_level=finish, estimate_mode=mode,
-                    inspection_completeness=inspection,
-                    structural_work=structural,
-                    selected_contingency_rate=contingency_percent / 100,
-                    scope_lines=lines,
-                    photos=[PhotoReference.model_validate(item) for item in st.session_state.get("property_photos", [])],
-                ),
+                current_request,
                 catalog=catalog,
-                median_price_table=load_construction_medians(),
+                median_price_table=median_artifact,
             )
         except (ValidationError, ValueError, KeyError) as exc:
             st.error(f"Property estimate could not be calculated: {exc}")
@@ -2038,6 +2042,18 @@ def _render_property_estimator(st: object) -> None:
     if saved:
         estimate = PropertyEstimate.model_validate(saved)
         _render_property_results(st, estimate)
+        current_fingerprint = estimate_input_fingerprint(
+            current_request,
+            catalog_version=catalog.version,
+            median_artifact_version=(
+                median_artifact.artifact_version if median_artifact is not None
+                else "catalog-fallback.no-median-artifact"
+            ),
+            as_of_year=(estimate.calculated_at or estimate.updated_at).year,
+        )
+        if estimate.canonical_input_sha256 != current_fingerprint.canonical_input_sha256:
+            st.error("Stale result: governed inputs changed. Recalculate before saving, exporting, comparing, underwriting, or capturing operational evidence.")
+            return
         _render_property_persistence_exports(st, estimate)
         _render_bid_outcome_comparison(st, estimate)
         _render_operational_learning(st, estimate)
