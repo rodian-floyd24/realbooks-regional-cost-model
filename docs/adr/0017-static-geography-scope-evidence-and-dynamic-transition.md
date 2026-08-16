@@ -78,6 +78,20 @@ price. These factors are benchmark priors, not validated geographic effects.
 This catalog policy does not alter the frozen positive-billing pilot, whose
 production geography weight remains zero.
 
+### Current property-contract supersession
+
+For new estimates captured under `property-product-contract.v4`, the governed
+county-to-Florida-zone crosswalk in ADR 0019 supersedes the metro-profile
+lookup above. ZIP is used only to resolve county identity; ZIP is not an
+independently learned or priced geographic level. The metro formulation remains
+historical architecture and may still be used in research products that name
+it explicitly, but it is not the active v4 property-estimator lookup.
+
+Florida county-zone assignments remain pending stakeholder approval and every
+Florida zone multiplier is fixed at 1.00 pending local validation. State
+multipliers remain provisional benchmark priors. Neither policy demonstrates a
+local accuracy advantage.
+
 ### Dynamic transition
 
 Only a finalized, operational, correctly normalized outcome with the exact
@@ -103,8 +117,8 @@ another broad market do not silently transfer.
 - Every scope has a reproducible descriptive RealBooks aggregate even though
   direct scope-level outcomes do not yet exist.
 - Synthetic development data conforms to the future intake contract.
-- The system has useful location-specific static initialization without
-  claiming ZIP-level learning.
+- The system has reproducible location-adjusted benchmark initialization
+  without claiming ZIP-level learning or demonstrated local accuracy.
 - Future RealBooks outcomes can replace static weight without a schema or
   estimator redesign.
 - Historical proxies and synthetic rows cannot inflate support or simulate
