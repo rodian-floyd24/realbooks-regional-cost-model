@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import csv
 import io
+import json
+import sqlite3
 from datetime import datetime, timezone
 
 import pandas as pd
@@ -13,6 +15,7 @@ from realbooks_cost_model.pricing.property_estimator import (
     InspectionCompleteness,
     PhotoReference,
     PropertyComparison,
+    PropertyEstimate,
     PropertyEstimateInput,
     PropertyEstimateStore,
     QuickEstimateAnswers,
@@ -240,9 +243,146 @@ def test_quick_mode_builds_controlled_editable_fixture_rows() -> None:
     assert len({line.line_id for line in lines}) == 6
 
 
+def test_quick_mode_distinguishes_fixture_refresh_from_full_bath() -> None:
+    fixture_only = build_quick_scope_basket(
+        QuickEstimateAnswers(bathrooms_to_remodel=1, bathroom_action="fixtures_only")
+    )
+    full = build_quick_scope_basket(
+        QuickEstimateAnswers(bathrooms_to_remodel=1, bathroom_action="full_replacement")
+    )
+
+    assert fixture_only[0].scope_id == "bathroom__vanity_toilet_mirror_light"
+    assert full[0].scope_id == "bathroom__full_replacement"
+
+
+def test_finish_adjustment_changes_material_share_only_and_standard_is_identity() -> None:
+    line = ScopeLineInput(
+        scope_id="kitchen__full_replacement", quantity=1, unit="job"
+    )
+    catalog = load_scope_catalog()
+
+    def result(finish_level: str):
+        return calculate_property_estimate(
+            PropertyEstimateInput(
+                property_zip="34293",
+                state="FL",
+                finish_level=finish_level,
+                selected_contingency_rate=0,
+                scope_lines=[line],
+            ),
+            catalog=catalog,
+        ).scope_lines[0]
+
+    economy = result("economy")
+    standard = result("standard")
+    premium = result("premium")
+
+    assert standard.finish_factor == 1.0
+    assert standard.resolved_median_allowance == standard.base_scope_allowance
+    assert economy.finish_factor == pytest.approx(0.45 + 0.55 * 0.85)
+    assert premium.finish_factor == pytest.approx(0.45 + 0.55 * 1.25)
+    assert economy.normalized_median_unit_cost == standard.normalized_median_unit_cost
+    assert premium.quantity == standard.quantity
+    assert economy.resolved_median_allowance == pytest.approx(
+        standard.base_scope_allowance * economy.finish_factor
+    )
+    assert premium.resolved_median_allowance == pytest.approx(
+        standard.base_scope_allowance * premium.finish_factor
+    )
+
+    with pytest.raises(ValueError, match="finish_level"):
+        PropertyEstimateInput(finish_level="luxury", scope_lines=[line])
+
+
+def test_deterministic_geography_ignores_legacy_line_region_factor() -> None:
+    line = ScopeLineInput(
+        scope_id="kitchen__full_replacement",
+        quantity=1,
+        unit="job",
+        applicable_region_factor=1.10,
+        region_factor_provenance="approved_broad_region:legacy-decision",
+    )
+    estimate = calculate_property_estimate(
+        PropertyEstimateInput(
+            property_zip="90210",
+            state="CA",
+            selected_contingency_rate=0,
+            scope_lines=[line],
+        ),
+        catalog=load_scope_catalog(),
+    )
+    resolved = estimate.scope_lines[0]
+
+    assert resolved.applicable_region_factor == pytest.approx(
+        estimate.geographic_adjustment.multiplier
+    )
+    assert resolved.legacy_line_region_factor_ignored == 1.10
+    assert resolved.resolved_median_allowance == pytest.approx(
+        resolved.base_scope_allowance * estimate.geographic_adjustment.multiplier
+    )
+    assert "ignored" in " ".join(resolved.warnings).lower()
+
+
+def test_bundle_component_overlap_is_visible_not_silently_double_counted() -> None:
+    estimate = calculate_property_estimate(
+        PropertyEstimateInput(
+            selected_contingency_rate=0,
+            scope_lines=[
+                ScopeLineInput(
+                    scope_id="kitchen__full_replacement", quantity=1, unit="job"
+                ),
+                ScopeLineInput(
+                    scope_id="kitchen__appliance_package", quantity=1, unit="job"
+                ),
+            ],
+        ),
+        catalog=load_scope_catalog(),
+    )
+
+    assert "possible double count" in " ".join(
+        estimate.important_warnings
+    ).lower()
+
+
+def test_legacy_snapshot_without_geography_reopens_as_identity_unknown() -> None:
+    payload = _estimate().model_dump(mode="json")
+    payload.pop("geographic_adjustment")
+    payload.pop("market_reference_summary")
+    for name in (
+        "pricing_policy_version",
+        "finish_adjustment_policy_version",
+        "geographic_policy_version",
+        "market_benchmark_version",
+    ):
+        payload.pop(name)
+    for line in payload["scope_lines"]:
+        for name in (
+            "finish_level",
+            "finish_factor",
+            "finish_factor_provenance",
+            "finish_adjusted_scope_allowance",
+            "basis_quantity",
+            "legacy_line_region_factor_ignored",
+            "market_benchmark",
+        ):
+            line.pop(name)
+
+    reopened = PropertyEstimate.model_validate(payload)
+
+    assert reopened.geographic_adjustment.multiplier == 1.0
+    assert reopened.geographic_adjustment.geography_level == "legacy_snapshot"
+    assert reopened.pricing_policy_version == "legacy-pricing-policy.unrecorded"
+    assert reopened.market_benchmark_version == "legacy-market-benchmark.unrecorded"
+    assert reopened.scope_lines[0].finish_factor == 1.0
+    assert reopened.scope_lines[0].basis_quantity is None
+
+
 def test_save_reopen_duplicate_rename_and_snapshots_are_immutable(tmp_path) -> None:
     store = PropertyEstimateStore(tmp_path / "estimates.sqlite")
-    estimate = _estimate(photos=[PhotoReference(photo_id="photo_safe", caption="Kitchen wall")])
+    estimate = _estimate(
+        property_zip="34293",
+        photos=[PhotoReference(photo_id="photo_safe", caption="Kitchen wall")],
+    )
     first_snapshot = store.save(estimate)
     renamed = store.rename(estimate.property_estimate_id, "Renamed")
     assert store.load(estimate.property_estimate_id).name == "Renamed"
@@ -251,16 +391,293 @@ def test_save_reopen_duplicate_rename_and_snapshots_are_immutable(tmp_path) -> N
     assert duplicate.property_estimate_id != estimate.property_estimate_id
     assert store.load(duplicate.property_estimate_id).scope_lines == renamed.scope_lines
     assert store.load(duplicate.property_estimate_id).photos[0].photo_id == "photo_safe"
+    assert store.list_override_deltas() == []
+    listed = store.list_estimates()
+    assert {row["state_code"] for row in listed} == {"FL"}
+    assert {row["county_fips"] for row in listed} == {"12115"}
+    assert {row["pricing_zone_id"] for row in listed} == {"fl_southwest"}
+    with sqlite3.connect(store.path) as connection:
+        columns = {
+            row[1]
+            for row in connection.execute(
+                "PRAGMA table_info(property_estimate_snapshots)"
+            )
+        }
+        assert {"state_code", "county_fips", "pricing_zone_id"} <= columns
+        assert connection.execute(
+            "SELECT MAX(version) FROM schema_migrations"
+        ).fetchone()[0] == 3
+
+
+def test_v1_estimate_store_migration_backfills_geography_identity(tmp_path) -> None:
+    estimate = _estimate(
+        property_zip="34293",
+        state="FL",
+        scope_lines=[
+            ScopeLineInput(
+                scope_id="kitchen__full_replacement",
+                quantity=1,
+                unit="job",
+                manual_override_amount=9000,
+                manual_override_reason="local underwriting review",
+            )
+        ],
+    )
+    payload = estimate.model_dump(mode="json")
+    payload["geographic_adjustment"].pop("pricing_zone_id")
+    path = tmp_path / "legacy.sqlite"
+    with sqlite3.connect(path) as connection:
+        connection.executescript(
+            """
+            CREATE TABLE schema_migrations(version INTEGER PRIMARY KEY, applied_at TEXT NOT NULL);
+            CREATE TABLE property_estimate_snapshots(
+                snapshot_id TEXT PRIMARY KEY, property_estimate_id TEXT NOT NULL,
+                name TEXT NOT NULL, created_at TEXT NOT NULL, snapshot_json TEXT NOT NULL
+            );
+            CREATE TABLE property_estimate_heads(
+                property_estimate_id TEXT PRIMARY KEY, name TEXT NOT NULL,
+                snapshot_id TEXT NOT NULL, updated_at TEXT NOT NULL
+            );
+            INSERT INTO schema_migrations VALUES (1, '2026-08-01T00:00:00+00:00');
+            """
+        )
+        connection.execute(
+            "INSERT INTO property_estimate_snapshots VALUES (?, ?, ?, ?, ?)",
+            (
+                "legacy_snapshot",
+                estimate.property_estimate_id,
+                estimate.name,
+                estimate.created_at.isoformat(),
+                json.dumps(payload),
+            ),
+        )
+        connection.execute(
+            "INSERT INTO property_estimate_heads VALUES (?, ?, ?, ?)",
+            (
+                estimate.property_estimate_id,
+                estimate.name,
+                "legacy_snapshot",
+                estimate.updated_at.isoformat(),
+            ),
+        )
+
+    store = PropertyEstimateStore(path)
+
+    assert store.load(estimate.property_estimate_id).property_zip == "34293"
+    assert store.list_estimates()[0]["county_fips"] == "12115"
+    assert store.list_estimates()[0]["pricing_zone_id"] == "fl_southwest"
+    delta = store.list_override_deltas(estimate.property_estimate_id)[0]
+    assert delta["scope_id"] == "kitchen__full_replacement"
+    assert delta["original_amount"] == 8000
+    assert delta["override_amount"] == 9000
+    assert delta["delta_amount"] == 1000
+    assert delta["state_code"] == "FL"
+    assert delta["county_fips"] == "12115"
+    assert delta["pricing_zone_id"] == "fl_southwest"
+
+
+def test_new_snapshots_store_line_override_deltas_separately(tmp_path) -> None:
+    estimate = _estimate(
+        property_zip="34293",
+        scope_lines=[
+            ScopeLineInput(
+                scope_id="kitchen__full_replacement",
+                quantity=1,
+                unit="job",
+                manual_override_amount=7500,
+                manual_override_reason="written quote review",
+            )
+        ],
+    )
+    store = PropertyEstimateStore(tmp_path / "deltas.sqlite")
+
+    snapshot_id = store.save(estimate)
+    delta = store.list_override_deltas(estimate.property_estimate_id)[0]
+
+    assert snapshot_id
+    assert delta["override_event_id"].startswith("mo_")
+    assert delta["original_amount"] == 8000
+    assert delta["override_amount"] == 7500
+    assert delta["delta_amount"] == -500
+    assert delta["reason"] == "written quote review"
+    assert delta["amount_basis"] == "line_pre_contingency"
+    event_id = delta["override_event_id"]
+
+    store.rename(estimate.property_estimate_id, "Renamed override")
+    assert len(store.list_override_deltas(estimate.property_estimate_id)) == 1
+    assert store.list_override_deltas(estimate.property_estimate_id)[0][
+        "override_event_id"
+    ] == event_id
+
+    duplicate = store.duplicate(estimate.property_estimate_id)
+    duplicated_rows = store.list_override_deltas(duplicate.property_estimate_id)
+    assert len(duplicated_rows) == 1
+    assert duplicated_rows[0]["override_event_id"] != event_id
+    assert duplicated_rows[0]["provenance"] == "copied_override"
+
+
+def test_override_event_id_is_idempotent_only_for_exact_payload(tmp_path) -> None:
+    estimate = _estimate(
+        property_zip=None,
+        state="GA",
+        scope_lines=[
+            ScopeLineInput(
+                scope_id="kitchen__full_replacement",
+                quantity=1,
+                unit="job",
+                manual_override_amount=7500,
+                manual_override_reason="written quote review",
+            )
+        ],
+    )
+    override = estimate.scope_lines[0].manual_override
+    assert override is not None
+    override.override_event_id = "mo_governed_collision"
+    store = PropertyEstimateStore(tmp_path / "event-idempotency.sqlite")
+
+    store.save(estimate)
+    store.save(estimate)
+
+    assert len(store.list_override_deltas(estimate.property_estimate_id)) == 1
+    conflicting = estimate.model_copy(deep=True)
+    conflicting_override = conflicting.scope_lines[0].manual_override
+    assert conflicting_override is not None
+    conflicting_override.reason = "different governed reason"
+    with pytest.raises(ValueError, match="conflicts.*reason"):
+        store.save(conflicting)
+
+    with sqlite3.connect(store.path) as connection:
+        snapshot_count = connection.execute(
+            "SELECT COUNT(*) FROM property_estimate_snapshots"
+        ).fetchone()[0]
+        stored_reason = connection.execute(
+            "SELECT reason FROM property_estimate_override_events "
+            "WHERE override_event_id='mo_governed_collision'"
+        ).fetchone()[0]
+    assert snapshot_count == 2
+    assert stored_reason == "written quote review"
+
+
+def test_v1_migration_rejects_conflicting_override_event_payloads(tmp_path) -> None:
+    estimate = _estimate(
+        property_zip=None,
+        state="GA",
+        scope_lines=[
+            ScopeLineInput(
+                scope_id="kitchen__full_replacement",
+                quantity=1,
+                unit="job",
+                manual_override_amount=7500,
+                manual_override_reason="first reviewed reason",
+            )
+        ],
+    )
+    override = estimate.scope_lines[0].manual_override
+    assert override is not None
+    override.override_event_id = "mo_legacy_collision"
+    first_payload = estimate.model_dump(mode="json")
+    conflicting_payload = json.loads(json.dumps(first_payload))
+    conflicting_payload["scope_lines"][0]["manual_override"]["reason"] = (
+        "conflicting reviewed reason"
+    )
+    path = tmp_path / "legacy-collision.sqlite"
+    with sqlite3.connect(path) as connection:
+        connection.executescript(
+            """
+            CREATE TABLE schema_migrations(version INTEGER PRIMARY KEY, applied_at TEXT NOT NULL);
+            CREATE TABLE property_estimate_snapshots(
+                snapshot_id TEXT PRIMARY KEY, property_estimate_id TEXT NOT NULL,
+                name TEXT NOT NULL, created_at TEXT NOT NULL, snapshot_json TEXT NOT NULL
+            );
+            CREATE TABLE property_estimate_heads(
+                property_estimate_id TEXT PRIMARY KEY, name TEXT NOT NULL,
+                snapshot_id TEXT NOT NULL, updated_at TEXT NOT NULL
+            );
+            INSERT INTO schema_migrations VALUES (1, '2026-08-01T00:00:00+00:00');
+            """
+        )
+        connection.executemany(
+            "INSERT INTO property_estimate_snapshots VALUES (?, ?, ?, ?, ?)",
+            [
+                (
+                    "legacy_snapshot_1",
+                    estimate.property_estimate_id,
+                    estimate.name,
+                    estimate.created_at.isoformat(),
+                    json.dumps(first_payload),
+                ),
+                (
+                    "legacy_snapshot_2",
+                    estimate.property_estimate_id,
+                    estimate.name,
+                    estimate.updated_at.isoformat(),
+                    json.dumps(conflicting_payload),
+                ),
+            ],
+        )
+        connection.execute(
+            "INSERT INTO property_estimate_heads VALUES (?, ?, ?, ?)",
+            (
+                estimate.property_estimate_id,
+                estimate.name,
+                "legacy_snapshot_2",
+                estimate.updated_at.isoformat(),
+            ),
+        )
+
+    with pytest.raises(ValueError, match="conflicts.*reason"):
+        PropertyEstimateStore(path)
+
+
+def test_property_store_rejects_unknown_future_schema_without_mutation(tmp_path) -> None:
+    path = tmp_path / "future.sqlite"
+    with sqlite3.connect(path) as connection:
+        connection.executescript(
+            """
+            CREATE TABLE schema_migrations(version INTEGER PRIMARY KEY, applied_at TEXT NOT NULL);
+            INSERT INTO schema_migrations VALUES (99, '2099-01-01T00:00:00+00:00');
+            """
+        )
+    before = path.read_bytes()
+
+    with pytest.raises(ValueError, match="cannot be silently upgraded"):
+        PropertyEstimateStore(path)
+
+    assert path.read_bytes() == before
 
 
 def test_csv_comparison_underwriting_and_photo_metadata_preserve_roles() -> None:
-    estimate = _estimate(photos=[PhotoReference(photo_id="photo_1", room_or_system="Kitchen", caption="Cabinets")])
+    estimate = _estimate(
+        property_zip="34293",
+        photos=[PhotoReference(photo_id="photo_1", room_or_system="Kitchen", caption="Cabinets")],
+    )
     rows = list(csv.DictReader(io.StringIO(property_estimate_csv(estimate))))
     total = rows[-1]
     assert float(total["effective_scope_allowance"]) == estimate.total_before_contingency
     assert float(total["contingency_amount"]) == estimate.contingency_dollars
     assert float(total["line_final"]) == estimate.final_planning_allowance
     assert "observed_transaction" in rows[0]["source_composition"]
+    assert rows[0]["finish_level"] == "standard"
+    assert float(rows[0]["finish_factor"]) == 1.0
+    assert float(rows[0]["basis_quantity"]) == estimate.scope_lines[0].basis_quantity
+    assert rows[0]["selected_geography"] == estimate.geographic_adjustment.selected_geography
+    assert rows[0]["pricing_zone_id"] == "fl_southwest"
+    assert rows[0]["county_fips"] == "12115"
+    assert rows[0]["county_name"] == "Sarasota"
+    assert rows[0]["county_state_code"] == "FL"
+    assert rows[0]["county_crosswalk_version"] == "prototype_static_subset"
+    assert rows[0]["county_resolution_method"] == (
+        "prototype_subset_highest_allocation_ratio"
+    )
+    assert rows[0]["county_ambiguity_flag"] == "False"
+    assert rows[0]["geography_source"] == estimate.geographic_adjustment.source
+    assert rows[0]["geography_source_url"] == (
+        estimate.geographic_adjustment.source_url or ""
+    )
+    assert rows[0]["geography_validation_status"] == (
+        estimate.geographic_adjustment.validation_status
+    )
+    assert rows[0]["pricing_policy_version"] == estimate.pricing_policy_version
 
     comparison = PropertyComparison(
         property_estimate_id=estimate.property_estimate_id,
@@ -313,3 +730,59 @@ def test_pdf_export_reconciles_totals_and_includes_safe_photo_caption(tmp_path) 
     assert f"${estimate.final_planning_allowance:,.2f}" in text
     assert "Cabinet condition" in text
     assert "not a calibrated property-level predictive interval" in " ".join(text.split())
+
+
+def test_pdf_export_includes_complete_state_geography_provenance(tmp_path) -> None:
+    from pypdf import PdfReader
+
+    estimate = _estimate(state="CA", property_zip="90210")
+    path = write_property_estimate_pdf(estimate, tmp_path / "state-estimate.pdf")
+    text = " ".join(
+        "\n".join(page.extract_text() or "" for page in PdfReader(path).pages).split()
+    )
+
+    assert "source year undated_source_workbook" in text
+    assert "inflation method none; source-native state index divided by Florida" in text
+    assert "effective date 2026-08-12" in text
+    assert "validation status provisional benchmark adjustment" in text
+    assert (
+        "fallback reason Property is outside Florida; provisional state benchmark applied."
+        in text
+    )
+
+
+def test_pdf_export_includes_county_resolution_provenance(tmp_path) -> None:
+    from pypdf import PdfReader
+
+    estimate = _estimate(property_zip="34293", state="FL")
+    path = write_property_estimate_pdf(estimate, tmp_path / "county-estimate.pdf")
+    text = " ".join(
+        "\n".join(page.extract_text() or "" for page in PdfReader(path).pages).split()
+    )
+
+    assert "County resolution: Sarasota (12115), state FL" in text
+    assert "crosswalk prototype_static_subset" in text
+    assert "method prototype_subset_highest_allocation_ratio" in text
+    assert "ambiguous ZIP no" in text
+    assert "pricing-zone ID fl_southwest" in text
+
+
+def test_pdf_export_discloses_nonunit_catalog_basis(tmp_path) -> None:
+    from pypdf import PdfReader
+
+    estimate = _estimate(
+        scope_lines=[
+            ScopeLineInput(
+                scope_id="miscellaneous__junk_removal_demo",
+                quantity=20,
+                unit="cubic_yard",
+            )
+        ],
+        selected_contingency_rate=0,
+    )
+    path = write_property_estimate_pdf(estimate, tmp_path / "basis-estimate.pdf")
+    text = " ".join(
+        "\n".join(page.extract_text() or "" for page in PdfReader(path).pages).split()
+    )
+
+    assert "20 / 10 cubic_yard" in text

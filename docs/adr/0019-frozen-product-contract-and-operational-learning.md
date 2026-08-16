@@ -30,3 +30,21 @@ from production-eligible SHA-verified manifests. The changed taxonomy and
 application versions are `construction-taxonomy.v1.1` and
 `realbooks-property-estimator.v1.1`. Existing v1 snapshots remain immutable and
 must not be silently relabeled.
+
+## Governance amendment - 2026-08-13
+
+`property-product-contract.v4` is the active contract for new estimates;
+intermediate and v2 snapshots retain their recorded versions. The active
+manifest is `data/reference/property_pricing_contract.v1.json`, while
+`data/reference/property_estimator_product_contract.json` is retained as v2
+lineage only.
+
+The v4 contract adds explicit quantity-basis arithmetic, finish and geographic
+policy lineage, provisional public-market guardrails, stable Florida
+pricing-zone identity, and complete geographic provenance without rewriting
+the frozen catalog. Operational schema v5 and performance policy v5 require the
+causal estimate → user budget → comparable bid → approved contract →
+documentary final-paid chain. Manual line adjustments are stored separately as
+signed deltas and are scored against the untouched system amount. These changes
+do not authorize an accuracy or competitor-superiority claim; promotion still
+requires prospective, scope-aligned evidence and Raymond's explicit review.

@@ -24,6 +24,60 @@ mapping to the narrowest historical RealBooks accounting bucket. Those
 mappings support descriptive aggregates only; they are not direct scope
 labels.
 
+## Governed property-pricing contract
+
+`regional_pricing_baseline.v1.json` freezes the pre-geography estimator and
+truthfully records the catalog's St. Louis/Midwest investor-prior origin. The
+Sarasota designation is an operational policy anchor, not evidence of local
+calibration. `property_pricing_contract.v1.json` pins the current runtime
+versions and every pricing reference by SHA-256.
+
+`florida_county_pricing_zones.v1.csv` keeps county identity separate from the
+coarse Florida zone assignment. All 67 rows passed Codex-assisted technical
+identity and assignment checks, but stakeholder review is explicitly pending;
+no human approval is claimed. A stable `pricing_zone_id` is stored separately
+from the display name so future naming or county-assignment changes do not
+rewrite historical estimate snapshots. All 67 price multipliers remain 1.00
+pending stakeholder review and local validation.
+`florida_rebased_state_multipliers.v1.csv` is the
+self-contained serving fallback table: each source-native state index is
+divided by the source-native Florida index and each row carries its baseline,
+source, source-year status, inflation method, effective date, version, and
+validation status. These are provisional state-level benchmark adjustments,
+not county prices or transaction truth.
+The mapping is checked against the pinned 67-row 2010 Census Florida identity
+subset in `florida_county_identity_2010.csv`, and each assignment separately
+carries technical-review status and provenance plus stakeholder-review status.
+
+`rehab_scope_market_benchmarks.v1.csv` supplies scope-compatible public range
+checks. Those rows can raise a review warning but cannot overwrite a catalog
+allowance or enter training truth.
+
+Property-estimate persistence schema v3 stores queryable state code, county
+FIPS, and stable pricing-zone ID beside each immutable JSON snapshot. The JSON
+remains the authoritative historical record; indexed identity columns are
+backfilled without recalculating or rewriting its prices or scope quantities.
+The same schema writes each unique manual line adjustment to the append-only
+`property_estimate_override_events` table with the original amount, replacement
+amount, pre-contingency signed delta, reason, timestamp, scope, and frozen
+geography identity. A stable override-event ID prevents rename/save snapshots
+from duplicating one edit; copied estimates are explicitly labeled rather than
+treated as new manual judgments. The prospective scorecard separately reports the
+whole-property post-contingency system and override amounts.
+Project budgets and final-paid actuals remain separate operational records.
+
+The request-time ZIP resolver still uses the explicitly incomplete K5
+prototype subset. `hud_usps_zip_county_crosswalk.manifest.json` and the
+credentialed pull script define the governed full-coverage replacement, but it
+must not be activated until an official quarterly HUD-USPS snapshot is
+materialized and pinned. The normalized replacement retains every ZIP/county
+membership and separately marks the highest residential-address (or, when all
+residential shares are zero, total-address) operational default.
+The governed acquisition target is the meeting-agreed 2022 Q4 release. HUD
+documents that this release uses 2010 Census geography, so the adapter selects
+the 2010 National Counties Gazetteer for county identity; releases from 2023 Q1
+onward instead select the 2020 Gazetteer.
+
 ## Scope geography profiles
 
 `scope_geography_profiles.csv` contains 50 state benchmark profiles rebased to

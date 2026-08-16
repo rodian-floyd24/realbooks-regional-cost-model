@@ -1,0 +1,115 @@
+{
+  "schema_version": "property-pricing-contract-manifest.v1",
+  "pricing_contract_version": "property-product-contract.v4",
+  "effective_date": "2026-08-12",
+  "status": "active_provisional_benchmark_guardrail",
+  "target_price_basis": "investor-delivery rehabilitation allowance",
+  "calculation_version": "scope-basket-calculation.v2",
+  "property_estimate_schema_version": "property-estimate.v4",
+  "application_version": "realbooks-property-estimator.v1.3",
+  "persistence_schema_version": 3,
+  "pricing_policy_version": "investor-prior-finish-and-market-guardrail.v1",
+  "contingency_policy_version": "transparent-contingency.v1",
+  "frozen_baseline": {
+    "path": "data/reference/regional_pricing_baseline.v1.json",
+    "sha256": "b003e65ea8b25fd140e17c335fad253d23eaa057856a60830bb46707d8e26151",
+    "version": "regional-pricing-baseline.v1",
+    "operational_policy_anchor": "Sarasota County, Florida",
+    "historical_source_geography": "St. Louis / Midwest",
+    "validation_status": "unvalidated_geographic_transfer"
+  },
+  "catalog": {
+    "path": "data/reference/faster_freedom_scope_catalog.csv",
+    "sha256": "ac0d11f9d3868be1ed4c6669313a9a6dbfe7565844d203936658a3f7f1745697",
+    "version": "faster-freedom-scope-catalog.v2",
+    "served_median_artifact_version": "catalog-fallback.no-median-artifact",
+    "price_values_mutated_by_this_contract": false
+  },
+  "finish_adjustment": {
+    "version": "material-share-finish-adjustment.v1",
+    "finish_price_factors": {
+      "economy": 0.85,
+      "standard": 1.0,
+      "premium": 1.25
+    },
+    "method": "labor_share + material_share * finish_price_factor",
+    "share_role": "catalog engineering assumption",
+    "standard_identity_regression": true,
+    "validation_status": "provisional_pending_linked_bids_and_outcomes"
+  },
+  "market_guardrail": {
+    "path": "data/reference/rehab_scope_market_benchmarks.v1.csv",
+    "sha256": "ce8542a676d453733b3b6461719072f77be5bf1b72ae700a2219df85eecc4a57",
+    "version": "rehab-scope-market-benchmarks.v1",
+    "policy_version": "public-market-guardrail.v1",
+    "row_count": 23,
+    "source_names": [
+      "Angi",
+      "Fixr",
+      "Homewyse"
+    ],
+    "cost_role": "benchmark_prior",
+    "eligible_for_training_truth": false,
+    "mutates_calculated_allowance": false
+  },
+  "geography": {
+    "precedence_version": "geographic-precedence.v1",
+    "precedence": [
+      "technically reviewed Florida county-zone mapping; stakeholder review pending; neutral 1.00 only",
+      "state benchmark multiplier",
+      "national/default identity multiplier"
+    ],
+    "florida_zone_path": "data/reference/florida_county_pricing_zones.v1.csv",
+    "florida_zone_sha256": "a6bc979d81d305b3a17e4039063b01fd591c5a0bc402be5d958d64e4fa793d79",
+    "florida_zone_version": "florida-county-pricing-zones.v1",
+    "florida_zone_identity_field": "pricing_zone_id",
+    "florida_zone_review": {
+      "technical_review_status": "complete",
+      "technical_reviewed_by": "Codex-assisted technical review",
+      "technical_reviewed_at": "2026-08-13",
+      "technical_review_decision_id": "checkin-alignment-2026-08-13",
+      "stakeholder_review_status": "pending",
+      "review_scope": "technical county-identity completeness and coarse zone assignment checks only; no human approval is claimed; stakeholder assignment review, price validation, and multiplier changes remain pending"
+    },
+    "florida_county_identity_path": "data/reference/florida_county_identity_2010.csv",
+    "florida_county_identity_sha256": "0d32d7ba6cab3165cb1479d96fa590cd41de742408dda5bb3aa8d6acdc2daa2e",
+    "florida_county_identity_vintage": "2010 Census",
+    "florida_zone_multiplier_status": "all identity 1.00 pending stakeholder review and local validation",
+    "state_index_path": "data/reference/cost_to_renovate_state_multiplier_priors.csv",
+    "state_index_sha256": "6b4ebb64653b5386af41a7080d3a3dfc6afe06ca0d047c77fefa552707e04b73",
+    "state_index_role": "undated source-native benchmark prior",
+    "state_multiplier_path": "data/reference/florida_rebased_state_multipliers.v1.csv",
+    "state_multiplier_sha256": "4fde521ab5d5839ef24a4d8d211da4d293d5880651ae5c7275b9959a52b33ad2",
+    "state_multiplier_version": "florida-rebased-state-multipliers.v1",
+    "state_transform": "target source-native national index / Florida source-native index",
+    "florida_source_native_index": 0.92,
+    "state_validation_status": "provisional_benchmark_adjustment",
+    "state_row_required_lineage": [
+      "state",
+      "multiplier",
+      "baseline_geography",
+      "source",
+      "source_url",
+      "source_year",
+      "inflation_adjustment_method",
+      "effective_date",
+      "version",
+      "validation_status"
+    ],
+    "zip_crosswalk_path": "data/reference/k5_zip_county_cbsa_crosswalk.csv",
+    "zip_crosswalk_sha256": "fbce998f76bc67ab1bb113534d8e2869c52b05b4030fded7f5511e3d674fc510",
+    "zip_crosswalk_version": "prototype_static_subset",
+    "zip_crosswalk_row_count": 9,
+    "zip_crosswalk_unique_zip_count": 7,
+    "zip_crosswalk_limitation": "not a full official HUD-USPS snapshot"
+  },
+  "operational_validation": {
+    "operational_schema_version": 5,
+    "performance_policy_version": "prospective-performance.v5",
+    "gate_policy_version": "operational-gates.v3",
+    "linked_completed_outcome_count_at_freeze": 0,
+    "demonstrated_local_accuracy": false,
+    "external_superiority_claim_allowed": false
+  },
+  "accuracy_claim": "none until the prospective held-out bid/final-paid scorecard passes"
+}

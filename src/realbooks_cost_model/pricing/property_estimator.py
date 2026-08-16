@@ -8,16 +8,17 @@ square footage is used only for the final cost-per-square-foot diagnostic.
 from __future__ import annotations
 
 import csv
+import hashlib
 import io
 import json
 import math
 import sqlite3
 import uuid
 from collections import defaultdict
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from enum import StrEnum
 from pathlib import Path
-from typing import Any, Iterable
+from typing import Any, Iterable, Mapping
 
 import pandas as pd
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
@@ -33,17 +34,61 @@ from realbooks_cost_model.pricing.construction_taxonomy import (
 )
 from realbooks_cost_model.pricing.scope_catalog import ScopeCatalog
 from realbooks_cost_model.governance.median_artifact import VerifiedMedianArtifact
+from realbooks_cost_model.pricing.regional_adjustment import (
+    FLORIDA_PRICING_ZONES,
+    GEOGRAPHIC_PRECEDENCE_VERSION,
+    GeographicAdjustment,
+    resolve_geographic_adjustment,
+)
+from realbooks_cost_model.pricing.market_benchmarks import (
+    MARKET_BENCHMARK_VERSION,
+    MARKET_COMPARISON_POLICY_VERSION,
+    MarketBenchmarkCatalog,
+    MarketBenchmarkComparison,
+    MarketReferenceSummary,
+    compare_with_market_benchmark,
+    load_market_benchmarks,
+    load_national_relative_state_indices,
+    summarize_market_references,
+)
 
 
-PROPERTY_ESTIMATE_SCHEMA_VERSION = "property-estimate.v1"
-PROPERTY_CALCULATION_VERSION = "scope-basket-calculation.v1"
+PROPERTY_ESTIMATE_SCHEMA_VERSION = "property-estimate.v4"
+PROPERTY_CALCULATION_VERSION = "scope-basket-calculation.v2"
 CONTINGENCY_POLICY_VERSION = "transparent-contingency.v1"
+PROPERTY_PRICING_POLICY_VERSION = "investor-prior-finish-and-market-guardrail.v1"
+FINISH_ADJUSTMENT_POLICY_VERSION = "material-share-finish-adjustment.v1"
 CATALOG_FALLBACK_MEDIAN_VERSION = "catalog-fallback.no-median-artifact"
 MEDIAN_ARTIFACT_VERSION = CATALOG_FALLBACK_MEDIAN_VERSION
-PROPERTY_APPLICATION_VERSION = "realbooks-property-estimator.v1.1"
-PROPERTY_PRODUCT_CONTRACT_VERSION = "property-product-contract.v2"
-PERSISTENCE_SCHEMA_VERSION = 1
+PROPERTY_APPLICATION_VERSION = "realbooks-property-estimator.v1.3"
+PROPERTY_PRODUCT_CONTRACT_VERSION = "property-product-contract.v4"
+PERSISTENCE_SCHEMA_VERSION = 3
 DEFAULT_PROPERTY_STORE = Path("outputs/property_estimates/property_estimates.sqlite")
+
+_OVERRIDE_EVENT_COLUMNS = (
+    "override_event_id",
+    "property_estimate_id",
+    "line_id",
+    "scope_id",
+    "state_code",
+    "county_fips",
+    "pricing_zone_id",
+    "original_amount",
+    "override_amount",
+    "delta_amount",
+    "reason",
+    "recorded_at",
+    "provenance",
+    "amount_basis",
+)
+_OVERRIDE_EVENT_AMOUNT_BASIS = "line_pre_contingency"
+
+FINISH_PRICE_FACTORS: dict[str, float] = {
+    "economy": 0.85,
+    "standard": 1.00,
+    "premium": 1.25,
+}
+FINISH_LEVEL_ALIASES = {"basic": "economy"}
 
 
 class EstimateMode(StrEnum):
@@ -66,6 +111,34 @@ class EvidenceRole(StrEnum):
     mixed = "mixed"
 
 
+def _normalize_finish_level(value: object) -> str:
+    normalized = str(value).strip().lower()
+    normalized = FINISH_LEVEL_ALIASES.get(normalized, normalized)
+    if normalized not in FINISH_PRICE_FACTORS:
+        raise ValueError(
+            f"finish_level must be one of {sorted(FINISH_PRICE_FACTORS)}"
+        )
+    return normalized
+
+
+def _legacy_geographic_adjustment() -> GeographicAdjustment:
+    """Allow pre-geography snapshots to reopen without pretending they were resolved."""
+
+    return GeographicAdjustment(
+        selected_geography="legacy_unrecorded",
+        geography_level="legacy_snapshot",
+        multiplier=1.0,
+        source="legacy_property_snapshot",
+        source_year="unknown",
+        inflation_adjustment_method="unknown; identity retained for immutable snapshot",
+        fallback_reason="Snapshot predates geographic provenance capture.",
+        effective_date=date(1970, 1, 1),
+        version="legacy-geography.unrecorded",
+        validation_status="legacy_unknown",
+        warning="Geographic provenance was not recorded in this legacy snapshot.",
+    )
+
+
 class PhotoReference(BaseModel):
     """Safe photo metadata. Paths and image contents are deliberately excluded."""
 
@@ -78,6 +151,9 @@ class PhotoReference(BaseModel):
 
 
 class ManualOverride(BaseModel):
+    override_event_id: str = Field(
+        default_factory=lambda: f"mo_{uuid.uuid4().hex[:20]}"
+    )
     original_resolved_amount: float = Field(ge=0, allow_inf_nan=False)
     override_amount: float = Field(ge=0, allow_inf_nan=False)
     reason: str = Field(min_length=1, max_length=1000)
@@ -145,13 +221,22 @@ class ScopeEstimateLine(BaseModel):
     construction_confirmed: bool
     job_type: str | None = None
     quantity: float
+    # Snapshots created before property-estimate.v4 did not retain the catalog
+    # basis.  Keep that absence explicit instead of inventing a 1.0 basis when
+    # reopening historical estimates.
+    basis_quantity: float | None = Field(default=None, gt=0, allow_inf_nan=False)
     unit: str
     labor_material_composition: str
     selected_hierarchy_level: str
     normalized_median_unit_cost: float
     construction_factor: float
+    finish_level: str = "standard"
+    finish_factor: float = 1.0
+    finish_factor_provenance: str = "legacy_unrecorded"
+    finish_adjusted_scope_allowance: float | None = None
     applicable_region_factor: float
     region_factor_provenance: str
+    legacy_line_region_factor_ignored: float | None = None
     resolved_median_allowance: float
     base_scope_allowance: float
     low_allowance: float | None = None
@@ -162,6 +247,7 @@ class ScopeEstimateLine(BaseModel):
     manual_override: ManualOverride | None = None
     manual_override_amount: float | None = None
     effective_scope_allowance: float
+    market_benchmark: MarketBenchmarkComparison | None = None
     notes: str | None = None
     warnings: list[str] = Field(default_factory=list)
 
@@ -207,7 +293,15 @@ class PropertyEstimate(BaseModel):
     median_artifact_version: str = MEDIAN_ARTIFACT_VERSION
     application_version: str = PROPERTY_APPLICATION_VERSION
     product_contract_version: str = PROPERTY_PRODUCT_CONTRACT_VERSION
+    pricing_policy_version: str = "legacy-pricing-policy.unrecorded"
+    finish_adjustment_policy_version: str = "legacy-finish-policy.unrecorded"
+    geographic_policy_version: str = "legacy-geography-policy.unrecorded"
+    market_benchmark_version: str = "legacy-market-benchmark.unrecorded"
     catalog_version: str
+    geographic_adjustment: GeographicAdjustment = Field(
+        default_factory=_legacy_geographic_adjustment
+    )
+    market_reference_summary: MarketReferenceSummary | None = None
     total_before_contingency: float
     contingency_dollars: float
     final_planning_allowance: float
@@ -221,10 +315,39 @@ class PropertyEstimate(BaseModel):
     cost_per_property_square_foot: float | None = None
     important_warnings: list[str] = Field(default_factory=list)
 
+    @field_validator("geographic_adjustment", mode="before")
+    @classmethod
+    def restore_legacy_florida_zone_id(cls, value: object) -> object:
+        """Backfill stable identity when reopening a pre-ID Florida snapshot."""
+
+        if not isinstance(value, dict):
+            return value
+        if (
+            value.get("geography_level") == "florida_county_zone"
+            and not value.get("pricing_zone_id")
+        ):
+            selected = str(value.get("selected_geography") or "")
+            zone_id = next(
+                (
+                    candidate
+                    for candidate, display_name in FLORIDA_PRICING_ZONES.items()
+                    if display_name == selected
+                ),
+                None,
+            )
+            if zone_id is not None:
+                return {**value, "pricing_zone_id": zone_id}
+        return value
+
     @field_validator("property_zip", mode="before")
     @classmethod
     def preserve_zip(cls, value: object) -> str:
         return "" if value is None else str(value).strip()
+
+    @field_validator("finish_level", mode="before")
+    @classmethod
+    def validate_finish_level(cls, value: object) -> str:
+        return _normalize_finish_level(value)
 
 
 class PropertyEstimateInput(BaseModel):
@@ -248,6 +371,11 @@ class PropertyEstimateInput(BaseModel):
     @classmethod
     def preserve_zip(cls, value: object) -> str:
         return "" if value is None else str(value).strip()
+
+    @field_validator("finish_level", mode="before")
+    @classmethod
+    def validate_finish_level(cls, value: object) -> str:
+        return _normalize_finish_level(value)
 
 
 def suggest_contingency(
@@ -329,6 +457,107 @@ def _select_starting_summary(
     )
 
 
+def finish_adjustment_for_entry(
+    *,
+    finish_level: str,
+    metadata: dict[str, Any],
+) -> tuple[float, str]:
+    """Apply finish only to the governed material-share engineering prior.
+
+    The standard tier is an exact identity.  Labor is deliberately unchanged;
+    these factors are provisional until matched bids and final outcomes exist.
+    """
+
+    normalized = _normalize_finish_level(finish_level)
+    labor_share = float(metadata.get("labor_share_prior", 0.5))
+    material_share = float(metadata.get("material_share_prior", 0.5))
+    if (
+        labor_share < 0
+        or material_share < 0
+        or not math.isclose(labor_share + material_share, 1.0, abs_tol=1e-6)
+    ):
+        raise ValueError("catalog labor/material engineering shares must sum to 1.0")
+    factor = (
+        1.0
+        if normalized == "standard"
+        else labor_share + material_share * FINISH_PRICE_FACTORS[normalized]
+    )
+    provenance = (
+        f"{FINISH_ADJUSTMENT_POLICY_VERSION};finish={normalized};"
+        f"labor_share={labor_share:.6g};material_share={material_share:.6g};"
+        "catalog_engineering_assumption"
+    )
+    return factor, provenance
+
+
+OVERLAP_RULES: tuple[tuple[str, str, frozenset[str]], ...] = (
+    (
+        "kitchen_full_replacement",
+        "kitchen__full_replacement",
+        frozenset(
+            {
+                "kitchen__paint_cabinets",
+                "kitchen__appliance_package",
+                "kitchen__countertops_laminate",
+                "kitchen__countertops_granite",
+                "kitchen__countertops_sprayed",
+            }
+        ),
+    ),
+    (
+        "bathroom_full_replacement",
+        "bathroom__full_replacement",
+        frozenset(
+            {
+                "bathroom__vanity_toilet_mirror_light",
+                "bathroom__spray_tub",
+                "bathroom__flooring",
+            }
+        ),
+    ),
+    (
+        "combined_hvac_replacement",
+        "mechanical__furnace_and_ac",
+        frozenset({"mechanical__furnace", "mechanical__ac_and_ac_coil"}),
+    ),
+    (
+        "panel_service_bundle",
+        "electrical__panel_service_cable_and_mast",
+        frozenset({"electrical__panel", "electrical__panel_service_cable"}),
+    ),
+)
+
+
+def scope_overlap_warnings(lines: Iterable[ScopeLineInput]) -> list[str]:
+    """Return deterministic bundle/component warnings without guessing inclusions."""
+
+    rows = list(lines)
+    selected = {line.scope_id for line in rows}
+    warnings: list[str] = []
+    counts: dict[str, int] = defaultdict(int)
+    for line in rows:
+        counts[line.scope_id] += 1
+    for scope_id, count in sorted(counts.items()):
+        if count > 1:
+            warnings.append(
+                f"Repeated scope ({count} rows): {scope_id}. Confirm the rows "
+                "represent distinct rooms or work areas rather than a duplicate."
+            )
+    for rule_name, bundle, components in OVERLAP_RULES:
+        overlaps = sorted(selected.intersection(components))
+        if bundle in selected and overlaps:
+            warnings.append(
+                f"Possible double count ({rule_name}): {bundle} overlaps with "
+                f"{', '.join(overlaps)}. Confirm bundle inclusions before use."
+            )
+    if "exterior__roof_tear_off" in selected and "exterior__roof_overlay" in selected:
+        warnings.append(
+            "Possible double count (roof method): tear-off and overlay are both selected; "
+            "confirm that they represent separate roof areas."
+        )
+    return warnings
+
+
 def resolve_scope_line(
     line: ScopeLineInput,
     *,
@@ -336,6 +565,12 @@ def resolve_scope_line(
     median_price_table: VerifiedMedianArtifact | None,
     project_contingency_rate: float,
     state: str,
+    finish_level: str = "standard",
+    geographic_multiplier: float = 1.0,
+    geographic_provenance: str | None = None,
+    market_benchmarks: MarketBenchmarkCatalog | None = None,
+    market_state_indices: Mapping[str, float] | None = None,
+    recorded_at: datetime | None = None,
 ) -> ScopeEstimateLine:
     """Resolve one editable line through the accepted hierarchy."""
 
@@ -382,10 +617,28 @@ def resolve_scope_line(
         confidence = summary.mapping_confidence_mean
         composition = summary.source_composition
     quantity_scale = line.quantity / entry.basis_quantity
-    combined_factor = line.construction_factor * line.applicable_region_factor
-    resolved = median * quantity_scale * combined_factor
-    low = p10 * quantity_scale * combined_factor if p10 is not None else None
-    high = p90 * quantity_scale * combined_factor if p90 is not None else None
+    base = median * quantity_scale * line.construction_factor
+    finish_factor, finish_provenance = finish_adjustment_for_entry(
+        finish_level=finish_level,
+        metadata=entry.metadata,
+    )
+    finish_adjusted = base * finish_factor
+    # The property-level resolver is the sole geographic authority.  The old
+    # per-line region input remains readable for snapshot compatibility but is
+    # never compounded with the governed precedence result.
+    applied_region_factor = geographic_multiplier
+    resolved = finish_adjusted * applied_region_factor
+    range_factor = line.construction_factor * finish_factor * applied_region_factor
+    low = p10 * quantity_scale * range_factor if p10 is not None else None
+    high = p90 * quantity_scale * range_factor if p90 is not None else None
+    market_comparison = compare_with_market_benchmark(
+        benchmark=(market_benchmarks.get(line.scope_id) if market_benchmarks else None),
+        quantity=line.quantity,
+        unit=line.unit,
+        estimate_amount=resolved,
+        state=state,
+        state_indices=market_state_indices or {},
+    )
     override = None
     effective = resolved
     if line.manual_override_amount is not None:
@@ -393,6 +646,7 @@ def resolve_scope_line(
             original_resolved_amount=resolved,
             override_amount=line.manual_override_amount,
             reason=line.manual_override_reason or "",
+            recorded_at=recorded_at or datetime.now(timezone.utc),
         )
         effective = line.manual_override_amount
         if resolved > 0:
@@ -409,6 +663,21 @@ def resolve_scope_line(
         warnings.append("Construction is a geographic suggestion and remains unconfirmed; broader fallback used.")
     if low is None or high is None:
         warnings.append("No complete low/high source range is available for this row.")
+    if not math.isclose(line.applicable_region_factor, 1.0):
+        warnings.append(
+            "Legacy line-level region factor was ignored; deterministic property "
+            "geographic precedence supplies the only geographic multiplier."
+        )
+    if not math.isclose(finish_factor, 1.0):
+        warnings.append(
+            "Non-standard finish adjustment uses provisional catalog material-share "
+            "engineering assumptions; validate against a written bid."
+        )
+    if market_comparison is not None and market_comparison.position != "within_market_range":
+        warnings.append(
+            "Calculated allowance is outside the comparable public market guardrail; "
+            "review scope inclusions and obtain a local bid."
+        )
     return ScopeEstimateLine(
         line_id=line.line_id,
         category=entry.category,
@@ -419,15 +688,25 @@ def resolve_scope_line(
         construction_confirmed=line.construction_confirmed,
         job_type=line.job_type,
         quantity=line.quantity,
+        basis_quantity=entry.basis_quantity,
         unit=line.unit,
         labor_material_composition=line.labor_material_composition,
         selected_hierarchy_level=hierarchy,
         normalized_median_unit_cost=median,
         construction_factor=line.construction_factor,
-        applicable_region_factor=line.applicable_region_factor,
-        region_factor_provenance=line.region_factor_provenance,
+        finish_level=_normalize_finish_level(finish_level),
+        finish_factor=finish_factor,
+        finish_factor_provenance=finish_provenance,
+        finish_adjusted_scope_allowance=finish_adjusted,
+        applicable_region_factor=applied_region_factor,
+        region_factor_provenance=geographic_provenance or "geographic_default",
+        legacy_line_region_factor_ignored=(
+            line.applicable_region_factor
+            if not math.isclose(line.applicable_region_factor, 1.0)
+            else None
+        ),
         resolved_median_allowance=resolved,
-        base_scope_allowance=resolved,
+        base_scope_allowance=base,
         low_allowance=low,
         high_allowance=high,
         contingency_rate=contingency_rate,
@@ -452,6 +731,7 @@ def resolve_scope_line(
         manual_override=override,
         manual_override_amount=line.manual_override_amount,
         effective_scope_allowance=effective,
+        market_benchmark=market_comparison,
         notes=line.notes,
         warnings=warnings,
     )
@@ -462,6 +742,7 @@ def calculate_property_estimate(
     *,
     catalog: ScopeCatalog,
     median_price_table: VerifiedMedianArtifact | None = None,
+    market_benchmarks: MarketBenchmarkCatalog | None = None,
     now: datetime | None = None,
 ) -> PropertyEstimate:
     """Calculate one property basket; all authoritative totals live here."""
@@ -479,6 +760,28 @@ def calculate_property_estimate(
     )
     selected = request.selected_contingency_rate
     selected_rate = suggested if selected is None else selected
+    market_load_warning: str | None = None
+    if market_benchmarks is None:
+        try:
+            market_benchmarks = load_market_benchmarks()
+        except (FileNotFoundError, ValueError) as exc:
+            market_benchmarks = None
+            market_load_warning = (
+                "Public market guardrail was unavailable; no benchmark range was "
+                f"used ({exc})."
+            )
+    try:
+        market_state_indices = load_national_relative_state_indices()
+    except (FileNotFoundError, ValueError):
+        market_state_indices = {}
+    geographic_adjustment = resolve_geographic_adjustment(
+        zip_code=request.property_zip,
+        state=request.state,
+    )
+    geographic_provenance = (
+        f"{geographic_adjustment.geography_level}:{geographic_adjustment.selected_geography}:"
+        f"{geographic_adjustment.version}"
+    )
     lines = [
         resolve_scope_line(
             line,
@@ -486,9 +789,19 @@ def calculate_property_estimate(
             median_price_table=median_price_table,
             project_contingency_rate=selected_rate,
             state=request.state,
+            finish_level=request.finish_level,
+            geographic_multiplier=geographic_adjustment.multiplier,
+            geographic_provenance=geographic_provenance,
+            market_benchmarks=market_benchmarks,
+            market_state_indices=market_state_indices,
+            recorded_at=timestamp,
         )
         for line in request.scope_lines
     ]
+    market_summary = summarize_market_references(
+        [line.market_benchmark for line in lines],
+        scope_ids=[line.scope_id for line in lines],
+    )
     category_values: dict[str, list[float]] = defaultdict(lambda: [0.0, 0.0])
     for line in lines:
         category_values[line.category][0] += line.effective_scope_allowance
@@ -522,6 +835,24 @@ def calculate_property_estimate(
         else None
     )
     warnings = [warning for line in lines for warning in line.warnings]
+    warnings[0:0] = scope_overlap_warnings(request.scope_lines)
+    if market_load_warning:
+        warnings.insert(0, market_load_warning)
+    elif market_summary.below_market_line_count:
+        warnings.insert(
+            0,
+            f"{market_summary.below_market_line_count} comparable scope row(s) fall "
+            "below public market guardrails; this may reflect investor-delivery "
+            "pricing or missing inclusions and requires review.",
+        )
+    if market_summary.covered_line_count and not market_summary.complete:
+        warnings.insert(
+            0,
+            "Public market reference coverage is partial; its aggregated range "
+            "applies only to covered rows and is not a whole-property range.",
+        )
+    if geographic_adjustment.warning:
+        warnings.insert(0, geographic_adjustment.warning)
     if missing:
         warnings.insert(
             0,
@@ -556,7 +887,13 @@ def calculate_property_estimate(
         photos=request.photos,
         created_at=timestamp,
         updated_at=timestamp,
+        pricing_policy_version=PROPERTY_PRICING_POLICY_VERSION,
+        finish_adjustment_policy_version=FINISH_ADJUSTMENT_POLICY_VERSION,
+        geographic_policy_version=GEOGRAPHIC_PRECEDENCE_VERSION,
+        market_benchmark_version=MARKET_BENCHMARK_VERSION,
         catalog_version=catalog.version,
+        geographic_adjustment=geographic_adjustment,
+        market_reference_summary=market_summary,
         median_artifact_version=median_version,
         total_before_contingency=before,
         contingency_dollars=contingency,
@@ -621,6 +958,7 @@ def reorder_scope(
 class QuickEstimateAnswers(BaseModel):
     kitchen_action: str = "none"
     bathrooms_to_remodel: int = Field(default=0, ge=0, le=20)
+    bathroom_action: str = "fixtures_only"
     flooring_type: str | None = None
     flooring_quantity: float = Field(default=0, ge=0)
     paint_quantity: float = Field(default=0, ge=0)
@@ -638,7 +976,24 @@ def build_quick_scope_basket(answers: QuickEstimateAnswers) -> list[ScopeLineInp
     if answers.kitchen_action == "full_replacement":
         lines.append(ScopeLineInput(scope_id="kitchen__full_replacement", quantity=1, unit="job", job_type="full_replacement"))
     if answers.bathrooms_to_remodel:
-        lines.append(ScopeLineInput(scope_id="bathroom__vanity_toilet_mirror_light", quantity=answers.bathrooms_to_remodel, unit="job", job_type="new_installation"))
+        bathroom_scope = {
+            "fixtures_only": "bathroom__vanity_toilet_mirror_light",
+            "full_replacement": "bathroom__full_replacement",
+        }.get(answers.bathroom_action)
+        if bathroom_scope is None:
+            raise ValueError("bathroom_action must be fixtures_only or full_replacement")
+        lines.append(
+            ScopeLineInput(
+                scope_id=bathroom_scope,
+                quantity=answers.bathrooms_to_remodel,
+                unit="job",
+                job_type=(
+                    "full_replacement"
+                    if answers.bathroom_action == "full_replacement"
+                    else "new_installation"
+                ),
+            )
+        )
     flooring_ids = {
         "lvp": "flooring__luxury_vinyl_plank",
         "laminate": "flooring__laminate",
@@ -668,6 +1023,146 @@ def build_quick_scope_basket(answers: QuickEstimateAnswers) -> list[ScopeLineInp
     return lines
 
 
+def _snapshot_geography_identifiers(
+    snapshot_json: str,
+) -> tuple[str | None, str | None, str | None]:
+    """Extract queryable identity columns without rewriting the frozen snapshot."""
+
+    try:
+        payload = json.loads(snapshot_json)
+    except (TypeError, json.JSONDecodeError) as exc:
+        raise ValueError("property estimate snapshot is not valid JSON") from exc
+    if not isinstance(payload, dict):
+        raise ValueError("property estimate snapshot JSON must be an object")
+    raw_state = str(payload.get("state") or "").strip().upper()
+    state_code = raw_state if len(raw_state) == 2 and raw_state.isalpha() else None
+    geography = payload.get("geographic_adjustment")
+    geography_payload = geography if isinstance(geography, dict) else {}
+    county = geography_payload.get("zip_county")
+    county_payload = county if isinstance(county, dict) else {}
+    raw_county_fips = str(county_payload.get("county_fips") or "").strip()
+    county_fips = (
+        raw_county_fips.zfill(5)
+        if raw_county_fips.isdigit() and len(raw_county_fips) <= 5
+        else None
+    )
+    raw_zone_id = str(geography_payload.get("pricing_zone_id") or "").strip()
+    pricing_zone_id = raw_zone_id or None
+    if pricing_zone_id is None and geography_payload.get("geography_level") == (
+        "florida_county_zone"
+    ):
+        selected = str(geography_payload.get("selected_geography") or "")
+        pricing_zone_id = next(
+            (
+                zone_id
+                for zone_id, display_name in FLORIDA_PRICING_ZONES.items()
+                if display_name == selected
+            ),
+            None,
+        )
+    return state_code, county_fips, pricing_zone_id
+
+
+def _snapshot_override_delta_rows(
+    snapshot_id: str,
+    property_estimate_id: str,
+    snapshot_json: str,
+) -> list[tuple[object, ...]]:
+    """Extract immutable line-override deltas from one frozen estimate snapshot."""
+
+    payload = json.loads(snapshot_json)
+    if not isinstance(payload, dict):
+        raise ValueError("property estimate snapshot JSON must be an object")
+    state_code, county_fips, pricing_zone_id = _snapshot_geography_identifiers(
+        snapshot_json
+    )
+    rows: list[tuple[object, ...]] = []
+    scope_lines = payload.get("scope_lines")
+    if not isinstance(scope_lines, list):
+        return rows
+    for raw_line in scope_lines:
+        if not isinstance(raw_line, dict):
+            continue
+        override = raw_line.get("manual_override")
+        if not isinstance(override, dict):
+            continue
+        original_amount = float(override["original_resolved_amount"])
+        override_amount = float(override["override_amount"])
+        if not math.isfinite(original_amount) or not math.isfinite(override_amount):
+            raise ValueError("manual override amounts must be finite")
+        provenance = str(override.get("provenance") or "manual_override")
+        recorded_at = str(override.get("recorded_at") or "")
+        fallback_identity = "|".join(
+            (
+                property_estimate_id,
+                str(raw_line.get("line_id") or ""),
+                str(raw_line.get("scope_id") or ""),
+                f"{original_amount:.12g}",
+                f"{override_amount:.12g}",
+                str(override.get("reason") or ""),
+                recorded_at,
+                provenance,
+            )
+        )
+        rows.append(
+            (
+                str(
+                    override.get("override_event_id")
+                    or f"legacy_mo_{hashlib.sha256(fallback_identity.encode()).hexdigest()[:24]}"
+                ),
+                property_estimate_id,
+                str(raw_line.get("line_id") or ""),
+                str(raw_line.get("scope_id") or ""),
+                state_code,
+                county_fips,
+                pricing_zone_id,
+                original_amount,
+                override_amount,
+                override_amount - original_amount,
+                str(override.get("reason") or ""),
+                recorded_at,
+                provenance,
+                _OVERRIDE_EVENT_AMOUNT_BASIS,
+            )
+        )
+    return rows
+
+
+def _insert_override_event(
+    connection: sqlite3.Connection,
+    event_row: tuple[object, ...],
+) -> None:
+    """Insert one event idempotently, rejecting identifier/payload collisions."""
+
+    if len(event_row) != len(_OVERRIDE_EVENT_COLUMNS):
+        raise ValueError("override event row does not match the governed schema")
+    columns = ", ".join(_OVERRIDE_EVENT_COLUMNS)
+    placeholders = ", ".join("?" for _ in _OVERRIDE_EVENT_COLUMNS)
+    connection.execute(
+        f"INSERT INTO property_estimate_override_events ({columns}) "
+        f"VALUES ({placeholders}) "
+        "ON CONFLICT(override_event_id) DO NOTHING",
+        event_row,
+    )
+    stored = connection.execute(
+        f"SELECT {columns} FROM property_estimate_override_events "
+        "WHERE override_event_id=?",
+        (event_row[0],),
+    ).fetchone()
+    if stored is None:
+        raise RuntimeError("override event insert did not persist a row")
+    differing_fields = [
+        column
+        for index, column in enumerate(_OVERRIDE_EVENT_COLUMNS)
+        if stored[column] != event_row[index]
+    ]
+    if differing_fields:
+        raise ValueError(
+            f"override_event_id {event_row[0]!r} conflicts with an existing "
+            "governed payload; differing fields: " + ", ".join(differing_fields)
+        )
+
+
 class PropertyEstimateStore:
     """SQLite store of immutable estimate snapshots and mutable name pointers."""
 
@@ -679,10 +1174,33 @@ class PropertyEstimateStore:
     def _connect(self) -> sqlite3.Connection:
         connection = sqlite3.connect(self.path)
         connection.row_factory = sqlite3.Row
+        connection.execute("PRAGMA foreign_keys=ON")
         return connection
 
     def _migrate(self) -> None:
         with self._connect() as connection:
+            existing_tables = {
+                str(row[0])
+                for row in connection.execute(
+                    "SELECT name FROM sqlite_master WHERE type='table'"
+                ).fetchall()
+            }
+            existing_version: int | None = None
+            if "schema_migrations" in existing_tables:
+                raw_version = connection.execute(
+                    "SELECT MAX(version) FROM schema_migrations"
+                ).fetchone()[0]
+                existing_version = int(raw_version) if raw_version is not None else None
+            elif existing_tables:
+                raise ValueError(
+                    "nonempty property estimate store has no schema version; use "
+                    "an explicit reviewed migration"
+                )
+            if existing_version not in {None, 1, 2, PERSISTENCE_SCHEMA_VERSION}:
+                raise ValueError(
+                    f"property estimate store schema {existing_version!r} cannot "
+                    f"be silently upgraded to v{PERSISTENCE_SCHEMA_VERSION}"
+                )
             connection.executescript(
                 """
                 CREATE TABLE IF NOT EXISTS schema_migrations (
@@ -693,7 +1211,10 @@ class PropertyEstimateStore:
                     property_estimate_id TEXT NOT NULL,
                     name TEXT NOT NULL,
                     created_at TEXT NOT NULL,
-                    snapshot_json TEXT NOT NULL
+                    snapshot_json TEXT NOT NULL,
+                    state_code TEXT,
+                    county_fips TEXT,
+                    pricing_zone_id TEXT
                 );
                 CREATE TABLE IF NOT EXISTS property_estimate_heads (
                     property_estimate_id TEXT PRIMARY KEY,
@@ -701,10 +1222,80 @@ class PropertyEstimateStore:
                     snapshot_id TEXT NOT NULL,
                     updated_at TEXT NOT NULL
                 );
+                CREATE TABLE IF NOT EXISTS property_estimate_override_events (
+                    override_event_id TEXT PRIMARY KEY,
+                    property_estimate_id TEXT NOT NULL,
+                    line_id TEXT NOT NULL,
+                    scope_id TEXT NOT NULL,
+                    state_code TEXT,
+                    county_fips TEXT,
+                    pricing_zone_id TEXT,
+                    original_amount REAL NOT NULL,
+                    override_amount REAL NOT NULL,
+                    delta_amount REAL NOT NULL,
+                    reason TEXT NOT NULL,
+                    recorded_at TEXT NOT NULL,
+                    provenance TEXT NOT NULL,
+                    amount_basis TEXT NOT NULL DEFAULT 'line_pre_contingency'
+                );
+                """
+            )
+            event_columns = {
+                str(row[1])
+                for row in connection.execute(
+                    "PRAGMA table_info(property_estimate_override_events)"
+                ).fetchall()
+            }
+            if "amount_basis" not in event_columns:
+                connection.execute(
+                    "ALTER TABLE property_estimate_override_events ADD COLUMN "
+                    "amount_basis TEXT NOT NULL DEFAULT 'line_pre_contingency'"
+                )
+            snapshot_columns = {
+                str(row[1])
+                for row in connection.execute(
+                    "PRAGMA table_info(property_estimate_snapshots)"
+                ).fetchall()
+            }
+            for column in ("state_code", "county_fips", "pricing_zone_id"):
+                if column not in snapshot_columns:
+                    connection.execute(
+                        f"ALTER TABLE property_estimate_snapshots ADD COLUMN {column} TEXT"
+                    )
+            for row in connection.execute(
+                "SELECT snapshot_id, property_estimate_id, snapshot_json "
+                "FROM property_estimate_snapshots"
+            ).fetchall():
+                state_code, county_fips, pricing_zone_id = (
+                    _snapshot_geography_identifiers(str(row["snapshot_json"]))
+                )
+                connection.execute(
+                    "UPDATE property_estimate_snapshots SET state_code=?, "
+                    "county_fips=?, pricing_zone_id=? WHERE snapshot_id=?",
+                    (state_code, county_fips, pricing_zone_id, row["snapshot_id"]),
+                )
+                for delta_row in _snapshot_override_delta_rows(
+                    str(row["snapshot_id"]),
+                    str(row["property_estimate_id"]),
+                    str(row["snapshot_json"]),
+                ):
+                    _insert_override_event(connection, delta_row)
+            connection.executescript(
+                """
+                CREATE INDEX IF NOT EXISTS idx_property_estimate_snapshot_state
+                    ON property_estimate_snapshots(state_code);
+                CREATE INDEX IF NOT EXISTS idx_property_estimate_snapshot_county
+                    ON property_estimate_snapshots(county_fips);
+                CREATE INDEX IF NOT EXISTS idx_property_estimate_snapshot_zone
+                    ON property_estimate_snapshots(pricing_zone_id);
+                CREATE INDEX IF NOT EXISTS idx_property_override_delta_state_zone
+                    ON property_estimate_override_events(state_code, pricing_zone_id);
+                CREATE INDEX IF NOT EXISTS idx_property_override_delta_estimate
+                    ON property_estimate_override_events(property_estimate_id);
                 """
             )
             connection.execute(
-                "INSERT OR IGNORE INTO schema_migrations(version, applied_at) VALUES (?, ?)",
+                "INSERT OR REPLACE INTO schema_migrations(version, applied_at) VALUES (?, ?)",
                 (PERSISTENCE_SCHEMA_VERSION, datetime.now(timezone.utc).isoformat()),
             )
 
@@ -712,11 +1303,28 @@ class PropertyEstimateStore:
         snapshot_id = f"pes_{uuid.uuid4().hex[:20]}"
         payload = estimate.model_dump_json()
         timestamp = datetime.now(timezone.utc).isoformat()
+        county = estimate.geographic_adjustment.zip_county
         with self._connect() as connection:
             connection.execute(
-                "INSERT INTO property_estimate_snapshots VALUES (?, ?, ?, ?, ?)",
-                (snapshot_id, estimate.property_estimate_id, estimate.name, timestamp, payload),
+                "INSERT INTO property_estimate_snapshots "
+                "(snapshot_id, property_estimate_id, name, created_at, snapshot_json, "
+                "state_code, county_fips, pricing_zone_id) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                (
+                    snapshot_id,
+                    estimate.property_estimate_id,
+                    estimate.name,
+                    timestamp,
+                    payload,
+                    estimate.state,
+                    county.county_fips if county else None,
+                    estimate.geographic_adjustment.pricing_zone_id,
+                ),
             )
+            for delta_row in _snapshot_override_delta_rows(
+                snapshot_id, estimate.property_estimate_id, payload
+            ):
+                _insert_override_event(connection, delta_row)
             connection.execute(
                 "INSERT INTO property_estimate_heads VALUES (?, ?, ?, ?) "
                 "ON CONFLICT(property_estimate_id) DO UPDATE SET name=excluded.name, snapshot_id=excluded.snapshot_id, updated_at=excluded.updated_at",
@@ -745,8 +1353,27 @@ class PropertyEstimateStore:
     def list_estimates(self) -> list[dict[str, str]]:
         with self._connect() as connection:
             rows = connection.execute(
-                "SELECT property_estimate_id, name, snapshot_id, updated_at FROM property_estimate_heads ORDER BY updated_at DESC"
+                "SELECT h.property_estimate_id, h.name, h.snapshot_id, h.updated_at, "
+                "s.state_code, s.county_fips, s.pricing_zone_id "
+                "FROM property_estimate_heads AS h "
+                "JOIN property_estimate_snapshots AS s ON s.snapshot_id=h.snapshot_id "
+                "ORDER BY h.updated_at DESC"
             ).fetchall()
+        return [dict(row) for row in rows]
+
+    def list_override_deltas(
+        self, property_estimate_id: str | None = None
+    ) -> list[dict[str, object]]:
+        """Return immutable user line deltas for audit and later learning."""
+
+        query = "SELECT * FROM property_estimate_override_events"
+        parameters: tuple[str, ...] = ()
+        if property_estimate_id is not None:
+            query += " WHERE property_estimate_id=?"
+            parameters = (property_estimate_id,)
+        query += " ORDER BY recorded_at, override_event_id, line_id"
+        with self._connect() as connection:
+            rows = connection.execute(query, parameters).fetchall()
         return [dict(row) for row in rows]
 
     def duplicate(self, property_estimate_id: str, *, name: str | None = None) -> PropertyEstimate:
@@ -761,6 +1388,11 @@ class PropertyEstimateStore:
             },
             deep=True,
         )
+        for line in duplicate.scope_lines:
+            if line.manual_override is not None:
+                line.manual_override.override_event_id = f"mo_{uuid.uuid4().hex[:20]}"
+                line.manual_override.recorded_at = timestamp
+                line.manual_override.provenance = "copied_override"
         self.save(duplicate)
         return duplicate
 
@@ -780,16 +1412,34 @@ def property_estimate_csv(estimate: PropertyEstimate) -> str:
     fields = [
         "property_estimate_id", "property_id", "project_id", "property_zip", "state",
         "line_id", "category", "scope_id", "scope_name", "construction_subcategory",
-        "job_type", "quantity", "unit", "normalized_median_unit_cost",
+        "job_type", "quantity", "basis_quantity", "unit", "normalized_median_unit_cost",
+        "base_scope_allowance", "finish_level", "finish_factor",
+        "finish_adjusted_scope_allowance", "geographic_multiplier",
+        "geography_level", "selected_geography", "pricing_zone_id",
+        "county_fips", "county_name", "county_state_code",
+        "county_crosswalk_version", "county_allocation_ratio",
+        "county_resolution_method", "county_ambiguity_flag", "geography_source",
+        "geography_source_url",
+        "geography_source_year", "geography_inflation_adjustment_method",
+        "geography_effective_date", "geography_validation_status",
+        "geography_version", "geography_fallback_reason", "baseline_geography",
+        "baseline_price_source_geography", "baseline_validation_status",
         "resolved_median_allowance", "manual_override_amount", "effective_scope_allowance",
         "contingency_rate", "contingency_amount", "line_final", "low_allowance",
         "high_allowance", "hierarchy_level", "evidence_role", "source_composition",
+        "market_low", "market_central", "market_high", "market_position",
+        "market_source_name", "market_source_url", "market_source_year",
+        "market_retrieval_date", "market_inflation_adjustment_method",
+        "market_validation_status",
         "mapping_confidence", "override_reason", "calculation_version", "taxonomy_version",
         "catalog_version", "median_artifact_version", "contingency_policy_version",
+        "pricing_policy_version", "finish_adjustment_policy_version",
+        "geographic_policy_version", "market_benchmark_version",
         "application_version", "product_contract_version",
     ]
     writer = csv.DictWriter(output, fieldnames=fields)
     writer.writeheader()
+    county = estimate.geographic_adjustment.zip_county
     for line in estimate.scope_lines:
         writer.writerow(
             {
@@ -805,8 +1455,45 @@ def property_estimate_csv(estimate: PropertyEstimate) -> str:
                 "construction_subcategory": line.construction_subcategory or "",
                 "job_type": line.job_type or "",
                 "quantity": line.quantity,
+                "basis_quantity": (
+                    line.basis_quantity if line.basis_quantity is not None else ""
+                ),
                 "unit": line.unit,
                 "normalized_median_unit_cost": line.normalized_median_unit_cost,
+                "base_scope_allowance": line.base_scope_allowance,
+                "finish_level": line.finish_level,
+                "finish_factor": line.finish_factor,
+                "finish_adjusted_scope_allowance": line.finish_adjusted_scope_allowance,
+                "geographic_multiplier": estimate.geographic_adjustment.multiplier,
+                "geography_level": estimate.geographic_adjustment.geography_level,
+                "selected_geography": estimate.geographic_adjustment.selected_geography,
+                "pricing_zone_id": estimate.geographic_adjustment.pricing_zone_id or "",
+                "county_fips": county.county_fips if county else "",
+                "county_name": county.county_name if county else "",
+                "county_state_code": county.state_code if county else "",
+                "county_crosswalk_version": county.crosswalk_version if county else "",
+                "county_allocation_ratio": county.allocation_ratio if county else "",
+                "county_resolution_method": county.resolution_method if county else "",
+                "county_ambiguity_flag": county.ambiguity_flag if county else "",
+                "geography_source": estimate.geographic_adjustment.source,
+                "geography_source_url": estimate.geographic_adjustment.source_url or "",
+                "geography_source_year": estimate.geographic_adjustment.source_year,
+                "geography_inflation_adjustment_method": (
+                    estimate.geographic_adjustment.inflation_adjustment_method
+                ),
+                "geography_effective_date": estimate.geographic_adjustment.effective_date,
+                "geography_validation_status": (
+                    estimate.geographic_adjustment.validation_status
+                ),
+                "geography_version": estimate.geographic_adjustment.version,
+                "geography_fallback_reason": estimate.geographic_adjustment.fallback_reason or "",
+                "baseline_geography": estimate.geographic_adjustment.baseline_geography,
+                "baseline_price_source_geography": (
+                    estimate.geographic_adjustment.baseline_price_source_geography
+                ),
+                "baseline_validation_status": (
+                    estimate.geographic_adjustment.baseline_validation_status
+                ),
                 "resolved_median_allowance": line.resolved_median_allowance,
                 "manual_override_amount": line.manual_override_amount or "",
                 "effective_scope_allowance": line.effective_scope_allowance,
@@ -818,6 +1505,24 @@ def property_estimate_csv(estimate: PropertyEstimate) -> str:
                 "hierarchy_level": line.selected_hierarchy_level,
                 "evidence_role": line.evidence.evidence_role.value,
                 "source_composition": json.dumps(line.evidence.source_composition, sort_keys=True),
+                "market_low": line.market_benchmark.market_low if line.market_benchmark else "",
+                "market_central": line.market_benchmark.market_central if line.market_benchmark else "",
+                "market_high": line.market_benchmark.market_high if line.market_benchmark else "",
+                "market_position": line.market_benchmark.position if line.market_benchmark else "",
+                "market_source_name": line.market_benchmark.source_name if line.market_benchmark else "",
+                "market_source_url": line.market_benchmark.source_url if line.market_benchmark else "",
+                "market_source_year": line.market_benchmark.source_year if line.market_benchmark else "",
+                "market_retrieval_date": line.market_benchmark.retrieval_date if line.market_benchmark else "",
+                "market_inflation_adjustment_method": (
+                    line.market_benchmark.inflation_adjustment_method
+                    if line.market_benchmark
+                    else ""
+                ),
+                "market_validation_status": (
+                    line.market_benchmark.validation_status
+                    if line.market_benchmark
+                    else ""
+                ),
                 "mapping_confidence": line.evidence.mapping_confidence,
                 "override_reason": line.manual_override.reason if line.manual_override else "",
                 "calculation_version": estimate.calculation_version,
@@ -825,6 +1530,10 @@ def property_estimate_csv(estimate: PropertyEstimate) -> str:
                 "catalog_version": estimate.catalog_version,
                 "median_artifact_version": estimate.median_artifact_version,
                 "contingency_policy_version": estimate.contingency_policy.policy_version,
+                "pricing_policy_version": estimate.pricing_policy_version,
+                "finish_adjustment_policy_version": estimate.finish_adjustment_policy_version,
+                "geographic_policy_version": estimate.geographic_policy_version,
+                "market_benchmark_version": estimate.market_benchmark_version,
                 "application_version": estimate.application_version,
                 "product_contract_version": estimate.product_contract_version,
             }
@@ -842,6 +1551,10 @@ def property_estimate_csv(estimate: PropertyEstimate) -> str:
                 "catalog_version": estimate.catalog_version,
                 "median_artifact_version": estimate.median_artifact_version,
                 "contingency_policy_version": estimate.contingency_policy.policy_version,
+                "pricing_policy_version": estimate.pricing_policy_version,
+                "finish_adjustment_policy_version": estimate.finish_adjustment_policy_version,
+                "geographic_policy_version": estimate.geographic_policy_version,
+                "market_benchmark_version": estimate.market_benchmark_version,
                 "application_version": estimate.application_version,
                 "product_contract_version": estimate.product_contract_version,
             }
@@ -860,6 +1573,10 @@ def property_estimate_csv(estimate: PropertyEstimate) -> str:
             "catalog_version": estimate.catalog_version,
             "median_artifact_version": estimate.median_artifact_version,
             "contingency_policy_version": estimate.contingency_policy.policy_version,
+            "pricing_policy_version": estimate.pricing_policy_version,
+            "finish_adjustment_policy_version": estimate.finish_adjustment_policy_version,
+            "geographic_policy_version": estimate.geographic_policy_version,
+            "market_benchmark_version": estimate.market_benchmark_version,
             "application_version": estimate.application_version,
             "product_contract_version": estimate.product_contract_version,
         }
@@ -938,7 +1655,13 @@ class PropertyComparison(BaseModel):
 
 def property_version_contract(estimate: PropertyEstimate) -> dict[str, str]:
     return {
+        "schema_version": estimate.schema_version,
         "calculation_policy_version": estimate.calculation_version,
+        "pricing_policy_version": estimate.pricing_policy_version,
+        "finish_adjustment_policy_version": estimate.finish_adjustment_policy_version,
+        "geographic_policy_version": estimate.geographic_policy_version,
+        "geographic_adjustment_version": estimate.geographic_adjustment.version,
+        "market_benchmark_version": estimate.market_benchmark_version,
         "taxonomy_version": estimate.taxonomy_version,
         "catalog_version": estimate.catalog_version,
         "median_artifact_version": estimate.median_artifact_version,

@@ -15,6 +15,7 @@ from importlib.util import module_from_spec, spec_from_file_location
 import json
 import os
 from pathlib import Path
+from types import SimpleNamespace
 
 import pandas as pd
 import pytest
@@ -65,6 +66,15 @@ def test_interface_is_range_first_and_keeps_dynamic_scope_controls() -> None:
     assert '"Calculate planning range"' in text
 
 
+def test_operational_gate_ui_uses_the_complete_stage_chain() -> None:
+    text = Path("app/demo_streamlit_app.py").read_text(encoding="utf-8")
+    assert "budgets=parsed_budgets" in text
+    assert "contracts=parsed_contracts" in text
+    assert "budgets=current_budgets" in text
+    assert "contracts=current_contracts" in text
+    assert '"transition_metrics": version_card.get(' in text
+
+
 def test_plain_labels_and_currency_are_deterministic() -> None:
     assert demo.humanize("contractor_labor") == "Contractor Labor"
     assert demo.humanize("") == "All work in this category"
@@ -72,6 +82,133 @@ def test_plain_labels_and_currency_are_deterministic() -> None:
     assert demo.outcome_source_label("final_paid_amount") == "Final Paid Amount"
     assert demo.currency(2485.5) == "$2,486"
     assert demo.currency(None) == "Unavailable"
+
+
+def test_operational_event_times_require_an_explicit_utc_offset() -> None:
+    parsed = demo._parse_operational_event_time(
+        "2026-08-13T14:30:00-04:00", field_name="actual event time"
+    )
+    assert parsed.isoformat() == "2026-08-13T14:30:00-04:00"
+
+    parsed_z = demo._parse_operational_event_time(
+        "2026-08-13T18:30:00Z", field_name="actual event time"
+    )
+    assert parsed_z.isoformat() == "2026-08-13T18:30:00+00:00"
+
+    for raw in ("", "2026-08-13T14:30:00", "not-a-time"):
+        with pytest.raises(ValueError):
+            demo._parse_operational_event_time(raw, field_name="actual event time")
+
+
+def test_legacy_scope_formula_does_not_invent_a_basis_quantity() -> None:
+    line = SimpleNamespace(
+        basis_quantity=None,
+        normalized_median_unit_cost=125.0,
+        quantity=2.0,
+        construction_factor=1.1,
+        finish_factor=1.0,
+        applicable_region_factor=0.95,
+        resolved_median_allowance=261.25,
+    )
+    caption = demo._scope_formula_caption(line)
+    assert "basis unavailable (legacy snapshot)" in caption
+    assert "basis 1" not in caption
+
+
+def _explicit_bid_line_input(**overrides):
+    values = {
+        "included": True,
+        "original_description": "Replace lower cabinets",
+        "amount": 2400.0,
+        "amount_basis": "gross_inclusive",
+        "candidate_scope_id": "kitchen__full_replacement",
+        "quantity": 0.0,
+        "unit": "",
+        "cost_coverage": "unknown",
+        "inclusions_text": "",
+        "exclusions_text": "",
+        "tax_amount": 0.0,
+        "markup_amount": 0.0,
+        "permit_amount": 0.0,
+        "mapping_confidence": 0.0,
+        "mapping_status": "unmapped",
+        "mapping_reviewed": False,
+    }
+    values.update(overrides)
+    return values
+
+
+def test_bid_line_builder_keeps_unentered_mapping_facts_unknown() -> None:
+    line = demo._normalized_bid_line_from_explicit_input(
+        **_explicit_bid_line_input()
+    )
+    assert line is not None
+    assert line.original_description == "Replace lower cabinets"
+    assert line.normalized_scope_id is None
+    assert line.quantity is None
+    assert line.unit is None
+    assert line.labor_material_inclusion.value == "unknown"
+    assert line.mapping_confidence == 0
+    assert line.mapping_status.value == "unmapped"
+
+
+def test_bid_line_builder_requires_explicit_review_for_a_scope_mapping() -> None:
+    with pytest.raises(ValueError, match="explicit mapping review"):
+        demo._normalized_bid_line_from_explicit_input(
+            **_explicit_bid_line_input(
+                mapping_status="mapped",
+                mapping_confidence=0.9,
+            )
+        )
+
+    line = demo._normalized_bid_line_from_explicit_input(
+        **_explicit_bid_line_input(
+            mapping_status="mapped",
+            mapping_confidence=0.9,
+            mapping_reviewed=True,
+            quantity=12.0,
+            unit="linear_ft",
+            cost_coverage="labor_and_material",
+        )
+    )
+    assert line is not None
+    assert line.normalized_scope_id == "kitchen__full_replacement"
+    assert line.quantity == 12.0
+    assert line.unit == "linear_ft"
+
+
+def test_reviewed_reconciliation_excludes_mixed_and_unresolved_changes() -> None:
+    changes = [
+        demo.ChangeOrderRecord(
+            change_order_id="pricing",
+            amount=100,
+            cause="pricing_error",
+            description="Correction",
+        ),
+        demo.ChangeOrderRecord(
+            change_order_id="mixed",
+            amount=200,
+            cause="mixed",
+            description="Mixed change",
+        ),
+        demo.ChangeOrderRecord(
+            change_order_id="unresolved",
+            amount=300,
+            cause="unresolved",
+            description="Needs classification",
+        ),
+        demo.ChangeOrderRecord(
+            change_order_id="unapproved",
+            amount=400,
+            approved=False,
+            cause="scope_growth",
+            description="Not approved",
+        ),
+    ]
+    assert demo._approved_nonpricing_change_order_ids(changes) == [
+        "mixed",
+        "unresolved",
+    ]
 
 
 def _tx(zip_code: str, n: int, sub: str | None = "general_materials") -> pd.DataFrame:
@@ -288,6 +425,54 @@ def test_apptest_property_quick_mode_builds_basket_and_calculates(
         for expander in app_test.expander
     )
     assert "Synthetic scope scenarios" not in rendered
+
+
+def test_apptest_captures_frozen_operational_estimate_without_default_evidence(
+    tmp_path, monkeypatch
+) -> None:
+    property_store = tmp_path / "property-estimates.sqlite"
+    operational_store = tmp_path / "property-learning-v4.sqlite"
+    monkeypatch.setenv("REALBOOKS_PROPERTY_ESTIMATE_STORE", str(property_store))
+    monkeypatch.setenv(
+        "REALBOOKS_OPERATIONAL_LEARNING_STORE", str(operational_store)
+    )
+    app_test = AppTest.from_file(str(_APP_PATH), default_timeout=30).run()
+    app_test.selectbox(key="quick_kitchen").select("Full Replacement")
+    app_test.button(key="quick_generate_basket").click().run()
+    app_test.text_input(key="property_id").input("property-apptest")
+    app_test.text_input(key="project_id").input("project-apptest")
+    app_test.text_input(key="property_zip").input("34293")
+    app_test.button(key="property_calculate").click().run()
+    assert not app_test.exception
+    app_test.button(key="capture_operational_estimate").click().run()
+    assert not app_test.exception
+    assert app_test.text_input(key="ops_budget_adjusted_at").value == ""
+    assert app_test.text_input(key="ops_bid_received_at").value == ""
+    assert app_test.text_input(key="ops_contract_approved_at").value == ""
+    assert app_test.text_input(key="ops_contract_reviewed_at").value == ""
+    assert app_test.text_input(key="ops_final_completed_at").value == ""
+    assert app_test.text_input(key="ops_final_reviewed_at").value == ""
+    assert app_test.checkbox(key="ops_bid_include_0").value is False
+    assert app_test.text_input(key="ops_bid_description_0").value == ""
+    assert app_test.text_input(key="ops_bid_unit_0").value == ""
+    assert app_test.number_input(key="ops_bid_quantity_0").value == 0
+    assert app_test.number_input(key="ops_bid_confidence_0").value == 0
+    assert app_test.selectbox(key="ops_bid_coverage_0").value == "unknown"
+    assert app_test.selectbox(key="ops_bid_mapping_status_0").value == "unmapped"
+    assert app_test.selectbox(key="ops_bid_basis_0").value == ""
+    assert app_test.selectbox(key="ops_contract_alignment").value == "unreviewed"
+    assert app_test.selectbox(key="ops_final_alignment").value == "unreviewed"
+    assert app_test.selectbox(key="ops_final_paid_source").value == ""
+    assert app_test.checkbox(key="ops_final_line_include_0").value is False
+    assert app_test.text_input(key="ops_final_line_unit_0").value == ""
+    from realbooks_cost_model.evaluation.property_operations import (
+        OperationalLearningStore,
+    )
+
+    store = OperationalLearningStore(operational_store)
+    assert len(store.list("estimate")) == 1
+    assert store.list("bid") == []
+    assert store.list("outcome") == []
 
 
 def test_apptest_switching_to_detailed_preserves_editable_rows(tmp_path, monkeypatch) -> None:

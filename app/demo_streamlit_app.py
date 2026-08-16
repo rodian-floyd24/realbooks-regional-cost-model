@@ -11,6 +11,7 @@ Run: ``streamlit run app/demo_streamlit_app.py``
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import sys
@@ -93,6 +94,12 @@ from realbooks_cost_model.pricing.property_estimator import (  # noqa: E402
     remove_scope,
     suggest_contingency,
 )
+from realbooks_cost_model.pricing.market_benchmarks import (  # noqa: E402
+    load_national_relative_state_indices,
+)
+from realbooks_cost_model.pricing.kitchen_scope_review import (  # noqa: E402
+    build_kitchen_scope_discrepancy_report,
+)
 from realbooks_cost_model.pricing.property_exports import (  # noqa: E402
     write_property_estimate_pdf,
 )
@@ -100,18 +107,28 @@ from realbooks_cost_model.governance.median_artifact import (  # noqa: E402
     load_verified_median_artifact,
 )
 from realbooks_cost_model.evaluation.property_operations import (  # noqa: E402
+    DEFAULT_OPERATIONAL_STORE,
+    ApprovedContractRecord,
+    BidAmountBasis,
+    BidCostCoverage,
     BidMappingStatus,
     ChangeOrderRecord,
     CompletionStatus,
     ContractorBidRecord,
+    FinalPaidEvidenceSource,
     FinalOutcomeRecord,
+    FinalScopeOutcome,
     NormalizedBidLine,
     OperationalLearningStore,
     ProspectiveEstimateRecord,
+    ScopeAlignmentStatus,
+    ScopeReconciliation,
+    UserAdjustedBudgetRecord,
     VarianceCause,
     eligible_gate_counts,
     estimate_maturity,
     operational_gates,
+    prospective_property_scorecard,
 )
 from realbooks_cost_model.pricing.scope_evidence import (  # noqa: E402
     DEFAULT_REALBOOKS_AGGREGATES_PATH,
@@ -314,6 +331,126 @@ def outcome_source_label(value: str) -> str:
 
 def currency(value: float | None) -> str:
     return "Unavailable" if value is None else f"${value:,.0f}"
+
+
+def _parse_operational_event_time(raw_value: str, *, field_name: str) -> datetime:
+    """Parse an auditable event time and reject timestamps without an offset."""
+
+    value = raw_value.strip()
+    if not value:
+        raise ValueError(
+            f"{field_name} is required; enter ISO 8601 with a UTC offset"
+        )
+    if value.endswith(("Z", "z")):
+        value = f"{value[:-1]}+00:00"
+    try:
+        parsed = datetime.fromisoformat(value)
+    except ValueError as exc:
+        raise ValueError(
+            f"{field_name} must be ISO 8601, for example "
+            "2026-08-13T14:30:00-04:00"
+        ) from exc
+    if parsed.tzinfo is None or parsed.utcoffset() is None:
+        raise ValueError(f"{field_name} must include a UTC offset")
+    return parsed
+
+
+def _scope_formula_caption(line: object) -> str:
+    """Render a pricing formula without inventing missing legacy basis data."""
+
+    basis_quantity = getattr(line, "basis_quantity", None)
+    basis = (
+        f"basis {float(basis_quantity):g}"
+        if basis_quantity is not None
+        else "basis unavailable (legacy snapshot)"
+    )
+    return (
+        f"median {currency(float(getattr(line, 'normalized_median_unit_cost')))} x "
+        f"quantity {float(getattr(line, 'quantity')):g} / {basis} "
+        f"x construction {float(getattr(line, 'construction_factor')):g} x "
+        f"finish {float(getattr(line, 'finish_factor')):g} x geography "
+        f"{float(getattr(line, 'applicable_region_factor')):g} = "
+        f"{currency(float(getattr(line, 'resolved_median_allowance')))}"
+    )
+
+
+def _normalized_bid_line_from_explicit_input(
+    *,
+    included: bool,
+    original_description: str,
+    amount: float,
+    amount_basis: str,
+    candidate_scope_id: str,
+    quantity: float,
+    unit: str,
+    cost_coverage: str,
+    inclusions_text: str,
+    exclusions_text: str,
+    tax_amount: float,
+    markup_amount: float,
+    permit_amount: float,
+    mapping_confidence: float,
+    mapping_status: str,
+    mapping_reviewed: bool,
+) -> NormalizedBidLine | None:
+    """Build one bid line only from user-entered facts and an explicit mapping review."""
+
+    if not included:
+        return None
+    description = original_description.strip()
+    if not description:
+        raise ValueError("each included bid line requires its original description")
+    status = BidMappingStatus(mapping_status)
+    quantity_value = float(quantity) if float(quantity) > 0 else None
+    unit_value = unit.strip() or None
+    if (quantity_value is None) != (unit_value is None):
+        raise ValueError(
+            f"bid line {description!r} requires quantity and unit together"
+        )
+    if status == BidMappingStatus.mapped and not mapping_reviewed:
+        raise ValueError(
+            f"mapped bid line {description!r} requires explicit mapping review"
+        )
+    if status == BidMappingStatus.mapped and mapping_confidence <= 0:
+        raise ValueError(
+            f"mapped bid line {description!r} requires an entered confidence"
+        )
+    if not amount_basis:
+        raise ValueError(f"bid line {description!r} requires an amount basis")
+    return NormalizedBidLine(
+        original_description=description,
+        amount=amount,
+        amount_basis=BidAmountBasis(amount_basis),
+        normalized_scope_id=(
+            candidate_scope_id if status == BidMappingStatus.mapped else None
+        ),
+        quantity=quantity_value,
+        unit=unit_value,
+        labor_material_inclusion=BidCostCoverage(cost_coverage),
+        inclusions=[
+            item.strip() for item in inclusions_text.split(";") if item.strip()
+        ],
+        exclusions=[
+            item.strip() for item in exclusions_text.split(";") if item.strip()
+        ],
+        tax_amount=tax_amount or None,
+        markup_amount=markup_amount or None,
+        permit_amount=permit_amount or None,
+        mapping_confidence=mapping_confidence,
+        mapping_status=status,
+    )
+
+
+def _approved_nonpricing_change_order_ids(
+    changes: list[ChangeOrderRecord],
+) -> list[str]:
+    """Conservatively exclude all approved changes not proven pricing-only."""
+
+    return [
+        item.change_order_id
+        for item in changes
+        if item.approved and item.cause != VarianceCause.pricing_error
+    ]
 
 
 def sub_categories_for(transactions: pd.DataFrame, category: str) -> list[str]:
@@ -1391,7 +1528,7 @@ def operational_store_path() -> Path:
     """Keep demos and live operational evidence in explicitly separate stores."""
 
     configured = os.getenv("REALBOOKS_OPERATIONAL_LEARNING_STORE")
-    return Path(configured) if configured else Path("outputs/property_operations/property_learning.sqlite")
+    return Path(configured) if configured else DEFAULT_OPERATIONAL_STORE
 
 
 def _basket_from_state(st: object) -> list[ScopeLineInput]:
@@ -1413,8 +1550,18 @@ def _render_quick_basket_builder(st: object) -> None:
         format_func=humanize, key="quick_kitchen",
     )
     bathrooms = cols[1].number_input(
-        "Bathrooms to remodel", min_value=0, max_value=20, value=0,
+        "Number of bathrooms", min_value=0, max_value=20, value=0,
         step=1, key="quick_bathrooms",
+    )
+    bathroom_action = cols[1].selectbox(
+        "Bathroom scope",
+        ["fixtures_only", "full_replacement"],
+        format_func=lambda value: (
+            "Vanity, toilet, mirror & light only"
+            if value == "fixtures_only"
+            else "Full bathroom replacement"
+        ),
+        key="quick_bathroom_action",
     )
     flooring_type = cols[0].selectbox(
         "Flooring", [None, "lvp", "laminate", "carpet", "sheet_vinyl", "hardwood_refinish"],
@@ -1454,6 +1601,7 @@ def _render_quick_basket_builder(st: object) -> None:
                 QuickEstimateAnswers(
                     kitchen_action=kitchen,
                     bathrooms_to_remodel=int(bathrooms),
+                    bathroom_action=bathroom_action,
                     flooring_type=flooring_type,
                     flooring_quantity=float(flooring_quantity),
                     paint_quantity=float(paint_quantity),
@@ -1653,6 +1801,82 @@ def _render_property_results(st: object, estimate: PropertyEstimate) -> None:
             f"Aggregated planning range: {currency(estimate.planning_low or 0)} - "
             f"{currency(estimate.planning_high or 0)}"
         )
+    geography = estimate.geographic_adjustment
+    st.caption(
+        f"Geography: {humanize(geography.geography_level)} → "
+        f"{geography.selected_geography}; multiplier {geography.multiplier:.3f}; "
+        f"source {geography.source} ({geography.source_year}); effective "
+        f"{geography.effective_date}; status {humanize(geography.validation_status)}; "
+        f"version {geography.version}."
+        + (
+            f" Fallback: {geography.fallback_reason}"
+            if geography.fallback_reason
+            else ""
+        )
+    )
+    st.caption(
+        f"Pricing anchor: {geography.baseline_geography}; underlying source: "
+        f"{geography.baseline_price_source_geography}; status: "
+        f"{humanize(geography.baseline_validation_status)}."
+    )
+    if geography.zip_county is not None:
+        county = geography.zip_county
+        st.caption(
+            f"County resolution: {county.county_name} ({county.county_fips}), "
+            f"{county.state_code}; crosswalk {county.crosswalk_version}; allocation "
+            f"ratio {county.allocation_ratio:.4f}; method "
+            f"{humanize(county.resolution_method)}; ambiguous ZIP: "
+            f"{'yes' if county.ambiguity_flag else 'no'}; pricing-zone ID: "
+            f"{geography.pricing_zone_id or 'not applicable'}."
+        )
+    market = estimate.market_reference_summary
+    if market and market.covered_line_count:
+        st.info(
+            f"Comparable public-market guardrail for {market.covered_line_count}/"
+            f"{market.total_line_count} rows only: {currency(market.market_low or 0)} - "
+            f"{currency(market.market_high or 0)} (central "
+            f"{currency(market.market_central or 0)}). {market.disclaimer}"
+        )
+    if any(
+        line.scope_id == "kitchen__full_replacement" for line in estimate.scope_lines
+    ):
+        try:
+            kitchen_review = build_kitchen_scope_discrepancy_report()
+        except (ValidationError, ValueError, KeyError, FileNotFoundError) as exc:
+            st.caption(f"Kitchen scope-matching diagnostic unavailable: {exc}")
+        else:
+            points = {point.point: point for point in kitchen_review.market_points}
+            st.warning(
+                "Kitchen scope review required: the frozen "
+                f"{currency(kitchen_review.catalog_amount)} investor allowance is "
+                "below the Florida-adjusted public homeowner guardrail of "
+                f"{currency(points['low'].benchmark_amount)}–"
+                f"{currency(points['high'].benchmark_amount)}, but all "
+                f"{kitchen_review.unresolved_component_count} inclusion questions "
+                "remain unresolved. This is not an automatic repricing signal."
+            )
+            with st.expander("Kitchen scope-matching checklist"):
+                st.caption(
+                    "Confirm these inclusions, quantities, finish choices, and the "
+                    "contractor delivery model before comparing the allowance with a bid."
+                )
+                st.dataframe(
+                    pd.DataFrame(
+                        [
+                            {
+                                "component": item.component_name,
+                                "catalog_inclusion": item.catalog_inclusion_status.value,
+                                "public_benchmark": item.benchmark_expectation.value,
+                                "quantity_driver": item.quantity_driver,
+                                "review_question": item.review_question,
+                            }
+                            for item in kitchen_review.components
+                        ]
+                    ),
+                    hide_index=True,
+                    width="stretch",
+                )
+                st.caption(kitchen_review.disclaimer)
     for warning in estimate.important_warnings:
         st.warning(warning)
     if estimate.largest_three_categories:
@@ -1681,14 +1905,18 @@ def _render_property_results(st: object, estimate: PropertyEstimate) -> None:
                 f"n={line.evidence.observation_count}; role={humanize(line.evidence.evidence_role.value)}; "
                 f"mapping confidence={100 * line.evidence.mapping_confidence:.0f}%"
             )
-            st.caption(
-                f"median {currency(line.normalized_median_unit_cost)} x "
-                f"quantity {line.quantity:g} x construction {line.construction_factor:g} x "
-                f"approved region {line.applicable_region_factor:g} = "
-                f"{currency(line.resolved_median_allowance)}"
-            )
+            st.caption(_scope_formula_caption(line))
+            if line.market_benchmark:
+                reference = line.market_benchmark
+                st.caption(
+                    f"Public market reference: {currency(reference.market_low)} - "
+                    f"{currency(reference.market_high)}; {humanize(reference.position)}; "
+                    f"{reference.source_name} ({reference.source_year})."
+                )
         st.code(
             f"schema={estimate.schema_version}\ncalculation={estimate.calculation_version}\n"
+            f"pricing={estimate.pricing_policy_version}\nfinish={estimate.finish_adjustment_policy_version}\n"
+            f"geography={estimate.geographic_policy_version}\nmarket={estimate.market_benchmark_version}\n"
             f"taxonomy={estimate.taxonomy_version}\ncatalog={estimate.catalog_version}\n"
             f"median={estimate.median_artifact_version}\ncontingency={estimate.contingency_policy.policy_version}\n"
             f"application={estimate.application_version}\ncontract={estimate.product_contract_version}"
@@ -1698,57 +1926,312 @@ def _render_property_results(st: object, estimate: PropertyEstimate) -> None:
 def _render_operational_learning(st: object, estimate: PropertyEstimate) -> None:
     """Capture prospective records without changing the estimate snapshot."""
 
-    store = OperationalLearningStore(operational_store_path())
+    try:
+        store = OperationalLearningStore(operational_store_path())
+    except ValueError as exc:
+        st.warning(f"Operational pilot store requires review: {exc}")
+        return
     estimates = store.list("estimate")
+    budgets = store.list("budget")
     bids = store.list("bid")
+    contracts = store.list("contract")
     outcomes = store.list("outcome")
     current = [item for item in estimates if item["property_estimate_id"] == estimate.property_estimate_id]
     operational_id = str(current[-1]["operational_estimate_id"]) if current else None
-    with st.expander("Operational estimate → bid → final outcome"):
-        st.caption("Records are append-only. Missing construction and job details remain explicitly null; ambiguous lump sums remain unmapped.")
+    with st.expander("Operational estimate → budget → bid → contract → final"):
+        st.caption(
+            "Records are append-only and time ordered. Only complete, scope- and "
+            "quantity-aligned evidence enters the prospective scorecard."
+        )
         if not estimate.property_id or not estimate.project_id:
             st.warning("Add stable property and project identifiers, recalculate, then capture this prospective estimate.")
+        elif operational_id:
+            st.success("The immutable prospective estimate is already captured.")
         elif st.button("Capture prospective estimate", key="capture_operational_estimate"):
-            record = ProspectiveEstimateRecord.from_estimate(estimate)
-            store.append_estimate(record)
-            st.success(f"Captured {record.operational_estimate_id} with its complete version contract.")
-            st.rerun()
+            try:
+                record = ProspectiveEstimateRecord.from_estimate(estimate)
+                store.append_estimate(record)
+            except (ValidationError, ValueError) as exc:
+                st.error(f"Estimate was not captured: {exc}")
+            else:
+                st.success(f"Captured {record.operational_estimate_id} with its complete version contract.")
+                st.rerun()
         if operational_id:
             st.write(f"Operational estimate: `{operational_id}`")
-            cols = st.columns(3)
-            contractor = cols[0].text_input("Contractor identity token", key="ops_contractor")
-            document = cols[1].text_input("Original bid document reference", key="ops_document")
-            bid_amount = cols[2].number_input("Bid line amount", min_value=0.0, key="ops_bid_amount")
-            description = st.text_input("Original bid description", key="ops_bid_description")
+            linked_budgets = [item for item in budgets if item["operational_estimate_id"] == operational_id]
+            if linked_budgets:
+                st.caption(
+                    "User-adjusted budget captured separately: "
+                    f"{currency(float(linked_budgets[0]['user_adjusted_budget_amount']))}."
+                )
+            else:
+                budget_cols = st.columns(3)
+                budget_amount = budget_cols[0].number_input(
+                    "User-adjusted budget", min_value=0.0, key="ops_budget_amount"
+                )
+                budget_reason = budget_cols[1].text_input(
+                    "Budget adjustment reason", key="ops_budget_reason"
+                )
+                budget_adjusted_at = budget_cols[2].text_input(
+                    "Actual budget-adjustment time",
+                    placeholder="2026-08-13T14:30:00-04:00",
+                    help="Required ISO 8601 timestamp with the UTC offset in effect.",
+                    key="ops_budget_adjusted_at",
+                )
+                if st.button("Append user-adjusted budget", key="ops_save_budget"):
+                    try:
+                        recorded_at = datetime.now(timezone.utc)
+                        budget_record = UserAdjustedBudgetRecord(
+                            operational_estimate_id=operational_id,
+                            user_adjusted_budget_amount=budget_amount,
+                            adjusted_at=_parse_operational_event_time(
+                                budget_adjusted_at,
+                                field_name="actual budget-adjustment time",
+                            ),
+                            reason=budget_reason or None,
+                            recorded_at=recorded_at,
+                        )
+                        store.append_budget(budget_record)
+                    except (ValidationError, ValueError) as exc:
+                        st.error(f"Budget was not captured: {exc}")
+                    else:
+                        st.success("Captured the budget without replacing the estimate.")
+                        st.rerun()
+
+            st.markdown("#### Contractor bid")
+            st.caption(
+                "Preserve each original bid line, then explicitly review any mapping "
+                "to a frozen scope. Description, quantity, unit, cost coverage, and "
+                "confidence are never copied from the estimate."
+            )
+            ambiguous_bid = st.checkbox(
+                "Bid is an ambiguous lump sum (preserve it, but exclude from comparison)",
+                value=False,
+                key="ops_bid_ambiguous",
+            )
+            ambiguous_cols = st.columns(3)
+            ambiguous_description = ambiguous_cols[0].text_input(
+                "Ambiguous original description",
+                disabled=not ambiguous_bid,
+                key="ops_bid_ambiguous_description",
+            )
+            ambiguous_amount = ambiguous_cols[1].number_input(
+                "Ambiguous lump-sum amount",
+                min_value=0.0,
+                disabled=not ambiguous_bid,
+                key="ops_bid_ambiguous_amount",
+            )
+            ambiguous_basis = ambiguous_cols[2].selectbox(
+                "Ambiguous amount basis",
+                [""] + [item.value for item in BidAmountBasis],
+                format_func=lambda value: (
+                    "Select amount basis" if not value else humanize(value)
+                ),
+                disabled=not ambiguous_bid,
+                key="ops_bid_ambiguous_basis",
+            )
+            bid_line_payloads: list[dict[str, object]] = []
+            for index, scope_line in enumerate(estimate.scope_lines):
+                st.write(
+                    f"Candidate frozen scope: **{scope_line.scope_name}**"
+                )
+                include_line = st.checkbox(
+                    "Include an original bid line for this candidate",
+                    value=False,
+                    disabled=ambiguous_bid,
+                    key=f"ops_bid_include_{index}",
+                )
+                line_cols = st.columns(4)
+                description = line_cols[0].text_input(
+                    "Original description",
+                    disabled=ambiguous_bid or not include_line,
+                    key=f"ops_bid_description_{index}",
+                )
+                bid_amount = line_cols[1].number_input(
+                    "Line amount",
+                    min_value=0.0,
+                    disabled=ambiguous_bid or not include_line,
+                    key=f"ops_bid_amount_{index}",
+                )
+                mapping_status = line_cols[2].selectbox(
+                    "Mapping status",
+                    [
+                        BidMappingStatus.unmapped.value,
+                        BidMappingStatus.ambiguous_lump_sum.value,
+                        BidMappingStatus.mapped.value,
+                    ],
+                    format_func=humanize,
+                    disabled=ambiguous_bid or not include_line,
+                    key=f"ops_bid_mapping_status_{index}",
+                )
+                mapping_reviewed = line_cols[3].checkbox(
+                    "Reviewer confirms candidate mapping",
+                    value=False,
+                    disabled=(
+                        ambiguous_bid
+                        or not include_line
+                        or mapping_status != BidMappingStatus.mapped.value
+                    ),
+                    key=f"ops_bid_mapping_reviewed_{index}",
+                )
+                fact_cols = st.columns(4)
+                bid_quantity = fact_cols[0].number_input(
+                    "Bid quantity (if documented)",
+                    min_value=0.0,
+                    value=0.0,
+                    disabled=ambiguous_bid or not include_line,
+                    key=f"ops_bid_quantity_{index}",
+                )
+                bid_unit = fact_cols[1].text_input(
+                    "Bid unit (if documented)",
+                    value="",
+                    disabled=ambiguous_bid or not include_line,
+                    key=f"ops_bid_unit_{index}",
+                )
+                confidence = fact_cols[2].number_input(
+                    "Entered mapping confidence",
+                    min_value=0.0,
+                    max_value=1.0,
+                    value=0.0,
+                    step=0.05,
+                    disabled=ambiguous_bid or not include_line,
+                    key=f"ops_bid_confidence_{index}",
+                )
+                cost_coverage = fact_cols[3].selectbox(
+                    "Documented cost coverage",
+                    [
+                        BidCostCoverage.unknown.value,
+                        BidCostCoverage.labor_and_material.value,
+                        BidCostCoverage.labor_only.value,
+                        BidCostCoverage.material_only.value,
+                    ],
+                    format_func=humanize,
+                    disabled=ambiguous_bid or not include_line,
+                    key=f"ops_bid_coverage_{index}",
+                )
+                detail_cols = st.columns(3)
+                amount_basis = detail_cols[0].selectbox(
+                    "Amount basis",
+                    [""] + [item.value for item in BidAmountBasis],
+                    format_func=lambda value: (
+                        "Select amount basis" if not value else humanize(value)
+                    ),
+                    disabled=ambiguous_bid or not include_line,
+                    key=f"ops_bid_basis_{index}",
+                )
+                inclusions = detail_cols[1].text_input(
+                    "Inclusions (semicolon separated)",
+                    disabled=ambiguous_bid or not include_line,
+                    key=f"ops_bid_inclusions_{index}",
+                )
+                exclusions = detail_cols[2].text_input(
+                    "Exclusions (semicolon separated)",
+                    disabled=ambiguous_bid or not include_line,
+                    key=f"ops_bid_exclusions_{index}",
+                )
+                addon_cols = st.columns(3)
+                tax_amount = addon_cols[0].number_input(
+                    "Tax add-on",
+                    min_value=0.0,
+                    disabled=ambiguous_bid or not include_line,
+                    key=f"ops_bid_tax_{index}",
+                )
+                markup_amount = addon_cols[1].number_input(
+                    "Markup add-on",
+                    min_value=0.0,
+                    disabled=ambiguous_bid or not include_line,
+                    key=f"ops_bid_markup_{index}",
+                )
+                permit_amount = addon_cols[2].number_input(
+                    "Permit add-on",
+                    min_value=0.0,
+                    disabled=ambiguous_bid or not include_line,
+                    key=f"ops_bid_permit_{index}",
+                )
+                bid_line_payloads.append(
+                    {
+                        "included": include_line and not ambiguous_bid,
+                        "original_description": description,
+                        "amount": bid_amount,
+                        "amount_basis": amount_basis,
+                        "candidate_scope_id": scope_line.scope_id,
+                        "quantity": bid_quantity,
+                        "unit": bid_unit,
+                        "cost_coverage": cost_coverage,
+                        "inclusions_text": inclusions,
+                        "exclusions_text": exclusions,
+                        "tax_amount": tax_amount,
+                        "markup_amount": markup_amount,
+                        "permit_amount": permit_amount,
+                        "mapping_confidence": confidence,
+                        "mapping_status": mapping_status,
+                        "mapping_reviewed": mapping_reviewed,
+                    }
+                )
+            bid_cols = st.columns(3)
+            contractor = bid_cols[0].text_input("Contractor identity token", key="ops_contractor")
+            document = bid_cols[1].text_input("Original bid document reference", key="ops_document")
+            bid_received_at = bid_cols[2].text_input(
+                "Actual bid-received time",
+                placeholder="2026-08-13T14:30:00-04:00",
+                help="Required ISO 8601 timestamp with the UTC offset in effect.",
+                key="ops_bid_received_at",
+            )
             document_text = st.text_area("Original bid document text", key="ops_bid_document_text")
-            inclusions = st.text_input("Inclusions (semicolon separated)", key="ops_bid_inclusions")
-            exclusions = st.text_input("Exclusions (semicolon separated)", key="ops_bid_exclusions")
-            detail_cols = st.columns(3)
-            tax_amount = detail_cols[0].number_input("Tax", min_value=0.0, key="ops_bid_tax")
-            markup_amount = detail_cols[1].number_input("Markup", min_value=0.0, key="ops_bid_markup")
-            permit_amount = detail_cols[2].number_input("Permits", min_value=0.0, key="ops_bid_permits")
-            ambiguous = st.checkbox("Ambiguous lump sum (leave unmapped)", value=False, key="ops_bid_ambiguous")
-            scope_options = [line.scope_id for line in estimate.scope_lines]
-            selected_scope = st.selectbox("Normalized controlled scope", scope_options, disabled=ambiguous, key="ops_bid_scope")
-            confidence = st.slider("Mapping confidence", 0.0, 1.0, 0.8, disabled=ambiguous, key="ops_bid_confidence")
             if st.button("Append contractor bid", key="ops_save_bid"):
                 try:
+                    bid_lines = (
+                        [
+                            _normalized_bid_line_from_explicit_input(
+                                included=True,
+                                original_description=ambiguous_description,
+                                amount=ambiguous_amount,
+                                amount_basis=ambiguous_basis,
+                                candidate_scope_id="",
+                                quantity=0,
+                                unit="",
+                                cost_coverage=BidCostCoverage.unknown.value,
+                                inclusions_text="",
+                                exclusions_text="",
+                                tax_amount=0,
+                                markup_amount=0,
+                                permit_amount=0,
+                                mapping_confidence=0,
+                                mapping_status=BidMappingStatus.ambiguous_lump_sum.value,
+                                mapping_reviewed=False,
+                            )
+                        ]
+                        if ambiguous_bid
+                        else [
+                            line
+                            for item in bid_line_payloads
+                            if (
+                                line := _normalized_bid_line_from_explicit_input(
+                                    **item
+                                )
+                            )
+                        ]
+                    )
+                    if not bid_lines:
+                        raise ValueError(
+                            "select and complete at least one original bid line"
+                        )
+                    recorded_at = datetime.now(timezone.utc)
                     record = ContractorBidRecord(
                         operational_estimate_id=operational_id,
                         contractor_identity_token=contractor,
                         original_document_reference=document,
                         original_document_text=document_text or None,
-                        received_at=datetime.now(timezone.utc),
-                        lines=[NormalizedBidLine(
-                            original_description=description, amount=bid_amount,
-                            normalized_scope_id=None if ambiguous else selected_scope,
-                            mapping_confidence=0 if ambiguous else confidence,
-                            inclusions=[item.strip() for item in inclusions.split(";") if item.strip()],
-                            exclusions=[item.strip() for item in exclusions.split(";") if item.strip()],
-                            tax_amount=tax_amount or None, markup_amount=markup_amount or None,
-                            permit_amount=permit_amount or None,
-                            mapping_status=BidMappingStatus.ambiguous_lump_sum if ambiguous else BidMappingStatus.mapped,
-                        )],
+                        original_document_sha256=(
+                            hashlib.sha256(document_text.encode("utf-8")).hexdigest()
+                            if document_text else None
+                        ),
+                        received_at=_parse_operational_event_time(
+                            bid_received_at,
+                            field_name="actual bid-received time",
+                        ),
+                        lines=bid_lines,
+                        recorded_at=recorded_at,
                     )
                     store.append_bid(record)
                 except (ValidationError, ValueError) as exc:
@@ -1757,34 +2240,354 @@ def _render_operational_learning(st: object, estimate: PropertyEstimate) -> None
                     st.success(f"Captured bid {record.bid_id}; the original estimate is unchanged.")
                     st.rerun()
             linked_bids = [item for item in bids if item["operational_estimate_id"] == operational_id]
+            linked_contracts = [item for item in contracts if item["operational_estimate_id"] == operational_id]
+            st.markdown("#### Approved contract")
+            if linked_contracts:
+                st.caption(
+                    "Approved contract captured: "
+                    f"{currency(float(linked_contracts[0]['approved_contract_amount']))}."
+                )
+            else:
+                contract_cols = st.columns(4)
+                contract_bid = contract_cols[0].selectbox(
+                    "Contract accepted bid",
+                    [""] + [str(item["bid_id"]) for item in linked_bids],
+                    key="ops_contract_bid",
+                )
+                contract_amount = contract_cols[1].number_input(
+                    "Approved contract amount", min_value=0.0, key="ops_contract_amount"
+                )
+                contract_reference = contract_cols[2].text_input(
+                    "Contract document reference", key="ops_contract_reference"
+                )
+                contract_approved_at = contract_cols[3].text_input(
+                    "Actual contract-approval time",
+                    placeholder="2026-08-13T14:30:00-04:00",
+                    help="Required ISO 8601 timestamp with the UTC offset in effect.",
+                    key="ops_contract_approved_at",
+                )
+                contract_alignment = st.selectbox(
+                    "Contract scope alignment",
+                    [
+                        ScopeAlignmentStatus.unreviewed.value,
+                        ScopeAlignmentStatus.not_comparable.value,
+                        ScopeAlignmentStatus.reviewed_reconciled.value,
+                        ScopeAlignmentStatus.exact_original_scope.value,
+                    ],
+                    format_func=humanize,
+                    key="ops_contract_alignment",
+                )
+                contract_is_reconciled = (
+                    contract_alignment
+                    == ScopeAlignmentStatus.reviewed_reconciled.value
+                )
+                contract_review_cols = st.columns(4)
+                reconciled_contract_amount = contract_review_cols[0].number_input(
+                    "Reconciled original-scope contract amount",
+                    min_value=0.0,
+                    disabled=not contract_is_reconciled,
+                    key="ops_reconciled_contract_amount",
+                )
+                contract_note = contract_review_cols[1].text_input(
+                    "Contract reconciliation note",
+                    disabled=not contract_is_reconciled,
+                    key="ops_contract_note",
+                )
+                contract_reviewer = contract_review_cols[2].text_input(
+                    "Contract reviewer token",
+                    disabled=not contract_is_reconciled,
+                    key="ops_contract_reviewer",
+                )
+                contract_reviewed_at = contract_review_cols[3].text_input(
+                    "Actual contract-review time",
+                    placeholder="2026-08-13T15:00:00-04:00",
+                    help="Must be on or after approval and include a UTC offset.",
+                    disabled=not contract_is_reconciled,
+                    key="ops_contract_reviewed_at",
+                )
+                if st.button("Append approved contract", key="ops_save_contract"):
+                    try:
+                        recorded_at = datetime.now(timezone.utc)
+                        contract_record = ApprovedContractRecord(
+                            operational_estimate_id=operational_id,
+                            accepted_bid_id=contract_bid or None,
+                            approved_contract_amount=contract_amount,
+                            approved_at=_parse_operational_event_time(
+                                contract_approved_at,
+                                field_name="actual contract-approval time",
+                            ),
+                            original_document_reference=contract_reference,
+                            scope_alignment_status=ScopeAlignmentStatus(contract_alignment),
+                            reconciled_original_scope_contract_amount=(
+                                reconciled_contract_amount
+                                if contract_is_reconciled else None
+                            ),
+                            reconciliation_note=contract_note or None,
+                            reviewed_by_token=contract_reviewer or None,
+                            reviewed_at=(
+                                _parse_operational_event_time(
+                                    contract_reviewed_at,
+                                    field_name="actual contract-review time",
+                                )
+                                if contract_is_reconciled else None
+                            ),
+                            recorded_at=recorded_at,
+                        )
+                        store.append_contract(contract_record)
+                    except (ValidationError, ValueError) as exc:
+                        st.error(f"Contract was not captured: {exc}")
+                    else:
+                        st.success(f"Captured approved contract {contract_record.contract_id}.")
+                        st.rerun()
+
+            st.markdown("#### Final paid outcome")
             accepted = st.selectbox("Accepted bid", [""] + [str(item["bid_id"]) for item in linked_bids], key="ops_accepted_bid")
             final_paid = st.number_input("Final paid amount", min_value=0.0, key="ops_final_paid")
             final_invoice = st.number_input("Final invoice amount", min_value=0.0, key="ops_final_invoice")
-            completion = st.selectbox("Completion status", ["completed", "partial", "cancelled"], key="ops_completion")
-            cause = st.selectbox("Primary variance cause", [item.value for item in VarianceCause], key="ops_variance_cause")
+            evidence_cols = st.columns(4)
+            final_paid_source = evidence_cols[0].selectbox(
+                "Final-paid evidence source",
+                [""] + [item.value for item in FinalPaidEvidenceSource],
+                format_func=lambda value: (
+                    "Select evidence source" if not value else humanize(value)
+                ),
+                key="ops_final_paid_source",
+            )
+            final_paid_reference = evidence_cols[1].text_input(
+                "Final-paid document reference", key="ops_final_paid_reference"
+            )
+            final_paid_sha256 = evidence_cols[2].text_input(
+                "Final-paid document SHA-256", key="ops_final_paid_sha256"
+            )
+            final_completed_at = evidence_cols[3].text_input(
+                "Actual completion time",
+                placeholder="2026-08-13T14:30:00-04:00",
+                help=(
+                    "Required for completed work; enter ISO 8601 with the UTC "
+                    "offset in effect."
+                ),
+                key="ops_final_completed_at",
+            )
+            completion = st.selectbox(
+                "Completion status",
+                [""] + [item.value for item in CompletionStatus],
+                format_func=lambda value: (
+                    "Select completion status" if not value else humanize(value)
+                ),
+                key="ops_completion",
+            )
+            cause = st.selectbox(
+                "Primary variance cause",
+                [""] + [item.value for item in VarianceCause],
+                format_func=lambda value: (
+                    "Select variance cause" if not value else humanize(value)
+                ),
+                key="ops_variance_cause",
+            )
             reason = st.text_input("Cancellation, partial completion, or variance note", key="ops_outcome_reason")
-            final_quantities_text = st.text_area("Final quantities as line_id=quantity, one per line", key="ops_final_quantities")
-            co_cols = st.columns(3)
-            change_amount = co_cols[0].number_input("Approved change-order amount", min_value=0.0, key="ops_change_amount")
-            change_cause = co_cols[1].selectbox("Change-order cause", [item.value for item in VarianceCause], key="ops_change_cause")
-            change_description = co_cols[2].text_input("Change-order description", key="ops_change_description")
+            change_orders_json = st.text_area(
+                "Approved change orders (JSON array)",
+                value="[]",
+                help=(
+                    'Example: [{"amount": 500, "cause": "scope_growth", '
+                    '"description": "Added damaged decking"}]'
+                ),
+                key="ops_change_orders_json",
+            )
+            alignment = st.selectbox(
+                "Final scope alignment",
+                [
+                    ScopeAlignmentStatus.unreviewed.value,
+                    ScopeAlignmentStatus.not_comparable.value,
+                    ScopeAlignmentStatus.reviewed_reconciled.value,
+                    ScopeAlignmentStatus.exact_original_scope.value,
+                ],
+                format_func=humanize,
+                key="ops_final_alignment",
+            )
+            is_reconciled = alignment == ScopeAlignmentStatus.reviewed_reconciled.value
+            is_scope_aligned = alignment in {
+                ScopeAlignmentStatus.exact_original_scope.value,
+                ScopeAlignmentStatus.reviewed_reconciled.value,
+            }
+            review_cols = st.columns(4)
+            comparable_paid = review_cols[0].number_input(
+                "Reconciled original-scope paid amount",
+                min_value=0.0,
+                disabled=not is_reconciled,
+                key="ops_comparable_paid",
+            )
+            reconciliation_method = review_cols[1].text_input(
+                "Reconciliation method",
+                disabled=not is_reconciled,
+                key="ops_reconciliation_method",
+            )
+            reviewer = review_cols[2].text_input(
+                "Reviewer token", disabled=not is_reconciled, key="ops_reviewer"
+            )
+            final_reviewed_at = review_cols[3].text_input(
+                "Actual final-scope review time",
+                placeholder="2026-08-13T15:00:00-04:00",
+                help="Must be on or after completion and include a UTC offset.",
+                disabled=not is_reconciled,
+                key="ops_final_reviewed_at",
+            )
+            st.caption(
+                "Exact and reviewed-reconciled outcomes require explicit paid "
+                "allocation, quantity, unit, accounting review, and mapping confidence "
+                "for every frozen line; values are not inferred."
+            )
+            st.caption(
+                "Reviewed reconciliation conservatively excludes every approved "
+                "non-pricing change order, including mixed and unresolved changes."
+            )
+            final_scope_inputs: list[dict[str, object]] = []
+            for index, line in enumerate(estimate.scope_lines):
+                st.write(f"Frozen line: **{line.scope_name}**")
+                include_final_line = st.checkbox(
+                    "Include reviewed final-line mapping",
+                    value=False,
+                    disabled=not is_scope_aligned,
+                    key=f"ops_final_line_include_{index}",
+                )
+                final_cols = st.columns(3)
+                final_line_amount = final_cols[0].number_input(
+                    f"{line.scope_name} final paid",
+                    min_value=0.0,
+                    disabled=not is_scope_aligned or not include_final_line,
+                    key=f"ops_final_line_amount_{index}",
+                )
+                final_line_quantity = final_cols[1].number_input(
+                    f"{line.scope_name} final quantity",
+                    min_value=0.0,
+                    value=0.0,
+                    disabled=not is_scope_aligned or not include_final_line,
+                    key=f"ops_final_line_quantity_{index}",
+                )
+                final_line_unit = final_cols[2].text_input(
+                    f"{line.scope_name} final unit",
+                    value="",
+                    disabled=not is_scope_aligned or not include_final_line,
+                    key=f"ops_final_line_unit_{index}",
+                )
+                final_review_cols = st.columns(3)
+                ambiguity_resolved = final_review_cols[0].checkbox(
+                    "Accounting resolved",
+                    value=False,
+                    disabled=not is_scope_aligned or not include_final_line,
+                    key=f"ops_final_line_resolved_{index}",
+                )
+                final_mapping_confidence = final_review_cols[1].number_input(
+                    "Reviewed mapping confidence",
+                    min_value=0.0,
+                    max_value=1.0,
+                    value=0.0,
+                    step=0.05,
+                    disabled=not is_scope_aligned or not include_final_line,
+                    key=f"ops_final_line_confidence_{index}",
+                )
+                reviewed_for_median = final_review_cols[2].checkbox(
+                    "Reviewer approves for median learning",
+                    value=False,
+                    disabled=not is_scope_aligned or not include_final_line,
+                    key=f"ops_final_line_median_reviewed_{index}",
+                )
+                final_scope_inputs.append(
+                    {
+                        "included": include_final_line and is_scope_aligned,
+                        "scope_line_id": line.line_id,
+                        "final_amount": final_line_amount,
+                        "final_quantity": final_line_quantity,
+                        "unit": final_line_unit,
+                        "accounting_ambiguity_resolved": ambiguity_resolved,
+                        "mapping_confidence": final_mapping_confidence,
+                        "reviewed_for_median": reviewed_for_median,
+                    }
+                )
             if st.button("Append final outcome", key="ops_save_outcome"):
                 try:
-                    final_quantities = {}
-                    for raw in final_quantities_text.splitlines():
-                        if raw.strip():
-                            key, value = raw.split("=", 1)
-                            final_quantities[key.strip()] = float(value)
-                    changes = []
-                    if change_amount or change_description:
-                        changes.append(ChangeOrderRecord(amount=change_amount, cause=change_cause, description=change_description))
+                    change_payload = json.loads(change_orders_json)
+                    if not isinstance(change_payload, list):
+                        raise ValueError("change orders must be a JSON array")
+                    changes = [
+                        ChangeOrderRecord.model_validate(item)
+                        for item in change_payload
+                    ]
+                    alignment_status = ScopeAlignmentStatus(alignment)
+                    aligned_scope = alignment_status in {
+                        ScopeAlignmentStatus.exact_original_scope,
+                        ScopeAlignmentStatus.reviewed_reconciled,
+                    }
+                    scope_outcomes = (
+                        [
+                            FinalScopeOutcome.model_validate(
+                                {
+                                    key: value
+                                    for key, value in item.items()
+                                    if key != "included"
+                                }
+                            )
+                            for item in final_scope_inputs
+                            if bool(item["included"])
+                        ]
+                        if aligned_scope else []
+                    )
+                    if aligned_scope and {
+                        item.scope_line_id for item in scope_outcomes
+                    } != {line.line_id for line in estimate.scope_lines}:
+                        raise ValueError(
+                            "scope-aligned final requires a reviewed mapping for "
+                            "every frozen line"
+                        )
+                    final_quantities = {
+                        item.scope_line_id: item.final_quantity
+                        for item in scope_outcomes
+                    }
+                    completion_status = CompletionStatus(completion)
+                    completed_at = (
+                        _parse_operational_event_time(
+                            final_completed_at,
+                            field_name="actual completion time",
+                        )
+                        if completion_status == CompletionStatus.completed
+                        else None
+                    )
+                    reviewed_at = (
+                        _parse_operational_event_time(
+                            final_reviewed_at,
+                            field_name="actual final-scope review time",
+                        )
+                        if is_reconciled
+                        else None
+                    )
+                    reconciliation = ScopeReconciliation(
+                        status=alignment_status,
+                        comparable_final_paid_amount=comparable_paid if is_reconciled else None,
+                        excluded_change_order_ids=(
+                            _approved_nonpricing_change_order_ids(changes)
+                            if is_reconciled else []
+                        ),
+                        reconciliation_method=reconciliation_method or None,
+                        reviewed_by_token=reviewer or None,
+                        reviewed_at=reviewed_at,
+                    )
+                    recorded_at = datetime.now(timezone.utc)
                     record = FinalOutcomeRecord(
                         operational_estimate_id=operational_id, accepted_bid_id=accepted or None,
                         final_invoice_amount=final_invoice or None, final_paid_amount=final_paid or None,
-                        completion_status=completion, cancellation_or_partial_reason=reason or None,
+                        final_paid_evidence_source=(
+                            FinalPaidEvidenceSource(final_paid_source)
+                            if final_paid_source else None
+                        ),
+                        final_paid_document_reference=final_paid_reference or None,
+                        final_paid_document_sha256=final_paid_sha256 or None,
+                        completion_status=completion_status, cancellation_or_partial_reason=reason or None,
                         final_quantities=final_quantities, approved_change_orders=changes,
-                        variance_cause=cause,
-                        completed_at=datetime.now(timezone.utc) if completion == CompletionStatus.completed else None,
+                        scope_outcomes=scope_outcomes,
+                        variance_cause=VarianceCause(cause),
+                        scope_reconciliation=reconciliation,
+                        completed_at=completed_at,
+                        recorded_at=recorded_at,
                     )
                     store.append_outcome(record)
                 except (ValidationError, ValueError) as exc:
@@ -1792,14 +2595,95 @@ def _render_operational_learning(st: object, estimate: PropertyEstimate) -> None
                 else:
                     st.success(f"Captured final outcome {record.outcome_id}.")
                     st.rerun()
+        try:
+            parsed_estimates = [
+                ProspectiveEstimateRecord.model_validate(item) for item in estimates
+            ]
+            parsed_budgets = [
+                UserAdjustedBudgetRecord.model_validate(item) for item in budgets
+            ]
+            parsed_bids = [ContractorBidRecord.model_validate(item) for item in bids]
+            parsed_contracts = [
+                ApprovedContractRecord.model_validate(item) for item in contracts
+            ]
+            parsed_outcomes = [
+                FinalOutcomeRecord.model_validate(item) for item in outcomes
+            ]
+        except (ValidationError, ValueError) as exc:
+            st.warning(f"Legacy or invalid pilot evidence was excluded: {exc}")
+            parsed_estimates = []
+            parsed_budgets = []
+            parsed_bids = []
+            parsed_contracts = []
+            parsed_outcomes = []
         counts = eligible_gate_counts(
-            [ProspectiveEstimateRecord.model_validate(item) for item in estimates],
-            [ContractorBidRecord.model_validate(item) for item in bids],
-            [FinalOutcomeRecord.model_validate(item) for item in outcomes],
+            parsed_estimates,
+            parsed_bids,
+            parsed_outcomes,
+            budgets=parsed_budgets,
+            contracts=parsed_contracts,
         )
         st.dataframe(pd.DataFrame([item.model_dump() for item in operational_gates(**counts.model_dump())]), hide_index=True, width="stretch")
-    comparable_current_bids = sum(item["operational_estimate_id"] == operational_id for item in bids) if operational_id else 0
-    completed_current = sum(item["operational_estimate_id"] == operational_id and item["completion_status"] == "completed" for item in outcomes) if operational_id else 0
+        scorecard = prospective_property_scorecard(
+            parsed_estimates,
+            parsed_outcomes,
+            budgets=parsed_budgets,
+            bids=parsed_bids,
+            contracts=parsed_contracts,
+        )
+        st.caption(f"Prospective scorecard status: `{scorecard['status']}`")
+        for index, version_card in enumerate(scorecard["version_scorecards"], start=1):
+            st.write(f"**Frozen version cohort {index}**")
+            st.json(version_card["versions"])
+            metrics = version_card["overall_metrics"]
+            st.dataframe(pd.DataFrame([metrics]), hide_index=True, width="stretch")
+            st.json(
+                {
+                    "stage_comparisons": version_card["stage_comparisons"],
+                    "transition_metrics": version_card.get(
+                        "transition_metrics", {}
+                    ),
+                    "by_scope": version_card["by_scope"],
+                    "by_category": version_card["by_category"],
+                    "by_finish_level": version_card["by_finish_level"],
+                    "by_evidence_level": version_card["by_evidence_level"],
+                    "by_geography": version_card["by_geography"],
+                }
+            )
+        if scorecard["exclusions"]:
+            st.json(scorecard["exclusions"])
+    current_estimates = [
+        item
+        for item in parsed_estimates
+        if item.operational_estimate_id == operational_id
+    ]
+    current_bids = [
+        item for item in parsed_bids if item.operational_estimate_id == operational_id
+    ]
+    current_budgets = [
+        item
+        for item in parsed_budgets
+        if item.operational_estimate_id == operational_id
+    ]
+    current_contracts = [
+        item
+        for item in parsed_contracts
+        if item.operational_estimate_id == operational_id
+    ]
+    current_outcomes = [
+        item
+        for item in parsed_outcomes
+        if item.operational_estimate_id == operational_id
+    ]
+    current_counts = eligible_gate_counts(
+        current_estimates,
+        current_bids,
+        current_outcomes,
+        budgets=current_budgets,
+        contracts=current_contracts,
+    )
+    comparable_current_bids = current_counts.comparable_bid_projects
+    completed_current = current_counts.completed_properties
     with st.expander("Estimate maturity and accuracy feedback"):
         st.caption("Planning dispersion is not calibrated predictive uncertainty. Coverage is shown only after completed prospective outcomes exist.")
         for line in estimate.scope_lines:
@@ -1819,13 +2703,19 @@ def _render_property_persistence_exports(st: object, estimate: PropertyEstimate)
         snapshot_id = store.save(estimate)
         st.success(f"Saved immutable snapshot {snapshot_id}.")
     if cols[1].button("Duplicate saved estimate", key="property_duplicate_saved"):
-        store.save(estimate)
-        duplicate = store.duplicate(estimate.property_estimate_id)
+        try:
+            duplicate = store.duplicate(estimate.property_estimate_id)
+        except KeyError:
+            store.save(estimate)
+            duplicate = store.duplicate(estimate.property_estimate_id)
         st.success(f"Created {duplicate.name} ({duplicate.property_estimate_id}).")
     rename = cols[2].text_input("Rename", value=estimate.name, key="property_rename")
     if st.button("Save new name", key="property_rename_save"):
-        store.save(estimate)
-        store.rename(estimate.property_estimate_id, rename)
+        try:
+            store.rename(estimate.property_estimate_id, rename)
+        except KeyError:
+            store.save(estimate)
+            store.rename(estimate.property_estimate_id, rename)
         st.success("Saved the new name as another immutable snapshot.")
     st.download_button(
         "Download itemized CSV", property_estimate_csv(estimate),
@@ -1876,8 +2766,14 @@ def _render_saved_property_estimates(st: object) -> None:
                         unit=line.unit,
                         labor_material_composition=line.labor_material_composition,
                         construction_factor=line.construction_factor,
-                        applicable_region_factor=line.applicable_region_factor,
-                        region_factor_provenance=line.region_factor_provenance,
+                        applicable_region_factor=(
+                            line.legacy_line_region_factor_ignored or 1.0
+                        ),
+                        region_factor_provenance=(
+                            "approved_broad_region:legacy_snapshot_reconstruction"
+                            if line.legacy_line_region_factor_ignored is not None
+                            else "no_approved_region_adjustment"
+                        ),
                         contingency_rate_override=line.contingency_rate,
                         manual_override_amount=line.manual_override_amount,
                         manual_override_reason=(
@@ -1975,7 +2871,12 @@ def _render_property_estimator(st: object) -> None:
     with st.container(border=True):
         cols = st.columns(3)
         name = cols[0].text_input("Estimate name", value="Untitled property estimate", key="property_name")
-        state = cols[1].selectbox("State", ["FL", "OH"] + [code for code in ("TX", "GA", "NC")], key="property_state")
+        supported_states = ["FL"] + sorted(
+            code
+            for code in load_national_relative_state_indices()
+            if code != "FL"
+        )
+        state = cols[1].selectbox("State", supported_states, key="property_state")
         property_zip = cols[2].text_input("Property ZIP", max_chars=10, key="property_zip")
         square_feet = cols[0].number_input("Property sqft (diagnostic)", min_value=0.0, value=0.0, key="property_sqft")
         year_built = cols[1].number_input("Year built (0 = unknown)", min_value=0, max_value=2200, value=0, key="property_year")

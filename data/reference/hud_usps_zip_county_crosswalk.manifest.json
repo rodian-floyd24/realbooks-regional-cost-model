@@ -1,0 +1,97 @@
+{
+  "schema_version": "hud-usps-zip-county-acquisition-manifest.v1",
+  "dataset_id": "hud_usps_zip_county_crosswalk",
+  "status": "blocked_credentials_required",
+  "acquisition_checked_on": "2026-08-13",
+  "hud_authenticated_request_made": false,
+  "blocker": "HUD requires a registered HUD User bearer token. HUD_USER_ACCESS_TOKEN was not available, so no authenticated request was made and no national rows were fabricated.",
+  "requested_source_vintage": {
+    "year": 2022,
+    "quarter": "Q4",
+    "crosswalk_version": "HUD-USPS-2022Q4",
+    "availability": "not_verified_without_authenticated_request"
+  },
+  "hud_source": {
+    "name": "HUD-USPS ZIP Code Crosswalk",
+    "request_url": "https://www.huduser.gov/hudapi/public/usps?type=2&query=All&year=2022&quarter=4",
+    "documentation_url": "https://www.huduser.gov/portal/datasets/usps_crosswalk.html",
+    "api_documentation_url": "https://www.huduser.gov/portal/dataset/uspszip-api.html",
+    "query_parameters": {
+      "type": 2,
+      "query": "All",
+      "year": 2022,
+      "quarter": 4
+    },
+    "authentication": {
+      "required": true,
+      "environment_variable": "HUD_USER_ACCESS_TOKEN",
+      "persist_token": false
+    },
+    "documented_coverage_notes": [
+      "ZIP-to-county is one-to-many and the source repeats ZIPs that intersect multiple counties.",
+      "RES_RATIO is the county share of residential addresses in the ZIP; TOT_RATIO is the county share of all addresses in the ZIP.",
+      "PO-box-only ZIP codes are absent and HUD reports that fewer than one percent of active ZIPs may be excluded because source addresses could not be geocoded.",
+      "HUD-USPS releases are quarterly snapshots; 2012 Q1 through 2022 Q4 uses 2010 Census geographies, and 2023 Q1 onward uses 2020 Census geographies."
+    ]
+  },
+  "county_identity_source": {
+    "name": "U.S. Census Bureau 2010 National Counties Gazetteer",
+    "url": "https://www2.census.gov/geo/docs/maps-data/data/gazetteer/Gaz_counties_national.zip",
+    "documentation_url": "https://www.census.gov/geographies/reference-files/2010/geo/gazetter-file.html",
+    "census_geography_vintage": "2010",
+    "source_shape_verified_on": "2026-08-13",
+    "verified_row_count": 3221,
+    "verified_download_sha256": "592fd19e5027658a4af44be22396561907032ec56b6fbd7ea2dc65ea9ddf4118",
+    "fields": {
+      "GEOID": "county_fips",
+      "NAME": "county_name",
+      "USPS": "state_code"
+    }
+  },
+  "planned_artifact": {
+    "path": "data/reference/hud_usps_zip_county_crosswalk.csv",
+    "present": false,
+    "raw_path_template": "data/raw/hud_usps/hud_usps_zip_county_{year}Q{quarter}.json",
+    "builder": "scripts/pull_hud_usps_zip_county_crosswalk.py",
+    "required_columns": [
+      "zip_code",
+      "county_fips",
+      "county_name",
+      "state_code",
+      "res_ratio",
+      "bus_ratio",
+      "oth_ratio",
+      "tot_ratio",
+      "allocation_ratio",
+      "allocation_ratio_basis",
+      "resolution_rank",
+      "is_operational_default",
+      "resolution_method",
+      "ambiguity_flag",
+      "county_count",
+      "tie_break_applied",
+      "crosswalk_version",
+      "source_name",
+      "source_url",
+      "source_year",
+      "source_quarter",
+      "retrieval_date",
+      "census_geography_vintage",
+      "county_name_source",
+      "county_name_source_url",
+      "usps_preferred_city",
+      "usps_preferred_state"
+    ]
+  },
+  "selection_policy": {
+    "primary": "highest RES_RATIO",
+    "fallback": "highest TOT_RATIO only when every RES_RATIO for a ZIP is zero",
+    "tie_break": "ascending five-digit county FIPS",
+    "source_ratios_renormalized": false,
+    "all_zip_county_memberships_retained": true,
+    "ambiguity_flag": "true whenever a ZIP has more than one distinct county membership"
+  },
+  "production_pricing_integration": false,
+  "replacement_status": "prepared_not_activated",
+  "current_prototype_crosswalk_unchanged": "data/reference/k5_zip_county_cbsa_crosswalk.csv"
+}

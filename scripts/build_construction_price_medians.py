@@ -21,11 +21,14 @@ from realbooks_cost_model.pricing.construction_taxonomy import (
 )
 from realbooks_cost_model.pricing.scope_catalog import load_scope_catalog
 from realbooks_cost_model.evaluation.property_operations import (
+    DEFAULT_OPERATIONAL_STORE,
     CompletionStatus,
     FinalOutcomeRecord,
-    OperationalLearningStore,
     ProspectiveEstimateRecord,
     RecordOrigin,
+    ScopeAlignmentStatus,
+    final_scope_reconciliation_matches,
+    read_operational_store,
 )
 from realbooks_cost_model.governance.median_artifact import (
     MedianInputRecord,
@@ -39,7 +42,6 @@ DEFAULT_SYNTHETIC = Path("data/synthetic/faster_freedom_scope_synthetic_v1.csv.g
 DEFAULT_EXTERNAL = Path("data/processed/external_scope_observations.csv")
 DEFAULT_OUTPUT = Path("outputs/scope_pricing/construction_price_medians.csv")
 DEFAULT_MANIFEST = Path("outputs/scope_pricing/construction_price_medians.manifest.json")
-DEFAULT_OPERATIONAL_STORE = Path("outputs/property_operations/property_learning.sqlite")
 OBSERVATION_COLUMNS = [
     "scope_id", "construction_subcategory", "job_type",
     "normalized_unit_cost", "source_role", "mapping_confidence",
@@ -149,19 +151,35 @@ def _standardized_external_observations(path: Path) -> pd.DataFrame:
 def _operational_outcome_observations(path: Path) -> pd.DataFrame:
     if not path.exists():
         return pd.DataFrame(columns=OBSERVATION_COLUMNS)
-    store = OperationalLearningStore(path)
+    records = read_operational_store(path)
     estimates = {
         item.operational_estimate_id: item
-        for item in (ProspectiveEstimateRecord.model_validate(raw) for raw in store.list("estimate"))
+        for item in (
+            ProspectiveEstimateRecord.model_validate(raw)
+            for raw in records["estimate"]
+        )
         if item.record_origin == RecordOrigin.prospective_live and item.eligible_for_prospective_gates
     }
     rows: list[dict[str, object]] = []
-    for raw in store.list("outcome"):
+    for raw in records["outcome"]:
         outcome = FinalOutcomeRecord.model_validate(raw)
         estimate = estimates.get(outcome.operational_estimate_id)
-        if estimate is None or outcome.completion_status != CompletionStatus.completed:
+        if (
+            estimate is None
+            or outcome.completion_status != CompletionStatus.completed
+            or outcome.scope_aligned_final_amount is None
+            or not final_scope_reconciliation_matches(estimate, outcome)
+            or outcome.scope_reconciliation.status
+            not in {
+                ScopeAlignmentStatus.exact_original_scope,
+                ScopeAlignmentStatus.reviewed_reconciled,
+            }
+        ):
             continue
         by_line = {line.line_id: line for line in estimate.scope_lines}
+        scope_outcome_ids = [line.scope_line_id for line in outcome.scope_outcomes]
+        if len(scope_outcome_ids) != len(set(scope_outcome_ids)):
+            continue
         for final in outcome.scope_outcomes:
             line = by_line.get(final.scope_line_id)
             if line is None or not final.accounting_ambiguity_resolved or not final.reviewed_for_median:

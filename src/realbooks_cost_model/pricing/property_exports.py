@@ -41,8 +41,46 @@ def write_property_estimate_pdf(
             f"{estimate.project_id or 'not assigned'} | {estimate.state} "
             f"{estimate.property_zip or ''}", styles["BodyText"]
         ),
+        Paragraph(
+            f"Geography: {_human(estimate.geographic_adjustment.geography_level)} / "
+            f"{estimate.geographic_adjustment.selected_geography}; multiplier "
+            f"{estimate.geographic_adjustment.multiplier:.3f}; source "
+            f"{estimate.geographic_adjustment.source}; version "
+            f"{estimate.geographic_adjustment.version}. Pricing anchor "
+            f"{estimate.geographic_adjustment.baseline_geography}; underlying "
+            f"source {estimate.geographic_adjustment.baseline_price_source_geography}; "
+            f"status {_human(estimate.geographic_adjustment.baseline_validation_status)}.",
+            styles["BodyText"],
+        ),
+        Paragraph(
+            f"Geography provenance: source year "
+            f"{estimate.geographic_adjustment.source_year}; source URL "
+            f"{estimate.geographic_adjustment.source_url or 'not recorded'}; "
+            f"inflation method "
+            f"{estimate.geographic_adjustment.inflation_adjustment_method}; "
+            f"effective date {estimate.geographic_adjustment.effective_date.isoformat()}; "
+            f"validation status "
+            f"{_human(estimate.geographic_adjustment.validation_status)}; "
+            f"fallback reason "
+            f"{estimate.geographic_adjustment.fallback_reason or 'none'}",
+            styles["BodyText"],
+        ),
         Spacer(1, 10),
     ]
+    county = estimate.geographic_adjustment.zip_county
+    if county is not None:
+        story.insert(
+            -1,
+            Paragraph(
+                f"County resolution: {county.county_name} ({county.county_fips}), "
+                f"state {county.state_code}; crosswalk {county.crosswalk_version}; "
+                f"allocation ratio {county.allocation_ratio:.6g}; method "
+                f"{county.resolution_method}; ambiguous ZIP "
+                f"{'yes' if county.ambiguity_flag else 'no'}; pricing-zone ID "
+                f"{estimate.geographic_adjustment.pricing_zone_id or 'not applicable'}.",
+                styles["BodyText"],
+            ),
+        )
     summary = Table(
         [
             ["Planning allowance", "Before contingency", "Contingency", "Planning range"],
@@ -82,13 +120,22 @@ def write_property_estimate_pdf(
     category_table = Table(category_data, colWidths=[2.6 * inch, 1.45 * inch, 1.45 * inch, 1.45 * inch], repeatRows=1)
     category_table.setStyle(_table_style(colors))
     story.extend([category_table, Spacer(1, 12), Paragraph("Itemized scope", styles["Heading2"])])
-    item_data = [["Category / scope", "Construction / job", "Qty", "Resolved", "Override", "Final + cont."]]
+    item_data = [["Category / scope", "Construction / job", "Qty / basis", "Resolved", "Override", "Final + cont."]]
     for line in estimate.scope_lines:
         item_data.append(
             [
                 Paragraph(f"<b>{line.category}</b><br/>{line.scope_name}", styles["BodyText"]),
-                Paragraph(f"{_human(line.construction_subcategory or 'unconfirmed')}<br/>{_human(line.job_type or 'unspecified')}", styles["BodyText"]),
-                f"{line.quantity:g} {line.unit}",
+                Paragraph(
+                    f"{_human(line.construction_subcategory or 'unconfirmed')}<br/>"
+                    f"{_human(line.job_type or 'unspecified')}<br/>"
+                    f"{_human(line.finish_level)} × {line.finish_factor:.3f}",
+                    styles["BodyText"],
+                ),
+                (
+                    f"{line.quantity:g} / {line.basis_quantity:g} {line.unit}"
+                    if line.basis_quantity is not None
+                    else f"{line.quantity:g} / unknown basis {line.unit}"
+                ),
                 _money(line.resolved_median_allowance),
                 _money(line.manual_override_amount) if line.manual_override_amount is not None else "-",
                 _money(line.effective_scope_allowance + line.contingency_amount),
@@ -106,7 +153,8 @@ def write_property_estimate_pdf(
             Paragraph(
                 "Internal planning allowance only. The project range aggregates source dispersion; "
                 "it is not a calibrated property-level predictive interval. Property square footage "
-                "is diagnostic only. Overrides do not change source medians. Photos are documentation only.",
+                "is diagnostic only. Public market ranges are benchmark priors, not observed "
+                "transaction truth. Overrides do not change source medians. Photos are documentation only.",
                 styles["BodyText"],
             ),
             Spacer(1, 14), Paragraph("Evidence appendix", styles["Heading1"]),
@@ -158,7 +206,10 @@ def write_property_estimate_pdf(
             Paragraph(
                 f"Calculated {estimate.updated_at.isoformat()} | schema {estimate.schema_version} | "
                 f"calculation {estimate.calculation_version} | catalog {estimate.catalog_version} | "
-                f"contingency {estimate.contingency_policy.policy_version}", styles["BodyText"]
+                f"pricing {estimate.pricing_policy_version} | geography "
+                f"{estimate.geographic_policy_version} | market "
+                f"{estimate.market_benchmark_version} | contingency "
+                f"{estimate.contingency_policy.policy_version}", styles["BodyText"]
             ),
         ]
     )
