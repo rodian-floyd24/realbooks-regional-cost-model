@@ -24,6 +24,13 @@ from datetime import date
 from pathlib import Path
 from typing import Any, Iterable, Mapping, Sequence
 
+import pandas as pd
+
+from realbooks_cost_model.geo.nationwide_geography import (
+    OUTPUT_COLUMNS as RUNTIME_OUTPUT_COLUMNS,
+    parse_cbsa_delineation,
+)
+
 
 HUD_USPS_API_URL = "https://www.huduser.gov/hudapi/public/usps"
 HUD_USPS_DOCUMENTATION_URL = (
@@ -34,7 +41,11 @@ HUD_USPS_API_DOCUMENTATION_URL = (
 )
 CENSUS_2020_COUNTY_GAZETTEER_URL = (
     "https://www2.census.gov/geo/docs/maps-data/data/gazetteer/"
-    "2020_Gazetteer/2020_Gaz_counties_national.zip"
+    "2025_Gazetteer/2025_Gaz_counties_national.zip"
+)
+CENSUS_2020_COUNTY_CODES_URL = (
+    "https://www2.census.gov/geo/docs/reference/codes2020/"
+    "national_county2020.txt"
 )
 CENSUS_2010_COUNTY_GAZETTEER_URL = (
     "https://www2.census.gov/geo/docs/maps-data/data/gazetteer/"
@@ -45,11 +56,16 @@ CENSUS_2010_GAZETTEER_DOCUMENTATION_URL = (
     "geo/gazetter-file.html"
 )
 CENSUS_2020_GAZETTEER_DOCUMENTATION_URL = (
-    "https://www.census.gov/geographies/reference-files/2020/"
-    "geo/gazetter-file.html"
+    "https://www.census.gov/geographies/reference-files/time-series/geo/"
+    "gazetteer-files.2025.html"
 )
-AGREED_HUD_YEAR = 2022
-AGREED_HUD_QUARTER = 4
+CENSUS_2020_COUNTY_CODES_DOCUMENTATION_URL = (
+    "https://www2.census.gov/geo/docs/reference/codes2020/"
+)
+# HUD's official update schedule listed 2026 Q1 as the current release when
+# this reference lane was refreshed on 2026-08-16.
+AGREED_HUD_YEAR = 2026
+AGREED_HUD_QUARTER = 1
 HUD_TOKEN_ENV_VAR = "HUD_USER_ACCESS_TOKEN"
 USER_AGENT = (
     "realbooks-regional-cost-model/0.1 "
@@ -87,6 +103,59 @@ OUTPUT_COLUMNS = (
     "usps_preferred_state",
 )
 
+CBSA_OUTPUT_COLUMNS = (
+    "zip_code",
+    "cbsa_code",
+    "cbsa_name",
+    "cbsa_type",
+    "res_ratio",
+    "bus_ratio",
+    "oth_ratio",
+    "tot_ratio",
+    "allocation_ratio",
+    "allocation_ratio_basis",
+    "resolution_rank",
+    "is_operational_default",
+    "resolution_method",
+    "ambiguity_flag",
+    "cbsa_count",
+    "tie_break_applied",
+    "crosswalk_version",
+    "source_name",
+    "source_url",
+    "source_year",
+    "source_quarter",
+    "retrieval_date",
+)
+
+COUNTY_QUARANTINE_COLUMNS = (
+    "zip_code",
+    "source_geoid",
+    "state_code",
+    "usps_preferred_city",
+    "res_ratio",
+    "bus_ratio",
+    "oth_ratio",
+    "tot_ratio",
+    "crosswalk_version",
+    "source_name",
+    "source_url",
+    "retrieval_date",
+    "quarantine_reason",
+)
+
+NON_COUNTY_STATE_EQUIVALENT_GEOIDS = {
+    "60": "AS",
+    "64": "FM",
+    "66": "GU",
+    "68": "MH",
+    "69": "MP",
+    "70": "PW",
+    "78": "VI",
+}
+
+OMB_NON_CBSA_ISLAND_AREA_STATE_CODES = {"AS", "GU", "MP", "VI"}
+
 
 class CrosswalkValidationError(ValueError):
     """Raised before publication when source data violate the governed schema."""
@@ -108,6 +177,17 @@ class CountyIdentity:
     county_fips: str
     county_name: str
     state_code: str
+    source_name: str | None = None
+    source_url: str | None = None
+
+
+@dataclass(frozen=True)
+class CBSAIdentity:
+    """Official OMB statistical-area identity for a HUD CBSA code."""
+
+    cbsa_code: str
+    cbsa_name: str
+    cbsa_type: str
 
 
 @dataclass(frozen=True)
@@ -127,7 +207,7 @@ CENSUS_2010_COUNTY_GAZETTEER = CountyGazetteerSource(
     census_geography_vintage="2010",
 )
 CENSUS_2020_COUNTY_GAZETTEER = CountyGazetteerSource(
-    name="U.S. Census Bureau 2020 National Counties Gazetteer",
+    name="U.S. Census Bureau 2025 National Counties Gazetteer",
     url=CENSUS_2020_COUNTY_GAZETTEER_URL,
     documentation_url=CENSUS_2020_GAZETTEER_DOCUMENTATION_URL,
     census_geography_vintage="2020",
@@ -159,11 +239,16 @@ def county_gazetteer_source(year: int, quarter: int) -> CountyGazetteerSource:
     return CENSUS_2020_COUNTY_GAZETTEER
 
 
-def hud_snapshot_url(year: int, quarter: int) -> str:
+def hud_snapshot_url(
+    year: int, quarter: int, *, crosswalk_type: str = "county"
+) -> str:
     """Return the credential-free request URL (the token belongs in a header)."""
     _validate_year_quarter(year, quarter)
+    type_code = {"county": 2, "cbsa": 3}.get(crosswalk_type)
+    if type_code is None:
+        raise CrosswalkValidationError("crosswalk_type must be county or cbsa")
     query = urllib.parse.urlencode(
-        {"type": 2, "query": "All", "year": year, "quarter": quarter}
+        {"type": type_code, "query": "All", "year": year, "quarter": quarter}
     )
     return f"{HUD_USPS_API_URL}?{query}"
 
@@ -173,6 +258,7 @@ def fetch_hud_snapshot(
     *,
     year: int,
     quarter: int,
+    crosswalk_type: str = "county",
     timeout_seconds: float = 120.0,
 ) -> FetchResult:
     """Fetch one complete HUD ZIP-to-county quarter in a single API request.
@@ -190,7 +276,7 @@ def fetch_hud_snapshot(
             ),
         )
     return _fetch_bytes(
-        hud_snapshot_url(year, quarter),
+        hud_snapshot_url(year, quarter, crosswalk_type=crosswalk_type),
         headers={
             "Accept": "application/json",
             "Authorization": f"Bearer {token.strip()}",
@@ -213,6 +299,23 @@ def fetch_county_gazetteer(
         headers={"Accept": "application/zip"},
         timeout_seconds=timeout_seconds,
         source_label=f"Census {source.census_geography_vintage} county Gazetteer",
+    )
+
+
+def fetch_2020_county_code_supplement(
+    *, timeout_seconds: float = 60.0
+) -> FetchResult:
+    """Fetch 2020 county codes that include the Census Island Areas.
+
+    Annual national Gazetteers cover the 50 states, DC, and Puerto Rico. HUD's
+    nationwide USPS source also contains U.S. Virgin Islands ZIPs, so the
+    official 2020 county-code file is required as a validated supplement.
+    """
+    return _fetch_bytes(
+        CENSUS_2020_COUNTY_CODES_URL,
+        headers={"Accept": "text/plain"},
+        timeout_seconds=timeout_seconds,
+        source_label="Census 2020 national county codes",
     )
 
 
@@ -257,14 +360,21 @@ def parse_county_gazetteer(
     content: bytes,
     *,
     expected_census_geography_vintage: str | None = None,
+    source_name: str | None = None,
+    source_url: str | None = None,
 ) -> dict[str, CountyIdentity]:
-    """Parse the zipped or plain-text Census national counties Gazetteer.
+    """Parse an official Census national county identity reference.
 
-    The Gazetteer supplies all three governed identity fields: ``GEOID``,
-    ``NAME``, and the two-letter ``USPS`` state code.
+    HUD 2023 Q1 onward uses 2020 Census geography. The acquisition flow merges
+    the current annual tab-delimited Gazetteer (including Connecticut's newer
+    county equivalents) with the pipe-delimited 2020 national county-code file
+    (including Island Areas). Older snapshots retain the same parser for their
+    historical Gazetteer.
     """
     raw = _read_gazetteer_text(content)
-    reader = csv.DictReader(io.StringIO(raw), delimiter="\t")
+    first_line = raw.splitlines()[0] if raw.splitlines() else ""
+    delimiter = "|" if "|" in first_line else "\t"
+    reader = csv.DictReader(io.StringIO(raw), delimiter=delimiter)
     fieldnames = {str(name).strip() for name in (reader.fieldnames or ())}
     if expected_census_geography_vintage == "2010" and not {
         "POP10",
@@ -287,9 +397,21 @@ def parse_county_gazetteer(
     lookup: dict[str, CountyIdentity] = {}
     for source_row in reader:
         row = {str(key).strip(): value.strip() for key, value in source_row.items()}
-        county_fips = row.get("GEOID", "")
-        county_name = row.get("NAME", "")
-        state_code = row.get("USPS", "")
+        state_fips = row.get("STATEFP", "")
+        county_part = row.get("COUNTYFP", "")
+        county_fips = row.get("GEOID", "") or f"{state_fips}{county_part}"
+        county_name = row.get("NAME", "") or row.get("COUNTYNAME", "")
+        state_code = row.get("USPS", "") or row.get("STATE", "")
+        if state_fips or county_part:
+            if not (
+                len(state_fips) == 2
+                and state_fips.isdigit()
+                and len(county_part) == 3
+                and county_part.isdigit()
+            ):
+                raise CrosswalkValidationError(
+                    "Census county-code file contains invalid STATEFP/COUNTYFP"
+                )
         if not (len(county_fips) == 5 and county_fips.isdigit()):
             raise CrosswalkValidationError(
                 "Census county Gazetteer contains an invalid or missing GEOID"
@@ -310,10 +432,36 @@ def parse_county_gazetteer(
             county_fips=county_fips,
             county_name=county_name,
             state_code=state_code.upper(),
+            source_name=source_name,
+            source_url=source_url,
         )
     if not lookup:
         raise CrosswalkValidationError("Census county Gazetteer contains no rows")
     return lookup
+
+
+def merge_county_identity_lookups(
+    current: Mapping[str, CountyIdentity],
+    supplement: Mapping[str, CountyIdentity],
+) -> dict[str, CountyIdentity]:
+    """Fill Island Area gaps without overriding current county identities.
+
+    The current annual Gazetteer wins for duplicate FIPS codes, which preserves
+    post-2022 Connecticut planning regions. The 2020 national code list fills
+    only entities omitted from annual Gazetteers. Conflicting state codes are a
+    hard validation error.
+    """
+    merged = dict(current)
+    for county_fips, identity in supplement.items():
+        existing = merged.get(county_fips)
+        if existing is None:
+            merged[county_fips] = identity
+            continue
+        if existing.state_code != identity.state_code:
+            raise CrosswalkValidationError(
+                f"county FIPS {county_fips} has conflicting official state codes"
+            )
+    return merged
 
 
 def _read_gazetteer_text(content: bytes) -> str:
@@ -363,6 +511,7 @@ def normalize_hud_zip_county_payload(
     year: int,
     quarter: int,
     retrieval_date: str,
+    quarantined_rows: list[dict[str, object]] | None = None,
 ) -> list[dict[str, object]]:
     """Normalize an official HUD type-2 payload and retain every membership.
 
@@ -425,11 +574,62 @@ def normalize_hud_zip_county_payload(
             width=5,
             label="ZIP",
         )
-        county_fips = _code(
-            _first_present(row, "county", "county_fips", "geoid"),
-            width=5,
-            label="county FIPS",
-        )
+        # HUD documents GEOID as the output geography for API requests.
+        # query=All responses can also contain a shorter ``county`` field; it
+        # must not override the GEOID.
+        source_geoid = str(
+            _first_present(row, "geoid", "county_fips", "county", default="")
+        ).strip()
+        ratio_fields = {
+            "res_ratio": ("res_ratio",),
+            "bus_ratio": ("bus_ratio",),
+            "oth_ratio": ("oth_ratio",),
+            "tot_ratio": ("tot_ratio", "total_ratio"),
+        }
+        ratios = {
+            output_name: _ratio(
+                _first_present(row, *source_names), output_name
+            )
+            for output_name, source_names in ratio_fields.items()
+        }
+        preferred_state = str(
+            _first_present(row, "usps_zip_pref_state", "state", default="")
+        ).strip().upper()
+        state_equivalent = NON_COUNTY_STATE_EQUIVALENT_GEOIDS.get(source_geoid)
+        if state_equivalent is not None:
+            if preferred_state != state_equivalent:
+                raise CrosswalkValidationError(
+                    "HUD non-county GEOID disagrees with USPS preferred state"
+                )
+            if quarantined_rows is None:
+                raise CrosswalkValidationError(
+                    f"HUD ZIP {zip_code} has non-county GEOID {source_geoid}; "
+                    "an explicit quarantine sink is required because no county can "
+                    "be inferred"
+                )
+            quarantined_rows.append(
+                {
+                    "zip_code": zip_code,
+                    "source_geoid": source_geoid,
+                    "state_code": preferred_state,
+                    "usps_preferred_city": str(
+                        _first_present(
+                            row, "usps_zip_pref_city", "city", default=""
+                        )
+                    ).strip(),
+                    **ratios,
+                    "crosswalk_version": version,
+                    "source_name": SOURCE_NAME,
+                    "source_url": source_url,
+                    "retrieval_date": retrieval_date,
+                    "quarantine_reason": (
+                        "HUD type-2 returned a two-digit state/associated-state GEOID; "
+                        "no five-digit county allocation was published"
+                    ),
+                }
+            )
+            continue
+        county_fips = _code(source_geoid, width=5, label="county FIPS")
         key = (zip_code, county_fips)
         if key in seen_keys:
             raise CrosswalkValidationError(
@@ -442,20 +642,6 @@ def normalize_hud_zip_county_payload(
             raise CrosswalkValidationError(
                 f"county FIPS {county_fips} is absent from the official county-name lookup"
             )
-        ratio_fields = {
-            "res_ratio": ("res_ratio",),
-            "bus_ratio": ("bus_ratio",),
-            "oth_ratio": ("oth_ratio",),
-            # HUD's API documentation says ``tot_ratio`` while the downloadable
-            # file documentation labels the same field ``TOTAL_RATIO``.
-            "tot_ratio": ("tot_ratio", "total_ratio"),
-        }
-        ratios = {
-            output_name: _ratio(
-                _first_present(row, *source_names), output_name
-            )
-            for output_name, source_names in ratio_fields.items()
-        }
         normalized.append(
             {
                 "zip_code": zip_code,
@@ -472,18 +658,14 @@ def normalize_hud_zip_county_payload(
                 "census_geography_vintage": (
                     county_source.census_geography_vintage
                 ),
-                "county_name_source": county_source.name,
-                "county_name_source_url": county_source.url,
+                "county_name_source": identity.source_name or county_source.name,
+                "county_name_source_url": identity.source_url or county_source.url,
                 "usps_preferred_city": str(
                     _first_present(
                         row, "usps_zip_pref_city", "city", default=""
                     )
                 ).strip(),
-                "usps_preferred_state": str(
-                    _first_present(
-                        row, "usps_zip_pref_state", "state", default=""
-                    )
-                ).strip().upper(),
+                "usps_preferred_state": preferred_state,
             }
         )
 
@@ -539,23 +721,361 @@ def normalize_hud_zip_county_payload(
     return output
 
 
+def parse_cbsa_identities(content: bytes) -> dict[str, CBSAIdentity]:
+    """Parse OMB's July 2023 county/CBSA workbook into unique CBSA identities."""
+    frame = parse_cbsa_delineation(content)
+    identities: dict[str, CBSAIdentity] = {}
+    for row in frame[["cbsa_code", "cbsa_name", "cbsa_type"]].drop_duplicates().itertuples(
+        index=False
+    ):
+        identity = CBSAIdentity(
+            cbsa_code=str(row.cbsa_code),
+            cbsa_name=str(row.cbsa_name),
+            cbsa_type=str(row.cbsa_type),
+        )
+        existing = identities.get(identity.cbsa_code)
+        if existing is not None and existing != identity:
+            raise CrosswalkValidationError(
+                f"OMB workbook carries conflicting identity for CBSA {identity.cbsa_code}"
+            )
+        identities[identity.cbsa_code] = identity
+    # HUD conventionally uses 99999 for ZIP addresses outside a CBSA.  It is
+    # not an OMB statistical area and is kept explicitly as a non-CBSA bucket.
+    identities["99999"] = CBSAIdentity("99999", "Not in a CBSA", "Non-CBSA")
+    return identities
+
+
+def normalize_hud_zip_cbsa_payload(
+    payload: Any,
+    cbsa_lookup: Mapping[str, CBSAIdentity],
+    *,
+    year: int,
+    quarter: int,
+    retrieval_date: str,
+) -> list[dict[str, object]]:
+    """Normalize an official HUD type-3 ZIP-to-CBSA payload."""
+    _validate_year_quarter(year, quarter)
+    try:
+        date.fromisoformat(retrieval_date)
+    except ValueError as exc:
+        raise CrosswalkValidationError(
+            "retrieval_date must be an ISO YYYY-MM-DD date"
+        ) from exc
+    raw_rows = _extract_result_rows(payload)
+    if not raw_rows:
+        raise CrosswalkValidationError("HUD-USPS response contains no result rows")
+
+    version = crosswalk_version(year, quarter)
+    source_url = hud_snapshot_url(year, quarter, crosswalk_type="cbsa")
+    normalized: list[dict[str, object]] = []
+    seen_keys: set[tuple[str, str]] = set()
+    for raw_row in raw_rows:
+        row = _casefold_mapping(raw_row)
+        _validate_envelope(
+            row,
+            year=year,
+            quarter=quarter,
+            expected_crosswalk_type="zip-cbsa",
+        )
+        zip_code = _code(
+            _first_present(row, "zip", "zip_code", "zipcode"),
+            width=5,
+            label="ZIP",
+        )
+        cbsa_code = _code(
+            _first_present(row, "geoid", "cbsa_code", "cbsa"),
+            width=5,
+            label="CBSA code",
+        )
+        key = (zip_code, cbsa_code)
+        if key in seen_keys:
+            raise CrosswalkValidationError(
+                f"HUD-USPS response repeats ZIP/CBSA membership {zip_code}/{cbsa_code}"
+            )
+        seen_keys.add(key)
+        identity = cbsa_lookup.get(cbsa_code)
+        if identity is None:
+            raise CrosswalkValidationError(
+                f"CBSA {cbsa_code} is absent from the official OMB identity lookup"
+            )
+        ratios = {
+            output_name: _ratio(
+                _first_present(row, *source_names), output_name
+            )
+            for output_name, source_names in {
+                "res_ratio": ("res_ratio",),
+                "bus_ratio": ("bus_ratio",),
+                "oth_ratio": ("oth_ratio",),
+                "tot_ratio": ("tot_ratio", "total_ratio"),
+            }.items()
+        }
+        normalized.append(
+            {
+                "zip_code": zip_code,
+                "cbsa_code": cbsa_code,
+                "cbsa_name": identity.cbsa_name,
+                "cbsa_type": identity.cbsa_type,
+                **ratios,
+                "crosswalk_version": version,
+                "source_name": SOURCE_NAME,
+                "source_url": source_url,
+                "source_year": year,
+                "source_quarter": f"Q{quarter}",
+                "retrieval_date": retrieval_date,
+            }
+        )
+
+    grouped: dict[str, list[dict[str, object]]] = {}
+    for row in normalized:
+        grouped.setdefault(str(row["zip_code"]), []).append(row)
+    output: list[dict[str, object]] = []
+    for zip_code in sorted(grouped):
+        memberships = grouped[zip_code]
+        use_residential = any(float(row["res_ratio"]) > 0.0 for row in memberships)
+        ratio_field = "res_ratio" if use_residential else "tot_ratio"
+        if not any(float(row[ratio_field]) > 0.0 for row in memberships):
+            raise CrosswalkValidationError(
+                f"ZIP {zip_code} has neither a positive residential nor total ratio"
+            )
+        ranked = sorted(
+            memberships,
+            key=lambda row: (-float(row[ratio_field]), str(row["cbsa_code"])),
+        )
+        top_ratio = float(ranked[0][ratio_field])
+        tie_break_applied = sum(
+            float(row[ratio_field]) == top_ratio for row in ranked
+        ) > 1
+        for rank, row in enumerate(ranked, start=1):
+            record = dict(row)
+            record.update(
+                {
+                    "allocation_ratio": float(row[ratio_field]),
+                    "allocation_ratio_basis": (
+                        "residential_address_ratio"
+                        if use_residential
+                        else "total_address_ratio_fallback"
+                    ),
+                    "resolution_rank": rank,
+                    "is_operational_default": rank == 1,
+                    "resolution_method": (
+                        "highest_residential_address_ratio_then_cbsa_code"
+                        if use_residential
+                        else "highest_total_address_ratio_then_cbsa_code"
+                    ),
+                    "ambiguity_flag": len(ranked) > 1,
+                    "cbsa_count": len(ranked),
+                    "tie_break_applied": tie_break_applied,
+                }
+            )
+            output.append(record)
+    return output
+
+
+def complete_omb_non_cbsa_island_area_rows(
+    county_rows: Sequence[Mapping[str, object]],
+    cbsa_rows: Sequence[Mapping[str, object]],
+) -> tuple[list[dict[str, object]], tuple[str, ...]]:
+    """Complete county-resolved Island Area ZIPs omitted from HUD type 3.
+
+    OMB does not define CBSAs in the Island Areas. HUD type 3 nevertheless
+    omits some Northern Mariana Islands ZIPs instead of publishing its usual
+    99999 non-CBSA bucket. This adds an explicitly derived runtime row only for
+    known Island Area states; every other coverage difference remains fatal.
+    """
+    output = [dict(row) for row in cbsa_rows]
+    county_zips = {str(row["zip_code"]) for row in county_rows}
+    cbsa_zips = {str(row["zip_code"]) for row in cbsa_rows}
+    cbsa_only = sorted(cbsa_zips - county_zips)
+    if cbsa_only:
+        raise CrosswalkValidationError(
+            f"HUD CBSA rows contain ZIPs absent from county rows: {cbsa_only[:5]}"
+        )
+
+    completed: list[str] = []
+    for zip_code in sorted(county_zips - cbsa_zips):
+        memberships = [
+            row for row in county_rows if str(row["zip_code"]) == zip_code
+        ]
+        state_codes = {str(row["state_code"]) for row in memberships}
+        if len(state_codes) != 1 or not state_codes <= OMB_NON_CBSA_ISLAND_AREA_STATE_CODES:
+            raise CrosswalkValidationError(
+                "HUD county/CBSA ZIP coverage differs outside a governed "
+                f"non-CBSA Island Area (ZIP {zip_code}, states={sorted(state_codes)})"
+            )
+        template = sorted(
+            memberships,
+            key=lambda row: (
+                not bool(row.get("is_operational_default")),
+                str(row.get("county_fips", "")),
+            ),
+        )[0]
+        output.append(
+            {
+                "zip_code": zip_code,
+                "cbsa_code": "99999",
+                "cbsa_name": "Not in a CBSA",
+                "cbsa_type": "Non-CBSA",
+                "res_ratio": 1.0,
+                "bus_ratio": 1.0,
+                "oth_ratio": 1.0,
+                "tot_ratio": 1.0,
+                "allocation_ratio": 1.0,
+                "allocation_ratio_basis": "omb_non_cbsa_island_area",
+                "resolution_rank": 1,
+                "is_operational_default": True,
+                "resolution_method": "official_omb_non_cbsa_island_area",
+                "ambiguity_flag": False,
+                "cbsa_count": 1,
+                "tie_break_applied": False,
+                "crosswalk_version": template["crosswalk_version"],
+                "source_name": "OMB CBSA delineation (derived non-CBSA)",
+                "source_url": (
+                    "https://www.census.gov/geographies/reference-files/"
+                    "time-series/demo/metro-micro/delineation-files.html"
+                ),
+                "source_year": template["source_year"],
+                "source_quarter": template["source_quarter"],
+                "retrieval_date": template["retrieval_date"],
+            }
+        )
+        completed.append(zip_code)
+    return output, tuple(completed)
+
+
+def compose_hud_zip_geography(
+    county_rows: Sequence[Mapping[str, object]],
+    cbsa_rows: Sequence[Mapping[str, object]],
+    *,
+    florida_zone_rows: Sequence[Mapping[str, str]],
+    source_file: str,
+    zcta_reference: pd.DataFrame | None = None,
+) -> pd.DataFrame:
+    """Compose exact HUD county/CBSA defaults into the request-time schema.
+
+    Every ZIP/county membership is retained.  CBSA identity comes from HUD's
+    independent type-3 crosswalk, not from an inferred county join.
+    """
+    counties = pd.DataFrame(county_rows)
+    cbsas = pd.DataFrame(cbsa_rows)
+    if counties.empty or cbsas.empty:
+        raise CrosswalkValidationError("county and CBSA HUD rows are both required")
+    county_zips = set(counties["zip_code"].astype(str))
+    cbsa_zips = set(cbsas["zip_code"].astype(str))
+    if county_zips != cbsa_zips:
+        county_only = sorted(county_zips - cbsa_zips)[:5]
+        cbsa_only = sorted(cbsa_zips - county_zips)[:5]
+        raise CrosswalkValidationError(
+            "HUD county/CBSA ZIP coverage differs; refusing a partial composition "
+            f"(county_only={county_only}, cbsa_only={cbsa_only})"
+        )
+    defaults = cbsas.loc[cbsas["is_operational_default"].map(_boolean_value)].copy()
+    if defaults["zip_code"].duplicated().any() or len(defaults) != len(cbsa_zips):
+        raise CrosswalkValidationError("HUD CBSA rows need exactly one default per ZIP")
+    defaults = defaults[
+        ["zip_code", "cbsa_code", "cbsa_name", "cbsa_type"]
+    ]
+    output = counties.merge(defaults, on="zip_code", how="left", validate="many_to_one")
+
+    zones = pd.DataFrame(florida_zone_rows, dtype="string")
+    required_zones = {"county_fips", "pricing_zone_id", "pricing_zone"}
+    if required_zones.difference(zones.columns):
+        raise CrosswalkValidationError("Florida zone rows are missing required fields")
+    zones["county_fips"] = zones["county_fips"].str.zfill(5)
+    output = output.merge(
+        zones[["county_fips", "pricing_zone_id", "pricing_zone"]],
+        on="county_fips",
+        how="left",
+        validate="many_to_one",
+    )
+    if zcta_reference is not None and not zcta_reference.empty:
+        coordinate_rows = (
+            zcta_reference[["zip_code", "latitude", "longitude"]]
+            .drop_duplicates("zip_code")
+            .copy()
+        )
+        coordinate_rows["zip_code"] = coordinate_rows["zip_code"].astype(str).str.zfill(5)
+        output = output.merge(
+            coordinate_rows, on="zip_code", how="left", validate="many_to_one"
+        )
+        output["coordinate_precision"] = output["latitude"].notna().map(
+            {True: "zip_centroid", False: ""}
+        )
+    else:
+        output["latitude"] = pd.NA
+        output["longitude"] = pd.NA
+        output["coordinate_precision"] = ""
+
+    output["state"] = output["state_code"]
+    output["county"] = output["county_name"].str.removesuffix(" County")
+    output["city_or_place"] = output["usps_preferred_city"]
+    output["is_multi_county_zip"] = output["ambiguity_flag"]
+    primary_county = (
+        output.loc[output["is_operational_default"].map(_boolean_value)]
+        .set_index("zip_code")["county"]
+    )
+    output["primary_county"] = output["zip_code"].map(primary_county)
+    output["zone_id"] = output["pricing_zone_id"]
+    output["zone_name"] = output["pricing_zone"]
+    output["geography_kind"] = "hud_usps_exact_zip"
+    output["geo_validation_status"] = "administratively_validated_hud_usps"
+    output["source_vintage"] = output["crosswalk_version"]
+    output["source_file"] = source_file
+    output["retrieval_date"] = output["retrieval_date"]
+    output["validation_notes"] = (
+        "Exact HUD-USPS quarterly ZIP address crosswalk. County and CBSA "
+        "operational defaults use residential-address ratio, then total-address "
+        "ratio only when residential ratios are all zero."
+    )
+    for column in RUNTIME_OUTPUT_COLUMNS:
+        if column not in output.columns:
+            output[column] = ""
+    return output[list(RUNTIME_OUTPUT_COLUMNS)].sort_values(
+        ["zip_code", "resolution_rank"], kind="stable"
+    ).reset_index(drop=True)
+
+
+def write_cbsa_crosswalk_csv(
+    path: Path, rows: Sequence[Mapping[str, object]]
+) -> None:
+    """Write normalized HUD ZIP-to-CBSA rows with stable ordering."""
+    _write_rows(path, rows, CBSA_OUTPUT_COLUMNS)
+
+
+def write_county_quarantine_csv(
+    path: Path, rows: Sequence[Mapping[str, object]]
+) -> None:
+    """Write HUD state-equivalent anomalies without inventing a county."""
+    _write_rows(path, rows, COUNTY_QUARANTINE_COLUMNS, allow_empty=True)
+
+
 def write_crosswalk_csv(path: Path, rows: Sequence[Mapping[str, object]]) -> None:
     """Atomically write validated normalized rows with stable column ordering."""
-    if not rows:
+    _write_rows(path, rows, OUTPUT_COLUMNS)
+
+
+def _write_rows(
+    path: Path,
+    rows: Sequence[Mapping[str, object]],
+    columns: Sequence[str],
+    *,
+    allow_empty: bool = False,
+) -> None:
+    if not rows and not allow_empty:
         raise CrosswalkValidationError("refusing to publish an empty crosswalk")
     path.parent.mkdir(parents=True, exist_ok=True)
     temporary = path.with_suffix(f"{path.suffix}.tmp")
     with temporary.open("w", newline="", encoding="utf-8") as handle:
-        writer = csv.DictWriter(handle, fieldnames=OUTPUT_COLUMNS, extrasaction="raise")
+        writer = csv.DictWriter(handle, fieldnames=columns, extrasaction="raise")
         writer.writeheader()
         for source_row in rows:
-            row = {column: source_row[column] for column in OUTPUT_COLUMNS}
+            row = {column: source_row[column] for column in columns}
             for column in (
                 "is_operational_default",
                 "ambiguity_flag",
                 "tie_break_applied",
             ):
-                row[column] = str(bool(row[column])).lower()
+                if column in row:
+                    row[column] = str(bool(row[column])).lower()
             writer.writerow(row)
     temporary.replace(path)
 
@@ -723,6 +1243,49 @@ def _first_present(
         if value is not None and str(value).strip() != "":
             return value
     return default
+
+
+def _validate_envelope(
+    row: Mapping[str, Any],
+    *,
+    year: int,
+    quarter: int,
+    expected_crosswalk_type: str,
+) -> None:
+    source_year = _first_present(row, "_envelope_year", "year")
+    source_quarter = _first_present(row, "_envelope_quarter", "quarter")
+    source_query = _first_present(row, "_envelope_input", "input", "query")
+    source_crosswalk_type = str(
+        _first_present(
+            row, "_envelope_crosswalk_type", "crosswalk_type", default=""
+        )
+    ).strip().lower().replace("_", "-")
+    if source_year is None or source_quarter is None:
+        raise CrosswalkValidationError(
+            "HUD response must carry year and quarter source metadata"
+        )
+    if int(str(source_year)) != year:
+        raise CrosswalkValidationError(
+            f"HUD response year {source_year!r} does not match requested {year}"
+        )
+    if _quarter_number(source_quarter) != quarter:
+        raise CrosswalkValidationError(
+            f"HUD response quarter {source_quarter!r} does not match requested Q{quarter}"
+        )
+    if str(source_query).strip().lower() != "all":
+        raise CrosswalkValidationError(
+            "full reference publication requires the documented query=All payload"
+        )
+    if source_crosswalk_type != expected_crosswalk_type:
+        raise CrosswalkValidationError(
+            f"HUD response crosswalk_type must be {expected_crosswalk_type}"
+        )
+
+
+def _boolean_value(value: Any) -> bool:
+    if isinstance(value, bool):
+        return value
+    return str(value).strip().lower() in {"true", "1", "yes"}
 
 
 def _code(value: Any, *, width: int, label: str) -> str:

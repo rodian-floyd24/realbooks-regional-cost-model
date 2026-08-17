@@ -1,0 +1,27 @@
+{
+  "approved_at": "2026-08-17",
+  "approved_by": "Raymond Odian-Floyd",
+  "artifact": "data/reference/florida_county_pricing_zones.v2.csv",
+  "artifact_sha256": "428a26e7fe25b16e36aef4fe66781a07cc22515bd1800968eb6d756a978e06cd",
+  "artifact_version": "florida-county-pricing-zones.v2",
+  "county_count": 67,
+  "decision_id": "raymond-florida-zone-approval-2026-08-17",
+  "decision_scope": "county-to-zone assignments only",
+  "identity_reference": "data/reference/florida_county_identity_2010.csv",
+  "identity_reference_sha256": "0d32d7ba6cab3165cb1479d96fa590cd41de742408dda5bb3aa8d6acdc2daa2e",
+  "local_multiplier_policy": "identity 1.00 until a separately versioned, scope-aligned local outcome review is approved",
+  "pricing_evidence_status": "neutral_pending_scope_aligned_outcomes",
+  "source_artifact": "data/reference/florida_county_pricing_zones.v1.csv",
+  "source_artifact_sha256": "a6bc979d81d305b3a17e4039063b01fd591c5a0bc402be5d958d64e4fa793d79",
+  "stakeholder_review_status": "approved",
+  "zone_count": 7,
+  "zone_ids": [
+    "fl_gainesville_north_central",
+    "fl_jacksonville_northeast",
+    "fl_miami_fort_lauderdale",
+    "fl_orlando_central",
+    "fl_panhandle",
+    "fl_southwest",
+    "fl_tampa_bay"
+  ]
+}

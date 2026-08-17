@@ -1,0 +1,33 @@
+{
+  "artifact": "data/reference/state_rehab_cost_multipliers.v1.csv",
+  "artifact_sha256": "362d1e4c7e4a54be831dad0dd915a34692fa04749a21ac8f0cb12461a1155b7d",
+  "artifact_version": "official-state-rehab-cost-multipliers.v1",
+  "baseline_geography": "Sarasota County, Florida",
+  "effective_date": "2026-08-17",
+  "eligible_for_training_truth": false,
+  "formula": "scope_multiplier = labor_share * state_labor_index + material_share * state_material_index; the published reference multiplier uses labor_share=material_share=0.50",
+  "maximum_multiplier": 1.32645443,
+  "minimum_multiplier": 0.91498458,
+  "reference_labor_share": 0.5,
+  "reference_material_share": 0.5,
+  "sources": {
+    "bea_rpp": {
+      "raw_extract": "data/raw/public_benchmarks/bea_state_goods_rpp_2024.csv",
+      "raw_extract_sha256": "2709c4e3cf8aa21421f484b43da5f6d24c2d5ce4d714ba81fb128db58f0b1872",
+      "series": "RPPs: Goods",
+      "source_archive_sha256": "38713c6224c4c26ae020ffecd4549b82dca84f43d34f93dfdb43f4070cf011da",
+      "url": "https://apps.bea.gov/regional/zip/SARPP.zip",
+      "vintage": "2024"
+    },
+    "bls_oews": {
+      "occupation_code": "47-0000",
+      "raw_extract": "data/raw/public_benchmarks/bls_oews_state_construction_2025.csv",
+      "raw_extract_sha256": "7b26397f1d709449df23c921a6e7341a95c82d2f19809f45b807ce10d7aa767c",
+      "source_archive_sha256": "74d5be0e1df865517d22dc3bd1fc3a8af5f6f9e3052a2163143021505d8e04c6",
+      "url": "https://www.bls.gov/oes/special-requests/oesm25st.zip",
+      "vintage": "May 2025"
+    }
+  },
+  "state_count": 51,
+  "validation_status": "active_official_state_benchmark"
+}

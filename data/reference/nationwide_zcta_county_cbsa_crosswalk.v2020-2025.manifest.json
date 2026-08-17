@@ -1,0 +1,104 @@
+{
+  "artifact": {
+    "ambiguous_zcta_count": 10185,
+    "columns": [
+      "zip_code",
+      "state",
+      "state_code",
+      "county",
+      "county_name",
+      "county_fips",
+      "cbsa_code",
+      "cbsa_name",
+      "cbsa_type",
+      "city_or_place",
+      "latitude",
+      "longitude",
+      "coordinate_precision",
+      "allocation_ratio",
+      "allocation_ratio_basis",
+      "resolution_rank",
+      "is_operational_default",
+      "is_multi_county_zip",
+      "ambiguity_flag",
+      "county_count",
+      "primary_county",
+      "resolution_method",
+      "zone_id",
+      "zone_name",
+      "pricing_zone_id",
+      "pricing_zone",
+      "geography_kind",
+      "geo_validation_status",
+      "source_name",
+      "source_vintage",
+      "source_file",
+      "source_url",
+      "retrieval_date",
+      "validation_notes"
+    ],
+    "default_rows_with_cbsa_count": 24738,
+    "default_rows_without_cbsa_count": 9036,
+    "florida_county_count": 67,
+    "florida_zcta_count": 1013,
+    "florida_zone_count": 7,
+    "leading_zero_zcta_count": 2577,
+    "path": "data/reference/nationwide_zcta_county_cbsa_crosswalk.v2020-2025.csv.gz",
+    "row_count": 46940,
+    "sha256": "9bdbc5c736dd42a0da3ce1f30c4659ce4f8295d11e957c9ab573702bd39cf09c",
+    "state_and_territory_code_count": 52,
+    "unique_zcta_count": 33774
+  },
+  "dataset_id": "nationwide_zcta_county_cbsa_crosswalk",
+  "documentation": {
+    "cbsa_delineation": "https://www.census.gov/geographies/reference-files/time-series/demo/metro-micro/delineation-files.html",
+    "zcta_relationship": "https://www.census.gov/geographies/reference-files/2020/geo/relationship-files.html"
+  },
+  "geography_kind": "census_zcta_approximation",
+  "hud_replacement_rule": "A validated HUD-USPS ZIP/county plus ZIP/CBSA snapshot supersedes this fallback for exact USPS ZIP resolution.",
+  "limitations": [
+    "ZCTAs approximate USPS delivery ZIP Codes and are not exact substitutes.",
+    "The 2020 ZCTA/county relationship predates Connecticut's 2022 county-equivalent change; affected Connecticut CBSA joins remain blank rather than being guessed.",
+    "Coverage is the 50 states, District of Columbia, and Puerto Rico; Island Areas excluded by the national Gazetteer are not fabricated.",
+    "PO-box and other USPS ZIP behavior can differ from Census ZCTAs.",
+    "Florida zone assignments are stakeholder approved; local multipliers remain 1.00 pending scope-aligned outcome validation."
+  ],
+  "retrieval_date": "2026-08-16",
+  "schema_version": "nationwide-zcta-county-cbsa-manifest.v1",
+  "selection_policy": {
+    "all_zcta_county_memberships_retained": true,
+    "not_hud_address_ratio": true,
+    "primary": "largest ZCTA total-area share",
+    "tie_break": "ascending five-digit county FIPS"
+  },
+  "source_vintage": "CENSUS-ZCTA2020-COUNTY2020-OMB-CBSA2023-GAZ2025",
+  "sources": {
+    "cbsa_gazetteer_2025": {
+      "sha256": "1cdae76d1281b918521c8615728cc10abd001024bec4f6f3c42672da990d02f8",
+      "url": "https://www2.census.gov/geo/docs/maps-data/data/gazetteer/2025_Gazetteer/2025_Gaz_cbsa_national.zip"
+    },
+    "county_gazetteer_2020": {
+      "sha256": "02ef546e4c4f9c032c19616eabb9526caa016f778f41ede3b8c9755dacce20ef",
+      "url": "https://www2.census.gov/geo/docs/maps-data/data/gazetteer/2020_Gazetteer/2020_Gaz_counties_national.zip"
+    },
+    "county_gazetteer_2025": {
+      "sha256": "4c90d0f805779923b5958ab13d0c1e9b99fe4932b786bfcf75dd739bb2dcb4ea",
+      "url": "https://www2.census.gov/geo/docs/maps-data/data/gazetteer/2025_Gazetteer/2025_Gaz_counties_national.zip"
+    },
+    "omb_cbsa_delineation_2023": {
+      "sha256": "952c4b1e78acbb54e6ec9412434b7602fedacbf021736351a63c181bdb753629",
+      "url": "https://www2.census.gov/programs-surveys/metro-micro/geographies/reference-files/2023/delineation-files/list1_2023.xlsx",
+      "vintage": "July 2023 / OMB Bulletin 23-01"
+    },
+    "zcta_county_relationship": {
+      "sha256": "3ed41278d637dc249e0323306f68be8a6c234e3090f4de88ef328dee71aeaaaf",
+      "url": "https://www2.census.gov/geo/docs/maps-data/data/rel2020/zcta520/tab20_zcta520_county20_natl.txt",
+      "vintage": "2020 Census"
+    },
+    "zcta_gazetteer_2025": {
+      "sha256": "51516a4283bab5cd2376eec75609ddc4b363a18297e8adeeaac7b03cf7c84dbe",
+      "url": "https://www2.census.gov/geo/docs/maps-data/data/gazetteer/2025_Gazetteer/2025_Gaz_zcta_national.zip"
+    }
+  },
+  "status": "acquired_validated_active_fallback"
+}

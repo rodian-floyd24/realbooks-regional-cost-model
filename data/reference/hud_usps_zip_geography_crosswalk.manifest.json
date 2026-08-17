@@ -1,0 +1,72 @@
+{
+  "artifact": {
+    "ambiguous_zip_count": 11372,
+    "derived_omb_non_cbsa_zip_count": 3,
+    "florida_county_count": 67,
+    "florida_zone_count": 7,
+    "path": "data/reference/hud_usps_zip_geography_crosswalk.csv.gz",
+    "quarantined_non_county_zip_count": 8,
+    "row_count": 54554,
+    "sha256": "dbd0327cb85c31293cb2a677d62e40c0733d02b436922a1671800e9e2dad9342",
+    "state_code_count": 55,
+    "unique_zip_count": 39476
+  },
+  "authentication": "Bearer token used in request header only; not persisted",
+  "coordinate_enrichment": "Census ZCTA centroids from CENSUS-ZCTA2020-COUNTY2020-OMB-CBSA2023-GAZ2025; nullable and approximate",
+  "crosswalk_version": "HUD-USPS-2026Q1",
+  "dataset_id": "hud_usps_zip_geography_crosswalk",
+  "derived_omb_non_cbsa_zip_codes": [
+    "96950",
+    "96951",
+    "96952"
+  ],
+  "florida_zone_policy": "County mapping applied and stakeholder approved; local multipliers remain 1.00 pending scope-aligned outcome validation.",
+  "normalized_sources": {
+    "zip_cbsa": {
+      "path": "data/reference/hud_usps_zip_cbsa_crosswalk.csv",
+      "row_count": 47625,
+      "sha256": "6a4fe9cbb670b41d73a08098f4694f33fe56f2bcc49f3d9609f5926ca1372e8c"
+    },
+    "zip_county": {
+      "path": "data/reference/hud_usps_zip_county_crosswalk.csv",
+      "row_count": 54554,
+      "sha256": "168c1574c2675d6eaa38b09954b60b1c7b92ac392773cc8f369cb966053069fa"
+    },
+    "zip_county_quarantine": {
+      "path": "data/reference/hud_usps_zip_county_quarantine.csv",
+      "row_count": 8,
+      "sha256": "62bfa0142741fc880e6bbedbaf8bc4f54c769160ca19760b33600b9e1af01616",
+      "zip_codes": [
+        "96799",
+        "96940",
+        "96941",
+        "96942",
+        "96943",
+        "96944",
+        "96960",
+        "96970"
+      ]
+    }
+  },
+  "raw_source_sha256": {
+    "census_2020_county_code_supplement": "9f6e5f6eb6ac2f5e9a36d5fd01dec77991bddc75118f748a069441a4782970d6",
+    "census_county_identity": "4c90d0f805779923b5958ab13d0c1e9b99fe4932b786bfcf75dd739bb2dcb4ea",
+    "hud_zip_cbsa_json": "ec4d4a8920e7bb5ba3579757d75a89e5956db299e266632c02d6a986c77ff1d6",
+    "hud_zip_county_json": "62705e6906bfe4fdd49e37f3b757e66706a012a8e9b3a47f60526326c0199334",
+    "omb_cbsa_delineation": "952c4b1e78acbb54e6ec9412434b7602fedacbf021736351a63c181bdb753629"
+  },
+  "retrieval_date": "2026-08-16",
+  "schema_version": "hud-usps-nationwide-geography-manifest.v1",
+  "selection_policy": {
+    "all_county_memberships_retained": true,
+    "county_and_cbsa_runtime_rows_must_have_identical_zip_coverage": true,
+    "fallback": "highest TOT_RATIO only when every RES_RATIO is zero",
+    "island_area_cbsa_omissions_use_explicit_omb_non_cbsa_rows": true,
+    "non_county_geoids_are_quarantined_not_fabricated": true,
+    "primary": "highest RES_RATIO",
+    "tie_break": "ascending county FIPS or CBSA code"
+  },
+  "source_quarter": "Q1",
+  "source_year": 2026,
+  "status": "acquired_validated_active"
+}

@@ -1,0 +1,52 @@
+state_name,bea_geofips,line_code,description,goods_rpp,source_name,source_url,source_vintage,retrieved_at,source_archive_sha256
+Alabama, 01000,2,RPPs: Goods,96.399,BEA Regional Price Parities,https://apps.bea.gov/regional/zip/SARPP.zip,2024,2026-08-17,38713c6224c4c26ae020ffecd4549b82dca84f43d34f93dfdb43f4070cf011da
+Alaska, 02000,2,RPPs: Goods,106.319,BEA Regional Price Parities,https://apps.bea.gov/regional/zip/SARPP.zip,2024,2026-08-17,38713c6224c4c26ae020ffecd4549b82dca84f43d34f93dfdb43f4070cf011da
+Arizona, 04000,2,RPPs: Goods,95.361,BEA Regional Price Parities,https://apps.bea.gov/regional/zip/SARPP.zip,2024,2026-08-17,38713c6224c4c26ae020ffecd4549b82dca84f43d34f93dfdb43f4070cf011da
+Arkansas, 05000,2,RPPs: Goods,93.597,BEA Regional Price Parities,https://apps.bea.gov/regional/zip/SARPP.zip,2024,2026-08-17,38713c6224c4c26ae020ffecd4549b82dca84f43d34f93dfdb43f4070cf011da
+California, 06000,2,RPPs: Goods,106.098,BEA Regional Price Parities,https://apps.bea.gov/regional/zip/SARPP.zip,2024,2026-08-17,38713c6224c4c26ae020ffecd4549b82dca84f43d34f93dfdb43f4070cf011da
+Colorado, 08000,2,RPPs: Goods,98.727,BEA Regional Price Parities,https://apps.bea.gov/regional/zip/SARPP.zip,2024,2026-08-17,38713c6224c4c26ae020ffecd4549b82dca84f43d34f93dfdb43f4070cf011da
+Connecticut, 09000,2,RPPs: Goods,97.33,BEA Regional Price Parities,https://apps.bea.gov/regional/zip/SARPP.zip,2024,2026-08-17,38713c6224c4c26ae020ffecd4549b82dca84f43d34f93dfdb43f4070cf011da
+Delaware, 10000,2,RPPs: Goods,96.155,BEA Regional Price Parities,https://apps.bea.gov/regional/zip/SARPP.zip,2024,2026-08-17,38713c6224c4c26ae020ffecd4549b82dca84f43d34f93dfdb43f4070cf011da
+District of Columbia, 11000,2,RPPs: Goods,106.502,BEA Regional Price Parities,https://apps.bea.gov/regional/zip/SARPP.zip,2024,2026-08-17,38713c6224c4c26ae020ffecd4549b82dca84f43d34f93dfdb43f4070cf011da
+Florida, 12000,2,RPPs: Goods,98.059,BEA Regional Price Parities,https://apps.bea.gov/regional/zip/SARPP.zip,2024,2026-08-17,38713c6224c4c26ae020ffecd4549b82dca84f43d34f93dfdb43f4070cf011da
+Georgia, 13000,2,RPPs: Goods,98.929,BEA Regional Price Parities,https://apps.bea.gov/regional/zip/SARPP.zip,2024,2026-08-17,38713c6224c4c26ae020ffecd4549b82dca84f43d34f93dfdb43f4070cf011da
+Hawaii, 15000,2,RPPs: Goods,111.562,BEA Regional Price Parities,https://apps.bea.gov/regional/zip/SARPP.zip,2024,2026-08-17,38713c6224c4c26ae020ffecd4549b82dca84f43d34f93dfdb43f4070cf011da
+Idaho, 16000,2,RPPs: Goods,96.311,BEA Regional Price Parities,https://apps.bea.gov/regional/zip/SARPP.zip,2024,2026-08-17,38713c6224c4c26ae020ffecd4549b82dca84f43d34f93dfdb43f4070cf011da
+Illinois, 17000,2,RPPs: Goods,103.832,BEA Regional Price Parities,https://apps.bea.gov/regional/zip/SARPP.zip,2024,2026-08-17,38713c6224c4c26ae020ffecd4549b82dca84f43d34f93dfdb43f4070cf011da
+Indiana, 18000,2,RPPs: Goods,95.509,BEA Regional Price Parities,https://apps.bea.gov/regional/zip/SARPP.zip,2024,2026-08-17,38713c6224c4c26ae020ffecd4549b82dca84f43d34f93dfdb43f4070cf011da
+Iowa, 19000,2,RPPs: Goods,93.73,BEA Regional Price Parities,https://apps.bea.gov/regional/zip/SARPP.zip,2024,2026-08-17,38713c6224c4c26ae020ffecd4549b82dca84f43d34f93dfdb43f4070cf011da
+Kansas, 20000,2,RPPs: Goods,94.027,BEA Regional Price Parities,https://apps.bea.gov/regional/zip/SARPP.zip,2024,2026-08-17,38713c6224c4c26ae020ffecd4549b82dca84f43d34f93dfdb43f4070cf011da
+Kentucky, 21000,2,RPPs: Goods,95.967,BEA Regional Price Parities,https://apps.bea.gov/regional/zip/SARPP.zip,2024,2026-08-17,38713c6224c4c26ae020ffecd4549b82dca84f43d34f93dfdb43f4070cf011da
+Louisiana, 22000,2,RPPs: Goods,93.7,BEA Regional Price Parities,https://apps.bea.gov/regional/zip/SARPP.zip,2024,2026-08-17,38713c6224c4c26ae020ffecd4549b82dca84f43d34f93dfdb43f4070cf011da
+Maine, 23000,2,RPPs: Goods,97.171,BEA Regional Price Parities,https://apps.bea.gov/regional/zip/SARPP.zip,2024,2026-08-17,38713c6224c4c26ae020ffecd4549b82dca84f43d34f93dfdb43f4070cf011da
+Maryland, 24000,2,RPPs: Goods,102.524,BEA Regional Price Parities,https://apps.bea.gov/regional/zip/SARPP.zip,2024,2026-08-17,38713c6224c4c26ae020ffecd4549b82dca84f43d34f93dfdb43f4070cf011da
+Massachusetts, 25000,2,RPPs: Goods,98.82,BEA Regional Price Parities,https://apps.bea.gov/regional/zip/SARPP.zip,2024,2026-08-17,38713c6224c4c26ae020ffecd4549b82dca84f43d34f93dfdb43f4070cf011da
+Michigan, 26000,2,RPPs: Goods,95.993,BEA Regional Price Parities,https://apps.bea.gov/regional/zip/SARPP.zip,2024,2026-08-17,38713c6224c4c26ae020ffecd4549b82dca84f43d34f93dfdb43f4070cf011da
+Minnesota, 27000,2,RPPs: Goods,100.519,BEA Regional Price Parities,https://apps.bea.gov/regional/zip/SARPP.zip,2024,2026-08-17,38713c6224c4c26ae020ffecd4549b82dca84f43d34f93dfdb43f4070cf011da
+Mississippi, 28000,2,RPPs: Goods,96.219,BEA Regional Price Parities,https://apps.bea.gov/regional/zip/SARPP.zip,2024,2026-08-17,38713c6224c4c26ae020ffecd4549b82dca84f43d34f93dfdb43f4070cf011da
+Missouri, 29000,2,RPPs: Goods,96.299,BEA Regional Price Parities,https://apps.bea.gov/regional/zip/SARPP.zip,2024,2026-08-17,38713c6224c4c26ae020ffecd4549b82dca84f43d34f93dfdb43f4070cf011da
+Montana, 30000,2,RPPs: Goods,96.006,BEA Regional Price Parities,https://apps.bea.gov/regional/zip/SARPP.zip,2024,2026-08-17,38713c6224c4c26ae020ffecd4549b82dca84f43d34f93dfdb43f4070cf011da
+Nebraska, 31000,2,RPPs: Goods,94.101,BEA Regional Price Parities,https://apps.bea.gov/regional/zip/SARPP.zip,2024,2026-08-17,38713c6224c4c26ae020ffecd4549b82dca84f43d34f93dfdb43f4070cf011da
+Nevada, 32000,2,RPPs: Goods,96.271,BEA Regional Price Parities,https://apps.bea.gov/regional/zip/SARPP.zip,2024,2026-08-17,38713c6224c4c26ae020ffecd4549b82dca84f43d34f93dfdb43f4070cf011da
+New Hampshire, 33000,2,RPPs: Goods,98.578,BEA Regional Price Parities,https://apps.bea.gov/regional/zip/SARPP.zip,2024,2026-08-17,38713c6224c4c26ae020ffecd4549b82dca84f43d34f93dfdb43f4070cf011da
+New Jersey, 34000,2,RPPs: Goods,107.066,BEA Regional Price Parities,https://apps.bea.gov/regional/zip/SARPP.zip,2024,2026-08-17,38713c6224c4c26ae020ffecd4549b82dca84f43d34f93dfdb43f4070cf011da
+New Mexico, 35000,2,RPPs: Goods,96.144,BEA Regional Price Parities,https://apps.bea.gov/regional/zip/SARPP.zip,2024,2026-08-17,38713c6224c4c26ae020ffecd4549b82dca84f43d34f93dfdb43f4070cf011da
+New York, 36000,2,RPPs: Goods,107.254,BEA Regional Price Parities,https://apps.bea.gov/regional/zip/SARPP.zip,2024,2026-08-17,38713c6224c4c26ae020ffecd4549b82dca84f43d34f93dfdb43f4070cf011da
+North Carolina, 37000,2,RPPs: Goods,96.621,BEA Regional Price Parities,https://apps.bea.gov/regional/zip/SARPP.zip,2024,2026-08-17,38713c6224c4c26ae020ffecd4549b82dca84f43d34f93dfdb43f4070cf011da
+North Dakota, 38000,2,RPPs: Goods,95.701,BEA Regional Price Parities,https://apps.bea.gov/regional/zip/SARPP.zip,2024,2026-08-17,38713c6224c4c26ae020ffecd4549b82dca84f43d34f93dfdb43f4070cf011da
+Ohio, 39000,2,RPPs: Goods,93.67,BEA Regional Price Parities,https://apps.bea.gov/regional/zip/SARPP.zip,2024,2026-08-17,38713c6224c4c26ae020ffecd4549b82dca84f43d34f93dfdb43f4070cf011da
+Oklahoma, 40000,2,RPPs: Goods,93.778,BEA Regional Price Parities,https://apps.bea.gov/regional/zip/SARPP.zip,2024,2026-08-17,38713c6224c4c26ae020ffecd4549b82dca84f43d34f93dfdb43f4070cf011da
+Oregon, 41000,2,RPPs: Goods,105.261,BEA Regional Price Parities,https://apps.bea.gov/regional/zip/SARPP.zip,2024,2026-08-17,38713c6224c4c26ae020ffecd4549b82dca84f43d34f93dfdb43f4070cf011da
+Pennsylvania, 42000,2,RPPs: Goods,99.357,BEA Regional Price Parities,https://apps.bea.gov/regional/zip/SARPP.zip,2024,2026-08-17,38713c6224c4c26ae020ffecd4549b82dca84f43d34f93dfdb43f4070cf011da
+Rhode Island, 44000,2,RPPs: Goods,97.165,BEA Regional Price Parities,https://apps.bea.gov/regional/zip/SARPP.zip,2024,2026-08-17,38713c6224c4c26ae020ffecd4549b82dca84f43d34f93dfdb43f4070cf011da
+South Carolina, 45000,2,RPPs: Goods,96.339,BEA Regional Price Parities,https://apps.bea.gov/regional/zip/SARPP.zip,2024,2026-08-17,38713c6224c4c26ae020ffecd4549b82dca84f43d34f93dfdb43f4070cf011da
+South Dakota, 46000,2,RPPs: Goods,95.473,BEA Regional Price Parities,https://apps.bea.gov/regional/zip/SARPP.zip,2024,2026-08-17,38713c6224c4c26ae020ffecd4549b82dca84f43d34f93dfdb43f4070cf011da
+Tennessee, 47000,2,RPPs: Goods,96.247,BEA Regional Price Parities,https://apps.bea.gov/regional/zip/SARPP.zip,2024,2026-08-17,38713c6224c4c26ae020ffecd4549b82dca84f43d34f93dfdb43f4070cf011da
+Texas, 48000,2,RPPs: Goods,98.083,BEA Regional Price Parities,https://apps.bea.gov/regional/zip/SARPP.zip,2024,2026-08-17,38713c6224c4c26ae020ffecd4549b82dca84f43d34f93dfdb43f4070cf011da
+Utah, 49000,2,RPPs: Goods,96.446,BEA Regional Price Parities,https://apps.bea.gov/regional/zip/SARPP.zip,2024,2026-08-17,38713c6224c4c26ae020ffecd4549b82dca84f43d34f93dfdb43f4070cf011da
+Vermont, 50000,2,RPPs: Goods,97.274,BEA Regional Price Parities,https://apps.bea.gov/regional/zip/SARPP.zip,2024,2026-08-17,38713c6224c4c26ae020ffecd4549b82dca84f43d34f93dfdb43f4070cf011da
+Virginia, 51000,2,RPPs: Goods,100.368,BEA Regional Price Parities,https://apps.bea.gov/regional/zip/SARPP.zip,2024,2026-08-17,38713c6224c4c26ae020ffecd4549b82dca84f43d34f93dfdb43f4070cf011da
+Washington, 53000,2,RPPs: Goods,104.359,BEA Regional Price Parities,https://apps.bea.gov/regional/zip/SARPP.zip,2024,2026-08-17,38713c6224c4c26ae020ffecd4549b82dca84f43d34f93dfdb43f4070cf011da
+West Virginia, 54000,2,RPPs: Goods,96.539,BEA Regional Price Parities,https://apps.bea.gov/regional/zip/SARPP.zip,2024,2026-08-17,38713c6224c4c26ae020ffecd4549b82dca84f43d34f93dfdb43f4070cf011da
+Wisconsin, 55000,2,RPPs: Goods,94.31,BEA Regional Price Parities,https://apps.bea.gov/regional/zip/SARPP.zip,2024,2026-08-17,38713c6224c4c26ae020ffecd4549b82dca84f43d34f93dfdb43f4070cf011da
+Wyoming, 56000,2,RPPs: Goods,95.368,BEA Regional Price Parities,https://apps.bea.gov/regional/zip/SARPP.zip,2024,2026-08-17,38713c6224c4c26ae020ffecd4549b82dca84f43d34f93dfdb43f4070cf011da

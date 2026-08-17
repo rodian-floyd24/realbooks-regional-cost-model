@@ -73,15 +73,18 @@ def test_current_pricing_contract_pins_reference_hashes_and_runtime_versions() -
         manifest["geography"]["florida_zone_path"]: manifest["geography"][
             "florida_zone_sha256"
         ],
+        manifest["geography"]["florida_zone_manifest_path"]: manifest[
+            "geography"
+        ]["florida_zone_manifest_sha256"],
         manifest["geography"]["florida_county_identity_path"]: manifest[
             "geography"
         ]["florida_county_identity_sha256"],
-        manifest["geography"]["state_index_path"]: manifest["geography"][
-            "state_index_sha256"
-        ],
         manifest["geography"]["state_multiplier_path"]: manifest["geography"][
             "state_multiplier_sha256"
         ],
+        manifest["geography"]["state_multiplier_manifest_path"]: manifest[
+            "geography"
+        ]["state_multiplier_manifest_sha256"],
         manifest["geography"]["zip_crosswalk_path"]: manifest["geography"][
             "zip_crosswalk_sha256"
         ],
@@ -102,8 +105,9 @@ def test_current_pricing_contract_pins_reference_hashes_and_runtime_versions() -
     zone_review = manifest["geography"]["florida_zone_review"]
     assert zone_review["technical_review_status"] == "complete"
     assert zone_review["technical_reviewed_by"] == "Codex-assisted technical review"
-    assert zone_review["stakeholder_review_status"] == "pending"
-    assert "no human approval is claimed" in zone_review["review_scope"]
+    assert zone_review["stakeholder_review_status"] == "approved"
+    assert zone_review["stakeholder_reviewed_by"] == "Raymond Odian-Floyd"
+    assert "county-to-zone assignments only" in zone_review["review_scope"]
     assert manifest["operational_validation"]["demonstrated_local_accuracy"] is False
     assert manifest["operational_validation"]["operational_schema_version"] == (
         OPERATIONAL_SCHEMA_VERSION
@@ -118,7 +122,12 @@ def test_current_pricing_contract_pins_reference_hashes_and_runtime_versions() -
     state_path = ROOT / manifest["geography"]["state_multiplier_path"]
     with state_path.open(newline="", encoding="utf-8-sig") as handle:
         rows = list(csv.DictReader(handle))
-    assert len(rows) == 50
+    assert len(rows) == 51
     required = set(manifest["geography"]["state_row_required_lineage"])
     assert required <= set(rows[0])
-    assert all(row["validation_status"] == "provisional_benchmark_adjustment" for row in rows)
+    assert all(
+        row["validation_status"] == "active_official_state_benchmark"
+        for row in rows
+    )
+    assert all(row["cost_role"] == "benchmark_prior" for row in rows)
+    assert all(row["eligible_for_training_truth"] == "False" for row in rows)

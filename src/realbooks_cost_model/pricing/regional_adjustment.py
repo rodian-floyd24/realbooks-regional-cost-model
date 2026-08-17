@@ -1,31 +1,43 @@
 """Governed geographic adjustments around the Sarasota operational anchor.
 
-Geography selects one scalar only.  It never changes catalog prices, scope
-quantities, construction factors, or median-artifact contents.  The underlying
-catalog is a St. Louis/Midwest investor prior transferred to Sarasota without
-local validation; the anchor is a policy reference, not observed local truth.
+State geography adjusts labor and material components separately.  It never
+changes catalog prices, scope quantities, construction factors, or
+median-artifact contents.  The underlying catalog is a St. Louis/Midwest
+investor prior transferred to Sarasota without local validation; the anchor is
+a policy reference, not observed local truth.
 """
 
 from __future__ import annotations
 
 import csv
 from datetime import date
+from functools import lru_cache
+import gzip
 import math
 from pathlib import Path
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
+from realbooks_cost_model.data.validators import US_STATE_ABBREVIATIONS
+from realbooks_cost_model.geo.geo_crosswalks import default_zip_crosswalk_path
 from realbooks_cost_model.geo.zipcodes import normalize_zip_code
 
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[3]
-DEFAULT_CROSSWALK_PATH = REPOSITORY_ROOT / "data/reference/k5_zip_county_cbsa_crosswalk.csv"
-DEFAULT_FLORIDA_ZONES_PATH = REPOSITORY_ROOT / "data/reference/florida_county_pricing_zones.v1.csv"
+PROTOTYPE_CROSSWALK_PATH = (
+    REPOSITORY_ROOT / "data/reference/k5_zip_county_cbsa_crosswalk.csv"
+)
+DEFAULT_NATIONWIDE_CROSSWALK_PATH = (
+    REPOSITORY_ROOT
+    / "data/reference/nationwide_zcta_county_cbsa_crosswalk.v2020-2025.csv.gz"
+)
+DEFAULT_CROSSWALK_PATH = default_zip_crosswalk_path() or PROTOTYPE_CROSSWALK_PATH
+DEFAULT_FLORIDA_ZONES_PATH = REPOSITORY_ROOT / "data/reference/florida_county_pricing_zones.v2.csv"
 DEFAULT_FLORIDA_COUNTY_IDENTITY_PATH = (
     REPOSITORY_ROOT / "data/reference/florida_county_identity_2010.csv"
 )
 DEFAULT_STATE_MULTIPLIERS_PATH = (
-    REPOSITORY_ROOT / "data/reference/florida_rebased_state_multipliers.v1.csv"
+    REPOSITORY_ROOT / "data/reference/state_rehab_cost_multipliers.v1.csv"
 )
 
 BASELINE_GEOGRAPHY = "Sarasota County, Florida"
@@ -34,9 +46,9 @@ BASELINE_VALIDATION_STATUS = "unvalidated_geographic_transfer"
 BASELINE_VERSION = "regional-pricing-baseline.v1"
 CROSSWALK_SCHEMA_VERSION = "prototype-zip-county-resolution.v1"
 DEFAULT_CROSSWALK_VERSION = "prototype_static_subset"
-FLORIDA_ZONE_VERSION = "florida-county-pricing-zones.v1"
-STATE_MULTIPLIER_VERSION = "florida-rebased-state-multipliers.v1"
-GEOGRAPHIC_PRECEDENCE_VERSION = "geographic-precedence.v1"
+FLORIDA_ZONE_VERSION = "florida-county-pricing-zones.v2"
+STATE_MULTIPLIER_VERSION = "official-state-rehab-cost-multipliers.v1"
+GEOGRAPHIC_PRECEDENCE_VERSION = "geographic-precedence.v3"
 FLORIDA_PRICING_ZONES = {
     "fl_miami_fort_lauderdale": "Miami/Fort Lauderdale",
     "fl_southwest": "Southwest Florida",
@@ -59,6 +71,9 @@ class ZipCountyResolution(BaseModel):
         default="highest_residential_or_address_ratio", min_length=1
     )
     ambiguity_flag: bool
+    allocation_ratio_basis: str | None = None
+    geography_kind: str | None = None
+    source_url: str | None = None
 
     @field_validator("zip_code", mode="before")
     @classmethod
@@ -94,11 +109,34 @@ class GeographicAdjustment(BaseModel):
     validation_status: str
     source_index: float | None = Field(default=None, gt=0)
     baseline_index: float | None = Field(default=None, gt=0)
+    state_labor_index: float = Field(default=1.0, gt=0, allow_inf_nan=False)
+    state_material_index: float = Field(default=1.0, gt=0, allow_inf_nan=False)
+    reference_labor_share: float = Field(default=0.5, ge=0, le=1)
+    reference_material_share: float = Field(default=0.5, ge=0, le=1)
+    local_multiplier: float = Field(default=1.0, gt=0, allow_inf_nan=False)
+    zone_assignment_status: str | None = None
+    zone_pricing_evidence_status: str | None = None
+    zone_policy_version: str | None = None
     zip_county: ZipCountyResolution | None = None
     warning: str | None = None
 
     @model_validator(mode="after")
     def validate_current_florida_zone_identity(self) -> "GeographicAdjustment":
+        if not math.isclose(
+            self.reference_labor_share + self.reference_material_share,
+            1.0,
+            abs_tol=1e-8,
+        ):
+            raise ValueError("geographic reference labor/material shares must sum to 1")
+        if self.version == GEOGRAPHIC_PRECEDENCE_VERSION:
+            expected = self.local_multiplier * (
+                self.reference_labor_share * self.state_labor_index
+                + self.reference_material_share * self.state_material_index
+            )
+            if not math.isclose(self.multiplier, expected, rel_tol=1e-8, abs_tol=1e-8):
+                raise ValueError(
+                    "active geographic multiplier must reproduce its component indexes"
+                )
         if self.geography_level != "florida_county_zone":
             return self
         expected_name = FLORIDA_PRICING_ZONES.get(self.pricing_zone_id or "")
@@ -119,6 +157,7 @@ class StateMultiplierRecord(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
 
     state: str = Field(pattern=r"^[A-Z]{2}$")
+    state_name: str
     multiplier: float = Field(gt=0, allow_inf_nan=False)
     baseline_geography: str
     source: str
@@ -130,6 +169,14 @@ class StateMultiplierRecord(BaseModel):
     validation_status: str
     source_index: float = Field(gt=0, allow_inf_nan=False)
     baseline_index: float = Field(gt=0, allow_inf_nan=False)
+    state_labor_index: float = Field(gt=0, allow_inf_nan=False)
+    state_material_index: float = Field(gt=0, allow_inf_nan=False)
+    bls_annual_mean_wage: float = Field(gt=0, allow_inf_nan=False)
+    fl_bls_annual_mean_wage: float = Field(gt=0, allow_inf_nan=False)
+    bea_goods_rpp: float = Field(gt=0, allow_inf_nan=False)
+    fl_bea_goods_rpp: float = Field(gt=0, allow_inf_nan=False)
+    reference_labor_share: float = Field(ge=0, le=1)
+    reference_material_share: float = Field(ge=0, le=1)
     cost_role: str
     eligible_for_training_truth: bool
     notes: str
@@ -152,10 +199,37 @@ class StateMultiplierRecord(BaseModel):
             raise ValueError("state multiplier baseline geography must be Sarasota")
         if self.version != STATE_MULTIPLIER_VERSION:
             raise ValueError(f"unsupported state multiplier version {self.version!r}")
-        if self.validation_status != "provisional_benchmark_adjustment":
-            raise ValueError("state multipliers must remain provisional benchmarks")
+        if self.validation_status != "active_official_state_benchmark":
+            raise ValueError("state multipliers must be active official benchmarks")
         if self.cost_role != "benchmark_prior" or self.eligible_for_training_truth:
             raise ValueError("state multiplier rows cannot be transaction truth")
+        if not math.isclose(
+            self.reference_labor_share + self.reference_material_share,
+            1.0,
+            abs_tol=1e-8,
+        ):
+            raise ValueError("state reference labor/material shares must sum to 1")
+        expected_labor = self.bls_annual_mean_wage / self.fl_bls_annual_mean_wage
+        expected_material = self.bea_goods_rpp / self.fl_bea_goods_rpp
+        if not math.isclose(
+            self.state_labor_index, expected_labor, rel_tol=1e-7, abs_tol=1e-7
+        ):
+            raise ValueError("state labor index does not reproduce BLS rebasing")
+        if not math.isclose(
+            self.state_material_index,
+            expected_material,
+            rel_tol=1e-7,
+            abs_tol=1e-7,
+        ):
+            raise ValueError("state material index does not reproduce BEA rebasing")
+        expected_multiplier = (
+            self.reference_labor_share * self.state_labor_index
+            + self.reference_material_share * self.state_material_index
+        )
+        if not math.isclose(
+            self.multiplier, expected_multiplier, rel_tol=1e-7, abs_tol=1e-7
+        ):
+            raise ValueError("state multiplier does not reproduce component weighting")
         if not math.isclose(
             self.multiplier,
             self.source_index / self.baseline_index,
@@ -167,7 +241,7 @@ class StateMultiplierRecord(BaseModel):
 
 
 class FloridaCountyZoneRecord(BaseModel):
-    """One technically reviewed county-to-zone mapping awaiting stakeholder review."""
+    """One technically reviewed and stakeholder-approved county-zone mapping."""
 
     model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
 
@@ -187,6 +261,10 @@ class FloridaCountyZoneRecord(BaseModel):
     technical_reviewed_by: str
     technical_reviewed_at: date
     technical_review_decision_id: str
+    stakeholder_reviewed_by: str
+    stakeholder_reviewed_at: date
+    stakeholder_review_decision_id: str
+    pricing_evidence_status: str
 
     @model_validator(mode="after")
     def validate_governance(self) -> "FloridaCountyZoneRecord":
@@ -194,9 +272,9 @@ class FloridaCountyZoneRecord(BaseModel):
             raise ValueError(f"unsupported Florida zone version {self.version!r}")
         if self.technical_review_status != "complete":
             raise ValueError("Florida county assignments must complete technical review")
-        if self.stakeholder_review_status != "pending":
+        if self.stakeholder_review_status != "approved":
             raise ValueError(
-                "Florida county assignments must remain stakeholder-review pending"
+                "Florida county assignments require stakeholder approval"
             )
         if self.baseline_geography != BASELINE_GEOGRAPHY:
             raise ValueError("Florida county zone baseline must be Sarasota")
@@ -205,22 +283,26 @@ class FloridaCountyZoneRecord(BaseModel):
             raise ValueError("Florida pricing-zone ID and display name disagree")
         if not math.isclose(self.multiplier, 1.0):
             raise ValueError(
-                "Florida county multipliers must remain 1.00 pending local validation"
+                "Florida county multipliers must remain 1.00 pending local outcome validation"
             )
         if (
             not self.technical_reviewed_by
             or not self.technical_review_decision_id
+            or not self.stakeholder_reviewed_by
+            or not self.stakeholder_review_decision_id
         ):
             raise ValueError(
-                "Florida county assignments require technical-review provenance"
+                "Florida county assignments require technical and stakeholder-review provenance"
             )
+        if self.pricing_evidence_status != "neutral_pending_scope_aligned_outcomes":
+            raise ValueError("Florida local pricing must remain evidence-gated")
         return self
 
 
 def resolve_zip_to_county(
     zip_code: str | int,
     *,
-    crosswalk_path: str | Path = DEFAULT_CROSSWALK_PATH,
+    crosswalk_path: str | Path | None = None,
 ) -> ZipCountyResolution | None:
     """Select the largest ratio for a ZIP while retaining split-ZIP ambiguity."""
     try:
@@ -229,11 +311,15 @@ def resolve_zip_to_county(
         return None
     if normalized is None:
         return None
-    path = Path(crosswalk_path)
+    path = Path(crosswalk_path) if crosswalk_path is not None else _default_crosswalk_path()
     if not path.is_file():
         return None
-    with path.open(newline="", encoding="utf-8-sig") as handle:
-        rows = [row for row in csv.DictReader(handle) if str(row.get("zip_code", "")).zfill(5) == normalized]
+    file_stat = path.stat()
+    rows = list(
+        _crosswalk_index(
+            str(path.resolve()), file_stat.st_mtime_ns, file_stat.st_size
+        ).get(normalized, ())
+    )
     if not rows:
         return None
     operational_defaults = [
@@ -268,7 +354,7 @@ def resolve_zip_to_county(
                 str(row.get("county_fips", "")),
             ),
         )[0]
-    is_default_subset = path.resolve() == DEFAULT_CROSSWALK_PATH.resolve()
+    is_default_subset = path.resolve() == PROTOTYPE_CROSSWALK_PATH.resolve()
     version = (
         DEFAULT_CROSSWALK_VERSION
         if is_default_subset
@@ -296,7 +382,39 @@ def resolve_zip_to_county(
             or str(selected.get("ambiguity_flag", "")).lower() == "true"
             or str(selected.get("is_multi_county_zip", "")).lower() == "true"
         ),
+        allocation_ratio_basis=(
+            str(selected.get("allocation_ratio_basis") or "").strip() or None
+        ),
+        geography_kind=(
+            str(selected.get("geography_kind") or "").strip() or None
+        ),
+        source_url=str(selected.get("source_url") or "").strip() or None,
     )
+
+
+def _default_crosswalk_path() -> Path:
+    return default_zip_crosswalk_path() or PROTOTYPE_CROSSWALK_PATH
+
+
+@lru_cache(maxsize=4)
+def _crosswalk_index(
+    resolved_path: str, mtime_ns: int, size: int
+) -> dict[str, tuple[dict[str, str], ...]]:
+    """Index a versioned crosswalk once per process for request-time lookups."""
+    del mtime_ns, size  # cache-key-only invalidation fields
+    path = Path(resolved_path)
+    if path.suffix == ".gz":
+        handle_context = gzip.open(
+            path, mode="rt", newline="", encoding="utf-8-sig"
+        )
+    else:
+        handle_context = path.open(newline="", encoding="utf-8-sig")
+    index: dict[str, list[dict[str, str]]] = {}
+    with handle_context as handle:
+        for row in csv.DictReader(handle):
+            zip_code = str(row.get("zip_code", "")).strip().zfill(5)
+            index.setdefault(zip_code, []).append(row)
+    return {key: tuple(value) for key, value in index.items()}
 
 
 def _read_rows(path: str | Path) -> list[dict[str, str]]:
@@ -317,14 +435,51 @@ def load_state_multipliers(
         records[record.state] = record
     if not records:
         raise ValueError("state multiplier table cannot be empty")
+    if set(records) != US_STATE_ABBREVIATIONS:
+        missing = sorted(US_STATE_ABBREVIATIONS - set(records))
+        extra = sorted(set(records) - US_STATE_ABBREVIATIONS)
+        raise ValueError(
+            "state multiplier table must cover 50 states plus DC; "
+            f"missing={missing}, extra={extra}"
+        )
     return records
+
+
+def geographic_multiplier_for_shares(
+    adjustment: GeographicAdjustment,
+    *,
+    labor_share: float,
+    material_share: float,
+) -> float:
+    """Return the active scope factor from state labor/material mechanisms."""
+
+    if (
+        not math.isfinite(labor_share)
+        or not math.isfinite(material_share)
+        or labor_share < 0
+        or material_share < 0
+        or not math.isclose(labor_share + material_share, 1.0, abs_tol=1e-6)
+    ):
+        raise ValueError("scope labor/material shares must be finite and sum to 1")
+    if adjustment.version != GEOGRAPHIC_PRECEDENCE_VERSION:
+        return adjustment.multiplier
+    if (
+        math.isclose(adjustment.state_labor_index, 1.0)
+        and math.isclose(adjustment.state_material_index, 1.0)
+        and math.isclose(adjustment.local_multiplier, 1.0)
+    ):
+        return 1.0
+    return adjustment.local_multiplier * (
+        labor_share * adjustment.state_labor_index
+        + material_share * adjustment.state_material_index
+    )
 
 
 def load_florida_county_zones(
     path: str | Path = DEFAULT_FLORIDA_ZONES_PATH,
     identity_path: str | Path = DEFAULT_FLORIDA_COUNTY_IDENTITY_PATH,
 ) -> dict[str, FloridaCountyZoneRecord]:
-    """Load the technically reviewed 67-county table awaiting stakeholder review."""
+    """Load the approved 67-county table with evidence-gated local pricing."""
 
     records: dict[str, FloridaCountyZoneRecord] = {}
     for row in _read_rows(path):
@@ -366,11 +521,11 @@ def resolve_geographic_adjustment(
     *,
     zip_code: str | int | None,
     state: str,
-    crosswalk_path: str | Path = DEFAULT_CROSSWALK_PATH,
+    crosswalk_path: str | Path | None = None,
     florida_zones_path: str | Path = DEFAULT_FLORIDA_ZONES_PATH,
     state_multipliers_path: str | Path = DEFAULT_STATE_MULTIPLIERS_PATH,
 ) -> GeographicAdjustment:
-    """Apply technically reviewed Florida county → state → 1.00 precedence."""
+    """Apply approved Florida zone identity → state benchmark → fallback."""
     state_code = state.strip().upper()
     county = resolve_zip_to_county(zip_code, crosswalk_path=crosswalk_path) if zip_code not in (None, "") else None
     state_mismatch = county is not None and county.state_code != state_code
@@ -387,8 +542,18 @@ def resolve_geographic_adjustment(
         and county_for_result.crosswalk_version == DEFAULT_CROSSWALK_VERSION
         else None
     )
+    zcta_warning = (
+        "County resolution uses an official Census ZCTA approximation, not an "
+        "exact USPS ZIP address-ratio crosswalk."
+        if county_for_result is not None
+        and county_for_result.geography_kind == "census_zcta_approximation"
+        else None
+    )
 
-    if state_code == "FL" and county_for_result is not None:
+    multiplier_rows = load_state_multipliers(state_multipliers_path)
+    state_row = multiplier_rows.get(state_code)
+
+    if state_code == "FL" and county_for_result is not None and state_row is not None:
         zone = load_florida_county_zones(florida_zones_path).get(
             county_for_result.county_fips
         )
@@ -397,60 +562,79 @@ def resolve_geographic_adjustment(
                 selected_geography=zone.pricing_zone,
                 pricing_zone_id=zone.pricing_zone_id,
                 geography_level="florida_county_zone",
-                multiplier=zone.multiplier,
-                source=zone.source,
-                effective_date=zone.effective_date,
-                source_year="2026", inflation_adjustment_method="none; governed hold at frozen Sarasota baseline",
-                version=zone.version,
-                validation_status=(
-                    "technical_review_complete_stakeholder_review_pending_"
-                    "neutral_multiplier"
+                multiplier=state_row.multiplier * zone.multiplier,
+                source=f"{state_row.source}; {zone.source}",
+                source_url=state_row.source_url,
+                effective_date=max(zone.effective_date, state_row.effective_date),
+                source_year=state_row.source_year,
+                inflation_adjustment_method=(
+                    f"{state_row.inflation_adjustment_method}; Florida county-zone "
+                    "assignment is approved and local factor remains 1.00 pending "
+                    "scope-aligned outcomes"
                 ),
+                version=GEOGRAPHIC_PRECEDENCE_VERSION,
+                validation_status=(
+                    "active_official_state_benchmark_with_approved_neutral_county_zone"
+                ),
+                source_index=state_row.source_index,
+                baseline_index=state_row.baseline_index,
+                state_labor_index=state_row.state_labor_index,
+                state_material_index=state_row.state_material_index,
+                reference_labor_share=state_row.reference_labor_share,
+                reference_material_share=state_row.reference_material_share,
+                local_multiplier=zone.multiplier,
+                zone_assignment_status=zone.stakeholder_review_status,
+                zone_pricing_evidence_status=zone.pricing_evidence_status,
+                zone_policy_version=zone.version,
                 zip_county=county_for_result,
                 warning=_join_warnings(
                     prototype_warning,
-                    "Florida county-zone mapping passed Codex-assisted technical "
-                    "checks; stakeholder approval and local price validation are "
-                    "pending, so its multiplier remains 1.00.",
+                    zcta_warning,
+                    "The Florida county-zone assignment is stakeholder-approved. "
+                    "Its local pricing factor remains 1.00 until scope-aligned bids "
+                    "and final-paid outcomes support a separately approved change.",
                     "ZIP crosses county boundaries; highest allocation ratio selected."
                     if county_for_result.ambiguity_flag
                     else None,
                 ),
             )
-    multiplier_rows = load_state_multipliers(state_multipliers_path)
-    row = multiplier_rows.get(state_code)
-    if row is not None:
-        source_index = row.source_index
-        baseline_index = row.baseline_index
+    if state_row is not None:
         return GeographicAdjustment(
             selected_geography=state_code,
             geography_level="state",
-            multiplier=row.multiplier,
-            source=row.source,
-            source_url=row.source_url,
-            effective_date=row.effective_date,
-            version=row.version,
-            source_year=row.source_year,
-            inflation_adjustment_method=row.inflation_adjustment_method,
-            validation_status=row.validation_status,
-            source_index=source_index,
-            baseline_index=baseline_index,
+            multiplier=state_row.multiplier,
+            source=state_row.source,
+            source_url=state_row.source_url,
+            effective_date=state_row.effective_date,
+            version=GEOGRAPHIC_PRECEDENCE_VERSION,
+            source_year=state_row.source_year,
+            inflation_adjustment_method=state_row.inflation_adjustment_method,
+            validation_status=state_row.validation_status,
+            source_index=state_row.source_index,
+            baseline_index=state_row.baseline_index,
+            state_labor_index=state_row.state_labor_index,
+            state_material_index=state_row.state_material_index,
+            reference_labor_share=state_row.reference_labor_share,
+            reference_material_share=state_row.reference_material_share,
+            local_multiplier=1.0,
             zip_county=county_for_result,
             fallback_reason=(
-                "No technically reviewed Florida county zone applies; stakeholder "
-                "review remains pending and the Florida state benchmark was used."
+                "No approved Florida county zone applies; the active Florida state "
+                "benchmark was used."
                 if state_code == "FL"
-                else "Property is outside Florida; provisional state benchmark applied."
+                else "Property is outside Florida; active official state benchmark applied."
             ),
             warning=_join_warnings(
                 mismatch_warning,
                 prototype_warning,
-                "State adjustment is provisional and does not imply county-level precision.",
+                zcta_warning,
+                "State pricing uses official statewide wage and goods indexes. It "
+                "does not imply county-level precision; validate material scopes "
+                "and contractor delivery with local bids.",
             ),
         )
     reason = (
-        "Florida ZIP could not be resolved to a technically reviewed county zone; "
-        "stakeholder review remains pending."
+        "Florida ZIP could not be resolved to an approved county zone."
         if state_code == "FL"
         else "No supported state multiplier was available."
     )

@@ -52,18 +52,43 @@ def test_docstring_declares_convergence_not_disclaimer() -> None:
     assert "supporting layer, not the canonical" not in doc
 
 
-def test_scope_leads_geography_last_in_form() -> None:
+def test_current_calculator_exposes_the_three_step_plain_language_flow() -> None:
     text = Path("app/demo_streamlit_app.py").read_text(encoding="utf-8")
-    assert text.index("Choose the work") < text.index("Add the property ZIP")
+    assert "## Add the property" in text
+    assert "## Choose the work" in text
+    assert "## Review the scope list" in text
+    assert "Location applied" in text
+    assert "Approved Florida zone" in text
 
 
-def test_interface_is_range_first_and_keeps_dynamic_scope_controls() -> None:
+def test_complete_florida_zip_previews_approved_zone_and_neutral_local_factor() -> None:
+    preview = demo.property_location_preview("FL", "34293")
+
+    assert preview is not None
+    assert "Approved Florida zone: Southwest Florida" in preview
+    assert "Sarasota County (12115)" in preview
+    assert "local zone factor is 1.000" in preview
+
+
+def test_incomplete_zip_does_not_show_a_location_preview() -> None:
+    assert demo.property_location_preview("FL", "3429") is None
+
+
+def test_interface_is_allowance_first_and_keeps_financial_stages_distinct() -> None:
     text = Path("app/demo_streamlit_app.py").read_text(encoding="utf-8")
     assert "Validated predictive interval" in text
     assert "Historical descriptive range" in text
     assert "Outcome recording" in text
-    assert "This is not a customer-facing quote engine" in text
+    assert "not a contractor quote" in text
+    assert "system allowance" in text
+    assert "contractor bids" in text
+    assert "final-paid amounts" in text
     assert '"Calculate planning range"' in text
+
+
+def test_streamlit_dependency_targets_the_current_supported_release() -> None:
+    for path in (Path("pyproject.toml"), Path("requirements.txt")):
+        assert "streamlit>=1.60,<2" in path.read_text(encoding="utf-8")
 
 
 def test_operational_gate_ui_uses_the_complete_stage_chain() -> None:
@@ -81,6 +106,7 @@ def test_plain_labels_and_currency_are_deterministic() -> None:
     assert demo.outcome_source_label("") == "Select evidence type"
     assert demo.outcome_source_label("final_paid_amount") == "Final Paid Amount"
     assert demo.currency(2485.5) == "$2,486"
+    assert demo.markdown_currency(2485.5) == r"\$2,486"
     assert demo.currency(None) == "Unavailable"
 
 
@@ -404,14 +430,14 @@ def test_apptest_property_quick_mode_builds_basket_and_calculates(
     assert not app_test.exception
     assert app_test.radio(key="planning_mode").value == "Predefined scope catalog"
     assert app_test.radio(key="property_estimate_mode").value == "quick"
-    app_test.selectbox(key="quick_kitchen").select("Full Replacement")
+    app_test.selectbox(key="quick_kitchen").select("Full kitchen replacement")
     app_test.number_input(key="quick_bathrooms").set_value(2)
     app_test.selectbox(key="quick_flooring_type").select("Lvp")
     app_test.number_input(key="quick_flooring_quantity").set_value(1400)
     app_test.number_input(key="quick_paint_quantity").set_value(1850)
-    app_test.selectbox(key="quick_roof").select("Replace")
+    app_test.selectbox(key="quick_roof").select("Replace roof")
     app_test.number_input(key="quick_roof_quantity").set_value(1800)
-    app_test.selectbox(key="quick_hvac").select("Replace")
+    app_test.selectbox(key="quick_hvac").select("Replace HVAC")
     app_test.button(key="quick_generate_basket").click().run()
     assert not app_test.exception
     assert "Itemized budget basket (6 scopes)" in _rendered_text(app_test)
@@ -437,7 +463,7 @@ def test_apptest_captures_frozen_operational_estimate_without_default_evidence(
         "REALBOOKS_OPERATIONAL_LEARNING_STORE", str(operational_store)
     )
     app_test = AppTest.from_file(str(_APP_PATH), default_timeout=30).run()
-    app_test.selectbox(key="quick_kitchen").select("Full Replacement")
+    app_test.selectbox(key="quick_kitchen").select("Full kitchen replacement")
     app_test.button(key="quick_generate_basket").click().run()
     app_test.text_input(key="property_id").input("property-apptest")
     app_test.text_input(key="project_id").input("project-apptest")
@@ -480,7 +506,7 @@ def test_apptest_switching_to_detailed_preserves_editable_rows(tmp_path, monkeyp
         "REALBOOKS_PROPERTY_ESTIMATE_STORE", str(tmp_path / "properties.sqlite")
     )
     app_test = AppTest.from_file(str(_APP_PATH), default_timeout=30).run()
-    app_test.selectbox(key="quick_kitchen").select("Full Replacement")
+    app_test.selectbox(key="quick_kitchen").select("Full kitchen replacement")
     app_test.button(key="quick_generate_basket").click().run()
     assert "Itemized budget basket (1 scopes)" in _rendered_text(app_test)
     app_test.radio(key="property_estimate_mode").set_value("detailed").run()

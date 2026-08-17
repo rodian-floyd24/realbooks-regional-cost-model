@@ -14,6 +14,7 @@ env/
 # Environment variables, credentials, and secrets
 .env
 .env.*
+!.env.example
 *.pem
 *.key
 credentials*
@@ -38,6 +39,9 @@ data/processed/*
 data/external/*
 data/reference/*
 !data/raw/.gitkeep
+!data/raw/public_benchmarks/
+!data/raw/public_benchmarks/bls_oews_state_construction_2025.csv
+!data/raw/public_benchmarks/bea_state_goods_rpp_2024.csv
 !data/interim/.gitkeep
 !data/processed/.gitkeep
 !data/external/.gitkeep
@@ -46,6 +50,7 @@ data/reference/*
 !data/reference/.gitkeep
 # Small, non-private reference/crosswalk files are tracked deliberately.
 !data/reference/*.csv
+!data/reference/*.csv.gz
 !data/reference/*.json
 !data/reference/README.md
 !data/reference/external_features/
@@ -129,6 +134,7 @@ docs/**/*.log
 
 # Test, type-check, and coverage outputs
 tmp/
+.tmp/
 .pytest_cache/
 .mypy_cache/
 .ruff_cache/

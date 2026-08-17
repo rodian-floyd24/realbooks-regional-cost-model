@@ -312,13 +312,18 @@ def test_deterministic_geography_ignores_legacy_line_region_factor() -> None:
         catalog=load_scope_catalog(),
     )
     resolved = estimate.scope_lines[0]
-
-    assert resolved.applicable_region_factor == pytest.approx(
-        estimate.geographic_adjustment.multiplier
+    entry = load_scope_catalog().get(line.scope_id)
+    labor_share = float(entry.metadata["labor_share_prior"])
+    material_share = float(entry.metadata["material_share_prior"])
+    expected_factor = (
+        labor_share * estimate.geographic_adjustment.state_labor_index
+        + material_share * estimate.geographic_adjustment.state_material_index
     )
+
+    assert resolved.applicable_region_factor == pytest.approx(expected_factor)
     assert resolved.legacy_line_region_factor_ignored == 1.10
     assert resolved.resolved_median_allowance == pytest.approx(
-        resolved.base_scope_allowance * estimate.geographic_adjustment.multiplier
+        resolved.base_scope_allowance * expected_factor
     )
     assert "ignored" in " ".join(resolved.warnings).lower()
 
@@ -665,10 +670,10 @@ def test_csv_comparison_underwriting_and_photo_metadata_preserve_roles() -> None
     assert rows[0]["county_fips"] == "12115"
     assert rows[0]["county_name"] == "Sarasota"
     assert rows[0]["county_state_code"] == "FL"
-    assert rows[0]["county_crosswalk_version"] == "prototype_static_subset"
-    assert rows[0]["county_resolution_method"] == (
-        "prototype_subset_highest_allocation_ratio"
-    )
+    zip_county = estimate.geographic_adjustment.zip_county
+    assert zip_county is not None
+    assert rows[0]["county_crosswalk_version"] == zip_county.crosswalk_version
+    assert rows[0]["county_resolution_method"] == zip_county.resolution_method
     assert rows[0]["county_ambiguity_flag"] == "False"
     assert rows[0]["geography_source"] == estimate.geographic_adjustment.source
     assert rows[0]["geography_source_url"] == (
@@ -741,12 +746,12 @@ def test_pdf_export_includes_complete_state_geography_provenance(tmp_path) -> No
         "\n".join(page.extract_text() or "" for page in PdfReader(path).pages).split()
     )
 
-    assert "source year undated_source_workbook" in text
-    assert "inflation method none; source-native state index divided by Florida" in text
-    assert "effective date 2026-08-12" in text
-    assert "validation status provisional benchmark adjustment" in text
+    assert "source year BLS May 2025; BEA 2024" in text
+    assert "inflation method Florida-rebased additive index" in text
+    assert "effective date 2026-08-17" in text
+    assert "validation status active official state benchmark" in text
     assert (
-        "fallback reason Property is outside Florida; provisional state benchmark applied."
+        "fallback reason Property is outside Florida; active official state benchmark applied."
         in text
     )
 
@@ -761,8 +766,10 @@ def test_pdf_export_includes_county_resolution_provenance(tmp_path) -> None:
     )
 
     assert "County resolution: Sarasota (12115), state FL" in text
-    assert "crosswalk prototype_static_subset" in text
-    assert "method prototype_subset_highest_allocation_ratio" in text
+    zip_county = estimate.geographic_adjustment.zip_county
+    assert zip_county is not None
+    assert f"crosswalk {zip_county.crosswalk_version}" in text
+    assert f"method {zip_county.resolution_method}" in text
     assert "ambiguous ZIP no" in text
     assert "pricing-zone ID fl_southwest" in text
 

@@ -3,24 +3,24 @@
   "artifacts": {
     "geography_profiles": {
       "path": "data/reference/scope_geography_profiles.csv",
-      "sha256": "4bb4f5d65ff884488be36d3bd1b157366e0cb00896ee72be301bdb4a84e32211"
+      "sha256": "8ada3c447eb5b5b5c21cad3446c8164dca7dd571d8f56e7de823d090492923e3"
     },
     "synthetic_aggregates": {
       "path": "data/synthetic/faster_freedom_scope_synthetic_v1_aggregates.csv",
-      "sha256": "0d710e446ed140eb99c85d2d6090f6a7dfe6d4ed5353ccbc333ee9341d6154be"
+      "sha256": "d88f034bbcffac308faab5b850f2873cdb1ec9d52ad6b3c7278d0e78a35598d0"
     },
     "synthetic_rows": {
       "path": "data/synthetic/faster_freedom_scope_synthetic_v1.csv.gz",
-      "sha256": "07bf1404e27de8229d2df421bfc921dc062de3b8cd5baf8aff6b7722bc5e4e13"
+      "sha256": "1e894b6375681d20fdf446a77db744034160c6b034fbabf242d46360f22fd307"
     }
   },
   "catalog_version": "faster-freedom-scope-catalog.v2",
   "eligible_for_dynamic_weight": false,
-  "geography_profile_count": 55,
-  "geography_profile_version": "scope-static-geography-prior.v1",
+  "geography_profile_count": 56,
+  "geography_profile_version": "scope-static-geography-prior.v2",
   "inputs": {
     "scope_catalog": "data/reference/faster_freedom_scope_catalog.csv",
-    "state_priors": "data/reference/cost_to_renovate_state_multiplier_priors.csv",
+    "state_priors": "data/reference/state_rehab_cost_multipliers.v1.csv",
     "wage_index": "data/reference/oews_fl_metro_wage_index.csv"
   },
   "model_role": "synthetic_scope_scenario_prior",
@@ -29,6 +29,6 @@
   "rows_per_scope_profile": 6,
   "scope_count": 56,
   "seed": 20260728,
-  "synthetic_aggregate_row_count": 3080,
-  "synthetic_row_count": 18480
+  "synthetic_aggregate_row_count": 3136,
+  "synthetic_row_count": 18816
 }

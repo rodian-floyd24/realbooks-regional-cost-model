@@ -288,8 +288,18 @@ def test_broad_region_adjustment_requires_explicit_validation() -> None:
 def test_static_geography_profiles_are_broad_reproducible_and_scope_specific() -> None:
     catalog = load_scope_catalog()
     profiles = load_geography_profiles()
-    assert len(profiles) == 55
-    assert len([item for item in profiles.values() if item.geography_level == "state"]) == 50
+    assert len(profiles) == 56
+    assert (
+        len(
+            [
+                item
+                for item in profiles.values()
+                if item.geography_level == "state"
+            ]
+        )
+        == 51
+    )
+    assert "state:DC" in profiles
     sarasota = profiles["metro:FL:north-port-sarasota-bradenton"]
     florida = profiles["state:FL"]
     kitchen = catalog.get("kitchen__full_replacement")
@@ -470,8 +480,8 @@ def test_every_scope_has_a_descriptive_realbooks_proxy_and_exact_synthetic_schem
 
     synthetic = pd.read_csv(DEFAULT_SYNTHETIC_SCOPE_PATH)
     assert synthetic["scope_id"].nunique() == 56
-    assert synthetic["geography_profile_id"].nunique() == 55
-    assert len(synthetic) == 56 * 55 * 6
+    assert synthetic["geography_profile_id"].nunique() == 56
+    assert len(synthetic) == 56 * 56 * 6
     assert not synthetic["eligible_for_dynamic_weight"].any()
     for required in (
         "scope_id",
@@ -488,7 +498,7 @@ def test_every_scope_has_a_descriptive_realbooks_proxy_and_exact_synthetic_schem
         assert required in synthetic.columns
 
     synthetic_aggregates = pd.read_csv(DEFAULT_SYNTHETIC_AGGREGATES_PATH)
-    assert len(synthetic_aggregates) == 56 * 55
+    assert len(synthetic_aggregates) == 56 * 56
     assert set(synthetic_aggregates["amount_basis"]) == {
         "normalized_unit_cost_per_catalog_basis"
     }

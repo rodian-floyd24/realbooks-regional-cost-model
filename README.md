@@ -36,7 +36,7 @@ back to scope/subcategory, scope, and finally the Faster Freedom catalog price.
 Each median exposes row count, P10/P90, source composition, and mapping
 confidence.
 
-The current property estimator is governed as `property-product-contract.v4`
+The current property estimator is governed as `property-product-contract.v6`
 for prospective evaluation. Operational use follows an append-only estimate →
 user budget → bid → approved contract → change-order/final outcome sequence
 with stable property/project identifiers and explicit version lineage.
@@ -45,6 +45,11 @@ from original-scope pricing error. See
 [`docs/OPERATIONAL_ACCURACY_LOOP.md`](docs/OPERATIONAL_ACCURACY_LOOP.md),
 [the August 5 check-in alignment review](docs/reports/checkin_alignment_2026-08-05.md),
 and [ADR 0019](docs/adr/0019-frozen-product-contract-and-operational-learning.md).
+Official state pricing activation and its evidence boundary are defined in
+[ADR 0020](docs/adr/0020-active-official-state-rehab-cost-multipliers.md).
+The stakeholder-approved Florida county-zone identity and its neutral local
+price guardrail are defined in
+[ADR 0021](docs/adr/0021-approved-florida-county-pricing-zone-identity.md).
 No prospective accuracy or competitor-superiority claim is made.
 
 The catalog price is a `static_catalog_prior`. Eligible finalized outcomes

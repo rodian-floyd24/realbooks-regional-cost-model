@@ -38,7 +38,7 @@ DEFAULT_SYNTHETIC_AGGREGATES_PATH = (
     / "data/synthetic/faster_freedom_scope_synthetic_v1_aggregates.csv"
 )
 
-GEOGRAPHY_PROFILE_VERSION = "scope-static-geography-prior.v1"
+GEOGRAPHY_PROFILE_VERSION = "scope-static-geography-prior.v2"
 REALBOOKS_AGGREGATE_VERSION = "scope-realbooks-proxy-aggregate.v1"
 SYNTHETIC_SCOPE_VERSION = "scope-aligned-synthetic.v1"
 REFERENCE_STATE = "FL"
@@ -98,6 +98,8 @@ class GeographyPriorProfile(BaseModel):
     reference_state: str = REFERENCE_STATE
     reference_state_index: float = Field(gt=0, allow_inf_nan=False)
     rebased_state_multiplier: float = Field(gt=0, allow_inf_nan=False)
+    state_labor_index: float = Field(default=1.0, gt=0, allow_inf_nan=False)
+    state_material_index: float = Field(default=1.0, gt=0, allow_inf_nan=False)
     metro_labor_index: float = Field(gt=0, allow_inf_nan=False)
     source_role: str
     source_name: str
@@ -159,9 +161,12 @@ def build_geography_profiles(
 
     required_state = {
         "state",
-        "state_multiplier",
-        "source_name",
+        "multiplier",
+        "state_labor_index",
+        "state_material_index",
+        "source",
         "source_url",
+        "source_year",
         "notes",
     }
     required_wage = {
@@ -178,18 +183,17 @@ def build_geography_profiles(
 
     state = state_priors.copy()
     state["state"] = state["state"].astype(str).str.upper()
-    state["state_multiplier"] = pd.to_numeric(
-        state["state_multiplier"], errors="raise"
-    )
+    for column in ("multiplier", "state_labor_index", "state_material_index"):
+        state[column] = pd.to_numeric(state[column], errors="raise")
     reference_rows = state.loc[state["state"].eq(REFERENCE_STATE)]
     if len(reference_rows) != 1:
         raise ValueError("state priors require exactly one Florida reference row")
-    reference_index = float(reference_rows.iloc[0]["state_multiplier"])
+    reference_index = float(reference_rows.iloc[0]["multiplier"])
 
     rows: list[dict[str, Any]] = []
     for row in state.sort_values("state").to_dict(orient="records"):
         state_code = str(row["state"])
-        state_index = float(row["state_multiplier"])
+        state_index = float(row["multiplier"])
         rows.append(
             {
                 "profile_version": GEOGRAPHY_PROFILE_VERSION,
@@ -202,14 +206,17 @@ def build_geography_profiles(
                 "state_benchmark_index": state_index,
                 "reference_state": REFERENCE_STATE,
                 "reference_state_index": reference_index,
-                "rebased_state_multiplier": state_index / reference_index,
+                "rebased_state_multiplier": state_index,
+                "state_labor_index": float(row["state_labor_index"]),
+                "state_material_index": float(row["state_material_index"]),
                 "metro_labor_index": 1.0,
                 "source_role": "static_benchmark_geography_prior",
-                "source_name": str(row["source_name"]),
+                "source_name": str(row["source"]),
                 "source_url": str(row["source_url"]),
-                "source_vintage": "reviewed state benchmark prior",
+                "source_vintage": str(row["source_year"]),
                 "notes": (
-                    "State benchmark rebased to the Florida catalog anchor. "
+                    "Active official state benchmark rebased to the Florida "
+                    "catalog anchor. "
                     + str(row["notes"])
                 ),
             }
@@ -237,12 +244,16 @@ def build_geography_profiles(
                 "reference_state": REFERENCE_STATE,
                 "reference_state_index": reference_index,
                 "rebased_state_multiplier": 1.0,
+                "state_labor_index": float(florida_row["state_labor_index"]),
+                "state_material_index": float(
+                    florida_row["state_material_index"]
+                ),
                 "metro_labor_index": float(
                     group["relative_labor_cost_index"].median()
                 ),
                 "source_role": "static_benchmark_geography_prior",
                 "source_name": (
-                    f"{florida_row['source_name']}; "
+                    f"{florida_row['source']}; "
                     f"{group.iloc[0]['source_name']}"
                 ),
                 "source_url": (
@@ -295,8 +306,13 @@ def resolve_scope_geography(
     labor_share = float(raw_share)
     if not 0 <= labor_share <= 1 or not math.isfinite(labor_share):
         raise ValueError("scope labor_share_prior must be in [0, 1]")
+    material_share = 1.0 - labor_share
+    state_factor = (
+        labor_share * profile.state_labor_index
+        + material_share * profile.state_material_index
+    )
     labor_factor = 1.0 + labor_share * (profile.metro_labor_index - 1.0)
-    multiplier = profile.rebased_state_multiplier * labor_factor
+    multiplier = state_factor * labor_factor
     return ScopeGeographyResolution(
         profile=profile,
         labor_share_prior=labor_share,

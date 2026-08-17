@@ -44,14 +44,15 @@
   category/subcategory proxy. Each summary exposes count, total, distribution,
   property/ZIP support, match level, and shared-scope count. These rows predate
   `scope_id`, remain descriptive, and have dynamic weight zero.
-- Scope-aligned synthetic v1 contains 18,480 rows across all 56 scopes and 55
+- Scope-aligned synthetic v1 contains 18,816 rows across all 56 scopes and 56
   broad geography profiles. It uses the new scope, action, labor/material,
   quantity/unit, and geography fields; it has dynamic and prospective weight
   zero.
-- Static price starts from a broad geography profile: 50 state benchmarks
-  rebased to Florida plus five Florida metro labor profiles. Nearby ZIPs inside
-  one profile remain invariant. The static factor is a benchmark prior, not an
-  observed geographic effect.
+- Static price starts from a broad geography profile: official BLS/BEA labor
+  and materials benchmarks for the 50 states plus District of Columbia,
+  rebased to Florida, with five Florida metro research profiles. Nearby ZIPs
+  inside one profile remain invariant. The static factor is a benchmark prior,
+  not an observed geographic effect.
 - Only direct, eligible, same-scope and same-market finalized outcomes can
   replace the static share through `n_eff/(n_eff+25)`. Historical proxies and
   synthetic scenarios never enter `n_eff`.
@@ -295,7 +296,8 @@ cost model.
 
 ## What is intentionally NOT claimed
 
-- **No geographic pricing zone is validated.** ZIP, zone, county, CBSA,
+- **Florida's seven county-zone assignments are stakeholder approved, but no
+  local zone price effect is validated.** ZIP, county, CBSA,
   tract, block group, parcel, flood zone, and supplier proximity are
   candidate features/context. Out-of-sample, the service-category median
   baseline still beats geographic segmentation.

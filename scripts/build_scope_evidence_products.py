@@ -51,7 +51,7 @@ from realbooks_cost_model.pricing.scope_evidence import (  # noqa: E402
 
 
 DEFAULT_STATE_PRIORS = (
-    REPO / "data/reference/cost_to_renovate_state_multiplier_priors.csv"
+    REPO / "data/reference/state_rehab_cost_multipliers.v1.csv"
 )
 DEFAULT_WAGE_INDEX = REPO / "data/reference/oews_fl_metro_wage_index.csv"
 DEFAULT_REALBOOKS_TRANSACTIONS = (
@@ -181,7 +181,7 @@ def main() -> int:
         "model_role": "synthetic_scope_scenario_prior",
         "inputs": {
             "scope_catalog": "data/reference/faster_freedom_scope_catalog.csv",
-            "state_priors": "data/reference/cost_to_renovate_state_multiplier_priors.csv",
+            "state_priors": "data/reference/state_rehab_cost_multipliers.v1.csv",
             "wage_index": "data/reference/oews_fl_metro_wage_index.csv",
         },
         "artifacts": {

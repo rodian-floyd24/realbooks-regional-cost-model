@@ -177,20 +177,20 @@ def _complete_primary_chain(
 def test_frozen_contract_is_carried_by_estimate_and_operational_record() -> None:
     estimate = _estimate()
     versions = versions_for_estimate(estimate)
-    assert versions.calculation_policy_version == "scope-basket-calculation.v2"
+    assert versions.calculation_policy_version == "scope-basket-calculation.v3"
     assert versions.taxonomy_version == "construction-taxonomy.v1.1"
     assert versions.catalog_version == estimate.catalog_version
     assert versions.median_artifact_version == "catalog-fallback.no-median-artifact"
     assert versions.contingency_policy_version == "transparent-contingency.v1"
-    assert versions.application_version == "realbooks-property-estimator.v1.3"
-    assert versions.schema_version == "property-estimate.v4"
+    assert versions.application_version == "realbooks-property-estimator.v1.5"
+    assert versions.schema_version == "property-estimate.v6"
     assert versions.pricing_policy_version == (
-        "investor-prior-finish-and-market-guardrail.v1"
+        "investor-prior-finish-market-state-and-approved-florida-zones.v3"
     )
     assert versions.finish_adjustment_policy_version == (
         "material-share-finish-adjustment.v1"
     )
-    assert versions.geographic_policy_version == "geographic-precedence.v1"
+    assert versions.geographic_policy_version == "geographic-precedence.v3"
     assert versions.market_benchmark_version == "rehab-scope-market-benchmarks.v1"
     assert not version_differences(versions, versions.model_copy())
     record = ProspectiveEstimateRecord.from_estimate(estimate)

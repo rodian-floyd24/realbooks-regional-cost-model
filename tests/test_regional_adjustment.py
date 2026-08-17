@@ -19,6 +19,7 @@ from realbooks_cost_model.pricing.regional_adjustment import (
     GeographicAdjustment,
     STATE_MULTIPLIER_VERSION,
     ZipCountyResolution,
+    geographic_multiplier_for_shares,
     load_florida_county_zones,
     load_state_multipliers,
     resolve_geographic_adjustment,
@@ -107,7 +108,7 @@ def test_prepared_hud_artifact_uses_governed_total_ratio_fallback(tmp_path) -> N
     assert result.ambiguity_flag
 
 
-def test_precedence_selects_technically_reviewed_florida_zone_then_state_then_default() -> None:
+def test_precedence_selects_approved_florida_zone_then_state_then_default() -> None:
     florida = resolve_geographic_adjustment(zip_code="34293", state="FL")
     assert florida.geography_level == "florida_county_zone"
     assert florida.selected_geography == "Southwest Florida"
@@ -115,25 +116,33 @@ def test_precedence_selects_technically_reviewed_florida_zone_then_state_then_de
     assert florida.zip_county is not None and florida.zip_county.county_fips == "12115"
     assert florida.baseline_geography == BASELINE_GEOGRAPHY
     assert florida.validation_status == (
-        "technical_review_complete_stakeholder_review_pending_neutral_multiplier"
+        "active_official_state_benchmark_with_approved_neutral_county_zone"
     )
-    assert "stakeholder approval" in (florida.warning or "")
-    assert "pending" in (florida.warning or "")
-    assert "prototype default ZIP subset" in (florida.warning or "")
+    assert florida.state_labor_index == 1.0
+    assert florida.state_material_index == 1.0
+    assert florida.zone_assignment_status == "approved"
+    assert florida.zone_pricing_evidence_status == (
+        "neutral_pending_scope_aligned_outcomes"
+    )
+    assert "stakeholder-approved" in (florida.warning or "")
+    assert "final-paid outcomes" in (florida.warning or "")
+    assert "Census ZCTA approximation" not in (florida.warning or "")
 
     state = resolve_geographic_adjustment(zip_code="90210", state="CA")
     assert state.geography_level == "state"
-    assert state.multiplier == pytest.approx(1.30 / 0.92)
-    assert state.source_index == 1.30
-    assert state.baseline_index == 0.92
-    assert state.source_url == "https://www.costtorenovate.com/cost-by-zip/"
-    assert state.validation_status == "provisional_benchmark_adjustment"
+    expected = 0.5 * (78_280 / 55_570) + 0.5 * (106.098 / 98.059)
+    assert state.multiplier == pytest.approx(expected, rel=1e-7)
+    assert state.source_index == pytest.approx(expected, rel=1e-7)
+    assert state.baseline_index == 1.0
+    assert "bls.gov" in (state.source_url or "")
+    assert "bea.gov" in (state.source_url or "")
+    assert state.validation_status == "active_official_state_benchmark"
     assert state.fallback_reason == (
-        "Property is outside Florida; provisional state benchmark applied."
+        "Property is outside Florida; active official state benchmark applied."
     )
     assert "county-level" in (state.warning or "")
 
-    default = resolve_geographic_adjustment(zip_code="", state="DC")
+    default = resolve_geographic_adjustment(zip_code="", state="PR")
     assert default.geography_level == "default"
     assert default.multiplier == 1.0
     assert default.fallback_reason
@@ -147,22 +156,45 @@ def test_unresolved_florida_zip_uses_state_tier_before_default() -> None:
     assert result.selected_geography == "FL"
     assert result.multiplier == 1.0
     assert result.fallback_reason == (
-        "No technically reviewed Florida county zone applies; stakeholder review "
-        "remains pending and the Florida state benchmark was used."
+        "No approved Florida county zone applies; the active Florida state "
+        "benchmark was used."
     )
 
 
-def test_state_multiplier_rows_are_self_contained_provisional_benchmarks() -> None:
+def test_state_multiplier_rows_are_self_contained_active_official_benchmarks() -> None:
     records = load_state_multipliers()
 
-    assert len(records) == 50
+    assert len(records) == 51
     assert records["FL"].multiplier == 1.0
     assert records["CA"].version == STATE_MULTIPLIER_VERSION
     assert records["CA"].baseline_geography == BASELINE_GEOGRAPHY
-    assert records["CA"].source_year == "undated_source_workbook"
+    assert records["CA"].source_year == "BLS May 2025; BEA 2024"
     assert records["CA"].inflation_adjustment_method
-    assert records["CA"].validation_status == "provisional_benchmark_adjustment"
+    assert records["CA"].validation_status == "active_official_state_benchmark"
+    assert records["CA"].state_labor_index == pytest.approx(78_280 / 55_570)
+    assert records["CA"].state_material_index == pytest.approx(106.098 / 98.059)
     assert records["CA"].eligible_for_training_truth is False
+
+
+def test_scope_multiplier_uses_labor_material_shares_without_compounding() -> None:
+    adjustment = resolve_geographic_adjustment(zip_code="90210", state="CA")
+
+    labor_heavy = geographic_multiplier_for_shares(
+        adjustment, labor_share=0.8, material_share=0.2
+    )
+    material_heavy = geographic_multiplier_for_shares(
+        adjustment, labor_share=0.2, material_share=0.8
+    )
+
+    assert labor_heavy == pytest.approx(
+        0.8 * adjustment.state_labor_index
+        + 0.2 * adjustment.state_material_index
+    )
+    assert material_heavy == pytest.approx(
+        0.2 * adjustment.state_labor_index
+        + 0.8 * adjustment.state_material_index
+    )
+    assert labor_heavy > material_heavy
 
 
 def test_florida_zone_table_is_complete_unique_and_governed() -> None:
@@ -179,11 +211,20 @@ def test_florida_zone_table_is_complete_unique_and_governed() -> None:
         for record in records.values()
     )
     assert all(
-        record.stakeholder_review_status == "pending"
+        record.stakeholder_review_status == "approved"
         for record in records.values()
     )
     assert all(
         record.technical_reviewed_by == "Codex-assisted technical review"
+        for record in records.values()
+    )
+    assert all(
+        record.stakeholder_reviewed_by == "Raymond Odian-Floyd"
+        for record in records.values()
+    )
+    assert all(
+        record.pricing_evidence_status
+        == "neutral_pending_scope_aligned_outcomes"
         for record in records.values()
     )
     assert all(record.multiplier == 1.0 for record in records.values())
@@ -206,7 +247,7 @@ def test_florida_zone_loader_rejects_incomplete_table(tmp_path) -> None:
 def test_florida_zone_loader_rejects_fabricated_county_identity(tmp_path) -> None:
     source_path = (
         Path(__file__).resolve().parents[1]
-        / "data/reference/florida_county_pricing_zones.v1.csv"
+        / "data/reference/florida_county_pricing_zones.v2.csv"
     )
     rows = list(csv.DictReader(source_path.open(newline="", encoding="utf-8")))
     rows[0]["county_fips"] = "12999"
@@ -221,19 +262,25 @@ def test_florida_zone_loader_rejects_fabricated_county_identity(tmp_path) -> Non
         load_florida_county_zones(path)
 
 
-def test_default_crosswalk_is_labeled_as_prototype_subset() -> None:
+def test_default_crosswalk_is_labeled_as_active_hud_snapshot() -> None:
     result = resolve_zip_to_county("34293")
 
     assert result is not None
-    assert result.crosswalk_version == DEFAULT_CROSSWALK_VERSION
-    assert result.resolution_method == "prototype_subset_highest_allocation_ratio"
+    assert result.crosswalk_version == "HUD-USPS-2026Q1"
+    assert result.resolution_method == (
+        "highest_residential_address_ratio_then_county_fips"
+    )
+    assert result.geography_kind == "hud_usps_exact_zip"
 
 
 def test_zip_state_mismatch_warns_and_omits_conflicting_county() -> None:
     result = resolve_geographic_adjustment(zip_code="34293", state="CA")
 
     assert result.geography_level == "state"
-    assert result.multiplier == pytest.approx(1.30 / 0.92)
+    assert result.multiplier == pytest.approx(
+        0.5 * (78_280 / 55_570) + 0.5 * (106.098 / 98.059),
+        rel=1e-7,
+    )
     assert result.zip_county is None
     assert "ZIP/state mismatch" in (result.warning or "")
     assert "resolved to FL" in (result.warning or "")
@@ -329,6 +376,16 @@ def test_state_adjustment_changes_only_regionalized_amount() -> None:
         catalog=load_scope_catalog(),
     )
     result = estimate.scope_lines[0]
+    entry = load_scope_catalog().get(line.scope_id)
+    labor_share = float(entry.metadata["labor_share_prior"])
+    material_share = float(entry.metadata["material_share_prior"])
+    expected_factor = (
+        labor_share * estimate.geographic_adjustment.state_labor_index
+        + material_share * estimate.geographic_adjustment.state_material_index
+    )
     assert result.quantity == 1
-    assert result.normalized_median_unit_cost == load_scope_catalog().get(line.scope_id).static_unit_cost
-    assert result.resolved_median_allowance == pytest.approx(result.base_scope_allowance * estimate.geographic_adjustment.multiplier)
+    assert result.normalized_median_unit_cost == entry.static_unit_cost
+    assert result.applicable_region_factor == pytest.approx(expected_factor)
+    assert result.resolved_median_allowance == pytest.approx(
+        result.base_scope_allowance * expected_factor
+    )

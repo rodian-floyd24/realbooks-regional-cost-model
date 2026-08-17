@@ -40,7 +40,9 @@ def resolve_official_geography(
     resolved_lon = _first_float(longitude, _row_value(row, "longitude"))
     resolved_city = _first_text(city, _row_value(row, "city"), _row_value(row, "city_or_place"))
     resolved_county = _first_text(county, _row_value(row, "county_name"), _row_value(row, "county"), _row_value(row, "primary_county"))
-    resolved_state = _first_text(state, _row_value(row, "state"))
+    resolved_state = _first_text(
+        state, _row_value(row, "state"), _row_value(row, "state_code")
+    )
     resolved_cbsa_code = _first_text(cbsa_code, _row_value(row, "cbsa_code"))
     resolved_cbsa_name = _first_text(cbsa_name, _row_value(row, "cbsa_name"))
     precision = _precision(resolved_lat, resolved_lon, normalized_zip, resolved_city, resolved_county, resolved_cbsa_code, resolved_state)
@@ -53,6 +55,11 @@ def resolve_official_geography(
     warnings: list[str] = []
     if normalized_zip is not None and row is None and geo_reference is not None and not geo_reference.empty:
         warnings.append("ZIP not found in official/reference geography.")
+    if _first_text(_row_value(row, "geography_kind")) == "census_zcta_approximation":
+        warnings.append(
+            "Resolved through a Census ZCTA approximation; exact USPS ZIP "
+            "membership requires a validated HUD-USPS crosswalk."
+        )
     return OfficialGeography(
         input_zip=str(zip_code) if zip_code is not None else None,
         normalized_zip=normalized_zip,
@@ -80,7 +87,18 @@ def _reference_row(geo_reference: pd.DataFrame | None, normalized_zip: str | Non
     reference = geo_reference.copy()
     reference["_normalized_zip"] = reference["zip_code"].map(_zip_or_none)
     rows = reference[reference["_normalized_zip"] == normalized_zip]
-    return None if rows.empty else rows.iloc[0]
+    if rows.empty:
+        return None
+    if "is_operational_default" in rows.columns:
+        preferred = rows.loc[rows["is_operational_default"].map(_boolean_value)]
+        if not preferred.empty:
+            return preferred.sort_values("county_fips", kind="stable").iloc[0]
+    if "allocation_ratio" in rows.columns:
+        ranked = rows.assign(
+            _ratio=pd.to_numeric(rows["allocation_ratio"], errors="coerce").fillna(-1)
+        ).sort_values(["_ratio", "county_fips"], ascending=[False, True], kind="stable")
+        return ranked.iloc[0]
+    return rows.iloc[0]
 
 
 def _zip_or_none(value: Any) -> str | None:
@@ -150,3 +168,11 @@ def _entity_type(precision: GeoPrecision) -> GeoEntityType:
         GeoPrecision.CBSA: GeoEntityType.CBSA,
         GeoPrecision.STATE: GeoEntityType.STATE,
     }.get(precision, GeoEntityType.UNKNOWN)
+
+
+def _boolean_value(value: Any) -> bool:
+    if isinstance(value, bool):
+        return value
+    if value is None or pd.isna(value):
+        return False
+    return str(value).strip().lower() in {"true", "1", "yes"}

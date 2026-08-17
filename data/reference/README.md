@@ -32,19 +32,21 @@ Sarasota designation is an operational policy anchor, not evidence of local
 calibration. `property_pricing_contract.v1.json` pins the current runtime
 versions and every pricing reference by SHA-256.
 
-`florida_county_pricing_zones.v1.csv` keeps county identity separate from the
-coarse Florida zone assignment. All 67 rows passed Codex-assisted technical
-identity and assignment checks, but stakeholder review is explicitly pending;
-no human approval is claimed. A stable `pricing_zone_id` is stored separately
-from the display name so future naming or county-assignment changes do not
-rewrite historical estimate snapshots. All 67 price multipliers remain 1.00
-pending stakeholder review and local validation.
-`florida_rebased_state_multipliers.v1.csv` is the
-self-contained serving fallback table: each source-native state index is
-divided by the source-native Florida index and each row carries its baseline,
-source, source-year status, inflation method, effective date, version, and
-validation status. These are provisional state-level benchmark adjustments,
-not county prices or transaction truth.
+`florida_county_pricing_zones.v2.csv` is the active, stakeholder-approved
+seven-zone assignment for all 67 Florida counties. A stable `pricing_zone_id`
+is stored separately from the display name so future naming or assignment
+changes do not rewrite historical estimate snapshots. Approval covers the
+county grouping only. All 67 local price multipliers remain 1.00 pending
+scope-aligned bid, contract, and final-paid validation. Version 1 is retained
+as pending-review lineage.
+`state_rehab_cost_multipliers.v1.csv` is the active 51-jurisdiction state
+benchmark. It combines official BLS May 2025 construction-occupation wages and
+official BEA 2024 goods Regional Price Parities, with both components rebased
+to Florida. The published column uses a 50/50 reference mix; runtime pricing
+uses each catalog scope's labor/material shares. It is an active
+`benchmark_prior`, never county precision or transaction truth. The prior
+`florida_rebased_state_multipliers.v1.csv` is retained as inactive historical
+lineage.
 The mapping is checked against the pinned 67-row 2010 Census Florida identity
 subset in `florida_county_identity_2010.csv`, and each assignment separately
 carries technical-review status and provenance plus stakeholder-review status.
@@ -66,24 +68,34 @@ treated as new manual judgments. The prospective scorecard separately reports th
 whole-property post-contingency system and override amounts.
 Project budgets and final-paid actuals remain separate operational records.
 
-The request-time ZIP resolver still uses the explicitly incomplete K5
-prototype subset. `hud_usps_zip_county_crosswalk.manifest.json` and the
-credentialed pull script define the governed full-coverage replacement, but it
-must not be activated until an official quarterly HUD-USPS snapshot is
-materialized and pinned. The normalized replacement retains every ZIP/county
-membership and separately marks the highest residential-address (or, when all
-residential shares are zero, total-address) operational default.
-The governed acquisition target is the meeting-agreed 2022 Q4 release. HUD
-documents that this release uses 2010 Census geography, so the adapter selects
-the 2010 National Counties Gazetteer for county identity; releases from 2023 Q1
-onward instead select the 2020 Gazetteer.
+The request-time resolver now uses the activated HUD-USPS 2026 Q1 ZIP/county
+and ZIP/CBSA artifact. It contains 54,554 county memberships for 39,476 ZIPs,
+covers all 67 Florida counties, and records eight non-county GEOID rows in an
+explicit quarantine rather than inventing county FIPS codes.
+
+The tracked nationwide Census ZCTA reference remains active only when the
+hash-validated HUD artifact is absent. The fallback preserves every official
+2020 ZCTA/county intersection, joins July 2023 OMB CBSA delineations, carries
+2025 Census Gazetteer centroids, and explicitly labels every row
+`census_zcta_approximation`. It covers the 50 states, District of Columbia, and
+Puerto Rico; it is not presented as USPS ZIP or HUD data.
+
+`hud_usps_zip_geography_crosswalk.manifest.json` records the active 2026 Q1 HUD
+artifact and source hashes. `scripts/pull_hud_usps_nationwide_geography.py` acquires
+both type-2 ZIP/county and type-3 ZIP/CBSA official responses, refuses partial
+or mismatched ZIP coverage, and composes the higher-authority request-time
+artifact. HUD operational defaults use the highest residential-address ratio,
+or total-address ratio only when all residential shares are zero. The validated
+artifact automatically supersedes the ZCTA fallback.
+See `docs/data_sources/nationwide_geography.md` for sources and limitations.
 
 ## Scope geography profiles
 
-`scope_geography_profiles.csv` contains 50 state benchmark profiles rebased to
-the Florida catalog anchor plus five Florida metro labor profiles. The profiles
-set initial static scope prices. They do not represent learned ZIP effects or
-observed RealBooks geographic accuracy.
+`scope_geography_profiles.csv` contains 51 official state benchmark profiles
+rebased to the Florida catalog anchor plus five Florida metro research
+profiles. State scope prices use the profile's official labor/material
+components and the catalog scope shares. The profiles do not represent learned
+ZIP effects or observed RealBooks geographic accuracy.
 
 Generate profiles, local RealBooks proxy aggregates, and tracked exact-schema
 synthetic scope scenarios with:

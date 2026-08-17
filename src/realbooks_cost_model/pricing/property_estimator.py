@@ -38,6 +38,7 @@ from realbooks_cost_model.pricing.regional_adjustment import (
     FLORIDA_PRICING_ZONES,
     GEOGRAPHIC_PRECEDENCE_VERSION,
     GeographicAdjustment,
+    geographic_multiplier_for_shares,
     resolve_geographic_adjustment,
 )
 from realbooks_cost_model.pricing.market_benchmarks import (
@@ -53,15 +54,17 @@ from realbooks_cost_model.pricing.market_benchmarks import (
 )
 
 
-PROPERTY_ESTIMATE_SCHEMA_VERSION = "property-estimate.v4"
-PROPERTY_CALCULATION_VERSION = "scope-basket-calculation.v2"
+PROPERTY_ESTIMATE_SCHEMA_VERSION = "property-estimate.v6"
+PROPERTY_CALCULATION_VERSION = "scope-basket-calculation.v3"
 CONTINGENCY_POLICY_VERSION = "transparent-contingency.v1"
-PROPERTY_PRICING_POLICY_VERSION = "investor-prior-finish-and-market-guardrail.v1"
+PROPERTY_PRICING_POLICY_VERSION = (
+    "investor-prior-finish-market-state-and-approved-florida-zones.v3"
+)
 FINISH_ADJUSTMENT_POLICY_VERSION = "material-share-finish-adjustment.v1"
 CATALOG_FALLBACK_MEDIAN_VERSION = "catalog-fallback.no-median-artifact"
 MEDIAN_ARTIFACT_VERSION = CATALOG_FALLBACK_MEDIAN_VERSION
-PROPERTY_APPLICATION_VERSION = "realbooks-property-estimator.v1.3"
-PROPERTY_PRODUCT_CONTRACT_VERSION = "property-product-contract.v4"
+PROPERTY_APPLICATION_VERSION = "realbooks-property-estimator.v1.5"
+PROPERTY_PRODUCT_CONTRACT_VERSION = "property-product-contract.v6"
 PERSISTENCE_SCHEMA_VERSION = 3
 DEFAULT_PROPERTY_STORE = Path("outputs/property_estimates/property_estimates.sqlite")
 
@@ -567,6 +570,7 @@ def resolve_scope_line(
     state: str,
     finish_level: str = "standard",
     geographic_multiplier: float = 1.0,
+    geographic_adjustment: GeographicAdjustment | None = None,
     geographic_provenance: str | None = None,
     market_benchmarks: MarketBenchmarkCatalog | None = None,
     market_state_indices: Mapping[str, float] | None = None,
@@ -625,8 +629,26 @@ def resolve_scope_line(
     finish_adjusted = base * finish_factor
     # The property-level resolver is the sole geographic authority.  The old
     # per-line region input remains readable for snapshot compatibility but is
-    # never compounded with the governed precedence result.
-    applied_region_factor = geographic_multiplier
+    # never compounded with the governed precedence result.  Active state
+    # benchmarks use the scope catalog's governed labor/material shares.
+    region_provenance = geographic_provenance or "geographic_default"
+    if geographic_adjustment is None:
+        applied_region_factor = geographic_multiplier
+    else:
+        labor_share = float(entry.metadata.get("labor_share_prior", 0.5))
+        material_share = float(entry.metadata.get("material_share_prior", 0.5))
+        applied_region_factor = geographic_multiplier_for_shares(
+            geographic_adjustment,
+            labor_share=labor_share,
+            material_share=material_share,
+        )
+        region_provenance = (
+            f"{region_provenance};labor_share={labor_share:.6g};"
+            f"material_share={material_share:.6g};"
+            f"state_labor_index={geographic_adjustment.state_labor_index:.6g};"
+            f"state_material_index={geographic_adjustment.state_material_index:.6g};"
+            f"local_multiplier={geographic_adjustment.local_multiplier:.6g}"
+        )
     resolved = finish_adjusted * applied_region_factor
     range_factor = line.construction_factor * finish_factor * applied_region_factor
     low = p10 * quantity_scale * range_factor if p10 is not None else None
@@ -699,7 +721,7 @@ def resolve_scope_line(
         finish_factor_provenance=finish_provenance,
         finish_adjusted_scope_allowance=finish_adjusted,
         applicable_region_factor=applied_region_factor,
-        region_factor_provenance=geographic_provenance or "geographic_default",
+        region_factor_provenance=region_provenance,
         legacy_line_region_factor_ignored=(
             line.applicable_region_factor
             if not math.isclose(line.applicable_region_factor, 1.0)
@@ -790,7 +812,7 @@ def calculate_property_estimate(
             project_contingency_rate=selected_rate,
             state=request.state,
             finish_level=request.finish_level,
-            geographic_multiplier=geographic_adjustment.multiplier,
+            geographic_adjustment=geographic_adjustment,
             geographic_provenance=geographic_provenance,
             market_benchmarks=market_benchmarks,
             market_state_indices=market_state_indices,

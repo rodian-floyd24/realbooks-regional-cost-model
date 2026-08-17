@@ -1,10 +1,10 @@
-"""RealBooks internal planning demo with two explicitly separated lanes.
+"""RealBooks scope-based rehab calculator with a separated legacy pilot.
 
-The default lane uses the predefined Faster Freedom scope catalog and a
-transparent credibility-weighted outcome loop. The comparison lane retains
-the serialized positive-billing estimator and frozen pilot through
-``serving.serve_and_capture``. This is an internal decision-support prototype,
-not a customer-facing quote engine.
+The default view builds one property allowance from controlled scopes,
+quantities, units, and the governed nationwide geography resolver. The legacy
+comparison view retains the serialized positive-billing estimator and frozen
+pilot through ``serving.serve_and_capture``. This is an internal planning tool,
+not a contractor quote or deployment-approved production calculator.
 
 Run: ``streamlit run app/demo_streamlit_app.py``
 """
@@ -97,6 +97,9 @@ from realbooks_cost_model.pricing.property_estimator import (  # noqa: E402
 from realbooks_cost_model.pricing.market_benchmarks import (  # noqa: E402
     load_national_relative_state_indices,
 )
+from realbooks_cost_model.pricing.regional_adjustment import (  # noqa: E402
+    resolve_geographic_adjustment,
+)
 from realbooks_cost_model.pricing.kitchen_scope_review import (  # noqa: E402
     build_kitchen_scope_discrepancy_report,
 )
@@ -171,6 +174,10 @@ PLANNING_MODES = (
     "Predefined scope catalog",
     "Observed billing pilot",
 )
+PLANNING_MODE_LABELS = {
+    PLANNING_MODES[0]: "Rehab calculator",
+    PLANNING_MODES[1]: "Legacy observed-data comparison",
+}
 
 DATA_SETUP_HINT = (
     "Required reconciled transaction and job-level data were not found. Run "
@@ -215,23 +222,26 @@ FALLBACK_LEVEL_PLAIN = {
 
 APP_CSS = """
 <style>
-    :root { --ink:#17332d; --muted:#61716c; --line:#dce5e1; --green:#1f6b52; }
-    .stApp { background:#f7faf8; color:var(--ink); }
-    .block-container { max-width:980px; padding-top:2rem; padding-bottom:4rem; }
+    :root { --ink:#182622; --muted:#63716c; --line:#dce5e1; --green:#167454; --soft:#eef7f2; }
+    .stApp { background:#fbfcfb; color:var(--ink); }
+    .block-container { max-width:1040px; padding-top:1.7rem; padding-bottom:4rem; }
     header[data-testid="stHeader"] { background:transparent; }
     #MainMenu, footer { visibility:hidden; }
-    .rb-hero { padding:.5rem 0 1.3rem; }
+    .rb-hero { padding:.3rem 0 1.1rem; }
     .rb-hero small { color:var(--green); font-weight:800; letter-spacing:.1em; text-transform:uppercase; }
-    .rb-hero h1 { font-size:clamp(2.2rem,6vw,3.8rem); line-height:1.02; letter-spacing:-.05em; margin:.55rem 0; }
-    .rb-hero p, .rb-muted { color:var(--muted); line-height:1.55; }
-    [data-testid="stVerticalBlockBorderWrapper"] { background:white; border-color:var(--line)!important; border-radius:18px; }
+    .rb-hero h1 { font-size:clamp(2.2rem,6vw,3.6rem); line-height:1.04; letter-spacing:-.045em; margin:.5rem 0; }
+    .rb-hero p, .rb-muted { color:var(--muted); line-height:1.55; max-width:760px; }
+    .rb-step { color:var(--green); font-size:.82rem; font-weight:800; letter-spacing:.09em; text-transform:uppercase; margin-top:.35rem; }
+    [data-testid="stWidgetLabel"], [data-testid="stWidgetLabel"] p,
+    [data-testid="stRadio"] label p { color:var(--ink)!important; }
+    [data-testid="stVerticalBlockBorderWrapper"] { background:white; border-color:var(--line)!important; border-radius:14px; }
     .rb-range-card { background:var(--ink); color:white; border-radius:20px; padding:1.6rem 1.8rem; }
     .rb-range-card * { color:white; }
     .rb-range-card small { color:#b8d2c8; font-weight:750; text-transform:uppercase; letter-spacing:.08em; }
     .rb-range-card h2 { font-size:clamp(2.3rem,7vw,4rem); margin:.5rem 0 .2rem; }
     .rb-range-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:1rem; margin-top:1.2rem; }
     .rb-range-grid div { border-top:1px solid rgba(255,255,255,.2); padding-top:.7rem; }
-    .rb-callout { padding:1rem 1.1rem; border-left:5px solid var(--green); background:#eef7f2; border-radius:10px; }
+    .rb-callout { padding:1rem 1.1rem; border-left:5px solid var(--green); background:var(--soft); border-radius:10px; }
     .rb-callout h4, .rb-callout p { margin:.1rem 0; }
     @media (max-width:600px) { .rb-range-grid { grid-template-columns:1fr; } }
 </style>
@@ -331,6 +341,12 @@ def outcome_source_label(value: str) -> str:
 
 def currency(value: float | None) -> str:
     return "Unavailable" if value is None else f"${value:,.0f}"
+
+
+def markdown_currency(value: float | None) -> str:
+    """Escape the dollar sign so Streamlit does not parse currency as math."""
+
+    return currency(value).replace("$", r"\$")
 
 
 def _parse_operational_event_time(raw_value: str, *, field_name: str) -> datetime:
@@ -1543,14 +1559,22 @@ def _save_basket_state(st: object, lines: list[ScopeLineInput]) -> None:
 
 
 def _render_quick_basket_builder(st: object) -> None:
-    st.markdown("### Rapid scope builder")
+    st.markdown('<div class="rb-step">Step 2</div>', unsafe_allow_html=True)
+    st.markdown("## Choose the work")
+    st.caption(
+        "Select only the work this property needs. Approximate quantities are "
+        "fine for a first pass; every scope stays visible and editable."
+    )
     cols = st.columns(2)
     kitchen = cols[0].selectbox(
-        "Kitchen plan", ["none", "full_replacement"],
-        format_func=humanize, key="quick_kitchen",
+        "Kitchen", ["none", "full_replacement"],
+        format_func=lambda value: (
+            "No kitchen work" if value == "none" else "Full kitchen replacement"
+        ),
+        key="quick_kitchen",
     )
     bathrooms = cols[1].number_input(
-        "Number of bathrooms", min_value=0, max_value=20, value=0,
+        "Bathrooms to remodel", min_value=0, max_value=20, value=0,
         step=1, key="quick_bathrooms",
     )
     bathroom_action = cols[1].selectbox(
@@ -1564,37 +1588,52 @@ def _render_quick_basket_builder(st: object) -> None:
         key="quick_bathroom_action",
     )
     flooring_type = cols[0].selectbox(
-        "Flooring", [None, "lvp", "laminate", "carpet", "sheet_vinyl", "hardwood_refinish"],
-        format_func=lambda value: "None" if value is None else humanize(value),
+        "Flooring type", [None, "lvp", "laminate", "carpet", "sheet_vinyl", "hardwood_refinish"],
+        format_func=lambda value: (
+            "No flooring work" if value is None else humanize(value)
+        ),
         key="quick_flooring_type",
     )
     flooring_quantity = cols[1].number_input(
-        "Flooring quantity (sqft)", min_value=0.0, value=0.0,
+        "Flooring area (sq ft)", min_value=0.0, value=0.0,
         step=100.0, key="quick_flooring_quantity",
     )
     paint_quantity = cols[0].number_input(
-        "Interior paint quantity (sqft)", min_value=0.0, value=0.0,
+        "Interior paint area (sq ft)", min_value=0.0, value=0.0,
         step=100.0, key="quick_paint_quantity",
     )
     roof = cols[1].selectbox(
-        "Roof", ["none", "replace"], format_func=humanize, key="quick_roof"
+        "Roof", ["none", "replace"],
+        format_func=lambda value: "No roof work" if value == "none" else "Replace roof",
+        key="quick_roof",
     )
     roof_quantity = cols[1].number_input(
-        "Roof quantity (sqft)", min_value=0.0, value=0.0, step=100.0,
+        "Roof area (sq ft)", min_value=0.0, value=0.0, step=100.0,
         key="quick_roof_quantity", disabled=roof != "replace",
     )
     hvac = cols[0].selectbox(
-        "HVAC", ["none", "replace"], format_func=humanize, key="quick_hvac"
+        "HVAC", ["none", "replace"],
+        format_func=lambda value: "No HVAC work" if value == "none" else "Replace HVAC",
+        key="quick_hvac",
     )
     plumbing = cols[1].selectbox(
         "Plumbing", ["none", "stack_replacement"],
-        format_func=humanize, key="quick_plumbing",
+        format_func=lambda value: (
+            "No plumbing work" if value == "none" else "Replace plumbing stack"
+        ),
+        key="quick_plumbing",
     )
     electrical = cols[0].selectbox(
-        "Electrical", ["none", "panel"], format_func=humanize,
+        "Electrical", ["none", "panel"],
+        format_func=lambda value: (
+            "No electrical work" if value == "none" else "Replace electrical panel"
+        ),
         key="quick_electrical",
     )
-    if st.button("Generate proposed basket", key="quick_generate_basket"):
+    if st.button(
+        "Build scope list", type="primary", width="stretch",
+        key="quick_generate_basket",
+    ):
         _save_basket_state(
             st,
             build_quick_scope_basket(
@@ -1613,11 +1652,18 @@ def _render_quick_basket_builder(st: object) -> None:
                 )
             ),
         )
-        st.success("Proposed controlled scopes added. Review them below before calculating.")
+        st.success("Scope list created. Review quantities before calculating.")
 
 
 def _render_add_detailed_scope(st: object, catalog: object, state: str) -> None:
-    with st.expander("Add one of the 56 controlled scopes", expanded=not _basket_from_state(st)):
+    with st.expander(
+        "Add a specific controlled scope",
+        expanded=not _basket_from_state(st),
+    ):
+        st.caption(
+            "Use this when the quick choices do not cover the work. Each approved "
+            "scope has one controlled unit and stable scope ID."
+        )
         category = st.selectbox("Category", catalog.categories(), key="property_add_category")
         entries = catalog.scopes_for_category(category)
         scope_ids = [entry.scope_id for entry in entries]
@@ -1677,15 +1723,22 @@ def _render_add_detailed_scope(st: object, catalog: object, state: str) -> None:
 
 def _render_editable_basket(st: object, catalog: object, state: str) -> list[ScopeLineInput]:
     lines = _basket_from_state(st)
-    st.markdown(f"### Itemized budget basket ({len(lines)} scopes)")
+    st.markdown('<div class="rb-step">Step 3</div>', unsafe_allow_html=True)
+    st.markdown("## Review the scope list")
+    st.caption(f"Itemized budget basket ({len(lines)} scopes)")
     if not lines:
-        st.info("Add scopes or generate a quick basket to begin.")
+        st.info("Choose work above, then build the scope list.")
         return []
     edited: list[ScopeLineInput] = []
     action: tuple[str, str] | None = None
     for index, line in enumerate(lines):
         entry = catalog.get(line.scope_id)
-        with st.expander(f"{index + 1}. {entry.category} - {entry.scope_name}", expanded=True):
+        with st.expander(
+            f"{index + 1}. {entry.category} - {entry.scope_name} "
+            f"({line.quantity:g} {line.unit})",
+            expanded=False,
+        ):
+            st.caption(f"Scope ID: {entry.scope_id} · Controlled unit: {entry.unit}")
             family = construction_family_for(entry.category, entry.scope_name)
             catalog_subcategory = construction_subcategory_for(entry.material_class, entry.scope_id)
             rule = geography_construction_rule(
@@ -1723,14 +1776,14 @@ def _render_editable_basket(st: object, catalog: object, state: str) -> list[Sco
                 key=f"basket_quantity_{line.line_id}",
             )
             contingency_override_percent = row_cols[1].number_input(
-                "Row contingency % (-1 = project)", min_value=-1.0, max_value=100.0,
+                "Scope contingency % (-1 = use project setting)", min_value=-1.0, max_value=100.0,
                 value=(
                     -1.0 if line.contingency_rate_override is None
                     else 100 * line.contingency_rate_override
                 ), step=1.0, key=f"basket_contingency_{line.line_id}",
             )
             override = row_cols[2].number_input(
-                "Manual override ($; 0 = none)", min_value=0.0,
+                "User override ($; 0 = none)", min_value=0.0,
                 value=float(line.manual_override_amount or 0), step=100.0,
                 key=f"basket_override_{line.line_id}",
             )
@@ -1786,8 +1839,96 @@ def _render_editable_basket(st: object, catalog: object, state: str) -> list[Sco
     return edited
 
 
+def property_geography_summary(estimate: PropertyEstimate) -> tuple[str, str]:
+    """Return a plain-language location summary plus an auditable detail line."""
+
+    geography = estimate.geographic_adjustment
+    county = geography.zip_county
+    scope_factors = sorted(
+        {round(line.applicable_region_factor, 6) for line in estimate.scope_lines}
+    )
+    if not scope_factors:
+        applied = f"reference factor {geography.multiplier:.3f}"
+    elif len(scope_factors) == 1:
+        applied = f"applied scope factor {scope_factors[0]:.3f}"
+    else:
+        applied = (
+            f"applied scope factors {scope_factors[0]:.3f}–{scope_factors[-1]:.3f}"
+        )
+    if county is not None:
+        destination = (
+            geography.selected_geography
+            if geography.geography_level == "florida_county_zone"
+            else geography.selected_geography
+        )
+        if geography.geography_level == "florida_county_zone":
+            summary = (
+                f"ZIP {county.zip_code} resolved to {county.county_name} County, "
+                f"FL → approved zone {destination}. Florida state factor "
+                f"1.000; local zone factor {geography.local_multiplier:.3f}; "
+                f"{applied}."
+            )
+        else:
+            summary = (
+                f"ZIP {county.zip_code} resolved to {county.county_name} County, "
+                f"{county.state_code} → {destination}. State reference factor "
+                f"{geography.multiplier:.3f}; {applied}."
+            )
+        ambiguity = (
+            " Multi-county ZIP: the governed operational default was used."
+            if county.ambiguity_flag
+            else ""
+        )
+        detail = (
+            f"Crosswalk {county.crosswalk_version}; county FIPS "
+            f"{county.county_fips}; allocation {county.allocation_ratio:.4f}; "
+            f"method {humanize(county.resolution_method)}.{ambiguity}"
+        )
+        return summary, detail
+    return (
+        f"No county was resolved from the ZIP. The {estimate.state} state "
+        f"benchmark was used at reference factor {geography.multiplier:.3f}; "
+        f"{applied}.",
+        geography.fallback_reason or "No ZIP-to-county match was available.",
+    )
+
+
+def property_location_preview(state: str, property_zip: str) -> str | None:
+    """Resolve a complete ZIP into a concise pre-calculation pricing preview."""
+
+    normalized_zip = property_zip.strip()
+    if len(normalized_zip) != 5 or not normalized_zip.isdigit():
+        return None
+    geography = resolve_geographic_adjustment(
+        zip_code=normalized_zip,
+        state=state,
+    )
+    county = geography.zip_county
+    if geography.geography_level == "florida_county_zone" and county is not None:
+        return (
+            f"Approved Florida zone: {geography.selected_geography} · "
+            f"{county.county_name} County ({county.county_fips}). State pricing is "
+            f"active; the local zone factor is {geography.local_multiplier:.3f} "
+            "until scope-aligned local outcomes support a governed change."
+        )
+    if county is not None:
+        return (
+            f"Resolved to {county.county_name} County, {county.state_code}. "
+            f"Official state reference factor: {geography.multiplier:.3f}."
+        )
+    return (
+        geography.fallback_reason
+        or "The ZIP did not resolve; the governed state/default pricing rule applies."
+    )
+
+
 def _render_property_results(st: object, estimate: PropertyEstimate) -> None:
     st.markdown("## Property planning allowance")
+    st.caption(
+        "This is the calculator-generated system allowance. User overrides, "
+        "contractor bids, approved contracts, and final-paid amounts remain "
+        "separate financial stages."
+    )
     primary = st.columns(4)
     primary[0].metric("Total allowance", currency(estimate.final_planning_allowance))
     primary[1].metric("Before contingency", currency(estimate.total_before_contingency))
@@ -1797,45 +1938,54 @@ def _render_property_results(st: object, estimate: PropertyEstimate) -> None:
     )
     primary[3].metric("Scopes", estimate.scope_count)
     if estimate.range_complete:
-        st.info(
-            f"Aggregated planning range: {currency(estimate.planning_low or 0)} - "
-            f"{currency(estimate.planning_high or 0)}"
+        st.markdown(
+            '<div class="rb-callout"><h4>Planning range</h4>'
+            f'<p>{currency(estimate.planning_low or 0)} - '
+            f'{currency(estimate.planning_high or 0)}</p></div>',
+            unsafe_allow_html=True,
         )
     geography = estimate.geographic_adjustment
-    st.caption(
-        f"Geography: {humanize(geography.geography_level)} → "
-        f"{geography.selected_geography}; multiplier {geography.multiplier:.3f}; "
-        f"source {geography.source} ({geography.source_year}); effective "
-        f"{geography.effective_date}; status {humanize(geography.validation_status)}; "
-        f"version {geography.version}."
-        + (
-            f" Fallback: {geography.fallback_reason}"
-            if geography.fallback_reason
-            else ""
-        )
-    )
-    st.caption(
-        f"Pricing anchor: {geography.baseline_geography}; underlying source: "
-        f"{geography.baseline_price_source_geography}; status: "
-        f"{humanize(geography.baseline_validation_status)}."
-    )
-    if geography.zip_county is not None:
-        county = geography.zip_county
+    geography_summary, geography_detail = property_geography_summary(estimate)
+    st.markdown("### Location applied")
+    st.info(geography_summary)
+    with st.expander("Location source and policy details"):
+        st.caption(geography_detail)
         st.caption(
-            f"County resolution: {county.county_name} ({county.county_fips}), "
-            f"{county.state_code}; crosswalk {county.crosswalk_version}; allocation "
-            f"ratio {county.allocation_ratio:.4f}; method "
-            f"{humanize(county.resolution_method)}; ambiguous ZIP: "
-            f"{'yes' if county.ambiguity_flag else 'no'}; pricing-zone ID: "
+            f"Geography level: {humanize(geography.geography_level)}; source: "
+            f"{geography.source} ({geography.source_year}); effective "
+            f"{geography.effective_date}; validation: "
+            f"{humanize(geography.validation_status)}; policy version: "
+            f"{geography.version}."
+        )
+        st.caption(
+            f"Pricing anchor: {geography.baseline_geography}. Underlying source: "
+            f"{geography.baseline_price_source_geography}. Anchor status: "
+            f"{humanize(geography.baseline_validation_status)}. Pricing-zone ID: "
             f"{geography.pricing_zone_id or 'not applicable'}."
         )
+        st.caption(
+            "State components rebased to Florida: labor "
+            f"{geography.state_labor_index:.3f}; materials "
+            f"{geography.state_material_index:.3f}; local zone factor "
+            f"{geography.local_multiplier:.3f}. Each scope uses its catalog "
+            "labor/material shares."
+        )
+        if geography.zone_assignment_status is not None:
+            st.caption(
+                f"Florida zone assignment: "
+                f"{humanize(geography.zone_assignment_status)}; local pricing "
+                f"evidence: {humanize(geography.zone_pricing_evidence_status or '')}; "
+                f"zone policy: {geography.zone_policy_version}. Approval governs "
+                "the county grouping, not a local premium or discount."
+            )
     market = estimate.market_reference_summary
     if market and market.covered_line_count:
         st.info(
             f"Comparable public-market guardrail for {market.covered_line_count}/"
-            f"{market.total_line_count} rows only: {currency(market.market_low or 0)} - "
-            f"{currency(market.market_high or 0)} (central "
-            f"{currency(market.market_central or 0)}). {market.disclaimer}"
+            f"{market.total_line_count} rows only: "
+            f"{markdown_currency(market.market_low or 0)} - "
+            f"{markdown_currency(market.market_high or 0)} (central "
+            f"{markdown_currency(market.market_central or 0)}). {market.disclaimer}"
         )
     if any(
         line.scope_id == "kitchen__full_replacement" for line in estimate.scope_lines
@@ -1848,10 +1998,10 @@ def _render_property_results(st: object, estimate: PropertyEstimate) -> None:
             points = {point.point: point for point in kitchen_review.market_points}
             st.warning(
                 "Kitchen scope review required: the frozen "
-                f"{currency(kitchen_review.catalog_amount)} investor allowance is "
+                f"{markdown_currency(kitchen_review.catalog_amount)} investor allowance is "
                 "below the Florida-adjusted public homeowner guardrail of "
-                f"{currency(points['low'].benchmark_amount)}–"
-                f"{currency(points['high'].benchmark_amount)}, but all "
+                f"{markdown_currency(points['low'].benchmark_amount)}–"
+                f"{markdown_currency(points['high'].benchmark_amount)}, but all "
                 f"{kitchen_review.unresolved_component_count} inclusion questions "
                 "remain unresolved. This is not an automatic repricing signal."
             )
@@ -1880,16 +2030,26 @@ def _render_property_results(st: object, estimate: PropertyEstimate) -> None:
     for warning in estimate.important_warnings:
         st.warning(warning)
     if estimate.largest_three_categories:
-        st.write(
+        st.caption(
             "Largest categories: "
             + " | ".join(
-                f"{item.category}: {currency(item.final)}"
+                f"{item.category}: {markdown_currency(item.final)}"
                 for item in estimate.largest_three_categories
             )
         )
-    st.markdown("### Category subtotals")
+    st.markdown("### Where the allowance goes")
     st.dataframe(
-        pd.DataFrame([item.model_dump() for item in estimate.category_subtotals]),
+        pd.DataFrame(
+            [
+                {
+                    "Category": item.category,
+                    "Before contingency": currency(item.before_contingency),
+                    "Contingency": currency(item.contingency),
+                    "Total": currency(item.final),
+                }
+                for item in estimate.category_subtotals
+            ]
+        ),
         hide_index=True, width="stretch",
     )
     if estimate.cost_per_property_square_foot is not None:
@@ -2859,39 +3019,79 @@ def _render_bid_outcome_comparison(st: object, estimate: PropertyEstimate) -> No
 
 def _render_property_estimator(st: object) -> None:
     catalog = load_scope_catalog()
-    st.caption(
-        "Build one property budget from controlled Faster Freedom scopes. "
-        "Property square footage is a final diagnostic only."
-    )
     _render_saved_property_estimates(st)
-    mode = st.radio(
-        "Estimate workflow", [EstimateMode.quick.value, EstimateMode.detailed.value],
-        horizontal=True, format_func=humanize, key="property_estimate_mode",
+
+    st.markdown('<div class="rb-step">Step 1</div>', unsafe_allow_html=True)
+    st.markdown("## Add the property")
+    st.caption(
+        "State and ZIP resolve the current governed geography. ZIPs stay as "
+        "five-character strings, including leading zeros."
     )
     with st.container(border=True):
-        cols = st.columns(3)
-        name = cols[0].text_input("Estimate name", value="Untitled property estimate", key="property_name")
         supported_states = ["FL"] + sorted(
-            code
-            for code in load_national_relative_state_indices()
-            if code != "FL"
+            code for code in load_national_relative_state_indices() if code != "FL"
         )
-        state = cols[1].selectbox("State", supported_states, key="property_state")
-        property_zip = cols[2].text_input("Property ZIP", max_chars=10, key="property_zip")
-        square_feet = cols[0].number_input("Property sqft (diagnostic)", min_value=0.0, value=0.0, key="property_sqft")
-        year_built = cols[1].number_input("Year built (0 = unknown)", min_value=0, max_value=2200, value=0, key="property_year")
-        finish = cols[2].selectbox("Finish level", ["economy", "standard", "premium"], index=1, key="property_finish")
-        inspection = cols[0].selectbox(
-            "Inspection completeness", [item.value for item in InspectionCompleteness],
-            format_func=humanize, key="property_inspection",
+        basics = st.columns([1, 1, 2])
+        state = basics[0].selectbox("State", supported_states, key="property_state")
+        property_zip = basics[1].text_input(
+            "Property ZIP", max_chars=5, placeholder="34293", key="property_zip"
         )
-        structural = cols[1].checkbox("Known structural work", value=False, key="property_structural")
-        contingency_percent = cols[2].number_input("Selected contingency %", min_value=0.0, max_value=100.0, value=15.0, key="property_contingency")
-        property_id = cols[0].text_input("Stable property ID (required for operational capture)", key="property_id")
-        project_id = cols[1].text_input("Stable project ID (required for operational capture)", key="project_id")
+        name = basics[2].text_input(
+            "Estimate name", value="Untitled property estimate", key="property_name"
+        )
+
+        location_preview = property_location_preview(state, property_zip)
+        if location_preview:
+            st.success(location_preview)
+
+        with st.expander("Optional property and calculation settings"):
+            cols = st.columns(3)
+            square_feet = cols[0].number_input(
+                "Property sq ft (diagnostic only)", min_value=0.0, value=0.0,
+                key="property_sqft",
+            )
+            year_built = cols[1].number_input(
+                "Year built (0 = unknown)", min_value=0, max_value=2200,
+                value=0, key="property_year",
+            )
+            finish = cols[2].selectbox(
+                "Finish level", ["economy", "standard", "premium"], index=1,
+                format_func=humanize, key="property_finish",
+            )
+            inspection = cols[0].selectbox(
+                "Inspection completeness",
+                [item.value for item in InspectionCompleteness],
+                format_func=humanize, key="property_inspection",
+            )
+            structural = cols[1].checkbox(
+                "Known structural work", value=False, key="property_structural"
+            )
+            contingency_percent = cols[2].number_input(
+                "Project contingency %", min_value=0.0, max_value=100.0,
+                value=15.0, key="property_contingency",
+            )
+            property_id = cols[0].text_input(
+                "Property ID (for pilot tracking)", key="property_id"
+            )
+            project_id = cols[1].text_input(
+                "Project ID (for pilot tracking)", key="project_id"
+            )
+
+    mode = st.radio(
+        "How do you want to add work?",
+        [EstimateMode.quick.value, EstimateMode.detailed.value],
+        horizontal=True,
+        format_func=lambda value: (
+            "Quick choices" if value == EstimateMode.quick.value else "Full scope catalog"
+        ),
+        key="property_estimate_mode",
+    )
     if mode == EstimateMode.quick.value:
         _render_quick_basket_builder(st)
     else:
+        st.markdown('<div class="rb-step">Step 2</div>', unsafe_allow_html=True)
+        st.markdown("## Choose the work")
+        st.caption("Add approved scopes one at a time from the full catalog.")
         _render_add_detailed_scope(st, catalog, state)
     lines = _render_editable_basket(st, catalog, state)
     suggested_rate, suggested_reason = suggest_contingency(
@@ -2900,9 +3100,10 @@ def _render_property_estimator(st: object) -> None:
         inspection_completeness=InspectionCompleteness(inspection),
         structural_work=structural,
     )
-    st.info(
-        f"Suggested contingency: {100 * suggested_rate:.0f}% - {suggested_reason}. "
-        f"Selected contingency: {contingency_percent:.0f}%."
+    st.caption(
+        f"Contingency check: {100 * suggested_rate:.0f}% suggested because "
+        f"{suggested_reason.lower().rstrip('.')}. Selected: "
+        f"{contingency_percent:.0f}%."
     )
     with st.expander("Optional photo documentation metadata"):
         photo_id = st.text_input("Photo identifier", key="property_photo_id")
@@ -2912,7 +3113,10 @@ def _render_property_estimator(st: object) -> None:
             photos.append(PhotoReference(photo_id=photo_id, caption=photo_caption or None).model_dump(mode="json"))
     if not lines:
         return
-    if st.button("Calculate property allowance", type="primary", key="property_calculate"):
+    if st.button(
+        "Calculate planning allowance", type="primary", width="stretch",
+        key="property_calculate",
+    ):
         try:
             estimate = calculate_property_estimate(
                 PropertyEstimateInput(
@@ -3186,7 +3390,7 @@ def main() -> None:  # pragma: no cover - Streamlit shell over tested helpers
     import streamlit as st
 
     st.set_page_config(
-        page_title="RealBooks Planning Estimator",
+        page_title="RealBooks Rehab Calculator",
         page_icon="🏠",
         layout="centered",
         initial_sidebar_state="collapsed",
@@ -3195,22 +3399,27 @@ def main() -> None:  # pragma: no cover - Streamlit shell over tested helpers
     st.markdown(
         """
         <div class="rb-hero">
-          <small>RealBooks internal planning prototype</small>
-          <h1>Plan with evidence, not false precision.</h1>
-          <p>This is not a customer-facing quote engine. It routes each request to the correct economic grain and explains when a written quote or manual review is required.</p>
+          <small>Internal planning prototype</small>
+          <h1>RealBooks Rehab Calculator</h1>
+          <p>Build a scope-based planning allowance in three steps: add the property, choose the work, and review the controlled quantities.</p>
         </div>
         """,
         unsafe_allow_html=True,
     )
+    st.caption(
+        "Planning allowance only — not a contractor quote or a deployment-approved "
+        "production calculator."
+    )
 
     planning_mode = st.radio(
-        "Planning mode",
+        "Calculator view",
         PLANNING_MODES,
         horizontal=True,
+        format_func=lambda value: PLANNING_MODE_LABELS[value],
         key="planning_mode",
         help=(
-            "The predefined scope catalog implements the current meeting "
-            "direction. The observed billing pilot remains frozen for comparison."
+            "The rehab calculator is current. The observed-data comparison is a "
+            "frozen legacy view retained for internal validation only."
         ),
     )
     if planning_mode == PLANNING_MODES[0]:
