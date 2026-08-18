@@ -10,6 +10,7 @@ baselines.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from functools import lru_cache
 import re
 from typing import Mapping
 
@@ -582,7 +583,18 @@ def _keyword_matches(text: str, keywords: tuple[str, ...]) -> bool:
         normalized = keyword.strip().lower()
         if not normalized:
             continue
-        pattern = r"(?<![a-z0-9])" + re.escape(normalized).replace(r"\ ", r"\s+") + r"(?![a-z0-9])"
-        if re.search(pattern, text):
+        if _compiled_keyword_pattern(normalized).search(text):
             return True
     return False
+
+
+@lru_cache(maxsize=None)
+def _compiled_keyword_pattern(normalized_keyword: str) -> re.Pattern[str]:
+    """Compile each controlled keyword once per process for bulk adapters."""
+
+    pattern = (
+        r"(?<![a-z0-9])"
+        + re.escape(normalized_keyword).replace(r"\ ", r"\s+")
+        + r"(?![a-z0-9])"
+    )
+    return re.compile(pattern)

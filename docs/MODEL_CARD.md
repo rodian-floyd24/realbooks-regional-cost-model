@@ -1,7 +1,23 @@
 # Model Card — RealBooks Regional Cost Model (current state)
 
-Last updated: 2026-07-23. Regenerate the numbers cited here from
+Last updated: 2026-08-18. Regenerate the numbers cited here from
 `reports/` and `data/DATA_SNAPSHOT.md`; do not hand-edit them elsewhere.
+
+## Authorized costbook candidate (not active serving)
+
+Insurance 2026 Q2 is a separate authoritative costbook target for base unit
+costs and components. It is not a contractor bid, invoice, transaction, or
+final-paid outcome and has no geographic signal. Candidate evaluation uses
+item-family grouped partitions, source/family-balanced weights, and no
+synthetic rows or geography features. Results are not comparable to the frozen
+positive-billing estimator's billing-event target and do not promote or modify
+the active property product contract.
+
+The compatibility lane may compare matched first-party RealBooks historical
+allowances, whose financial meaning is `system_allowance`; it must not score
+them as realized accuracy. Row-level compatibility evaluation is currently
+blocked because the authorized 613-item export and production category/property
+UIDs are not present locally.
 
 ## Current production contract (supersedes legacy resolver descriptions below)
 

@@ -1,0 +1,101 @@
+{
+  "effective_period": "2026-Q2",
+  "costbook_version": "insurance-2026-q2.v1",
+  "currency": "USD",
+  "expected_artifact": {
+    "file_name": "insurance-2026-q2.xlsx",
+    "file_size_bytes": 513568,
+    "sha256": "6076ef5ac258d1cea816d93fc9f90a4b23cb6f441b5a507a7d0a6c19bde0f08b"
+  },
+  "expected_audit": {
+    "componentized_rows": 11619,
+    "componentized_reconciled_within_one_cent_rows": 11619,
+    "component_blank_soft_cost_candidate_rows": 30,
+    "parseable_crew_rows": 10441,
+    "labor_reproduction_within_five_percent_rows": 10436,
+    "source_unit_count": 26,
+    "exact_duplicate_groups": 19,
+    "exact_duplicate_rows": 40,
+    "conflicting_natural_key_groups": 80,
+    "conflicting_natural_key_rows": 193,
+    "negative_material_value_rows": 5,
+    "negative_lump_sum_rows": 4
+  },
+  "validated_derived_artifacts": {
+    "pipeline_version": "insurance-costbook-adapter.v1",
+    "all_rows": {
+      "file_name": "insurance_2026_q2_costbook_all_rows.v1.csv",
+      "row_count": 11649,
+      "sha256": "9e9d2a8bfb098f4d1109ac40ef2ff197217310fabc0aca780d68c54a168be989"
+    },
+    "training": {
+      "file_name": "insurance_2026_q2_costbook_training.v1.csv",
+      "row_count": 3950,
+      "sha256": "86eaed4b55da864a55629dd4936b4f64c4af905b5ecc3d0360743422ff4d785d"
+    },
+    "quarantine": {
+      "file_name": "insurance_2026_q2_costbook_quarantine.v1.csv",
+      "row_count": 7699,
+      "sha256": "7fafc1c0e1cf239c05635c023673af246d584718f7a618c1cce548a27b994461"
+    }
+  },
+  "geographic_evidence_eligible": false,
+  "geography_precision": "unknown",
+  "manifest_version": "insurance-costbook-manifest.v1",
+  "not_observed_evidence": [
+    "transaction",
+    "bid",
+    "invoice",
+    "final_paid_outcome"
+  ],
+  "output_contract": {
+    "path": "data/contracts/insurance/insurance_costbook_training_table.v1.json",
+    "version": "insurance-costbook-training-table.v1"
+  },
+  "snapshot_id": "insurance_2026_q2",
+  "source_authority": "RealBooks_Aaron",
+  "source_role": "authoritative_costbook_training_truth",
+  "reporting_source_role": "authoritative_reporting_costbook",
+  "source_type": "authoritative_costbook",
+  "training_truth_eligible_after_row_gates": true,
+  "reporting_eligible_after_row_gates": true,
+  "internal_costbook_validation_eligible_after_row_gates": true,
+  "training_truth_kind": "unit_costbook",
+  "unit_crosswalk": {
+    "path": "data/crosswalks/insurance_2026_q2_unit_crosswalk.v1.csv",
+    "version": "insurance-unit-crosswalk.v1"
+  },
+  "workbook": {
+    "expected_data_rows": 11649,
+    "expected_dimension": "A1:J11650",
+    "expected_headers": [
+      "Category",
+      "Description",
+      "Material cost per unit",
+      "Labor cost per unit",
+      "Lump sum cost",
+      "Manhours per unit",
+      "Equipment cost per unit",
+      "Unit of measure",
+      "Crew code and detail",
+      "Crew Code"
+    ],
+    "formula_cell_count": 0,
+    "header_row": 1,
+    "shared_empty_cell_count": 6627,
+    "shared_empty_cells_by_column": {
+      "A": 1,
+      "C": 3993,
+      "D": 1208,
+      "F": 1208,
+      "G": 217
+    },
+    "shared_empty_string_indexes": [
+      22
+    ],
+    "sheet_names": [
+      "Costbook Export"
+    ],
+    "target_sheet": "Costbook Export"
+  }
+}

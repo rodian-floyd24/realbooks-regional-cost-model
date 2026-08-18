@@ -15,6 +15,28 @@ no separate ZIP-level price effect. The scope-catalog lane uses versioned
 state and broad Florida-market benchmark priors for static initialization;
 these are not observed geographic effects.
 
+## Authoritative costbook and production-schema lane
+
+The hash-pinned Insurance 2026 Q2 workbook supplied and authorized by Aaron is
+a third, deliberately separate lane. It is authoritative RealBooks costbook
+truth for governed base unit-cost/component training and approved reporting
+calculations. It is not an observed bid, transaction, invoice, or final-paid
+outcome, and it contains no geographic evidence. Its adapter preserves every
+source row, applies explicit eligibility/quarantine gates, prevents duplicate-
+family leakage and source-volume domination, and retains workbook-row lineage.
+The governed roles are separately recorded as
+`authoritative_costbook_training_truth` and
+`authoritative_reporting_costbook`.
+
+Aaron's data-model reference is the canonical production contract. The local
+transport adapter validates `Project → RehabCalculation →
+RehabCalculationItem` plus Asset, RehabRegion, RehabCategory, and
+RehabProperty relationships without redefining the production ORM. Historical
+`RehabCalculationItem.typical_cost` is always `system_allowance`. See
+[`docs/architecture/realbooks_rehab_integration.md`](docs/architecture/realbooks_rehab_integration.md),
+[`docs/methodology/insurance_costbook_training.md`](docs/methodology/insurance_costbook_training.md),
+and [ADR 0020](docs/adr/0020-authoritative-insurance-costbook-and-realbooks-rehab-adapter.md).
+
 ## Current planning surfaces
 
 The default Streamlit surface is now a multi-scope property estimator. Quick
@@ -123,6 +145,8 @@ evidence—not a validated estimate.
 | Review the July 27 research update | [`docs/presentations/RealBooks_Progress_Update_2026-07-27.pptx`](docs/presentations/RealBooks_Progress_Update_2026-07-27.pptx) |
 | Review evaluation and promotion rules | [`docs/EVALUATION_PROTOCOL.md`](docs/EVALUATION_PROTOCOL.md) |
 | Review binding decisions | [`docs/adr/`](docs/adr/) |
+| Rebuild the authorized costbook tables | [`docs/methodology/insurance_costbook_training.md`](docs/methodology/insurance_costbook_training.md) |
+| Integrate canonical RealBooks rehab exports | [`docs/architecture/realbooks_rehab_integration.md`](docs/architecture/realbooks_rehab_integration.md) |
 
 The governing decisions for the current pilot are:
 
@@ -134,6 +158,7 @@ The governing decisions for the current pilot are:
 - ADR 0017: static broad-geography priors, scope evidence, and dynamic transition.
 - ADR 0018: construction taxonomy and all-source median hierarchy.
 - ADR 0019: frozen property contract and prospective operational learning.
+- ADR 0020: authorized Insurance costbook and canonical RealBooks rehab adapter.
 
 ## Quickstart
 
@@ -204,6 +229,20 @@ python scripts/prepare_k5_historical_transactions.py \
 ```
 
 Never commit the source workbook or generated private transaction files.
+
+Validate the tracked inventory without either private source:
+
+```bash
+python scripts/build_data_snapshot.py --check
+```
+
+With the authorized Insurance workbook available locally, build private
+canonical and quarantine tables using the exact CLI documented by
+`python scripts/build_insurance_costbook_training.py --help`. With an
+authorized canonical RealBooks export, run
+`python scripts/reconcile_realbooks_rehab_export.py --help`. Both commands fail
+closed with clear messages when private inputs are absent; generated row-level
+outputs stay ignored.
 
 ## Operational feedback lane
 

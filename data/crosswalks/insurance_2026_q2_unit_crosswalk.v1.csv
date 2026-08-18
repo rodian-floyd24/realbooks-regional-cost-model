@@ -1,0 +1,27 @@
+crosswalk_version,raw_unit,normalized_token,controlled_unit,unit_dimension,status,training_eligible,notes
+insurance-unit-crosswalk.v1,ea,ea,each,count,approved,true,Conventional each token
+insurance-unit-crosswalk.v1,Ea,ea,each,count,approved,true,Case variant of ea
+insurance-unit-crosswalk.v1,sf,sf,square_foot,area,approved,true,Conventional square-foot token
+insurance-unit-crosswalk.v1,SF,sf,square_foot,area,approved,true,Case variant of sf
+insurance-unit-crosswalk.v1,lf,lf,linear_foot,length,approved,true,Conventional linear-foot token
+insurance-unit-crosswalk.v1,hr,hr,hour,time,approved,true,Conventional hour token
+insurance-unit-crosswalk.v1,day,day,day,time,approved,true,Spelled-out day token
+insurance-unit-crosswalk.v1,cy,cy,cubic_yard,volume,approved,true,Conventional cubic-yard token
+insurance-unit-crosswalk.v1,If,if,,,quarantine,false,Looks like lf but capital-I versus lowercase-l is not source-confirmed
+insurance-unit-crosswalk.v1,dy,dy,,,quarantine,false,Likely day abbreviation but not source-confirmed
+insurance-unit-crosswalk.v1,tn,tn,,,quarantine,false,Likely ton abbreviation but not source-confirmed
+insurance-unit-crosswalk.v1,ton,ton,,,quarantine,false,Mass basis needs source confirmation
+insurance-unit-crosswalk.v1,sq,sq,,,quarantine,false,Could mean roofing square or generic square
+insurance-unit-crosswalk.v1,sy,sy,,,quarantine,false,Square-yard interpretation needs source confirmation
+insurance-unit-crosswalk.v1,st,st,,,quarantine,false,Ambiguous source abbreviation
+insurance-unit-crosswalk.v1,cf,cf,,,quarantine,false,Cubic-foot interpretation needs source confirmation
+insurance-unit-crosswalk.v1,bf,bf,,,quarantine,false,Board-foot interpretation needs source confirmation
+insurance-unit-crosswalk.v1,si,si,,,quarantine,false,Ambiguous source abbreviation
+insurance-unit-crosswalk.v1,li,li,,,quarantine,false,Ambiguous source abbreviation
+insurance-unit-crosswalk.v1,lb,lb,,,quarantine,false,Mass basis needs source confirmation
+insurance-unit-crosswalk.v1,mi,mi,,,quarantine,false,Distance basis needs source confirmation
+insurance-unit-crosswalk.v1,wk,wk,,,quarantine,false,Likely week abbreviation but not source-confirmed
+insurance-unit-crosswalk.v1,box,box,,,quarantine,false,Package quantity is undefined
+insurance-unit-crosswalk.v1,ci,ci,,,quarantine,false,Ambiguous source abbreviation
+insurance-unit-crosswalk.v1,gal,gal,,,quarantine,false,Volume basis needs source confirmation
+insurance-unit-crosswalk.v1,csf,csf,,,quarantine,false,Ambiguous hundred-square-foot style token

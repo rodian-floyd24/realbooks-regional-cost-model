@@ -1,0 +1,29 @@
+{
+  "adjustment_semantic_counts": {
+    "deduction_or_credit": 1,
+    "minimum_charge": 65,
+    "none": 3884
+  },
+  "all_rows_have_source_lineage": true,
+  "calculation_version": "insurance-costbook-reporting.v1",
+  "componentized_rows": 3950,
+  "costbook_version": "insurance-2026-q2.v1",
+  "deterministic_sample": {
+    "quantity": "3",
+    "repeat_hash_equal": true,
+    "serialized_result_sha256": "f842f51ac945f3450545ddd4d2c441d4384296727f42b627e1d1eca3080d61b5",
+    "source_record_id": "icb_43666a257df5bc54633abca9259a8b64c3373b745c8b26a31a12f421513bed0b"
+  },
+  "effective_period": "2026-Q2",
+  "explicit_rounding_or_source_adjustment_rows": 17,
+  "geographic_adjustment": false,
+  "input_training_table_sha256": "86eaed4b55da864a55629dd4936b4f64c4af905b5ecc3d0360743422ff4d785d",
+  "lump_sum_only_rows": 0,
+  "methodology_notice": "RealBooks-approved methodology implementation; not legal or tax advice.",
+  "reconciliation_errors": 0,
+  "reporting_eligible_rows": 3950,
+  "rounding_policy_version": "usd-cent-half-up.v1",
+  "schema_version": "insurance-costbook-reporting-validation.v1",
+  "source_file_sha256": "6076ef5ac258d1cea816d93fc9f90a4b23cb6f441b5a507a7d0a6c19bde0f08b",
+  "synthetic_fallback": false
+}

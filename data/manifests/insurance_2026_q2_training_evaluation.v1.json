@@ -1,0 +1,1077 @@
+{
+  "controls": {
+    "evaluation_partition_rows_used_for_training": false,
+    "geographic_features": [],
+    "reporting_calculation_outputs_used_for_training": false,
+    "reporting_eligibility_used_as_predictor": false,
+    "source_balanced_family_weights": true,
+    "synthetic_rows": 0
+  },
+  "evaluation_policy_version": "insurance-costbook-grouped-evaluation.v1",
+  "model_version": "insurance-costbook-hierarchy-ridge.v1",
+  "models": {
+    "costbook_deterministic_hierarchy": {
+      "fallback_level_counts": {
+        "action_unit": 20,
+        "category_action_unit": 1,
+        "exact_scope_action_unit_tier_material": 738,
+        "scope_action_unit": 52,
+        "unit": 2
+      },
+      "metrics": {
+        "mae": 277.7440098400984,
+        "median_absolute_error": 19.090000000000003,
+        "n": 813,
+        "p90_absolute_error": 470.38000000000056,
+        "p95_absolute_error": 958.14,
+        "underestimation_rate": 0.4956949569495695,
+        "weighted_mae": 252.09918463611865
+      },
+      "segmented_metrics": {
+        "cost_range": {
+          "1000-5000": {
+            "mae": 866.3624657534245,
+            "median_absolute_error": 602.0,
+            "n": 73,
+            "p90_absolute_error": 1961.5999999999992,
+            "p95_absolute_error": 2997.0999999999963,
+            "underestimation_rate": 0.8082191780821918,
+            "weighted_mae": 945.8487131782946
+          },
+          "250-1000": {
+            "mae": 318.49023622047247,
+            "median_absolute_error": 174.89999999999998,
+            "n": 127,
+            "p90_absolute_error": 637.34,
+            "p95_absolute_error": 777.3299999999998,
+            "underestimation_rate": 0.6062992125984252,
+            "weighted_mae": 342.80473118279576
+          },
+          "50-250": {
+            "mae": 88.67313186813188,
+            "median_absolute_error": 47.400000000000006,
+            "n": 182,
+            "p90_absolute_error": 186.0310000000001,
+            "p95_absolute_error": 250.94999999999996,
+            "underestimation_rate": 0.5,
+            "weighted_mae": 88.00717412935327
+          },
+          "<=50": {
+            "mae": 28.21208133971292,
+            "median_absolute_error": 2.5799999999999996,
+            "n": 418,
+            "p90_absolute_error": 37.45800000000002,
+            "p95_absolute_error": 86.43399999999997,
+            "underestimation_rate": 0.38995215311004783,
+            "weighted_mae": 27.736222493887542
+          },
+          ">5000": {
+            "mae": 7244.7692307692305,
+            "median_absolute_error": 7140.0,
+            "n": 13,
+            "p90_absolute_error": 12190.4,
+            "p95_absolute_error": 14664.39999999999,
+            "underestimation_rate": 1.0,
+            "weighted_mae": 6872.30303030303
+          }
+        },
+        "duplicate_conflict_status": {
+          "exact_duplicate": {
+            "mae": 0.16999999999999993,
+            "median_absolute_error": 0.23000000000000043,
+            "n": 3,
+            "p90_absolute_error": 0.2699999999999996,
+            "p95_absolute_error": 0.27499999999999947,
+            "underestimation_rate": 0.3333333333333333,
+            "weighted_mae": 0.16999999999999993
+          },
+          "unique": {
+            "mae": 278.77206172839504,
+            "median_absolute_error": 19.370000000000005,
+            "n": 810,
+            "p90_absolute_error": 472.22,
+            "p95_absolute_error": 958.6049999999999,
+            "underestimation_rate": 0.4962962962962963,
+            "weighted_mae": 253.121901217862
+          }
+        },
+        "reporting_eligibility": {
+          "eligible": {
+            "mae": 277.7440098400984,
+            "median_absolute_error": 19.090000000000003,
+            "n": 813,
+            "p90_absolute_error": 470.38000000000056,
+            "p95_absolute_error": 958.14,
+            "underestimation_rate": 0.4956949569495695,
+            "weighted_mae": 252.09918463611865
+          }
+        },
+        "scope": {
+          "appliances_fixtures": {
+            "mae": 275.10461538461544,
+            "median_absolute_error": 83.1,
+            "n": 39,
+            "p90_absolute_error": 892.4200000000003,
+            "p95_absolute_error": 1002.2800000000004,
+            "underestimation_rate": 0.46153846153846156,
+            "weighted_mae": 161.3134374999999
+          },
+          "basement_attic_conversion": {
+            "mae": 0.5871428571428571,
+            "median_absolute_error": 0.51,
+            "n": 7,
+            "p90_absolute_error": 1.088,
+            "p95_absolute_error": 1.438999999999999,
+            "underestimation_rate": 0.8571428571428571,
+            "weighted_mae": 0.587142857142857
+          },
+          "bathroom": {
+            "mae": 1348.431923076923,
+            "median_absolute_error": 248.88499999999996,
+            "n": 52,
+            "p90_absolute_error": 3644.1,
+            "p95_absolute_error": 5752.349999999989,
+            "underestimation_rate": 0.5769230769230769,
+            "weighted_mae": 1571.628809523809
+          },
+          "cabinets_countertops": {
+            "mae": 63.702424242424236,
+            "median_absolute_error": 14.899999999999999,
+            "n": 33,
+            "p90_absolute_error": 127.8,
+            "p95_absolute_error": 205.9399999999998,
+            "underestimation_rate": 0.45454545454545453,
+            "weighted_mae": 62.70285714285715
+          },
+          "cleaning_turnover": {
+            "mae": 41.2,
+            "median_absolute_error": 1.08,
+            "n": 10,
+            "p90_absolute_error": 118.01499999999994,
+            "p95_absolute_error": 186.57249999999982,
+            "underestimation_rate": 0.6,
+            "weighted_mae": 41.2
+          },
+          "demolition_disposal": {
+            "mae": 39.26461538461539,
+            "median_absolute_error": 3.634999999999999,
+            "n": 78,
+            "p90_absolute_error": 51.34999999999994,
+            "p95_absolute_error": 130.44999999999942,
+            "underestimation_rate": 0.5897435897435898,
+            "weighted_mae": 39.264615384615404
+          },
+          "design_engineering": {
+            "mae": 12.870000000000001,
+            "median_absolute_error": 12.870000000000001,
+            "n": 1,
+            "p90_absolute_error": 12.870000000000001,
+            "p95_absolute_error": 12.870000000000001,
+            "underestimation_rate": 0.0,
+            "weighted_mae": 12.870000000000001
+          },
+          "driveway_concrete_pavers": {
+            "mae": 53.845749999999995,
+            "median_absolute_error": 2.5799999999999996,
+            "n": 40,
+            "p90_absolute_error": 121.55000000000008,
+            "p95_absolute_error": 366.27999999999986,
+            "underestimation_rate": 0.575,
+            "weighted_mae": 53.845749999999995
+          },
+          "drywall_plaster": {
+            "mae": 27.891142857142857,
+            "median_absolute_error": 1.0299999999999994,
+            "n": 35,
+            "p90_absolute_error": 109.70800000000006,
+            "p95_absolute_error": 153.09999999999997,
+            "underestimation_rate": 0.5428571428571428,
+            "weighted_mae": 27.891142857142853
+          },
+          "electrical": {
+            "mae": 274.6990740740741,
+            "median_absolute_error": 111.05000000000001,
+            "n": 54,
+            "p90_absolute_error": 640.6500000000004,
+            "p95_absolute_error": 1366.349999999997,
+            "underestimation_rate": 0.4444444444444444,
+            "weighted_mae": 288.16130000000004
+          },
+          "fencing_deck_patio": {
+            "mae": 28.311034482758622,
+            "median_absolute_error": 10.100000000000001,
+            "n": 29,
+            "p90_absolute_error": 59.77999999999999,
+            "p95_absolute_error": 105.43999999999986,
+            "underestimation_rate": 0.5172413793103449,
+            "weighted_mae": 28.31103448275861
+          },
+          "flooring": {
+            "mae": 50.8226923076923,
+            "median_absolute_error": 4.159999999999999,
+            "n": 26,
+            "p90_absolute_error": 230.2,
+            "p95_absolute_error": 277.0,
+            "underestimation_rate": 0.23076923076923078,
+            "weighted_mae": 32.28875000000001
+          },
+          "foundation_structural": {
+            "mae": 18.546363636363637,
+            "median_absolute_error": 2.740000000000002,
+            "n": 11,
+            "p90_absolute_error": 70.0,
+            "p95_absolute_error": 72.5,
+            "underestimation_rate": 0.45454545454545453,
+            "weighted_mae": 18.546363636363644
+          },
+          "framing_carpentry": {
+            "mae": 65.01869565217392,
+            "median_absolute_error": 23.924999999999997,
+            "n": 46,
+            "p90_absolute_error": 95.00000000000001,
+            "p95_absolute_error": 243.79999999999998,
+            "underestimation_rate": 0.5217391304347826,
+            "weighted_mae": 65.0186956521739
+          },
+          "garage_carport": {
+            "mae": 212.7746153846154,
+            "median_absolute_error": 25.08,
+            "n": 13,
+            "p90_absolute_error": 598.0,
+            "p95_absolute_error": 749.9999999999995,
+            "underestimation_rate": 0.8461538461538461,
+            "weighted_mae": 93.60699999999999
+          },
+          "gutters_drainage": {
+            "mae": 131.94199999999998,
+            "median_absolute_error": 33.23,
+            "n": 5,
+            "p90_absolute_error": 355.152,
+            "p95_absolute_error": 461.2259999999999,
+            "underestimation_rate": 0.2,
+            "weighted_mae": 131.94199999999998
+          },
+          "hvac": {
+            "mae": 1458.652222222222,
+            "median_absolute_error": 591.0,
+            "n": 18,
+            "p90_absolute_error": 2566.19,
+            "p95_absolute_error": 4001.2149999999865,
+            "underestimation_rate": 0.5,
+            "weighted_mae": 1505.83375
+          },
+          "kitchen": {
+            "mae": 312.0725,
+            "median_absolute_error": 113.395,
+            "n": 8,
+            "p90_absolute_error": 715.7999999999997,
+            "p95_absolute_error": 1235.8999999999992,
+            "underestimation_rate": 0.25,
+            "weighted_mae": 312.07250000000005
+          },
+          "laundry_utility_room": {
+            "mae": 18.55,
+            "median_absolute_error": 27.0,
+            "n": 3,
+            "p90_absolute_error": 27.720000000000006,
+            "p95_absolute_error": 27.810000000000006,
+            "underestimation_rate": 0.3333333333333333,
+            "weighted_mae": 18.55
+          },
+          "outdoor_living": {
+            "mae": 3303.345,
+            "median_absolute_error": 1046.0,
+            "n": 10,
+            "p90_absolute_error": 8744.999999999998,
+            "p95_absolute_error": 10477.499999999996,
+            "underestimation_rate": 0.8,
+            "weighted_mae": 1805.8479166666664
+          },
+          "painting": {
+            "mae": 24.969999999999995,
+            "median_absolute_error": 5.859999999999999,
+            "n": 21,
+            "p90_absolute_error": 83.63000000000001,
+            "p95_absolute_error": 88.1,
+            "underestimation_rate": 0.38095238095238093,
+            "weighted_mae": 27.217631578947373
+          },
+          "plumbing": {
+            "mae": 188.62576923076924,
+            "median_absolute_error": 91.84999999999998,
+            "n": 78,
+            "p90_absolute_error": 532.16,
+            "p95_absolute_error": 814.14,
+            "underestimation_rate": 0.6153846153846154,
+            "weighted_mae": 192.17700000000013
+          },
+          "pool_spa": {
+            "mae": 11.87,
+            "median_absolute_error": 11.87,
+            "n": 1,
+            "p90_absolute_error": 11.87,
+            "p95_absolute_error": 11.87,
+            "underestimation_rate": 1.0,
+            "weighted_mae": 11.87
+          },
+          "roofing": {
+            "mae": 11.772826086956524,
+            "median_absolute_error": 3.0,
+            "n": 46,
+            "p90_absolute_error": 37.025,
+            "p95_absolute_error": 52.4225,
+            "underestimation_rate": 0.41304347826086957,
+            "weighted_mae": 11.772826086956517
+          },
+          "safety_security": {
+            "mae": 103.5,
+            "median_absolute_error": 91.4,
+            "n": 5,
+            "p90_absolute_error": 225.92000000000002,
+            "p95_absolute_error": 270.76,
+            "underestimation_rate": 0.0,
+            "weighted_mae": 103.50000000000001
+          },
+          "septic_sewer": {
+            "mae": 5665.0,
+            "median_absolute_error": 5665.0,
+            "n": 2,
+            "p90_absolute_error": 5685.0,
+            "p95_absolute_error": 5687.5,
+            "underestimation_rate": 1.0,
+            "weighted_mae": 5665.0
+          },
+          "siding_exterior": {
+            "mae": 18.519729729729725,
+            "median_absolute_error": 1.5499999999999998,
+            "n": 37,
+            "p90_absolute_error": 20.42799999999997,
+            "p95_absolute_error": 73.55199999999942,
+            "underestimation_rate": 0.3783783783783784,
+            "weighted_mae": 18.519729729729722
+          },
+          "stairs_railings": {
+            "mae": 140.6375,
+            "median_absolute_error": 95.1,
+            "n": 16,
+            "p90_absolute_error": 291.4,
+            "p95_absolute_error": 406.7,
+            "underestimation_rate": 0.3125,
+            "weighted_mae": 140.63750000000002
+          },
+          "trim_doors_finish_carpentry": {
+            "mae": 166.04142857142855,
+            "median_absolute_error": 55.50000000000001,
+            "n": 14,
+            "p90_absolute_error": 235.77000000000007,
+            "p95_absolute_error": 585.4509999999997,
+            "underestimation_rate": 0.21428571428571427,
+            "weighted_mae": 166.04142857142864
+          },
+          "water_heater": {
+            "mae": 260.67777777777775,
+            "median_absolute_error": 159.0,
+            "n": 9,
+            "p90_absolute_error": 585.72,
+            "p95_absolute_error": 606.36,
+            "underestimation_rate": 0.5555555555555556,
+            "weighted_mae": 260.6777777777778
+          },
+          "windows_doors": {
+            "mae": 235.63757575757572,
+            "median_absolute_error": 69.80000000000001,
+            "n": 66,
+            "p90_absolute_error": 288.20000000000005,
+            "p95_absolute_error": 1672.75,
+            "underestimation_rate": 0.4393939393939394,
+            "weighted_mae": 248.44189265536727
+          }
+        },
+        "source": {
+          "6076ef5ac258d1cea816d93fc9f90a4b23cb6f441b5a507a7d0a6c19bde0f08b": {
+            "mae": 277.7440098400984,
+            "median_absolute_error": 19.090000000000003,
+            "n": 813,
+            "p90_absolute_error": 470.38000000000056,
+            "p95_absolute_error": 958.14,
+            "underestimation_rate": 0.4956949569495695,
+            "weighted_mae": 252.09918463611865
+          }
+        },
+        "unit": {
+          "cubic_yard": {
+            "mae": 57.642857142857146,
+            "median_absolute_error": 70.0,
+            "n": 7,
+            "p90_absolute_error": 87.96000000000001,
+            "p95_absolute_error": 90.17999999999999,
+            "underestimation_rate": 0.42857142857142855,
+            "weighted_mae": 57.64285714285714
+          },
+          "each": {
+            "mae": 525.6306796116505,
+            "median_absolute_error": 96.69999999999999,
+            "n": 412,
+            "p90_absolute_error": 956.8600000000001,
+            "p95_absolute_error": 2415.8999999999987,
+            "underestimation_rate": 0.5436893203883495,
+            "weighted_mae": 500.7625536881421
+          },
+          "linear_foot": {
+            "mae": 37.361875000000005,
+            "median_absolute_error": 11.524999999999988,
+            "n": 192,
+            "p90_absolute_error": 88.91000000000001,
+            "p95_absolute_error": 169.68499999999997,
+            "underestimation_rate": 0.4375,
+            "weighted_mae": 36.68570902394107
+          },
+          "square_foot": {
+            "mae": 8.262673267326733,
+            "median_absolute_error": 0.9949999999999997,
+            "n": 202,
+            "p90_absolute_error": 11.821000000000002,
+            "p95_absolute_error": 22.948499999999996,
+            "underestimation_rate": 0.45544554455445546,
+            "weighted_mae": 6.303299492385788
+          }
+        },
+        "work_action": {
+          "add_or_upgrade": {
+            "mae": 40.58,
+            "median_absolute_error": 4.84,
+            "n": 11,
+            "p90_absolute_error": 128.0,
+            "p95_absolute_error": 129.0,
+            "underestimation_rate": 0.36363636363636365,
+            "weighted_mae": 40.580000000000005
+          },
+          "cleaning": {
+            "mae": 18.564307692307693,
+            "median_absolute_error": 4.24,
+            "n": 65,
+            "p90_absolute_error": 44.688000000000024,
+            "p95_absolute_error": 94.21199999999989,
+            "underestimation_rate": 0.6,
+            "weighted_mae": 18.564307692307693
+          },
+          "installation": {
+            "mae": 182.76204545454547,
+            "median_absolute_error": 6.049999999999997,
+            "n": 88,
+            "p90_absolute_error": 196.58999999999997,
+            "p95_absolute_error": 330.52499999999935,
+            "underestimation_rate": 0.48863636363636365,
+            "weighted_mae": 184.49051724137937
+          },
+          "minimum_charge": {
+            "mae": 242.79533333333336,
+            "median_absolute_error": 180.0,
+            "n": 15,
+            "p90_absolute_error": 509.1399999999999,
+            "p95_absolute_error": 671.9299999999997,
+            "underestimation_rate": 0.5333333333333333,
+            "weighted_mae": 242.7953333333334
+          },
+          "refinishing": {
+            "mae": 74.8,
+            "median_absolute_error": 74.8,
+            "n": 2,
+            "p90_absolute_error": 85.44,
+            "p95_absolute_error": 86.77,
+            "underestimation_rate": 1.0,
+            "weighted_mae": 74.8
+          },
+          "removal_or_demolition": {
+            "mae": 20.032615384615386,
+            "median_absolute_error": 2.6099999999999994,
+            "n": 195,
+            "p90_absolute_error": 21.95599999999998,
+            "p95_absolute_error": 64.71999999999996,
+            "underestimation_rate": 0.4564102564102564,
+            "weighted_mae": 20.032615384615383
+          },
+          "removal_plus_replacement": {
+            "mae": 3.3,
+            "median_absolute_error": 3.3,
+            "n": 2,
+            "p90_absolute_error": 5.9399999999999995,
+            "p95_absolute_error": 6.27,
+            "underestimation_rate": 0.0,
+            "weighted_mae": 3.2999999999999994
+          },
+          "remove_then_reinstall": {
+            "mae": 79.4822641509434,
+            "median_absolute_error": 44.93000000000001,
+            "n": 53,
+            "p90_absolute_error": 202.0180000000002,
+            "p95_absolute_error": 308.19999999999993,
+            "underestimation_rate": 0.4339622641509434,
+            "weighted_mae": 79.48226415094342
+          },
+          "repair": {
+            "mae": 17.684,
+            "median_absolute_error": 12.799999999999999,
+            "n": 5,
+            "p90_absolute_error": 33.896,
+            "p95_absolute_error": 40.41799999999999,
+            "underestimation_rate": 0.4,
+            "weighted_mae": 17.684
+          },
+          "replacement": {
+            "mae": 520.0644297082229,
+            "median_absolute_error": 83.63000000000001,
+            "n": 377,
+            "p90_absolute_error": 967.5600000000006,
+            "p95_absolute_error": 2390.3999999999987,
+            "underestimation_rate": 0.5119363395225465,
+            "weighted_mae": 512.5354723127036
+          }
+        }
+      }
+    },
+    "costbook_interpretable_ridge": {
+      "geography_features": [],
+      "metrics": {
+        "mae": 535.9109429986569,
+        "median_absolute_error": 31.019703678032325,
+        "n": 813,
+        "p90_absolute_error": 994.748930622032,
+        "p95_absolute_error": 1932.126054022092,
+        "underestimation_rate": 0.5252152521525215,
+        "weighted_mae": 435.6437866638158
+      },
+      "segmented_metrics": {
+        "cost_range": {
+          "1000-5000": {
+            "mae": 1836.4305674788775,
+            "median_absolute_error": 1477.1553637055085,
+            "n": 73,
+            "p90_absolute_error": 2911.313139133476,
+            "p95_absolute_error": 3243.8614720771207,
+            "underestimation_rate": 1.0,
+            "weighted_mae": 1830.2429207649243
+          },
+          "250-1000": {
+            "mae": 469.3463228632917,
+            "median_absolute_error": 425.080786246337,
+            "n": 127,
+            "p90_absolute_error": 825.4453524653652,
+            "p95_absolute_error": 883.0054119131146,
+            "underestimation_rate": 1.0,
+            "weighted_mae": 467.0938952567685
+          },
+          "50-250": {
+            "mae": 84.35744866025975,
+            "median_absolute_error": 70.8534645812789,
+            "n": 182,
+            "p90_absolute_error": 174.29113297187365,
+            "p95_absolute_error": 195.23171669568887,
+            "underestimation_rate": 1.0,
+            "weighted_mae": 79.78124655886333
+          },
+          "<=50": {
+            "mae": 21.621044080279177,
+            "median_absolute_error": 24.835231612159728,
+            "n": 418,
+            "p90_absolute_error": 31.29479681308222,
+            "p95_absolute_error": 32.88848415002619,
+            "underestimation_rate": 0.07655502392344497,
+            "weighted_mae": 21.469214467041073
+          },
+          ">5000": {
+            "mae": 16741.425395891376,
+            "median_absolute_error": 15972.868214043827,
+            "n": 13,
+            "p90_absolute_error": 29725.160698073698,
+            "p95_absolute_error": 32245.12057325914,
+            "underestimation_rate": 1.0,
+            "weighted_mae": 14151.650477335255
+          }
+        },
+        "duplicate_conflict_status": {
+          "exact_duplicate": {
+            "mae": 21.126103110204625,
+            "median_absolute_error": 21.14251207271609,
+            "n": 3,
+            "p90_absolute_error": 21.325480017485997,
+            "p95_absolute_error": 21.348351010582235,
+            "underestimation_rate": 0.0,
+            "weighted_mae": 21.126103110204625
+          },
+          "unique": {
+            "mae": 537.8175535167621,
+            "median_absolute_error": 31.194965175503153,
+            "n": 810,
+            "p90_absolute_error": 997.4686304298694,
+            "p95_absolute_error": 1942.9422035967923,
+            "underestimation_rate": 0.5271604938271605,
+            "weighted_mae": 437.326537747254
+          }
+        },
+        "reporting_eligibility": {
+          "eligible": {
+            "mae": 535.9109429986569,
+            "median_absolute_error": 31.019703678032325,
+            "n": 813,
+            "p90_absolute_error": 994.748930622032,
+            "p95_absolute_error": 1932.126054022092,
+            "underestimation_rate": 0.5252152521525215,
+            "weighted_mae": 435.6437866638158
+          }
+        },
+        "scope": {
+          "appliances_fixtures": {
+            "mae": 674.4891381775334,
+            "median_absolute_error": 144.53559437345575,
+            "n": 39,
+            "p90_absolute_error": 2024.6989007991267,
+            "p95_absolute_error": 2751.7111140658653,
+            "underestimation_rate": 0.8974358974358975,
+            "weighted_mae": 455.46927534842644
+          },
+          "basement_attic_conversion": {
+            "mae": 28.05632301266849,
+            "median_absolute_error": 28.042151493580484,
+            "n": 7,
+            "p90_absolute_error": 28.416296332601572,
+            "p95_absolute_error": 28.482838098810902,
+            "underestimation_rate": 0.0,
+            "weighted_mae": 28.05632301266849
+          },
+          "bathroom": {
+            "mae": 2029.2386482287416,
+            "median_absolute_error": 773.2347864241594,
+            "n": 52,
+            "p90_absolute_error": 4353.732121115398,
+            "p95_absolute_error": 10048.857994416832,
+            "underestimation_rate": 0.9230769230769231,
+            "weighted_mae": 2162.5766638442533
+          },
+          "cabinets_countertops": {
+            "mae": 140.50028596660093,
+            "median_absolute_error": 55.30291434844615,
+            "n": 33,
+            "p90_absolute_error": 351.46324836229337,
+            "p95_absolute_error": 482.47845279031117,
+            "underestimation_rate": 0.696969696969697,
+            "weighted_mae": 125.30390757349694
+          },
+          "cleaning_turnover": {
+            "mae": 32.42844338048637,
+            "median_absolute_error": 27.116585839076564,
+            "n": 10,
+            "p90_absolute_error": 58.85080864535108,
+            "p95_absolute_error": 75.70040017955137,
+            "underestimation_rate": 0.3,
+            "weighted_mae": 32.42844338048638
+          },
+          "demolition_disposal": {
+            "mae": 52.25999469069028,
+            "median_absolute_error": 26.603484634094855,
+            "n": 78,
+            "p90_absolute_error": 40.708858362519194,
+            "p95_absolute_error": 114.77617332202215,
+            "underestimation_rate": 0.1794871794871795,
+            "weighted_mae": 52.25999469069028
+          },
+          "design_engineering": {
+            "mae": 19.972545718745817,
+            "median_absolute_error": 19.972545718745817,
+            "n": 1,
+            "p90_absolute_error": 19.972545718745817,
+            "p95_absolute_error": 19.972545718745817,
+            "underestimation_rate": 0.0,
+            "weighted_mae": 19.972545718745817
+          },
+          "driveway_concrete_pavers": {
+            "mae": 100.17463278661273,
+            "median_absolute_error": 22.790462211577218,
+            "n": 40,
+            "p90_absolute_error": 285.1044735249303,
+            "p95_absolute_error": 489.2094731532093,
+            "underestimation_rate": 0.25,
+            "weighted_mae": 100.17463278661275
+          },
+          "drywall_plaster": {
+            "mae": 127.47613529565153,
+            "median_absolute_error": 30.326538123198805,
+            "n": 35,
+            "p90_absolute_error": 322.975946811295,
+            "p95_absolute_error": 761.6090382199884,
+            "underestimation_rate": 0.22857142857142856,
+            "weighted_mae": 127.47613529565152
+          },
+          "electrical": {
+            "mae": 280.0446468226314,
+            "median_absolute_error": 32.355351880472966,
+            "n": 54,
+            "p90_absolute_error": 773.0670348916701,
+            "p95_absolute_error": 1496.5944802608074,
+            "underestimation_rate": 0.5555555555555556,
+            "weighted_mae": 299.7680876978273
+          },
+          "fencing_deck_patio": {
+            "mae": 57.97254535578275,
+            "median_absolute_error": 24.517049903734716,
+            "n": 29,
+            "p90_absolute_error": 115.69739890795412,
+            "p95_absolute_error": 154.32916203163308,
+            "underestimation_rate": 0.5517241379310345,
+            "weighted_mae": 57.97254535578275
+          },
+          "flooring": {
+            "mae": 155.75777569087094,
+            "median_absolute_error": 28.383598717046326,
+            "n": 26,
+            "p90_absolute_error": 584.9045630472966,
+            "p95_absolute_error": 836.7998187562168,
+            "underestimation_rate": 0.19230769230769232,
+            "weighted_mae": 69.06601772121532
+          },
+          "foundation_structural": {
+            "mae": 109.80891462714614,
+            "median_absolute_error": 29.043551611794552,
+            "n": 11,
+            "p90_absolute_error": 307.5045389892511,
+            "p95_absolute_error": 416.84523415527383,
+            "underestimation_rate": 0.36363636363636365,
+            "weighted_mae": 109.80891462714615
+          },
+          "framing_carpentry": {
+            "mae": 95.2833940065527,
+            "median_absolute_error": 28.147881377558402,
+            "n": 46,
+            "p90_absolute_error": 148.42142228255375,
+            "p95_absolute_error": 483.082351638549,
+            "underestimation_rate": 0.5869565217391305,
+            "weighted_mae": 95.2833940065527
+          },
+          "garage_carport": {
+            "mae": 807.2459367231718,
+            "median_absolute_error": 66.9096779149345,
+            "n": 13,
+            "p90_absolute_error": 2557.1803094577344,
+            "p95_absolute_error": 2779.144510194942,
+            "underestimation_rate": 0.7692307692307693,
+            "weighted_mae": 303.8444792986465
+          },
+          "gutters_drainage": {
+            "mae": 29.171898149305793,
+            "median_absolute_error": 28.477406911186407,
+            "n": 5,
+            "p90_absolute_error": 48.123592795876405,
+            "p95_absolute_error": 52.97414113518531,
+            "underestimation_rate": 0.4,
+            "weighted_mae": 29.171898149305797
+          },
+          "hvac": {
+            "mae": 1731.2302526428311,
+            "median_absolute_error": 936.6966490250604,
+            "n": 18,
+            "p90_absolute_error": 2964.4368803624766,
+            "p95_absolute_error": 4874.417712325256,
+            "underestimation_rate": 0.8333333333333334,
+            "weighted_mae": 1811.946068722723
+          },
+          "kitchen": {
+            "mae": 628.1097585505058,
+            "median_absolute_error": 489.7116484727045,
+            "n": 8,
+            "p90_absolute_error": 1383.0523511694084,
+            "p95_absolute_error": 1840.1319998210558,
+            "underestimation_rate": 0.875,
+            "weighted_mae": 628.1097585505058
+          },
+          "laundry_utility_room": {
+            "mae": 23.330673397150935,
+            "median_absolute_error": 28.79979616178519,
+            "n": 3,
+            "p90_absolute_error": 30.0983788861392,
+            "p95_absolute_error": 30.260701726683454,
+            "underestimation_rate": 0.6666666666666666,
+            "weighted_mae": 23.330673397150935
+          },
+          "outdoor_living": {
+            "mae": 10923.756578451266,
+            "median_absolute_error": 3616.4197216475804,
+            "n": 10,
+            "p90_absolute_error": 30775.120573259148,
+            "p95_absolute_error": 32980.12057325914,
+            "underestimation_rate": 0.9,
+            "weighted_mae": 5908.398861076567
+          },
+          "painting": {
+            "mae": 45.82673017152259,
+            "median_absolute_error": 30.77849618978516,
+            "n": 21,
+            "p90_absolute_error": 49.815506374620526,
+            "p95_absolute_error": 76.27389827204043,
+            "underestimation_rate": 0.19047619047619047,
+            "weighted_mae": 47.474540472686485
+          },
+          "plumbing": {
+            "mae": 381.709124798515,
+            "median_absolute_error": 205.88874920895574,
+            "n": 78,
+            "p90_absolute_error": 1031.9440982919346,
+            "p95_absolute_error": 1193.964728435338,
+            "underestimation_rate": 0.8205128205128205,
+            "weighted_mae": 376.20367721835254
+          },
+          "pool_spa": {
+            "mae": 18.280482028368503,
+            "median_absolute_error": 18.280482028368503,
+            "n": 1,
+            "p90_absolute_error": 18.280482028368503,
+            "p95_absolute_error": 18.280482028368503,
+            "underestimation_rate": 0.0,
+            "weighted_mae": 18.280482028368503
+          },
+          "roofing": {
+            "mae": 39.500723996637916,
+            "median_absolute_error": 27.907268118673098,
+            "n": 46,
+            "p90_absolute_error": 46.14245133580344,
+            "p95_absolute_error": 153.54912067194797,
+            "underestimation_rate": 0.13043478260869565,
+            "weighted_mae": 39.50072399663791
+          },
+          "safety_security": {
+            "mae": 58.667010946637006,
+            "median_absolute_error": 18.18067794022636,
+            "n": 5,
+            "p90_absolute_error": 148.16453894328106,
+            "p95_absolute_error": 183.3398398390657,
+            "underestimation_rate": 0.4,
+            "weighted_mae": 58.66701094663701
+          },
+          "septic_sewer": {
+            "mae": 17823.785807996916,
+            "median_absolute_error": 17823.785807996916,
+            "n": 2,
+            "p90_absolute_error": 18004.136108096347,
+            "p95_absolute_error": 18026.679895608773,
+            "underestimation_rate": 1.0,
+            "weighted_mae": 17823.785807996916
+          },
+          "siding_exterior": {
+            "mae": 69.69601977692315,
+            "median_absolute_error": 28.439128580209434,
+            "n": 37,
+            "p90_absolute_error": 33.90770446174019,
+            "p95_absolute_error": 341.8725815274336,
+            "underestimation_rate": 0.13513513513513514,
+            "weighted_mae": 69.69601977692315
+          },
+          "stairs_railings": {
+            "mae": 244.6924904080179,
+            "median_absolute_error": 220.67722613631602,
+            "n": 16,
+            "p90_absolute_error": 477.3145641970113,
+            "p95_absolute_error": 545.8866885948729,
+            "underestimation_rate": 0.75,
+            "weighted_mae": 244.69249040801793
+          },
+          "trim_doors_finish_carpentry": {
+            "mae": 157.53616996348933,
+            "median_absolute_error": 34.81356577952161,
+            "n": 14,
+            "p90_absolute_error": 254.73099470109017,
+            "p95_absolute_error": 591.6688097314561,
+            "underestimation_rate": 0.5714285714285714,
+            "weighted_mae": 157.53616996348933
+          },
+          "water_heater": {
+            "mae": 626.6077723364348,
+            "median_absolute_error": 558.4149808441941,
+            "n": 9,
+            "p90_absolute_error": 1078.1285441953441,
+            "p95_absolute_error": 1100.928544195344,
+            "underestimation_rate": 1.0,
+            "weighted_mae": 626.6077723364348
+          },
+          "windows_doors": {
+            "mae": 313.91560048312016,
+            "median_absolute_error": 91.36558234653863,
+            "n": 66,
+            "p90_absolute_error": 424.2399623510491,
+            "p95_absolute_error": 694.9694608124784,
+            "underestimation_rate": 0.7121212121212122,
+            "weighted_mae": 328.18219906553014
+          }
+        },
+        "source": {
+          "6076ef5ac258d1cea816d93fc9f90a4b23cb6f441b5a507a7d0a6c19bde0f08b": {
+            "mae": 535.9109429986569,
+            "median_absolute_error": 31.019703678032325,
+            "n": 813,
+            "p90_absolute_error": 994.748930622032,
+            "p95_absolute_error": 1932.126054022092,
+            "underestimation_rate": 0.5252152521525215,
+            "weighted_mae": 435.6437866638158
+          }
+        },
+        "unit": {
+          "cubic_yard": {
+            "mae": 227.8439240313496,
+            "median_absolute_error": 197.47566543391633,
+            "n": 7,
+            "p90_absolute_error": 498.6641044810415,
+            "p95_absolute_error": 512.425016901169,
+            "underestimation_rate": 0.8571428571428571,
+            "weighted_mae": 227.8439240313496
+          },
+          "each": {
+            "mae": 1009.3270205836459,
+            "median_absolute_error": 175.61880185139702,
+            "n": 412,
+            "p90_absolute_error": 1901.731888602109,
+            "p95_absolute_error": 2909.2695260339033,
+            "underestimation_rate": 0.8033980582524272,
+            "weighted_mae": 855.4869121448255
+          },
+          "linear_foot": {
+            "mae": 65.0741661865167,
+            "median_absolute_error": 28.42815302823888,
+            "n": 192,
+            "p90_absolute_error": 171.26968229676427,
+            "p95_absolute_error": 273.77383079608296,
+            "underestimation_rate": 0.421875,
+            "weighted_mae": 58.8097987256076
+          },
+          "square_foot": {
+            "mae": 28.533251492154573,
+            "median_absolute_error": 28.02887391871234,
+            "n": 202,
+            "p90_absolute_error": 32.72873626052024,
+            "p95_absolute_error": 34.568968936539505,
+            "underestimation_rate": 0.04455445544554455,
+            "weighted_mae": 28.42325396596049
+          }
+        },
+        "work_action": {
+          "add_or_upgrade": {
+            "mae": 191.91680233806585,
+            "median_absolute_error": 34.70310962505265,
+            "n": 11,
+            "p90_absolute_error": 427.02088965772134,
+            "p95_absolute_error": 496.3428435734589,
+            "underestimation_rate": 0.45454545454545453,
+            "weighted_mae": 191.9168023380659
+          },
+          "cleaning": {
+            "mae": 33.47801304640312,
+            "median_absolute_error": 27.20495578054425,
+            "n": 65,
+            "p90_absolute_error": 61.72128865599572,
+            "p95_absolute_error": 82.0207940312756,
+            "underestimation_rate": 0.35384615384615387,
+            "weighted_mae": 33.47801304640312
+          },
+          "installation": {
+            "mae": 493.23002556676124,
+            "median_absolute_error": 30.972525049612873,
+            "n": 88,
+            "p90_absolute_error": 205.83142193268904,
+            "p95_absolute_error": 732.4470583262467,
+            "underestimation_rate": 0.3977272727272727,
+            "weighted_mae": 498.48557495872825
+          },
+          "minimum_charge": {
+            "mae": 407.745842127688,
+            "median_absolute_error": 283.45816096349733,
+            "n": 15,
+            "p90_absolute_error": 808.2995970787883,
+            "p95_absolute_error": 971.4897504829272,
+            "underestimation_rate": 1.0,
+            "weighted_mae": 407.74584212768804
+          },
+          "refinishing": {
+            "mae": 63.044702323330476,
+            "median_absolute_error": 63.044702323330476,
+            "n": 2,
+            "p90_absolute_error": 73.62805908229844,
+            "p95_absolute_error": 74.95097867716943,
+            "underestimation_rate": 1.0,
+            "weighted_mae": 63.044702323330476
+          },
+          "removal_or_demolition": {
+            "mae": 38.083048634520026,
+            "median_absolute_error": 26.146499853293594,
+            "n": 195,
+            "p90_absolute_error": 29.963505658867746,
+            "p95_absolute_error": 61.772248323224275,
+            "underestimation_rate": 0.1282051282051282,
+            "weighted_mae": 38.08304863452004
+          },
+          "removal_plus_replacement": {
+            "mae": 22.46098026571566,
+            "median_absolute_error": 22.46098026571566,
+            "n": 2,
+            "p90_absolute_error": 25.083158569849918,
+            "p95_absolute_error": 25.410930857866703,
+            "underestimation_rate": 0.0,
+            "weighted_mae": 22.46098026571566
+          },
+          "remove_then_reinstall": {
+            "mae": 105.18648927620458,
+            "median_absolute_error": 69.04145541707895,
+            "n": 53,
+            "p90_absolute_error": 263.4906642065939,
+            "p95_absolute_error": 325.3365973526429,
+            "underestimation_rate": 0.8301886792452831,
+            "weighted_mae": 105.18648927620461
+          },
+          "repair": {
+            "mae": 37.39569266620941,
+            "median_absolute_error": 31.541231587216487,
+            "n": 5,
+            "p90_absolute_error": 60.9916591306809,
+            "p95_absolute_error": 70.48134874650106,
+            "underestimation_rate": 0.4,
+            "weighted_mae": 37.395692666209406
+          },
+          "replacement": {
+            "mae": 977.5303524098231,
+            "median_absolute_error": 150.4945914065143,
+            "n": 377,
+            "p90_absolute_error": 1987.9536117046307,
+            "p95_absolute_error": 2907.8098023913517,
+            "underestimation_rate": 0.7320954907161804,
+            "weighted_mae": 834.2574369173041
+          }
+        }
+      }
+    },
+    "costbook_plus_realbooks_allowance_calibration": {
+      "status": "blocked_pending_canonical_realbooks_export_and_uid_crosswalk"
+    },
+    "existing_catalog_baseline": {
+      "status": "not_evaluated_without_unit-consistent_scope_matches"
+    },
+    "frozen_positive_billing_estimator": {
+      "reason": "billing-event amounts and source-unit costbook prices are incompatible targets",
+      "status": "not_scientifically_comparable"
+    }
+  },
+  "schema_version": "insurance-costbook-evaluation-manifest.v1",
+  "split": {
+    "algorithm": "insurance-item-family.v1",
+    "family_counts": {
+      "calibration": 385,
+      "evaluation": 742,
+      "training": 2466
+    },
+    "family_overlap_count": 0,
+    "row_counts": {
+      "calibration": 413,
+      "evaluation": 813,
+      "training": 2723
+    }
+  },
+  "target": "lump_sum_cost_per_normalized_source_unit",
+  "target_contract_version": "insurance-costbook-targets.v1",
+  "training_table_path": "data/processed/insurance_costbook/insurance_2026_q2_costbook_training.v1.csv",
+  "training_table_sha256": "86eaed4b55da864a55629dd4936b4f64c4af905b5ecc3d0360743422ff4d785d"
+}

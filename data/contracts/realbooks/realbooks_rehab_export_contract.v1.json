@@ -1,0 +1,106 @@
+{
+  "contract_document_type": "transport_and_ingestion_governance_contract",
+  "contract_id": "realbooks_rehab_export_contract.v1",
+  "contract_version": "1.0.0",
+  "canonical_schema_contract": "data/contracts/realbooks/realbooks_rehab_schema_contract.v1.json",
+  "schema_version": "realbooks-rehab-export.v1",
+  "authority": "RealBooks_Aaron",
+  "machine_validation": {
+    "payload_schema": "data/contracts/realbooks/realbooks_rehab_export_payload.schema.v1.json",
+    "runtime_model": "realbooks_cost_model.integration.realbooks_rehab.CanonicalRealBooksRehabExport",
+    "generator_command": "python scripts/build_realbooks_rehab_export_schema.py --check"
+  },
+  "accepted_transports": {
+    "separated_json": {
+      "required_root_fields": [
+        "schema_version",
+        "catalog_version",
+        "source_system",
+        "source_file_sha256",
+        "exported_at",
+        "projects",
+        "assets",
+        "rehab_regions",
+        "rehab_categories",
+        "rehab_properties",
+        "rehab_calculations",
+        "rehab_calculation_items",
+        "source_identities"
+      ],
+      "optional_root_fields": [
+        "item_unit_assertions"
+      ],
+      "record_shape": "Each table array contains canonical fields only. Source identity, reviewed item-to-scope evidence, and optional unit assertions are governed sidecars."
+    },
+    "flattened_csv": {
+      "template": "data/templates/realbooks_rehab_export_template.v1.csv",
+      "grain": "one row per RehabCalculationItem",
+      "deduplication": "Repeated Project, Asset, Region, Category, Property, and Calculation records must be byte-equivalent after typed parsing; conflicting repeats fail closed."
+    }
+  },
+  "required_source_tables": [
+    "project",
+    "asset",
+    "rehab_regions",
+    "rehab_categories",
+    "rehab_properties",
+    "rehab_calculations",
+    "rehab_calculation_items"
+  ],
+  "required_source_filters": {
+    "all_exported_models": "delete_timestamp IS NULL AND is_archived = 0",
+    "note": "The adapter revalidates these predicates and rejects inactive rows even if the extraction query is incorrect."
+  },
+  "relationship_invariants": [
+    "Every Project.asset_id resolves to exactly one exported Asset.uid.",
+    "Every RehabCalculation.project_id resolves to exactly one exported Project.uid.",
+    "Every RehabCalculation.region_id resolves to exactly one exported RehabRegion.uid.",
+    "Every RehabCalculationItem.calculation_id resolves to exactly one exported RehabCalculation.uid.",
+    "Every approved crosswalk RehabProperty.uid resolves to an exported RehabProperty whose category_id resolves to the approved RehabCategory.uid.",
+    "Project.account_id, RehabCalculation.account_id, and Asset.account_id are equal."
+  ],
+  "identifier_policy": {
+    "production_identifiers": "positive integers only",
+    "missing_identifiers": "reject; never manufacture",
+    "source_identity": "Every item must have a non-empty source_record_id and optional positive source_row. A governed_scope_id is admitted only with non-name-only mapping method, reviewer, and review timestamp."
+  },
+  "null_policy": {
+    "empty_string": "preserve for raw string fields when present; transport blanks become null only for nullable fields",
+    "numeric_null": "remain null; never coerce to zero",
+    "quantity": "missing quantities are quarantined",
+    "typical_cost": "missing values are quarantined; supplied zero remains zero",
+    "zip": "preserve as a string, including leading zeros"
+  },
+  "unit_policy": {
+    "authoritative_unit": "RehabProperty.unit",
+    "item_unit": "The canonical RehabCalculationItem has no unit field.",
+    "reported_unit_assertion": "Optional governed sidecar evidence only; a mismatch with RehabProperty.unit is quarantined."
+  },
+  "financial_semantics": {
+    "RehabCalculationItem.typical_cost": "system_allowance",
+    "forbidden_reclassification_without_separate_evidence": [
+      "user_override",
+      "contractor_bid",
+      "approved_contract",
+      "final_invoice",
+      "final_paid"
+    ]
+  },
+  "crosswalk": {
+    "path": "data/crosswalks/realbooks_scope_to_rehab_property_crosswalk.v1.csv",
+    "key": [
+      "catalog_version",
+      "scope_id"
+    ],
+    "approval_rule": "Only reviewed mappings containing actual exported RehabCategory and RehabProperty UIDs are admitted. A name-only match is insufficient.",
+    "source_hash_semantic": "source_hash must equal the SHA-256 of the canonical authorized export whose production UIDs and labels were reviewed."
+  },
+  "dispositions": {
+    "admitted": "All canonical links, tenant, activity, mapping, unit, quantity, and allowance checks pass.",
+    "quarantined": "Potentially repairable ambiguity or conflict, including units, labels, missing quantity, or missing allowance.",
+    "unmatched": "No effective governed production-UID mapping exists.",
+    "rejected": "Invalid identifier, inactive record, broken relationship, tenant mismatch, or rejected mapping."
+  },
+  "private_input_behavior": "A rebuild request without an authorized row-level JSON or CSV export fails with an explicit missing-private-input message and no stack trace in the CLI.",
+  "default_command": "python scripts/reconcile_realbooks_rehab_export.py --input /authorized/private/realbooks_rehab_export.json --output data/processed/realbooks/realbooks_rehab_reconciliation.json"
+}

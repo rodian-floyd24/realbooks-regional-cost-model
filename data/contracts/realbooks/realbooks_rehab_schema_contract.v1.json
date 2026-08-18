@@ -1,0 +1,259 @@
+{
+  "contract_document_type": "governance_and_canonical_field_contract",
+  "contract_id": "realbooks_rehab_schema_contract.v1",
+  "contract_version": "1.0.0",
+  "authority": "RealBooks_Aaron",
+  "authoritative_reference": {
+    "name": "Data_Model_Reference_2026-06-11.md",
+    "sha256": "deba5ee5f0561f91a73180a57dbb426482221d63cea4c3f1ac0fb4e4f1892443",
+    "canonical_implementation": "commons/commons/models.py",
+    "database": "shared MariaDB/RDS",
+    "note": "This contract mirrors the shared SQLAlchemy schema; it does not redefine production ORM models."
+  },
+  "machine_enforcement": {
+    "runtime_model": "realbooks_cost_model.integration.realbooks_rehab.CanonicalRealBooksRehabExport",
+    "payload_schema": "data/contracts/realbooks/realbooks_rehab_export_payload.schema.v1.json",
+    "generator_command": "python scripts/build_realbooks_rehab_export_schema.py --check"
+  },
+  "global_conventions": {
+    "identifier_type": "Integer autoincrement uid",
+    "identifier_policy": "Identifiers are positive integers, are never synthesized, and are not coerced from missing values.",
+    "timestamp_fields": [
+      "create_timestamp",
+      "update_timestamp"
+    ],
+    "soft_delete_fields": {
+      "delete_timestamp": "DateTime nullable",
+      "is_archived": "Boolean default false"
+    },
+    "active_record_predicate": "delete_timestamp IS NULL AND is_archived = 0",
+    "tenant_policy": "Database constraints do not enforce every account relationship; the adapter must require Project.account_id = RehabCalculation.account_id = Asset.account_id."
+  },
+  "models": {
+    "Project": {
+      "table": "project",
+      "soft_delete": true,
+      "fields": {
+        "uid": "Integer primary key autoincrement",
+        "account_id": "Integer required; logical tenant link",
+        "asset_id": "Integer required; logical relationship to asset.uid",
+        "project_name": "String required",
+        "project_budget_total": "Float required",
+        "project_room_breakout": "Boolean required",
+        "project_id": "Integer nullable; logical self-parent relationship",
+        "project_status_id": "Integer nullable; logical status relationship",
+        "file_ids": "JSON nullable",
+        "create_timestamp": "DateTime",
+        "update_timestamp": "DateTime",
+        "delete_timestamp": "DateTime nullable",
+        "is_archived": "Boolean"
+      }
+    },
+    "Asset": {
+      "table": "asset",
+      "soft_delete": true,
+      "fields": {
+        "uid": "Integer primary key autoincrement",
+        "account_id": "Integer required; physical foreign key to account.uid",
+        "entity_id": "Integer required; logical relationship to entities.uid",
+        "address_1": "String required",
+        "address_2": "String nullable",
+        "display_name": "String required",
+        "city": "String required",
+        "state": "String required",
+        "zip": "String required; preserve leading zeros",
+        "purchase_price": "Float required",
+        "purchase_date": "Temporal required",
+        "estimated_rehab_cost": "Numeric nullable",
+        "arv": "Numeric nullable",
+        "property_tax": "Numeric nullable",
+        "in_service_date": "Temporal nullable",
+        "insurance_amount": "Numeric nullable",
+        "status_code_id": "Integer nullable; logical status relationship",
+        "asset_type": "AssetTypes string enum required",
+        "file_ids": "JSON nullable",
+        "asset_metadata": "JSON nullable",
+        "property_type": "PropertyTypeEnum string nullable",
+        "year_built": "Integer nullable",
+        "square_footage": "Numeric nullable",
+        "number_of_bedrooms": "Integer nullable",
+        "number_of_bathrooms": "Float nullable",
+        "number_of_units": "Integer nullable",
+        "number_of_stories": "Integer nullable",
+        "garage_type": "GarageTypeEnum string nullable",
+        "garage_cars": "Integer nullable",
+        "acquisition_method": "AcquisitionMethodEnum string nullable",
+        "land_value": "Numeric nullable",
+        "building_value": "Numeric nullable",
+        "personal_property_value": "Numeric nullable",
+        "not_allocated_separately": "Boolean nullable",
+        "create_timestamp": "DateTime",
+        "update_timestamp": "DateTime",
+        "delete_timestamp": "DateTime nullable",
+        "is_archived": "Boolean"
+      }
+    },
+    "RehabRegion": {
+      "table": "rehab_regions",
+      "soft_delete": true,
+      "fields": {
+        "uid": "Integer primary key autoincrement",
+        "name": "String",
+        "is_default": "Boolean",
+        "create_timestamp": "DateTime",
+        "update_timestamp": "DateTime",
+        "delete_timestamp": "DateTime nullable",
+        "is_archived": "Boolean"
+      }
+    },
+    "RehabCategory": {
+      "table": "rehab_categories",
+      "soft_delete": true,
+      "fields": {
+        "uid": "Integer primary key autoincrement",
+        "name": "String unique",
+        "display_name": "String nullable",
+        "description": "String/Text nullable",
+        "create_timestamp": "DateTime",
+        "update_timestamp": "DateTime",
+        "delete_timestamp": "DateTime nullable",
+        "is_archived": "Boolean"
+      }
+    },
+    "RehabProperty": {
+      "table": "rehab_properties",
+      "soft_delete": true,
+      "fields": {
+        "uid": "Integer primary key autoincrement",
+        "category_id": "Integer foreign key to rehab_categories.uid",
+        "name": "String",
+        "display_name": "String nullable",
+        "cost_type": "CostType string enum: fixed, per_sqft, per_unit",
+        "unit": "String",
+        "typical_cost": "Numeric(10,2) nullable",
+        "create_timestamp": "DateTime",
+        "update_timestamp": "DateTime",
+        "delete_timestamp": "DateTime nullable",
+        "is_archived": "Boolean"
+      }
+    },
+    "RehabCalculation": {
+      "table": "rehab_calculations",
+      "soft_delete": true,
+      "fields": {
+        "uid": "Integer primary key autoincrement",
+        "project_id": "Integer foreign key to project.uid",
+        "account_id": "Integer; logical tenant link with no database foreign key",
+        "calculation_name": "String nullable",
+        "region_id": "Integer foreign key to rehab_regions.uid",
+        "estimated_duration_months": "Numeric nullable",
+        "misc_percentage": "Numeric nullable",
+        "holding_costs": "JSON nullable",
+        "finance_costs": "JSON nullable",
+        "create_timestamp": "DateTime",
+        "update_timestamp": "DateTime",
+        "delete_timestamp": "DateTime nullable",
+        "is_archived": "Boolean"
+      }
+    },
+    "RehabCalculationItem": {
+      "table": "rehab_calculation_items",
+      "soft_delete": true,
+      "fields": {
+        "uid": "Integer primary key autoincrement",
+        "calculation_id": "Integer foreign key to rehab_calculations.uid",
+        "category_name": "String nullable; raw historical label",
+        "property_name": "String nullable; raw historical label",
+        "property_display_name": "String nullable; raw historical display label",
+        "typical_cost": "Numeric(10,2) nullable; financial meaning is system_allowance",
+        "quantity": "Numeric nullable",
+        "notes": "String/Text nullable",
+        "create_timestamp": "DateTime",
+        "update_timestamp": "DateTime",
+        "delete_timestamp": "DateTime nullable",
+        "is_archived": "Boolean"
+      }
+    }
+  },
+  "physical_foreign_keys": [
+    {
+      "from": "Asset.account_id",
+      "to": "Account.uid"
+    },
+    {
+      "from": "RehabProperty.category_id",
+      "to": "RehabCategory.uid",
+      "on_delete": "CASCADE"
+    },
+    {
+      "from": "RehabCalculation.project_id",
+      "to": "Project.uid",
+      "on_delete": "CASCADE"
+    },
+    {
+      "from": "RehabCalculation.region_id",
+      "to": "RehabRegion.uid",
+      "on_delete": "RESTRICT"
+    },
+    {
+      "from": "RehabCalculationItem.calculation_id",
+      "to": "RehabCalculation.uid",
+      "on_delete": "CASCADE"
+    }
+  ],
+  "logical_relationships_not_database_enforced": [
+    {
+      "from": "Project.asset_id",
+      "to": "Asset.uid"
+    },
+    {
+      "from": "Project.account_id",
+      "to": "Account.uid"
+    },
+    {
+      "from": "Project.project_id",
+      "to": "Project.uid"
+    },
+    {
+      "from": "Project.project_status_id",
+      "to": "StatusType.uid"
+    },
+    {
+      "from": "Asset.entity_id",
+      "to": "Entity.uid"
+    },
+    {
+      "from": "Asset.status_code_id",
+      "to": "StatusType.uid"
+    },
+    {
+      "from": "RehabCalculation.account_id",
+      "to": "Account.uid"
+    }
+  ],
+  "explicit_non_relationships": [
+    {
+      "from": "RehabCalculationItem",
+      "to": "RehabProperty",
+      "reason": "The canonical item table stores labels, not property/category UIDs. Identity requires an approved governed crosswalk and must not be represented as a physical foreign key."
+    }
+  ],
+  "adapter_field_classes": {
+    "canonical_realbooks_fields": "Fields listed under models; preserved unchanged.",
+    "derived_estimator_fields": "PropertyEstimateInput and ScopeLineInput values derived by the adapter.",
+    "governed_sidecar_evidence": "Versioned scope-to-production-UID crosswalk evidence and source identity.",
+    "proposed_future_production_fields": "scope_id, controlled_unit, and cost_evidence_stage; explicitly absent from the current canonical item table."
+  },
+  "cost_evidence_stage_registry": {
+    "stages": [
+      "system_allowance",
+      "user_override",
+      "contractor_bid",
+      "approved_contract",
+      "final_invoice",
+      "final_paid"
+    ],
+    "historical_rehab_calculation_item_typical_cost": "system_allowance",
+    "reclassification_policy": "A historical system allowance is never relabeled. Later-stage evidence requires a separate governed record and source lineage."
+  }
+}

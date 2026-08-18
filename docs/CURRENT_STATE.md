@@ -1,5 +1,31 @@
 # Current State
 
+## 2026-08-18 authoritative costbook and RealBooks adapter
+
+- The exact Insurance 2026 Q2 workbook is hash-pinned and authorized for
+  governed base-cost/component training and deterministic reporting. It is not
+  observed bid/invoice/payment truth and carries `geography_precision=unknown`.
+  Training and reporting retain the distinct roles
+  `authoritative_costbook_training_truth` and
+  `authoritative_reporting_costbook`.
+- A dedicated adapter creates deterministic canonical and quarantine tables,
+  preserving every Excel row and enforcing arithmetic, unit, scope/action,
+  negative-adjustment, duplicate/conflict, currency, and period gates.
+- Training uses whole item-family splits, source/family-balanced weights, and
+  excludes synthetic data and geography. It is a candidate lane and is not
+  promoted into the active property estimator.
+- Aaron's production schema is encoded separately from estimator extensions.
+  The transport adapter validates integer IDs, tenant equality, active rows,
+  physical and logical links, approved UID mappings, and RehabProperty-derived
+  units. `typical_cost` is `system_allowance`.
+- Clean-clone inventory and private-input behavior are generated from
+  `data/manifests/data_snapshot.v2.json`.
+- Record-level reconciliation of the reported 613 active items remains blocked:
+  only aggregate evidence is local, no production RehabCategory/RehabProperty
+  UIDs are available, and the configured database endpoint is unreachable.
+- The evidence ledger and remaining acceptance blockers are recorded in
+  [the 2026-08-18 integration audit](reports/authoritative_costbook_integration_audit_2026-08-18.md).
+
 ## 2026-08-03 property estimator and operational-learning contract
 
 - The default Streamlit surface is the multi-scope property estimator governed
