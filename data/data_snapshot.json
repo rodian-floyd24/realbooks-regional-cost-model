@@ -3,7 +3,7 @@
   "manifest_path": "data/manifests/data_snapshot.v2.json",
   "generator_version": "data-snapshot-builder.v2",
   "generated": "2026-08-18",
-  "commit": "76c7c0f",
+  "commit": "ddef1e1",
   "datasets": {
     "data/reference/realbooks_data_role_registry.v1.csv": 12,
     "data/reference/faster_freedom_scope_catalog.csv": 56,

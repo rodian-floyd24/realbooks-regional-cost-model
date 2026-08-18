@@ -1,6 +1,6 @@
 # Data Snapshot Manifest
 
-Generated from `data/manifests/data_snapshot.v2.json` by `scripts/build_data_snapshot.py` (`data-snapshot-builder.v2`) at `2026-08-18T20:36:15Z` for repository commit `76c7c0fb0e64b98e1203c462205492638a30301c`. Do not hand-edit this file.
+Generated from `data/manifests/data_snapshot.v2.json` by `scripts/build_data_snapshot.py` (`data-snapshot-builder.v2`) at `2026-08-18T21:12:48Z` for repository commit `ddef1e100781cea6894f8452f57e9d53b0424f1d`. Do not hand-edit this file.
 
 ## Availability semantics
 
