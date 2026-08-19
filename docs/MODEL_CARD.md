@@ -25,7 +25,10 @@ normalized unit, finish tier, and material class. `governed_namespace_key`
 acts as a compatibility firewall so an unbridged namespace cannot borrow
 another namespace's fallback; it is not a learned raw-source price effect.
 Every fallback retains the same compatibility partition and normalized unit.
-The estimator has no geographic predictor. Preserved Insurance `crew_code` and
+The estimator has no geographic predictor. The calculator applies the governed
+`florida-rebased-state-multipliers.v1` table only after the base-price lookup;
+this post-model layer is a provisional benchmark prior, not learned local truth.
+Preserved Insurance `crew_code` and
 `crew_trade` fields condition only the `crew_hourly_rate` head's most-specific
 lookup; they are absent from every other head, and broader crew-rate fallbacks
 retain the standard scope/category/namespace hierarchy.
@@ -56,16 +59,18 @@ The unified Streamlit calculator is an internal candidate. It requires the
 tracked unified release manifest and verifies both the local model and
 canonical-table fingerprints plus the precomputed disposition-ledger hash
 recorded there. A nondefault release path also
-requires an independent expected SHA-256. It has no legacy,
-synthetic, or geographic fallback. It is not production-promoted, makes no
-contractor-bid, final-paid, geographic, tax, or production-accuracy claim, and
+requires an independent expected SHA-256. It has no legacy or synthetic
+fallback, and the state table is separately hash/version bound. It is not
+production-promoted, makes no contractor-bid, final-paid, local-geographic,
+tax, or production-accuracy claim, and
 performs no database write. Aggregate model results and hashes are generated in
 `reports/unified_pricing_release.md`.
 
-The calculator exposes only a controlled scope, quantity, governed unit, and
-Calculate action. It uses `unified-pricing-allowance.v1` to apply a fixed 10%
-contingency after extension, displays the exact lookup-cell sources and matching
-hierarchy, and hides prior output whenever an input becomes stale.
+The calculator exposes a controlled scope, one of 50 states, quantity, governed
+unit, and Calculate action. It uses `unified-pricing-allowance.v2` to apply the
+selected state factor after base-price lookup and a fixed 10% contingency after
+extension. It displays the exact lookup-cell sources, state benchmark,
+matching hierarchy, and hides prior output whenever any input becomes stale.
 
 The serialized estimator is a private local artifact. Its lookup hierarchy has
 singleton-support cells that may reproduce exact authorized source values; the

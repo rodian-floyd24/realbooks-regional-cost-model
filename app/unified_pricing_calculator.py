@@ -3,8 +3,9 @@
 This calculator serves only the canonical unit-cost and source-basis job-cost
 heads.  It requires both the versioned unified model artifact and the exact
 canonical evidence table fingerprinted by that artifact.  Missing, stale, or
-unsupported inputs cause an explicit abstention; there is no legacy,
-synthetic, or geographic fallback.
+unsupported inputs cause an explicit abstention; there is no legacy or
+synthetic fallback.  A separately governed provisional state benchmark is
+applied after the geography-neutral model lookup.
 
 Run: ``streamlit run app/unified_pricing_calculator.py``
 """
@@ -36,6 +37,11 @@ from realbooks_cost_model.pricing.unified_serving import (  # noqa: E402
     UnifiedPricingResponse,
     UnifiedPricingServingAdapter,
 )
+from realbooks_cost_model.pricing.regional_adjustment import (  # noqa: E402
+    STATE_MULTIPLIER_VERSION,
+    StateMultiplierRecord,
+    load_state_multipliers,
+)
 from realbooks_cost_model.training.unified_pricing import (  # noqa: E402
     MODEL_ARTIFACT_VERSION,
 )
@@ -46,6 +52,7 @@ EVIDENCE_PATH_ENV = "REALBOOKS_CANONICAL_PRICING_EVIDENCE"
 DISPOSITIONS_PATH_ENV = "REALBOOKS_UNIFIED_PRICING_DISPOSITIONS"
 RELEASE_PATH_ENV = "REALBOOKS_UNIFIED_PRICING_RELEASE"
 RELEASE_SHA256_ENV = "REALBOOKS_UNIFIED_PRICING_RELEASE_SHA256"
+STATE_MULTIPLIERS_PATH_ENV = "REALBOOKS_STATE_MULTIPLIERS"
 DEFAULT_MODEL_PATH = PROJECT_ROOT / "artifacts/unified_pricing_estimator.v1.json"
 DEFAULT_EVIDENCE_PATH = (
     PROJECT_ROOT
@@ -57,11 +64,67 @@ DEFAULT_DISPOSITIONS_PATH = (
 DEFAULT_RELEASE_PATH = (
     PROJECT_ROOT / "data/manifests/unified_pricing_release.v1.json"
 )
+DEFAULT_STATE_MULTIPLIERS_PATH = (
+    PROJECT_ROOT / "data/reference/florida_rebased_state_multipliers.v1.csv"
+)
 RELEASE_MANIFEST_VERSION = "unified-pricing-release-manifest.v1"
-ALLOWANCE_CALCULATION_VERSION = "unified-pricing-allowance.v1"
+CALCULATOR_VERSION = "unified-pricing-calculator.v3"
+ALLOWANCE_CALCULATION_VERSION = "unified-pricing-allowance.v2"
 CONTINGENCY_RATE = Decimal("0.10")
 _CENT = Decimal("0.01")
 _RESULT_STATE_KEY = "unified_pricing_current_result_v1"
+STATE_NAMES: Mapping[str, str] = {
+    "AL": "Alabama",
+    "AK": "Alaska",
+    "AZ": "Arizona",
+    "AR": "Arkansas",
+    "CA": "California",
+    "CO": "Colorado",
+    "CT": "Connecticut",
+    "DE": "Delaware",
+    "FL": "Florida",
+    "GA": "Georgia",
+    "HI": "Hawaii",
+    "ID": "Idaho",
+    "IL": "Illinois",
+    "IN": "Indiana",
+    "IA": "Iowa",
+    "KS": "Kansas",
+    "KY": "Kentucky",
+    "LA": "Louisiana",
+    "ME": "Maine",
+    "MD": "Maryland",
+    "MA": "Massachusetts",
+    "MI": "Michigan",
+    "MN": "Minnesota",
+    "MS": "Mississippi",
+    "MO": "Missouri",
+    "MT": "Montana",
+    "NE": "Nebraska",
+    "NV": "Nevada",
+    "NH": "New Hampshire",
+    "NJ": "New Jersey",
+    "NM": "New Mexico",
+    "NY": "New York",
+    "NC": "North Carolina",
+    "ND": "North Dakota",
+    "OH": "Ohio",
+    "OK": "Oklahoma",
+    "OR": "Oregon",
+    "PA": "Pennsylvania",
+    "RI": "Rhode Island",
+    "SC": "South Carolina",
+    "SD": "South Dakota",
+    "TN": "Tennessee",
+    "TX": "Texas",
+    "UT": "Utah",
+    "VT": "Vermont",
+    "VA": "Virginia",
+    "WA": "Washington",
+    "WV": "West Virginia",
+    "WI": "Wisconsin",
+    "WY": "Wyoming",
+}
 
 # Historical billing totals and system allowances remain in the one governed
 # artifact as separate compatibility heads, but they are not unit/job price
@@ -115,6 +178,7 @@ class CalculatorPaths:
     evidence: Path
     dispositions: Path
     release: Path
+    state_multipliers: Path
     expected_release_sha256: str | None = None
 
 
@@ -128,6 +192,8 @@ class CalculatorAssets:
     dispositions_sha256: str
     model_sha256: str
     release_manifest_sha256: str
+    state_multipliers_sha256: str
+    state_multipliers: Mapping[str, StateMultiplierRecord]
 
 
 @dataclass(frozen=True)
@@ -138,6 +204,12 @@ class AllowanceAmounts:
     extended_price: Decimal
     contingency: Decimal
     final_allowance: Decimal
+    base_unit_price: Decimal
+    base_extended_price: Decimal
+    state_code: str
+    state_multiplier: Decimal
+    state_multiplier_version: str
+    state_validation_status: str
     contingency_rate: Decimal = CONTINGENCY_RATE
     calculation_version: str = ALLOWANCE_CALCULATION_VERSION
 
@@ -155,12 +227,19 @@ def configured_paths(environ: Mapping[str, str] | None = None) -> CalculatorPath
     ).expanduser()
     release_override = values.get(RELEASE_PATH_ENV)
     release = Path(release_override or str(DEFAULT_RELEASE_PATH)).expanduser()
+    state_multipliers = Path(
+        values.get(
+            STATE_MULTIPLIERS_PATH_ENV,
+            str(DEFAULT_STATE_MULTIPLIERS_PATH),
+        )
+    ).expanduser()
     expected_release_sha256 = values.get(RELEASE_SHA256_ENV)
     return CalculatorPaths(
         model=model,
         evidence=evidence,
         dispositions=dispositions,
         release=release,
+        state_multipliers=state_multipliers,
         expected_release_sha256=expected_release_sha256,
     )
 
@@ -232,6 +311,7 @@ def _validate_release_payload(
     model_sha256: str,
     evidence_sha256: str,
     dispositions_sha256: str,
+    state_multipliers_sha256: str,
 ) -> None:
     """Bind both local serving artifacts to the tracked release decision."""
 
@@ -251,7 +331,7 @@ def _validate_release_payload(
         "accuracy_claim": False,
         "production_database_writes_authorized": False,
         "promotion_status": "internal_candidate_only_not_production_promoted",
-        "streamlit_calculator_version": "unified-pricing-calculator.v2",
+        "streamlit_calculator_version": CALCULATOR_VERSION,
         "streamlit_allowance_calculation_version": ALLOWANCE_CALCULATION_VERSION,
         "streamlit_contingency_rate": str(CONTINGENCY_RATE),
         "streamlit_stale_result_blocking": True,
@@ -286,6 +366,29 @@ def _validate_release_payload(
         if pinned_hash != actual_hash:
             raise CalculatorSetupError(
                 f"the local {name} artifact does not match the tracked release"
+            )
+    state_adjustment = payload.get("state_adjustment")
+    if not isinstance(state_adjustment, Mapping):
+        raise CalculatorSetupError(
+            "the unified pricing release lacks governed state-adjustment lineage"
+        )
+    required_state_controls = {
+        "version": STATE_MULTIPLIER_VERSION,
+        "sha256": state_multipliers_sha256,
+        "row_count": 50,
+        "baseline_state": "FL",
+        "baseline_multiplier": "1.00000000",
+        "geography_level": "state",
+        "validation_status": "provisional_benchmark_adjustment",
+        "cost_role": "benchmark_prior",
+        "eligible_for_training_truth": False,
+        "applied_after_model_lookup": True,
+        "model_prediction_feature": False,
+    }
+    for field, expected_value in required_state_controls.items():
+        if state_adjustment.get(field) != expected_value:
+            raise CalculatorSetupError(
+                f"the unified pricing release has an invalid state-adjustment {field}"
             )
 
 
@@ -469,9 +572,11 @@ def _load_calculator_assets_cached(
     evidence_path: str,
     dispositions_path: str,
     release_path: str,
+    state_multipliers_path: str,
     model_sha256: str,
     evidence_sha256: str,
     dispositions_sha256: str,
+    state_multipliers_sha256: str,
     release_manifest_sha256: str,
     expected_admitted_count: int,
 ) -> CalculatorAssets:
@@ -482,6 +587,7 @@ def _load_calculator_assets_cached(
         evidence=Path(evidence_path),
         dispositions=Path(dispositions_path),
         release=Path(release_path),
+        state_multipliers=Path(state_multipliers_path),
         expected_release_sha256=release_manifest_sha256,
     )
     try:
@@ -561,6 +667,16 @@ def _load_calculator_assets_cached(
         adapter = UnifiedPricingServingAdapter.from_artifact_path(resolved.model)
     except (OSError, ValueError) as exc:
         raise CalculatorSetupError(f"unified serving adapter rejected the model: {exc}") from exc
+    try:
+        state_multipliers = load_state_multipliers(resolved.state_multipliers)
+    except (OSError, ValueError) as exc:
+        raise CalculatorSetupError(
+            f"governed state multiplier table is unreadable: {exc}"
+        ) from exc
+    if set(state_multipliers) != set(STATE_NAMES):
+        raise CalculatorSetupError(
+            "governed state multiplier table must contain exactly the 50 states"
+        )
     return CalculatorAssets(
         adapter=adapter,
         model_payload=payload,
@@ -570,6 +686,8 @@ def _load_calculator_assets_cached(
         dispositions_sha256=dispositions_sha256,
         model_sha256=model_sha256,
         release_manifest_sha256=release_manifest_sha256,
+        state_multipliers_sha256=state_multipliers_sha256,
+        state_multipliers=state_multipliers,
     )
 
 
@@ -582,6 +700,7 @@ def load_calculator_assets(paths: CalculatorPaths | None = None) -> CalculatorAs
         ("canonical pricing evidence table", resolved.evidence),
         ("unified pricing disposition table", resolved.dispositions),
         ("tracked unified pricing release manifest", resolved.release),
+        ("governed state multiplier table", resolved.state_multipliers),
     ]
     for label, path in missing:
         if not path.is_file():
@@ -591,6 +710,7 @@ def load_calculator_assets(paths: CalculatorPaths | None = None) -> CalculatorAs
     evidence_sha256 = sha256_file(resolved.evidence)
     dispositions_sha256 = sha256_file(resolved.dispositions)
     release_manifest_sha256 = sha256_file(resolved.release)
+    state_multipliers_sha256 = sha256_file(resolved.state_multipliers)
     expected_release_hash = _text(resolved.expected_release_sha256).casefold()
     uses_default_release = resolved.release.resolve() == DEFAULT_RELEASE_PATH.resolve()
     if not uses_default_release and not expected_release_hash:
@@ -618,6 +738,7 @@ def load_calculator_assets(paths: CalculatorPaths | None = None) -> CalculatorAs
         model_sha256=model_sha256,
         evidence_sha256=evidence_sha256,
         dispositions_sha256=dispositions_sha256,
+        state_multipliers_sha256=state_multipliers_sha256,
     )
     population = release_payload.get("population")
     expected_admitted_count = (
@@ -636,9 +757,11 @@ def load_calculator_assets(paths: CalculatorPaths | None = None) -> CalculatorAs
         evidence_path=str(resolved.evidence.resolve()),
         dispositions_path=str(resolved.dispositions.resolve()),
         release_path=str(resolved.release.resolve()),
+        state_multipliers_path=str(resolved.state_multipliers.resolve()),
         model_sha256=model_sha256,
         evidence_sha256=evidence_sha256,
         dispositions_sha256=dispositions_sha256,
+        state_multipliers_sha256=state_multipliers_sha256,
         release_manifest_sha256=release_manifest_sha256,
         expected_admitted_count=expected_admitted_count,
     )
@@ -702,8 +825,11 @@ def _priced_unit_label(value_unit: str | None) -> str:
     return _human(unit)
 
 
-def calculate_allowance(response: UnifiedPricingResponse) -> AllowanceAmounts:
-    """Apply the versioned 10% contingency with currency-safe rounding."""
+def calculate_allowance(
+    response: UnifiedPricingResponse,
+    state_multiplier: StateMultiplierRecord,
+) -> AllowanceAmounts:
+    """Apply the governed state benchmark, then the versioned contingency."""
 
     if (
         response.status != "estimated"
@@ -712,12 +838,19 @@ def calculate_allowance(response: UnifiedPricingResponse) -> AllowanceAmounts:
         or response.currency != "USD"
     ):
         raise ValueError("allowance amounts require an estimated USD response")
-    unit_price = Decimal(str(response.unit_estimate)).quantize(
+    base_unit_price = Decimal(str(response.unit_estimate)).quantize(
         _CENT, rounding=ROUND_HALF_UP
     )
-    extended_price = Decimal(str(response.extended_estimate)).quantize(
+    base_extended_price = Decimal(str(response.extended_estimate)).quantize(
         _CENT, rounding=ROUND_HALF_UP
     )
+    multiplier = Decimal(str(state_multiplier.multiplier))
+    unit_price = (Decimal(str(response.unit_estimate)) * multiplier).quantize(
+        _CENT, rounding=ROUND_HALF_UP
+    )
+    extended_price = (
+        Decimal(str(response.extended_estimate)) * multiplier
+    ).quantize(_CENT, rounding=ROUND_HALF_UP)
     contingency = (extended_price * CONTINGENCY_RATE).quantize(
         _CENT, rounding=ROUND_HALF_UP
     )
@@ -728,6 +861,12 @@ def calculate_allowance(response: UnifiedPricingResponse) -> AllowanceAmounts:
         final_allowance=(extended_price + contingency).quantize(
             _CENT, rounding=ROUND_HALF_UP
         ),
+        base_unit_price=base_unit_price,
+        base_extended_price=base_extended_price,
+        state_code=state_multiplier.state,
+        state_multiplier=multiplier,
+        state_multiplier_version=state_multiplier.version,
+        state_validation_status=state_multiplier.validation_status,
     )
 
 
@@ -736,6 +875,7 @@ def calculation_signature(
     row: pd.Series,
     *,
     quantity: float,
+    state_multiplier: StateMultiplierRecord,
 ) -> str:
     """Bind a visible result to all inputs and governed artifact identities."""
 
@@ -743,6 +883,10 @@ def calculation_signature(
         "controlled_scope_key": _text(row.get("controlled_scope_key")),
         "normalized_unit": _text(row.get("normalized_unit")),
         "quantity": str(Decimal(str(quantity)).normalize()),
+        "state_code": state_multiplier.state,
+        "state_multiplier": str(state_multiplier.multiplier),
+        "state_multiplier_version": state_multiplier.version,
+        "state_multipliers_sha256": assets.state_multipliers_sha256,
         "model_sha256": assets.model_sha256,
         "evidence_sha256": assets.evidence_sha256,
         "release_manifest_sha256": assets.release_manifest_sha256,
@@ -806,6 +950,8 @@ def _render_result(
     source_names = [
         _source_display_name(source) for source in response.evidence_sources_used
     ]
+    state_record = assets.state_multipliers[amounts.state_code]
+    source_names.append("Cost To Renovate state-index prior")
     st.markdown(
         "**Evidence sources actually used:** "
         + (", ".join(source_names) if source_names else "Unavailable")
@@ -816,6 +962,15 @@ def _render_result(
         + _text(response.lineage.get("model_version"))
     )
     st.markdown(f"**Fallback:** {_fallback_display(assets, response)}")
+    state_name = STATE_NAMES[amounts.state_code]
+    st.markdown(
+        "**State benchmark adjustment:** "
+        f"{state_name} ({amounts.state_code}) × {amounts.state_multiplier:.4f}"
+    )
+    st.caption(
+        "The state factor is a provisional benchmark applied after the base-price "
+        "lookup. It is not a learned local-market effect or observed contractor outcome."
+    )
 
     with st.expander("Optional lineage"):
         st.json(
@@ -825,7 +980,25 @@ def _render_result(
                 "source_count": response.source_count,
                 "allowance_calculation_version": amounts.calculation_version,
                 "contingency_rate": str(amounts.contingency_rate),
-                "geographic_adjustment_applied": False,
+                "geographic_adjustment_applied": True,
+                "geographic_adjustment_level": "state",
+                "state_code": amounts.state_code,
+                "state_name": STATE_NAMES[amounts.state_code],
+                "state_multiplier": str(amounts.state_multiplier),
+                "state_multiplier_version": amounts.state_multiplier_version,
+                "state_multiplier_validation_status": (
+                    amounts.state_validation_status
+                ),
+                "state_multiplier_source": state_record.source,
+                "state_multiplier_source_url": state_record.source_url,
+                "state_multiplier_source_year": state_record.source_year,
+                "state_multiplier_sha256": assets.state_multipliers_sha256,
+                "base_unit_price_before_state_adjustment": str(
+                    amounts.base_unit_price
+                ),
+                "base_extended_price_before_state_adjustment": str(
+                    amounts.base_extended_price
+                ),
                 "model_sha256": assets.model_sha256,
                 "canonical_evidence_sha256": assets.evidence_sha256,
                 "release_manifest_sha256": assets.release_manifest_sha256,
@@ -846,6 +1019,7 @@ def _show_setup_abstention(error: CalculatorSetupError, paths: CalculatorPaths) 
             f"{EVIDENCE_PATH_ENV}={paths.evidence}\n"
             f"{DISPOSITIONS_PATH_ENV}={paths.dispositions}\n"
             f"{RELEASE_PATH_ENV}={paths.release}\n"
+            f"{STATE_MULTIPLIERS_PATH_ENV}={paths.state_multipliers}\n"
             f"{RELEASE_SHA256_ENV}=<required when release path is overridden>"
         )
 
@@ -853,7 +1027,9 @@ def _show_setup_abstention(error: CalculatorSetupError, paths: CalculatorPaths) 
 def main() -> None:
     st.set_page_config(page_title="RealBooks unified pricing", page_icon="↗", layout="centered")
     st.title("Rehab allowance calculator")
-    st.caption("Choose a controlled scope, enter quantity and unit, then calculate.")
+    st.caption(
+        "Choose a controlled scope and state, enter quantity and unit, then calculate."
+    )
 
     paths = configured_paths()
     try:
@@ -885,9 +1061,21 @@ def main() -> None:
         choices["controlled_scope_key"].eq(controlled_scope_key)
     ].copy()
 
+    state_codes = sorted(
+        assets.state_multipliers,
+        key=lambda code: STATE_NAMES[code],
+    )
+    state_code = st.selectbox(
+        "2. State",
+        state_codes,
+        index=state_codes.index("FL"),
+        format_func=lambda code: f"{STATE_NAMES[code]} ({code})",
+    )
+    selected_state_multiplier = assets.state_multipliers[state_code]
+
     quantity_column, unit_column = st.columns(2)
     quantity = quantity_column.number_input(
-        "2. Quantity",
+        "3. Quantity",
         min_value=0.01,
         value=1.0,
         step=1.0,
@@ -908,8 +1096,9 @@ def main() -> None:
         assets,
         selected,
         quantity=float(quantity),
+        state_multiplier=selected_state_multiplier,
     )
-    calculate = st.button("3. Calculate", type="primary", use_container_width=True)
+    calculate = st.button("4. Calculate", type="primary", use_container_width=True)
     stored = st.session_state.get(_RESULT_STATE_KEY)
     if stored is not None and not isinstance(stored, Mapping):
         st.session_state.pop(_RESULT_STATE_KEY, None)
@@ -918,7 +1107,9 @@ def main() -> None:
     if calculate:
         response = estimate_choice(assets, selected, quantity=float(quantity))
         amounts = (
-            calculate_allowance(response) if response.status == "estimated" else None
+            calculate_allowance(response, selected_state_multiplier)
+            if response.status == "estimated"
+            else None
         )
         stored = {
             "signature": signature,
@@ -936,11 +1127,11 @@ def main() -> None:
 
     if not isinstance(stored, Mapping):
         st.caption(
-            "Changing the scope, quantity, or unit invalidates any previous result."
+            "Changing the scope, state, quantity, or unit invalidates any previous result."
         )
         return
 
-    st.subheader("4. Allowance")
+    st.subheader("5. Allowance")
     _render_result(assets, stored["response"], stored.get("amounts"))
 
 

@@ -7,7 +7,7 @@
 | Insurance-only costbook pricing/reporting | **READY WITH LIMITATIONS** | Authorized deterministic costbook methodology; not observed/final-paid truth and no geography |
 | Unified source-aware training dataset | **READY WITH LIMITATIONS** | Complete four-source canonical table; 613 RealBooks rows retained but zero admitted |
 | Unified trained pricing estimator | **READY WITH LIMITATIONS** | One local nine-head candidate artifact; head-specific promotion decisions and no production-accuracy claim |
-| Streamlit unified pricing calculator | **READY WITH LIMITATIONS** | Implemented, release/hash-bound, local/private artifacts required, no legacy fallback |
+| Streamlit unified pricing calculator | **READY WITH LIMITATIONS** | Implemented, release/hash-bound, 50-state post-model benchmark, local/private artifacts required, no legacy fallback |
 | Intended calculator for internal testing | **READY WITH LIMITATIONS** | May be exercised internally with human review; not customer/production promoted |
 | Production database writes | **NOT READY** | Outside the implementation and authorization boundary |
 | Geographic calibration | **NOT READY** | No authorized geographic model signal in the unified estimator |
@@ -45,10 +45,13 @@
   model, evidence table, and precomputed disposition ledger plus the tracked
   release manifest that binds all three hashes. It loads only selected evidence
   columns and caches by the exact hash tuple. The simple flow is controlled
-  scope, quantity/unit, and Calculate; a changed input blocks the stale result.
-  It reports the 10% contingency, final allowance, actual lookup-cell sources,
-  hierarchy, version, and fallback with one optional lineage expander. It has
-  no legacy/synthetic/geographic fallback and fails closed on drift or unsupported requests. It is an internal candidate,
+  scope, state, quantity/unit, and Calculate; a changed input blocks the stale
+  result. It reports the state-adjusted unit/extended price, 10% contingency,
+  final allowance, actual lookup-cell sources, hierarchy, version, fallback,
+  and applied state factor with one optional lineage expander. The 50-state
+  factor is a separately governed provisional benchmark applied after the
+  geography-neutral lookup; it is not a learned local-market effect. The app
+  has no legacy/synthetic fallback and fails closed on drift or unsupported requests. It is an internal candidate,
   not production-promoted and not a production-accuracy claim.
 - The exact Insurance 2026 Q2 workbook remains hash-pinned and authorized for
   deterministic reporting separately from model serving. Reporting uses

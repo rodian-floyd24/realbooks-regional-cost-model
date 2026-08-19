@@ -140,6 +140,8 @@ def _assets(tmp_path: Path) -> tuple[object, pd.DataFrame, dict[str, object]]:
     model_path.write_text(artifact_json(artifact), encoding="utf-8")
     dispositions_path = tmp_path / "unified_pricing_dispositions.v1.csv"
     dispositions.to_csv(dispositions_path, index=False, lineterminator="\n")
+    state_path = tmp_path / "florida_rebased_state_multipliers.v1.csv"
+    state_path.write_bytes(CALCULATOR.DEFAULT_STATE_MULTIPLIERS_PATH.read_bytes())
     release_path = tmp_path / "unified_pricing_release.v1.json"
     release_path.write_text(
         json.dumps(
@@ -155,7 +157,7 @@ def _assets(tmp_path: Path) -> tuple[object, pd.DataFrame, dict[str, object]]:
                     "accuracy_claim": False,
                     "production_database_writes_authorized": False,
                     "promotion_status": "internal_candidate_only_not_production_promoted",
-                    "streamlit_calculator_version": "unified-pricing-calculator.v2",
+                    "streamlit_calculator_version": CALCULATOR.CALCULATOR_VERSION,
                     "streamlit_allowance_calculation_version": (
                         CALCULATOR.ALLOWANCE_CALCULATION_VERSION
                     ),
@@ -164,6 +166,19 @@ def _assets(tmp_path: Path) -> tuple[object, pd.DataFrame, dict[str, object]]:
                     ),
                     "streamlit_stale_result_blocking": True,
                     "lookup_cell_source_lineage_required": True,
+                },
+                "state_adjustment": {
+                    "version": CALCULATOR.STATE_MULTIPLIER_VERSION,
+                    "sha256": CALCULATOR.sha256_file(state_path),
+                    "row_count": 50,
+                    "baseline_state": "FL",
+                    "baseline_multiplier": "1.00000000",
+                    "geography_level": "state",
+                    "validation_status": "provisional_benchmark_adjustment",
+                    "cost_role": "benchmark_prior",
+                    "eligible_for_training_truth": False,
+                    "applied_after_model_lookup": True,
+                    "model_prediction_feature": False,
                 },
                 "population": {
                     "estimator_eligible_count": len(admitted),
@@ -184,6 +199,7 @@ def _assets(tmp_path: Path) -> tuple[object, pd.DataFrame, dict[str, object]]:
         evidence=evidence_path,
         dispositions=dispositions_path,
         release=release_path,
+        state_multipliers=state_path,
         expected_release_sha256=CALCULATOR.sha256_file(release_path),
     )
     return paths, evidence, artifact
@@ -198,6 +214,7 @@ def _repin_model(paths: object) -> object:
         evidence=paths.evidence,
         dispositions=paths.dispositions,
         release=paths.release,
+        state_multipliers=paths.state_multipliers,
         expected_release_sha256=CALCULATOR.sha256_file(paths.release),
     )
 
@@ -209,6 +226,7 @@ def test_configured_paths_use_explicit_overrides() -> None:
             CALCULATOR.EVIDENCE_PATH_ENV: "/tmp/governed-evidence.csv",
             CALCULATOR.DISPOSITIONS_PATH_ENV: "/tmp/governed-dispositions.csv",
             CALCULATOR.RELEASE_PATH_ENV: "/tmp/governed-release.json",
+            CALCULATOR.STATE_MULTIPLIERS_PATH_ENV: "/tmp/governed-states.csv",
             CALCULATOR.RELEASE_SHA256_ENV: "d" * 64,
         }
     )
@@ -216,6 +234,7 @@ def test_configured_paths_use_explicit_overrides() -> None:
     assert paths.evidence == Path("/tmp/governed-evidence.csv")
     assert paths.dispositions == Path("/tmp/governed-dispositions.csv")
     assert paths.release == Path("/tmp/governed-release.json")
+    assert paths.state_multipliers == Path("/tmp/governed-states.csv")
     assert paths.expected_release_sha256 == "d" * 64
 
 
@@ -253,11 +272,16 @@ def test_choice_estimate_extends_quantity_and_returns_lineage(tmp_path: Path) ->
     assert response.lineage["model_artifact_schema"] == (
         "unified-pricing-estimator-artifact.v1"
     )
-    amounts = CALCULATOR.calculate_allowance(response)
+    amounts = CALCULATOR.calculate_allowance(
+        response,
+        assets.state_multipliers["FL"],
+    )
     assert amounts.unit_price == 10
     assert amounts.extended_price == 30
     assert amounts.contingency == 3
     assert amounts.final_allowance == 33
+    assert amounts.state_code == "FL"
+    assert amounts.state_multiplier == 1
     assert CALCULATOR._priced_unit_label("USD/square_foot") == "Square Foot"
 
 
@@ -301,6 +325,7 @@ def test_overridden_release_requires_independent_trust_anchor(tmp_path: Path) ->
         evidence=paths.evidence,
         dispositions=paths.dispositions,
         release=paths.release,
+        state_multipliers=paths.state_multipliers,
     )
 
     with pytest.raises(
@@ -353,6 +378,10 @@ def test_missing_artifacts_render_explicit_streamlit_abstention(
     monkeypatch.setenv(
         CALCULATOR.RELEASE_PATH_ENV, str(tmp_path / "missing-release.json")
     )
+    monkeypatch.setenv(
+        CALCULATOR.STATE_MULTIPLIERS_PATH_ENV,
+        str(tmp_path / "missing-state-multipliers.csv"),
+    )
     monkeypatch.setenv(CALCULATOR.RELEASE_SHA256_ENV, "d" * 64)
     app = AppTest.from_file(str(APP)).run(timeout=15)
 
@@ -362,7 +391,7 @@ def test_missing_artifacts_render_explicit_streamlit_abstention(
     assert any("never falls back" in item.value for item in app.caption)
 
 
-def test_streamlit_calculator_serves_fixture_without_geography(
+def test_streamlit_calculator_serves_fixture_with_default_florida_state(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     paths, _, _ = _assets(tmp_path)
@@ -374,16 +403,22 @@ def test_streamlit_calculator_serves_fixture_without_geography(
     )
     monkeypatch.setenv(CALCULATOR.RELEASE_PATH_ENV, str(paths.release))
     monkeypatch.setenv(
+        CALCULATOR.STATE_MULTIPLIERS_PATH_ENV,
+        str(paths.state_multipliers),
+    )
+    monkeypatch.setenv(
         CALCULATOR.RELEASE_SHA256_ENV,
         CALCULATOR.sha256_file(paths.release),
     )
     app = AppTest.from_file(str(APP)).run(timeout=15)
 
     assert not app.exception
-    assert len(app.selectbox) == 2
+    assert len(app.selectbox) == 3
     assert app.selectbox[0].label == "1. Controlled scope"
-    assert app.selectbox[1].value == "square_foot"
-    assert app.number_input[0].label == "2. Quantity"
+    assert app.selectbox[1].label == "2. State"
+    assert app.selectbox[1].value == "FL"
+    assert app.selectbox[2].value == "square_foot"
+    assert app.number_input[0].label == "3. Quantity"
     app = app.button[0].click().run(timeout=15)
     assert not app.exception
     assert len(app.metric) == 4
@@ -392,7 +427,8 @@ def test_streamlit_calculator_serves_fixture_without_geography(
     assert app.metric[2].value == "$1.00"
     assert app.metric[3].value == "$11.00"
     assert any(
-        "Insurance Q2 costbook" in item.value for item in app.markdown
+        "Insurance Q2 costbook, Cost To Renovate state-index prior" in item.value
+        for item in app.markdown
     )
     assert len(app.expander) == 1
 
@@ -400,3 +436,55 @@ def test_streamlit_calculator_serves_fixture_without_geography(
     assert not app.exception
     assert not app.metric
     assert any("previous result is stale" in item.value for item in app.warning)
+
+
+def test_state_multiplier_is_post_model_and_state_change_blocks_stale_result(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    paths, _, _ = _assets(tmp_path)
+    monkeypatch.setenv(CALCULATOR.MODEL_PATH_ENV, str(paths.model))
+    monkeypatch.setenv(CALCULATOR.EVIDENCE_PATH_ENV, str(paths.evidence))
+    monkeypatch.setenv(
+        CALCULATOR.DISPOSITIONS_PATH_ENV,
+        str(paths.dispositions),
+    )
+    monkeypatch.setenv(CALCULATOR.RELEASE_PATH_ENV, str(paths.release))
+    monkeypatch.setenv(
+        CALCULATOR.STATE_MULTIPLIERS_PATH_ENV,
+        str(paths.state_multipliers),
+    )
+    monkeypatch.setenv(
+        CALCULATOR.RELEASE_SHA256_ENV,
+        CALCULATOR.sha256_file(paths.release),
+    )
+    app = AppTest.from_file(str(APP)).run(timeout=15)
+    ca_index = app.selectbox[1].options.index("California (CA)")
+    app = app.selectbox[1].select_index(ca_index).run(timeout=15)
+    app = app.button[0].click().run(timeout=15)
+
+    assert not app.exception
+    assert app.metric[0].value == "$14.13"
+    assert app.metric[1].value == "$14.13"
+    assert app.metric[2].value == "$1.41"
+    assert app.metric[3].value == "$15.54"
+    assert any("California (CA) × 1.4130" in item.value for item in app.markdown)
+
+    fl_index = app.selectbox[1].options.index("Florida (FL)")
+    app = app.selectbox[1].select_index(fl_index).run(timeout=15)
+    assert not app.exception
+    assert not app.metric
+    assert any("previous result is stale" in item.value for item in app.warning)
+
+
+def test_state_multiplier_hash_must_match_release(tmp_path: Path) -> None:
+    paths, _, _ = _assets(tmp_path)
+    paths.state_multipliers.write_bytes(
+        paths.state_multipliers.read_bytes() + b"\n"
+    )
+
+    with pytest.raises(
+        CALCULATOR.CalculatorSetupError,
+        match="invalid state-adjustment sha256",
+    ):
+        CALCULATOR.load_calculator_assets(paths)

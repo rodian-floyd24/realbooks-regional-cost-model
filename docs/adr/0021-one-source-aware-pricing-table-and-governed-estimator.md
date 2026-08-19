@@ -44,10 +44,15 @@ RealBooks system allowance are not interchangeable outcomes.
 7. No geographic predictor is authorized by this decision. Insurance has
    unknown geography; Faster Freedom's St. Louis history explains the CPI
    reference only; RealBooks rows are ineligible; K5 native location metadata
-   remains outside this estimator's prediction features.
+   remains outside this estimator's prediction features. The calculator may
+   apply the separately governed `florida-rebased-state-multipliers.v1` table
+   after the base lookup. That layer remains a provisional benchmark prior and
+   cannot be represented as learned state, county, ZIP, or observed-outcome
+   evidence.
 8. The unified Streamlit calculator must load the exact fingerprinted canonical
    table and model, serve only supported heads, and fail closed. It has no
-   legacy, synthetic, or geographic fallback.
+   legacy or synthetic fallback; its post-model state adjustment must be
+   version/hash bound and explicit in lineage.
 
 ## Consequences
 
