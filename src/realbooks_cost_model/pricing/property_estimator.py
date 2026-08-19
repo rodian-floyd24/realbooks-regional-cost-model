@@ -14,7 +14,7 @@ import math
 import sqlite3
 import uuid
 from collections import defaultdict
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from enum import StrEnum
 from pathlib import Path
 from typing import Any, Iterable
@@ -33,6 +33,10 @@ from realbooks_cost_model.pricing.construction_taxonomy import (
 )
 from realbooks_cost_model.pricing.scope_catalog import ScopeCatalog
 from realbooks_cost_model.governance.median_artifact import VerifiedMedianArtifact
+from realbooks_cost_model.pricing.regional_adjustment import (
+    GeographicAdjustment,
+    resolve_geographic_adjustment,
+)
 
 
 PROPERTY_ESTIMATE_SCHEMA_VERSION = "property-estimate.v1"
@@ -64,6 +68,26 @@ class EvidenceRole(StrEnum):
     synthetic_prior_supported = "synthetic_prior_supported"
     catalog_only = "catalog_only"
     mixed = "mixed"
+
+
+def _legacy_geographic_adjustment() -> GeographicAdjustment:
+    """Represent snapshots created before geographic provenance was recorded."""
+
+    return GeographicAdjustment(
+        selected_geography="legacy_unrecorded",
+        geography_level="legacy_snapshot",
+        multiplier=1.0,
+        source="legacy_property_snapshot",
+        source_year="unknown",
+        inflation_adjustment_method=(
+            "unknown; identity retained for immutable snapshot"
+        ),
+        fallback_reason="Snapshot predates geographic provenance capture.",
+        effective_date=date(1970, 1, 1),
+        version="legacy-geography.unrecorded",
+        validation_status="legacy_unknown",
+        warning="Geographic provenance was not recorded in this legacy snapshot.",
+    )
 
 
 class PhotoReference(BaseModel):
@@ -145,11 +169,15 @@ class ScopeEstimateLine(BaseModel):
     construction_confirmed: bool
     job_type: str | None = None
     quantity: float
+    basis_quantity: float
     unit: str
     labor_material_composition: str
     selected_hierarchy_level: str
     normalized_median_unit_cost: float
     construction_factor: float
+    finish_level: str
+    finish_factor: float = Field(gt=0, allow_inf_nan=False)
+    finish_adjusted_scope_allowance: float
     applicable_region_factor: float
     region_factor_provenance: str
     resolved_median_allowance: float
@@ -208,6 +236,9 @@ class PropertyEstimate(BaseModel):
     application_version: str = PROPERTY_APPLICATION_VERSION
     product_contract_version: str = PROPERTY_PRODUCT_CONTRACT_VERSION
     catalog_version: str
+    geographic_adjustment: GeographicAdjustment = Field(
+        default_factory=_legacy_geographic_adjustment
+    )
     total_before_contingency: float
     contingency_dollars: float
     final_planning_allowance: float
@@ -336,6 +367,9 @@ def resolve_scope_line(
     median_price_table: VerifiedMedianArtifact | None,
     project_contingency_rate: float,
     state: str,
+    finish_level: str,
+    geographic_multiplier: float,
+    geographic_provenance: str,
 ) -> ScopeEstimateLine:
     """Resolve one editable line through the accepted hierarchy."""
 
@@ -382,10 +416,18 @@ def resolve_scope_line(
         confidence = summary.mapping_confidence_mean
         composition = summary.source_composition
     quantity_scale = line.quantity / entry.basis_quantity
-    combined_factor = line.construction_factor * line.applicable_region_factor
-    resolved = median * quantity_scale * combined_factor
-    low = p10 * quantity_scale * combined_factor if p10 is not None else None
-    high = p90 * quantity_scale * combined_factor if p90 is not None else None
+    base = median * quantity_scale * line.construction_factor
+    resolved = base * geographic_multiplier
+    low = (
+        p10 * quantity_scale * line.construction_factor * geographic_multiplier
+        if p10 is not None
+        else None
+    )
+    high = (
+        p90 * quantity_scale * line.construction_factor * geographic_multiplier
+        if p90 is not None
+        else None
+    )
     override = None
     effective = resolved
     if line.manual_override_amount is not None:
@@ -409,6 +451,11 @@ def resolve_scope_line(
         warnings.append("Construction is a geographic suggestion and remains unconfirmed; broader fallback used.")
     if low is None or high is None:
         warnings.append("No complete low/high source range is available for this row.")
+    if not math.isclose(line.applicable_region_factor, 1.0):
+        warnings.append(
+            "Legacy line-level region factor was ignored; the governed property "
+            "geographic adjustment is the sole regional multiplier."
+        )
     return ScopeEstimateLine(
         line_id=line.line_id,
         category=entry.category,
@@ -419,15 +466,19 @@ def resolve_scope_line(
         construction_confirmed=line.construction_confirmed,
         job_type=line.job_type,
         quantity=line.quantity,
+        basis_quantity=entry.basis_quantity,
         unit=line.unit,
         labor_material_composition=line.labor_material_composition,
         selected_hierarchy_level=hierarchy,
         normalized_median_unit_cost=median,
         construction_factor=line.construction_factor,
-        applicable_region_factor=line.applicable_region_factor,
-        region_factor_provenance=line.region_factor_provenance,
+        finish_level=finish_level,
+        finish_factor=1.0,
+        finish_adjusted_scope_allowance=base,
+        applicable_region_factor=geographic_multiplier,
+        region_factor_provenance=geographic_provenance,
         resolved_median_allowance=resolved,
-        base_scope_allowance=resolved,
+        base_scope_allowance=base,
         low_allowance=low,
         high_allowance=high,
         contingency_rate=contingency_rate,
@@ -479,6 +530,15 @@ def calculate_property_estimate(
     )
     selected = request.selected_contingency_rate
     selected_rate = suggested if selected is None else selected
+    geographic_adjustment = resolve_geographic_adjustment(
+        zip_code=request.property_zip,
+        state=request.state,
+    )
+    geographic_provenance = (
+        f"{geographic_adjustment.geography_level}:"
+        f"{geographic_adjustment.selected_geography}:"
+        f"{geographic_adjustment.version}"
+    )
     lines = [
         resolve_scope_line(
             line,
@@ -486,6 +546,9 @@ def calculate_property_estimate(
             median_price_table=median_price_table,
             project_contingency_rate=selected_rate,
             state=request.state,
+            finish_level=request.finish_level,
+            geographic_multiplier=geographic_adjustment.multiplier,
+            geographic_provenance=geographic_provenance,
         )
         for line in request.scope_lines
     ]
@@ -522,6 +585,8 @@ def calculate_property_estimate(
         else None
     )
     warnings = [warning for line in lines for warning in line.warnings]
+    if geographic_adjustment.warning:
+        warnings.insert(0, geographic_adjustment.warning)
     if missing:
         warnings.insert(
             0,
@@ -557,6 +622,7 @@ def calculate_property_estimate(
         created_at=timestamp,
         updated_at=timestamp,
         catalog_version=catalog.version,
+        geographic_adjustment=geographic_adjustment,
         median_artifact_version=median_version,
         total_before_contingency=before,
         contingency_dollars=contingency,
