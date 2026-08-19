@@ -44,8 +44,11 @@
   `app/unified_pricing_calculator.py`. It requires the exact fingerprinted local
   model, evidence table, and precomputed disposition ledger plus the tracked
   release manifest that binds all three hashes. It loads only selected evidence
-  columns and caches by the exact hash tuple, has no legacy/synthetic/geographic fallback, and
-  fails closed on drift or unsupported requests. It is an internal candidate,
+  columns and caches by the exact hash tuple. The simple flow is controlled
+  scope, quantity/unit, and Calculate; a changed input blocks the stale result.
+  It reports the 10% contingency, final allowance, actual lookup-cell sources,
+  hierarchy, version, and fallback with one optional lineage expander. It has
+  no legacy/synthetic/geographic fallback and fails closed on drift or unsupported requests. It is an internal candidate,
   not production-promoted and not a production-accuracy claim.
 - The exact Insurance 2026 Q2 workbook remains hash-pinned and authorized for
   deterministic reporting separately from model serving. Reporting uses

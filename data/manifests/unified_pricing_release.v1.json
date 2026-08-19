@@ -7,6 +7,7 @@
     "estimator_artifact_count": 1,
     "geography_is_prediction_feature": false,
     "governed_namespace_key_role": "scope_identity_compatibility_firewall_and_fallback",
+    "lookup_cell_source_lineage_required": true,
     "production_database_writes_authorized": false,
     "promotion_status": "internal_candidate_only_not_production_promoted",
     "raw_source_metadata_unconstrained_prediction_allowed": false,
@@ -16,6 +17,9 @@
       "k5",
       "realbooks"
     ],
+    "streamlit_allowance_calculation_version": "unified-pricing-allowance.v1",
+    "streamlit_calculator_version": "unified-pricing-calculator.v2",
+    "streamlit_contingency_rate": "0.10",
     "streamlit_default_dispositions_path": "data/processed/pricing/unified_pricing_dispositions.v1.csv",
     "streamlit_default_evidence_path": "data/processed/pricing/canonical_pricing_evidence.v1.csv",
     "streamlit_default_model_path": "artifacts/unified_pricing_estimator.v1.json",
@@ -23,11 +27,13 @@
     "streamlit_dispositions_path_environment_variable": "REALBOOKS_UNIFIED_PRICING_DISPOSITIONS",
     "streamlit_entrypoint": "app/unified_pricing_calculator.py",
     "streamlit_evidence_path_environment_variable": "REALBOOKS_CANONICAL_PRICING_EVIDENCE",
+    "streamlit_flow": "controlled scope; quantity and governed unit; calculate; allowance result with optional lineage",
     "streamlit_model_path_environment_variable": "REALBOOKS_UNIFIED_PRICING_MODEL",
     "streamlit_release_hash_binding": "artifacts.model.sha256, artifacts.canonical_evidence.sha256, and artifacts.dispositions.sha256",
     "streamlit_release_override_policy": "an overridden release path requires an independently supplied matching SHA-256",
     "streamlit_release_path_environment_variable": "REALBOOKS_UNIFIED_PRICING_RELEASE",
-    "streamlit_release_sha256_environment_variable": "REALBOOKS_UNIFIED_PRICING_RELEASE_SHA256"
+    "streamlit_release_sha256_environment_variable": "REALBOOKS_UNIFIED_PRICING_RELEASE_SHA256",
+    "streamlit_stale_result_blocking": true
   },
   "artifacts": {
     "canonical_evidence": {
@@ -75,19 +81,19 @@
       "required_private_input": true,
       "row_count": null,
       "schema_version": "unified-pricing-evaluation-artifact.v1",
-      "sha256": "ba82544a0c2685d3ed18f6203f0bf35c39b1985c643764924cf6472f129fd120",
+      "sha256": "d9bb3fcf3e3df9a1bf89ad58d2bb1e45d8d7171771656bfe1ad8d0ad1ccc1a68",
       "tracked_in_git": false
     },
     "model": {
       "column_count": null,
       "contains_or_may_reproduce_private_row_values": true,
-      "file_size": 8454222,
+      "file_size": 10216254,
       "path": "artifacts/unified_pricing_estimator.v1.json",
       "privacy_classification": "authorized_private_derived_model_may_reproduce_source_values",
       "required_private_input": true,
       "row_count": null,
       "schema_version": "unified-pricing-estimator-artifact.v1",
-      "sha256": "011a36a8ce1d814965882f5b94bdb1e06300a721ff36ce04cdb5e66c38f4b58d",
+      "sha256": "685a5fe43285173d22b8e7b774e2b111e21473c3b2547f2b4b130db4f888c18e",
       "tracked_in_git": false
     }
   },
@@ -107,7 +113,7 @@
     },
     {
       "path": "data/contracts/training/unified_pricing_estimator.v1.json",
-      "sha256": "efe08273620682ba4ba9ba4cefbe8c9e5848f44e6077f5581eb1171a9173ef10",
+      "sha256": "0584e5214960e428c34b27c577c6d30d2f9b706ce17d9921a3005c74f691573a",
       "version": "unified-pricing-estimator.v1"
     },
     {
@@ -142,12 +148,12 @@
     },
     {
       "path": "src/realbooks_cost_model/training/unified_pricing.py",
-      "sha256": "11e8c3884db65b30ea26e8af393354ea8b5f7e39425ab14bd38cf8468984be81",
-      "version": "unified-source-aware-pricing-hierarchy.v1"
+      "sha256": "fa55e19058c2ec6c72dc63ddbc3135e5a7c3f6d7b7f72281891c3d5f4e43ae1b",
+      "version": "unified-source-aware-pricing-hierarchy.v2"
     },
     {
       "path": "src/realbooks_cost_model/pricing/unified_serving.py",
-      "sha256": "8bca667aebc16f69b7ce96cdff1b85da04f2ef79816177f923a14928935044e0",
+      "sha256": "8141502a207ab11fcf8bbd62b4adb9cf183cd417445325711444c905df4e0725",
       "version": "unified-pricing-serving-adapter.v1"
     },
     {
@@ -162,13 +168,13 @@
     },
     {
       "path": "scripts/build_unified_pricing_release.py",
-      "sha256": "941e63ba33f9210bab69974a46d857c4e237d97047c70694abfd78fa49a3e78d",
+      "sha256": "518b561dedf9cf1f9da836e38374c4fbb42dcd480622552ceaf2aee453bb9a9c",
       "version": "unified-pricing-release-builder.v1"
     },
     {
       "path": "app/unified_pricing_calculator.py",
-      "sha256": "6f3a0dd07aeb004dc1087da48fda2fc324e3bdf5de8d979ae4d7602557a798d8",
-      "version": "unified-pricing-calculator.v1"
+      "sha256": "c65ac2c1700b121e9cb04008613b823cb286acfd0f96b5f69ba3b64dcbac86eb",
+      "version": "unified-pricing-calculator.v2"
     }
   ],
   "limitations": [
@@ -755,7 +761,7 @@
         "training_status": "trained_prior_only"
       }
     },
-    "model_version": "unified-source-aware-pricing-hierarchy.v1",
+    "model_version": "unified-source-aware-pricing-hierarchy.v2",
     "prediction_features": [
       "crew_code",
       "crew_trade",

@@ -65,6 +65,7 @@ class UnifiedPricingResponse:
     fallback_level: str
     support_count: int
     source_count: int
+    evidence_sources_used: tuple[str, ...]
     abstention_reason: str | None
     lineage: Mapping[str, Any]
 
@@ -108,6 +109,7 @@ class UnifiedPricingServingAdapter:
         *,
         request: UnifiedPricingRequest,
         fallback_level: str,
+        evidence_sources_used: tuple[str, ...] = (),
     ) -> dict[str, Any]:
         head = self.artifact.get("heads", {}).get(partition, {})
         source_lineage = head.get("source_lineage")
@@ -124,6 +126,8 @@ class UnifiedPricingServingAdapter:
             ),
             "evidence_frame_sha256": self.artifact.get("evidence_frame_sha256"),
             "compatibility_partition": partition,
+            "matching_hierarchy": fallback_level,
+            "evidence_sources_used": list(evidence_sources_used),
             "weighting_policy_version": self.artifact.get("weighting_policy_version"),
             "head_prediction_features": self.artifact.get(
                 "head_prediction_features", {}
@@ -161,6 +165,7 @@ class UnifiedPricingServingAdapter:
             fallback_level=fallback_level,
             support_count=support_count,
             source_count=source_count,
+            evidence_sources_used=(),
             abstention_reason=reason,
             lineage=self._lineage(
                 partition,
@@ -232,6 +237,28 @@ class UnifiedPricingServingAdapter:
         fallback_level = str(prediction["fallback_level"])
         support_count = int(prediction["support_count"])
         source_count = int(prediction["source_count"])
+        raw_sources = prediction.get("source_systems", [])
+        if not isinstance(raw_sources, (list, tuple, set, frozenset)):
+            return self._abstain(
+                request,
+                "cell_source_lineage_unavailable",
+                quantity=quantity,
+                fallback_level=fallback_level,
+                support_count=support_count,
+                source_count=source_count,
+            )
+        evidence_sources_used = tuple(
+            sorted({_text(source) for source in raw_sources if _text(source)})
+        )
+        if len(evidence_sources_used) != source_count:
+            return self._abstain(
+                request,
+                "cell_source_lineage_mismatch",
+                quantity=quantity,
+                fallback_level=fallback_level,
+                support_count=support_count,
+                source_count=source_count,
+            )
         reason = _text(prediction["abstention_reason"])
         if pd.isna(prediction["prediction"]):
             return self._abstain(
@@ -270,11 +297,13 @@ class UnifiedPricingServingAdapter:
             fallback_level=fallback_level,
             support_count=support_count,
             source_count=source_count,
+            evidence_sources_used=evidence_sources_used,
             abstention_reason=None,
             lineage=self._lineage(
                 partition,
                 request=request,
                 fallback_level=fallback_level,
+                evidence_sources_used=evidence_sources_used,
             ),
         )
 

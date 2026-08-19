@@ -758,9 +758,9 @@ DECLARATIONS: Final[tuple[DatasetDeclaration, ...]] = (
             "may reproduce exact source values; the model is private-derived, "
             "ignored, and not safe to publish."
         ),
-        expected_file_size=8_454_222,
+        expected_file_size=10_216_254,
         expected_sha256=(
-            "011a36a8ce1d814965882f5b94bdb1e06300a721ff36ce04cdb5e66c38f4b58d"
+            "685a5fe43285173d22b8e7b774e2b111e21473c3b2547f2b4b130db4f888c18e"
         ),
     ),
     DatasetDeclaration(
@@ -796,7 +796,7 @@ DECLARATIONS: Final[tuple[DatasetDeclaration, ...]] = (
         ),
         expected_file_size=135_136,
         expected_sha256=(
-            "ba82544a0c2685d3ed18f6203f0bf35c39b1985c643764924cf6472f129fd120"
+            "d9bb3fcf3e3df9a1bf89ad58d2bb1e45d8d7171771656bfe1ad8d0ad1ccc1a68"
         ),
     ),
     DatasetDeclaration(

@@ -130,6 +130,10 @@ The Streamlit calculator requires this manifest at the default path or through
 canonical evidence, and precomputed disposition-ledger hashes. Override the
 ledger with `REALBOOKS_UNIFIED_PRICING_DISPOSITIONS`. An overridden release path fails closed unless
 `REALBOOKS_UNIFIED_PRICING_RELEASE_SHA256` independently pins the exact manifest.
+The serving lookup cell records the source systems actually used. The
+calculator's `unified-pricing-allowance.v1` policy applies a 10% contingency to
+the quantity-extended USD value with cent-level `ROUND_HALF_UP`; any scope,
+unit, quantity, or artifact change invalidates the displayed result.
 All four pinned sources are required for a canonical write. The only partial
 mode is an explicit `--allow-partial --check` diagnostic; it cannot write a
 partial canonical table or silently redefine the release population.

@@ -36,6 +36,9 @@ MANIFEST_PATH = ROOT / "data/manifests/unified_pricing_release.v1.json"
 REPORT_PATH = ROOT / "reports/unified_pricing_release.md"
 GENERATOR_VERSION = "unified-pricing-release-builder.v1"
 EFFECTIVE_AT = "2026-08-18"
+CALCULATOR_VERSION = "unified-pricing-calculator.v2"
+ALLOWANCE_CALCULATION_VERSION = "unified-pricing-allowance.v1"
+CONTINGENCY_RATE = "0.10"
 
 CANONICAL_PATH = ROOT / "data/processed/pricing/canonical_pricing_evidence.v1.csv"
 SUMMARY_PATH = (
@@ -102,7 +105,7 @@ TRACKED_INPUTS: tuple[tuple[str, str], ...] = (
     ),
     (
         "src/realbooks_cost_model/training/unified_pricing.py",
-        "unified-source-aware-pricing-hierarchy.v1",
+        "unified-source-aware-pricing-hierarchy.v2",
     ),
     (
         "src/realbooks_cost_model/pricing/unified_serving.py",
@@ -122,7 +125,7 @@ TRACKED_INPUTS: tuple[tuple[str, str], ...] = (
     ),
     (
         "app/unified_pricing_calculator.py",
-        "unified-pricing-calculator.v1",
+        CALCULATOR_VERSION,
     ),
 )
 
@@ -747,6 +750,17 @@ def build_payload() -> dict[str, Any]:
                 "artifacts.model.sha256, artifacts.canonical_evidence.sha256, "
                 "and artifacts.dispositions.sha256"
             ),
+            "streamlit_calculator_version": CALCULATOR_VERSION,
+            "streamlit_allowance_calculation_version": (
+                ALLOWANCE_CALCULATION_VERSION
+            ),
+            "streamlit_contingency_rate": CONTINGENCY_RATE,
+            "streamlit_stale_result_blocking": True,
+            "streamlit_flow": (
+                "controlled scope; quantity and governed unit; calculate; "
+                "allowance result with optional lineage"
+            ),
+            "lookup_cell_source_lineage_required": True,
             "promotion_status": "internal_candidate_only_not_production_promoted",
             "accuracy_claim": False,
             "production_database_writes_authorized": False,
@@ -1022,6 +1036,12 @@ def render_report(payload: Mapping[str, Any]) -> str:
             "streamlit run app/unified_pricing_calculator.py",
             "```",
             "",
+            "The calculator exposes one controlled-scope selector, governed unit "
+            "and quantity inputs, and a single Calculate action. It applies the "
+            "versioned 10% contingency only after the quantity-extended price, "
+            "shows the lookup-cell evidence sources and matching hierarchy, and "
+            "hides a result immediately when any input becomes stale.",
+            "",
             "Optional paths can be supplied with "
             "`REALBOOKS_UNIFIED_PRICING_MODEL`, "
             "`REALBOOKS_CANONICAL_PRICING_EVIDENCE`, and "
@@ -1077,6 +1097,18 @@ def validate_tracked_release(payload: Mapping[str, Any]) -> None:
         raise UnifiedPricingReleaseError("release cannot make an accuracy claim")
     if architecture.get("production_database_writes_authorized") is not False:
         raise UnifiedPricingReleaseError("release cannot authorize production writes")
+    expected_calculator_controls = {
+        "streamlit_calculator_version": CALCULATOR_VERSION,
+        "streamlit_allowance_calculation_version": ALLOWANCE_CALCULATION_VERSION,
+        "streamlit_contingency_rate": CONTINGENCY_RATE,
+        "streamlit_stale_result_blocking": True,
+        "lookup_cell_source_lineage_required": True,
+    }
+    for field, expected in expected_calculator_controls.items():
+        if architecture.get(field) != expected:
+            raise UnifiedPricingReleaseError(
+                f"release calculator control {field} is stale"
+            )
     if population.get("source_record_count") != 13_520:
         raise UnifiedPricingReleaseError("tracked release source count is stale")
     if population.get("evidence_record_count") != 53_079:

@@ -62,6 +62,11 @@ contractor-bid, final-paid, geographic, tax, or production-accuracy claim, and
 performs no database write. Aggregate model results and hashes are generated in
 `reports/unified_pricing_release.md`.
 
+The calculator exposes only a controlled scope, quantity, governed unit, and
+Calculate action. It uses `unified-pricing-allowance.v1` to apply a fixed 10%
+contingency after extension, displays the exact lookup-cell sources and matching
+hierarchy, and hides prior output whenever an input becomes stale.
+
 The serialized estimator is a private local artifact. Its lookup hierarchy has
 singleton-support cells that may reproduce exact authorized source values; the
 model must remain ignored and must not be distributed as a privacy-safe

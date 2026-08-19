@@ -679,6 +679,9 @@ def test_serving_adapter_extends_quantity_and_returns_support_and_lineage() -> N
     assert response.value_unit == "USD/sf"
     assert response.support_count > 0
     assert response.source_count > 0
+    assert response.evidence_sources_used == ("insurance_2026_q2",)
+    assert response.lineage["evidence_sources_used"] == ["insurance_2026_q2"]
+    assert response.lineage["matching_hierarchy"] == response.fallback_level
     assert response.lineage["model_version"] == result.model_artifact["model_version"]
     assert "insurance_2026_q2" in response.lineage["source_lineage"]
 
@@ -698,6 +701,25 @@ def test_serving_adapter_extends_quantity_and_returns_support_and_lineage() -> N
     assert hash_only.lineage["source_lineage"]["insurance_2026_q2"][
         "source_artifact_sha256s"
     ]
+
+
+def test_lookup_cell_source_lineage_is_serialized_and_validated() -> None:
+    result = train_and_evaluate_unified_estimator(_multi_source_frame())
+    head = result.model_artifact["heads"]["base_unit_cost"]
+    cells = head["lookup_levels"][0]["cells"]
+    assert cells
+    assert all(cell["source_count"] == len(cell["source_systems"]) for cell in cells)
+
+    tampered = json.loads(json.dumps(result.model_artifact))
+    tampered_cell = tampered["heads"]["base_unit_cost"]["lookup_levels"][0][
+        "cells"
+    ][0]
+    tampered_cell["source_systems"] = []
+    with pytest.raises(
+        UnifiedPricingSafetyError,
+        match="lookup-cell source lineage",
+    ):
+        UnifiedPricingEstimator.from_artifact(tampered)
 
 
 def test_serving_rounds_currency_after_raw_quantity_extension() -> None:

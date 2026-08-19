@@ -155,6 +155,15 @@ def _assets(tmp_path: Path) -> tuple[object, pd.DataFrame, dict[str, object]]:
                     "accuracy_claim": False,
                     "production_database_writes_authorized": False,
                     "promotion_status": "internal_candidate_only_not_production_promoted",
+                    "streamlit_calculator_version": "unified-pricing-calculator.v2",
+                    "streamlit_allowance_calculation_version": (
+                        CALCULATOR.ALLOWANCE_CALCULATION_VERSION
+                    ),
+                    "streamlit_contingency_rate": str(
+                        CALCULATOR.CONTINGENCY_RATE
+                    ),
+                    "streamlit_stale_result_blocking": True,
+                    "lookup_cell_source_lineage_required": True,
                 },
                 "population": {
                     "estimator_eligible_count": len(admitted),
@@ -239,9 +248,16 @@ def test_choice_estimate_extends_quantity_and_returns_lineage(tmp_path: Path) ->
     assert response.fallback_level == "scope_action_unit_tier_material"
     assert response.support_count == 2
     assert response.source_count == 1
+    assert response.evidence_sources_used == ("insurance_2026_q2",)
+    assert response.lineage["evidence_sources_used"] == ["insurance_2026_q2"]
     assert response.lineage["model_artifact_schema"] == (
         "unified-pricing-estimator-artifact.v1"
     )
+    amounts = CALCULATOR.calculate_allowance(response)
+    assert amounts.unit_price == 10
+    assert amounts.extended_price == 30
+    assert amounts.contingency == 3
+    assert amounts.final_allowance == 33
     assert CALCULATOR._priced_unit_label("USD/square_foot") == "Square Foot"
 
 
@@ -364,15 +380,23 @@ def test_streamlit_calculator_serves_fixture_without_geography(
     app = AppTest.from_file(str(APP)).run(timeout=15)
 
     assert not app.exception
-    assert len(app.selectbox) == 6
-    assert app.selectbox[0].value == "base_unit_cost"
-    assert app.selectbox[2].value == "replacement"
-    assert app.selectbox[3].value == "square_foot"
+    assert len(app.selectbox) == 2
+    assert app.selectbox[0].label == "1. Controlled scope"
+    assert app.selectbox[1].value == "square_foot"
+    assert app.number_input[0].label == "2. Quantity"
     app = app.button[0].click().run(timeout=15)
     assert not app.exception
-    assert len(app.metric) == 2
+    assert len(app.metric) == 4
     assert app.metric[0].value == "$10.00"
     assert app.metric[1].value == "$10.00"
-    assert app.success
-    assert "support rows: 2" in app.success[0].value
-    assert any("Geographic calibration is intentionally disabled" in item.value for item in app.info)
+    assert app.metric[2].value == "$1.00"
+    assert app.metric[3].value == "$11.00"
+    assert any(
+        "Insurance Q2 costbook" in item.value for item in app.markdown
+    )
+    assert len(app.expander) == 1
+
+    app = app.number_input[0].set_value(2.0).run(timeout=15)
+    assert not app.exception
+    assert not app.metric
+    assert any("previous result is stale" in item.value for item in app.warning)
