@@ -101,7 +101,11 @@ def _row(index: int, **overrides: object) -> dict[str, object]:
     return row
 
 
-def _assets(tmp_path: Path) -> tuple[object, pd.DataFrame, dict[str, object]]:
+def _assets(
+    tmp_path: Path,
+    *,
+    extra_rows: list[dict[str, object]] | None = None,
+) -> tuple[object, pd.DataFrame, dict[str, object]]:
     rows = [_row(0), _row(1)]
     rows.append(
         _row(
@@ -122,6 +126,7 @@ def _assets(tmp_path: Path) -> tuple[object, pd.DataFrame, dict[str, object]]:
             source_artifact_sha256="b" * 64,
         )
     )
+    rows.extend(extra_rows or [])
     rows.append(
         _row(
             3,
@@ -174,6 +179,7 @@ def _assets(tmp_path: Path) -> tuple[object, pd.DataFrame, dict[str, object]]:
                     ),
                     "streamlit_stale_result_blocking": True,
                     "lookup_cell_source_lineage_required": True,
+                    "streamlit_served_partitions": ["base_unit_cost"],
                 },
                 "state_adjustment": {
                     "version": CALCULATOR.STATE_MULTIPLIER_VERSION,
@@ -211,6 +217,77 @@ def _assets(tmp_path: Path) -> tuple[object, pd.DataFrame, dict[str, object]]:
         expected_release_sha256=CALCULATOR.sha256_file(release_path),
     )
     return paths, evidence, artifact
+
+
+def _presentation_rows() -> list[dict[str, object]]:
+    return [
+        _row(
+            10,
+            scope_id="electrical",
+            source_scope_key=(
+                "insurance_controlled_taxonomy:insurance-costbook-taxonomy.v1:electrical"
+            ),
+            category_normalized="install wiring",
+            description_normalized="(#10 2 wire with ground Romex)",
+            work_action="installation",
+            normalized_unit="linear_foot",
+            raw_unit="linear_foot",
+            material_class="unspecified",
+            finish_tier="unspecified",
+            target_value=3.61,
+        ),
+        _row(
+            11,
+            scope_id="electrical",
+            source_scope_key=(
+                "insurance_controlled_taxonomy:insurance-costbook-taxonomy.v1:electrical"
+            ),
+            category_normalized="install wiring",
+            description_normalized="(#12 2 wire with ground Romex)",
+            work_action="installation",
+            normalized_unit="linear_foot",
+            raw_unit="linear_foot",
+            material_class="unspecified",
+            finish_tier="unspecified",
+            target_value=2.75,
+        ),
+        _row(
+            12,
+            scope_id="roofing",
+            source_scope_key=(
+                "insurance_controlled_taxonomy:insurance-costbook-taxonomy.v1:roofing"
+            ),
+            category_normalized="asphalt shingles",
+            description_normalized="architectural grade",
+            work_action="replacement",
+            normalized_unit="square_foot",
+            raw_unit="square_foot",
+            material_class="unspecified",
+            finish_tier="unspecified",
+            target_value=6.5,
+        ),
+    ]
+
+
+def _configure_app(
+    paths: object,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv(CALCULATOR.MODEL_PATH_ENV, str(paths.model))
+    monkeypatch.setenv(CALCULATOR.EVIDENCE_PATH_ENV, str(paths.evidence))
+    monkeypatch.setenv(
+        CALCULATOR.DISPOSITIONS_PATH_ENV,
+        str(paths.dispositions),
+    )
+    monkeypatch.setenv(CALCULATOR.RELEASE_PATH_ENV, str(paths.release))
+    monkeypatch.setenv(
+        CALCULATOR.STATE_MULTIPLIERS_PATH_ENV,
+        str(paths.state_multipliers),
+    )
+    monkeypatch.setenv(
+        CALCULATOR.RELEASE_SHA256_ENV,
+        CALCULATOR.sha256_file(paths.release),
+    )
 
 
 def _repin_model(paths: object) -> object:
@@ -303,6 +380,30 @@ def test_public_bundle_rejects_private_identity_column(tmp_path: Path) -> None:
     manifest_path.write_bytes(PUBLIC_BUILDER._stable_json_bytes(manifest))
 
     with pytest.raises(CALCULATOR.CalculatorSetupError, match="forbidden row fields"):
+        CALCULATOR.load_public_calculator_assets(
+            CALCULATOR.PublicCalculatorPaths(
+                bundle=bundle_path,
+                manifest=manifest_path,
+                state_multipliers=private_paths.state_multipliers,
+                expected_manifest_sha256=CALCULATOR.sha256_file(manifest_path),
+            )
+        )
+
+
+def test_public_bundle_rejects_unpromoted_serving_head(tmp_path: Path) -> None:
+    private_paths, _, _ = _assets(tmp_path)
+    private_assets = CALCULATOR.load_calculator_assets(private_paths)
+    bundle, manifest = PUBLIC_BUILDER.build_payloads_from_assets(private_assets)
+    bundle["choices"][0]["compatibility_partition"] = "scope_job_cost"
+    bundle_bytes = PUBLIC_BUILDER._stable_json_bytes(bundle)
+    manifest["bundle"]["sha256"] = PUBLIC_BUILDER._sha256_bytes(bundle_bytes)
+    manifest["bundle"]["file_size"] = len(bundle_bytes)
+    bundle_path = tmp_path / "public-bundle.json"
+    manifest_path = tmp_path / "public-bundle.manifest.json"
+    bundle_path.write_bytes(bundle_bytes)
+    manifest_path.write_bytes(PUBLIC_BUILDER._stable_json_bytes(manifest))
+
+    with pytest.raises(CALCULATOR.CalculatorSetupError, match="unpromoted"):
         CALCULATOR.load_public_calculator_assets(
             CALCULATOR.PublicCalculatorPaths(
                 bundle=bundle_path,
@@ -470,46 +571,49 @@ def test_streamlit_calculator_serves_fixture_with_default_florida_state(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     paths, _, _ = _assets(tmp_path)
-    monkeypatch.setenv(CALCULATOR.MODEL_PATH_ENV, str(paths.model))
-    monkeypatch.setenv(CALCULATOR.EVIDENCE_PATH_ENV, str(paths.evidence))
-    monkeypatch.setenv(
-        CALCULATOR.DISPOSITIONS_PATH_ENV,
-        str(paths.dispositions),
-    )
-    monkeypatch.setenv(CALCULATOR.RELEASE_PATH_ENV, str(paths.release))
-    monkeypatch.setenv(
-        CALCULATOR.STATE_MULTIPLIERS_PATH_ENV,
-        str(paths.state_multipliers),
-    )
-    monkeypatch.setenv(
-        CALCULATOR.RELEASE_SHA256_ENV,
-        CALCULATOR.sha256_file(paths.release),
-    )
+    _configure_app(paths, monkeypatch)
     app = AppTest.from_file(str(APP)).run(timeout=15)
 
     assert not app.exception
     assert len(app.selectbox) == 3
-    assert app.selectbox[0].label == "1. Controlled scope"
-    assert app.selectbox[1].label == "2. State"
-    assert app.selectbox[1].value == "FL"
-    assert app.selectbox[2].value == "square_foot"
-    assert app.number_input[0].label == "3. Quantity"
+    assert app.selectbox[0].label == "Category"
+    assert app.selectbox[0].value == "Painting"
+    assert app.selectbox[1].label == "Work"
+    assert "unit cost" not in app.selectbox[1].options[0].casefold()
+    assert "insurance" not in app.selectbox[1].options[0].casefold()
+    assert app.selectbox[2].label == "State"
+    assert app.selectbox[2].value == "FL"
+    assert app.number_input[0].label == "Quantity"
+    assert app.text_input[1].label == "Unit"
+    assert app.text_input[1].value == "Square Foot"
+    assert app.text_input[2].label == "ZIP code"
+    app = app.text_input[2].set_value("33101").run(timeout=15)
     app = app.button[0].click().run(timeout=15)
     assert not app.exception
-    assert len(app.metric) == 4
-    assert app.metric[0].value == "$10.00"
-    assert app.metric[1].value == "$10.00"
-    assert app.metric[2].value == "$1.00"
-    assert app.metric[3].value == "$11.00"
+    assert len(app.metric) == 1
+    assert app.metric[0].label == "Recommended allowance"
+    assert app.metric[0].value == "$11.00"
+    assert app.table
+    assert app.table[0].value.iloc[0]["Unit price"] == "$10.00"
+    assert app.table[0].value.iloc[0]["Extended cost"] == "$10.00"
+    assert app.table[0].value.iloc[0]["Contingency"] == "$1.00"
+    assert any("Includes a 10% contingency" in item.value for item in app.caption)
+    assert len(app.expander) == 1
+    assert app.expander[0].label == "How this price was determined"
+    assert len(app.button) == 1
     assert any(
-        "Insurance Q2 costbook, Cost To Renovate state-index prior" in item.value
+        "Evidence actually used:" in item.value
+        and "Insurance Q2 costbook" in item.value
+        and "Cost To Renovate state-index prior" in item.value
         for item in app.markdown
     )
-    assert len(app.expander) == 1
+    assert not any("K5 historical billing" in item.value for item in app.markdown)
+    assert not any("RealBooks system allowance" in item.value for item in app.markdown)
 
     app = app.number_input[0].set_value(2.0).run(timeout=15)
     assert not app.exception
     assert not app.metric
+    assert not app.table
     assert any("previous result is stale" in item.value for item in app.warning)
 
 
@@ -518,38 +622,124 @@ def test_state_multiplier_is_post_model_and_state_change_blocks_stale_result(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     paths, _, _ = _assets(tmp_path)
-    monkeypatch.setenv(CALCULATOR.MODEL_PATH_ENV, str(paths.model))
-    monkeypatch.setenv(CALCULATOR.EVIDENCE_PATH_ENV, str(paths.evidence))
-    monkeypatch.setenv(
-        CALCULATOR.DISPOSITIONS_PATH_ENV,
-        str(paths.dispositions),
-    )
-    monkeypatch.setenv(CALCULATOR.RELEASE_PATH_ENV, str(paths.release))
-    monkeypatch.setenv(
-        CALCULATOR.STATE_MULTIPLIERS_PATH_ENV,
-        str(paths.state_multipliers),
-    )
-    monkeypatch.setenv(
-        CALCULATOR.RELEASE_SHA256_ENV,
-        CALCULATOR.sha256_file(paths.release),
-    )
+    _configure_app(paths, monkeypatch)
     app = AppTest.from_file(str(APP)).run(timeout=15)
-    ca_index = app.selectbox[1].options.index("California (CA)")
-    app = app.selectbox[1].select_index(ca_index).run(timeout=15)
+    ca_index = app.selectbox[2].options.index("California (CA)")
+    app = app.selectbox[2].select_index(ca_index).run(timeout=15)
+    app = app.text_input[2].set_value("90210").run(timeout=15)
     app = app.button[0].click().run(timeout=15)
 
     assert not app.exception
-    assert app.metric[0].value == "$14.13"
-    assert app.metric[1].value == "$14.13"
-    assert app.metric[2].value == "$1.41"
-    assert app.metric[3].value == "$15.54"
-    assert any("California (CA) × 1.4130" in item.value for item in app.markdown)
+    assert app.metric[0].value == "$15.54"
+    assert app.table[0].value.iloc[0]["Unit price"] == "$14.13"
+    assert app.table[0].value.iloc[0]["Contingency"] == "$1.41"
+    assert any("California state factor" in item.value for item in app.caption)
 
-    fl_index = app.selectbox[1].options.index("Florida (FL)")
-    app = app.selectbox[1].select_index(fl_index).run(timeout=15)
+    fl_index = app.selectbox[2].options.index("Florida (FL)")
+    app = app.selectbox[2].select_index(fl_index).run(timeout=15)
     assert not app.exception
     assert not app.metric
     assert any("previous result is stale" in item.value for item in app.warning)
+
+
+def test_presentation_choices_group_variants_and_exclude_unpromoted_heads(
+    tmp_path: Path,
+) -> None:
+    paths, _, _ = _assets(tmp_path, extra_rows=_presentation_rows())
+    assets = CALCULATOR.load_calculator_assets(paths)
+    presented = CALCULATOR.build_presentation_choices(assets.choices)
+
+    assert set(presented["compatibility_partition"]) == {"base_unit_cost"}
+    assert "synthetic_generator" not in set(presented["source_system"])
+    assert set(presented["presentation_category"]) >= {
+        "Painting",
+        "Electrical",
+        "Roofing",
+    }
+    wiring = presented.loc[presented["work_label"].eq("Install electrical wiring")]
+    assert len(wiring) == 2
+    assert set(wiring["variant_label"]) == {
+        "(#10 2 wire with ground Romex) · Install wiring",
+        "(#12 2 wire with ground Romex) · Install wiring",
+    }
+    assert not presented["work_label"].str.contains(
+        r"unit cost|\[|insurance|faster freedom", case=False, regex=True
+    ).any()
+
+
+def test_category_search_variant_and_required_unit_flow(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    paths, _, _ = _assets(tmp_path, extra_rows=_presentation_rows())
+    _configure_app(paths, monkeypatch)
+    app = AppTest.from_file(str(APP)).run(timeout=15)
+
+    electrical_index = app.selectbox[0].options.index("Electrical")
+    app = app.selectbox[0].select_index(electrical_index).run(timeout=15)
+    app = app.text_input[0].set_value("wiring").run(timeout=15)
+
+    assert app.selectbox[1].options == ["Install electrical wiring"]
+    assert app.selectbox[2].label == "Variant"
+    assert len(app.selectbox[2].options) == 2
+    assert all("Insurance" not in value for value in app.selectbox[2].options)
+    assert app.text_input[1].label == "Unit"
+    assert app.text_input[1].value == "Linear Foot"
+    assert app.selectbox[3].label == "State"
+
+
+def test_result_exports_are_explicit_in_memory_and_reconcile(
+    tmp_path: Path,
+) -> None:
+    paths, _, _ = _assets(tmp_path)
+    assets = CALCULATOR.load_calculator_assets(paths)
+    selected = assets.choices.iloc[0]
+    response = CALCULATOR.estimate_choice(assets, selected, quantity=3)
+    amounts = CALCULATOR.calculate_allowance(
+        response,
+        assets.state_multipliers["FL"],
+    )
+    record = CALCULATOR._result_record(
+        work_label="Replace interior paint",
+        variant_label="Standard",
+        quantity=3,
+        unit="square_foot",
+        state_code="FL",
+        postal_code="33101",
+        amounts=amounts,
+        response=response,
+    )
+
+    assert record["extended_cost"] == "30.00"
+    assert record["contingency"] == "3.00"
+    assert record["final_allowance"] == "33.00"
+    csv_bytes = CALCULATOR._result_csv_bytes(record)
+    pdf_bytes = CALCULATOR._result_pdf_bytes(record)
+    assert csv_bytes.startswith(b"scope,variant,quantity")
+    assert b"Insurance Q2 costbook" in csv_bytes
+    assert pdf_bytes.startswith(b"%PDF-1.4")
+    assert pdf_bytes.endswith(b"%%EOF\n")
+
+
+def test_demo_calculation_does_not_modify_training_or_dispositions(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    paths, _, _ = _assets(tmp_path)
+    _configure_app(paths, monkeypatch)
+    evidence_before = paths.evidence.read_bytes()
+    dispositions_before = paths.dispositions.read_bytes()
+
+    app = AppTest.from_file(str(APP)).run(timeout=15)
+    app = app.text_input[2].set_value("33101").run(timeout=15)
+    app = app.button[0].click().run(timeout=15)
+
+    assert not app.exception
+    assert app.metric[0].value == "$11.00"
+    assert paths.evidence.read_bytes() == evidence_before
+    assert paths.dispositions.read_bytes() == dispositions_before
+    assert not list(tmp_path.glob("*.pdf"))
+    assert not list(tmp_path.glob("*.download.csv"))
 
 
 def test_state_multiplier_hash_must_match_release(tmp_path: Path) -> None:

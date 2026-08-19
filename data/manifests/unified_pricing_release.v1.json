@@ -22,7 +22,7 @@
     "state_adjustment_validation_status": "provisional_benchmark_adjustment",
     "state_adjustment_version": "florida-rebased-state-multipliers.v1",
     "streamlit_allowance_calculation_version": "unified-pricing-allowance.v2",
-    "streamlit_calculator_version": "unified-pricing-calculator.v3",
+    "streamlit_calculator_version": "unified-pricing-calculator.v4",
     "streamlit_contingency_rate": "0.10",
     "streamlit_default_dispositions_path": "data/processed/pricing/unified_pricing_dispositions.v1.csv",
     "streamlit_default_evidence_path": "data/processed/pricing/canonical_pricing_evidence.v1.csv",
@@ -32,12 +32,15 @@
     "streamlit_dispositions_path_environment_variable": "REALBOOKS_UNIFIED_PRICING_DISPOSITIONS",
     "streamlit_entrypoint": "app/unified_pricing_calculator.py",
     "streamlit_evidence_path_environment_variable": "REALBOOKS_CANONICAL_PRICING_EVIDENCE",
-    "streamlit_flow": "controlled scope and state; quantity and governed unit; calculate; allowance result with optional lineage",
+    "streamlit_flow": "plain category; searchable human work and optional variant; quantity and automatic unit; state and ZIP; calculate; final allowance and itemized reconciliation with optional lineage",
     "streamlit_model_path_environment_variable": "REALBOOKS_UNIFIED_PRICING_MODEL",
     "streamlit_release_hash_binding": "artifacts.model.sha256, artifacts.canonical_evidence.sha256, artifacts.dispositions.sha256, and state_adjustment.sha256",
     "streamlit_release_override_policy": "an overridden release path requires an independently supplied matching SHA-256",
     "streamlit_release_path_environment_variable": "REALBOOKS_UNIFIED_PRICING_RELEASE",
     "streamlit_release_sha256_environment_variable": "REALBOOKS_UNIFIED_PRICING_RELEASE_SHA256",
+    "streamlit_served_partitions": [
+      "base_unit_cost"
+    ],
     "streamlit_stale_result_blocking": true,
     "streamlit_state_multipliers_path_environment_variable": "REALBOOKS_STATE_MULTIPLIERS"
   },
@@ -184,13 +187,13 @@
     },
     {
       "path": "scripts/build_unified_pricing_release.py",
-      "sha256": "54a4ec6014cd35089a20f4bbacbfbcf96be8c78674054bb23fc7e23695bbc235",
+      "sha256": "9ac022b62f902c2baf30849a8d25eb82005a0f268a7b229a257500b946a59f7d",
       "version": "unified-pricing-release-builder.v1"
     },
     {
       "path": "app/unified_pricing_calculator.py",
-      "sha256": "a972bf776e0fceacad4dcc0ab3942807ab9d0b5e3d492b38f5d75051a5d3ab7c",
-      "version": "unified-pricing-calculator.v3"
+      "sha256": "2bb0ab33851f65e6d4f2ddf982a210f2446d1dcea511007ba677795f22dcc2c9",
+      "version": "unified-pricing-calculator.v4"
     }
   ],
   "limitations": [

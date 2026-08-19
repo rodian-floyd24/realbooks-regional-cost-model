@@ -122,9 +122,10 @@ python scripts/build_unified_pricing_release.py --local-preflight
 
 The tracked manifest contains counts, hashes, versions, controls, and aggregate
 metrics only. Row-level canonical evidence and dispositions remain ignored.
-The serialized model also remains ignored: singleton-support hierarchy cells
-may reproduce exact source values, so the model is a private-derived artifact
-and is not safe to publish.
+The complete serialized model remains ignored. Public demonstration uses the
+separately generated, explicitly authorized serving bundle of derived lookup
+values; canonical evidence rows, disposition rows, production identifiers, and
+property identities remain excluded.
 The Streamlit calculator requires this manifest at the default path or through
 `REALBOOKS_UNIFIED_PRICING_RELEASE` and uses it to bind the local model,
 canonical evidence, and precomputed disposition-ledger hashes. Override the

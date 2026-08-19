@@ -40,18 +40,22 @@
   non-crew head remain unchanged. Units and target grains cannot fall back
   across heads; prior anchors and allowances are not evaluation truth;
   synthetic rows have zero admissions.
-- The unified Streamlit calculator is implemented at
+- The unified Streamlit calculator v4 is implemented at
   `app/unified_pricing_calculator.py`. It requires the exact fingerprinted local
   model, evidence table, and precomputed disposition ledger plus the tracked
   release manifest that binds all three hashes. It loads only selected evidence
-  columns and caches by the exact hash tuple. The simple flow is controlled
-  scope, state, quantity/unit, and Calculate; a changed input blocks the stale
-  result. It reports the state-adjusted unit/extended price, 10% contingency,
-  final allowance, actual lookup-cell sources, hierarchy, version, fallback,
-  and applied state factor with one optional lineage expander. The 50-state
+  columns and caches by the exact hash tuple. Public deployment instead uses
+  the authorized derived serving bundle, which excludes private row tables and
+  identifiers. The simple flow is category, searchable human work, optional
+  variant, quantity, automatic unit, state/ZIP, and one Calculate action; a
+  changed pricing input blocks the stale result and its in-memory CSV/PDF
+  exports. It reports final allowance first, an itemized reconciliation, actual
+  lookup-cell sources, hierarchy, version, fallback, and applied state factor
+  with one optional plain-language lineage expander. Only the promoted base
+  unit-cost head is served. The 50-state
   factor is a separately governed provisional benchmark applied after the
   geography-neutral lookup; it is not a learned local-market effect. The app
-  has no legacy/synthetic fallback and fails closed on drift or unsupported requests. It is an internal candidate,
+  has no legacy/synthetic fallback and fails closed on drift or unsupported requests. It is a public demo candidate,
   not production-promoted and not a production-accuracy claim.
 - The exact Insurance 2026 Q2 workbook remains hash-pinned and authorized for
   deterministic reporting separately from model serving. Reporting uses

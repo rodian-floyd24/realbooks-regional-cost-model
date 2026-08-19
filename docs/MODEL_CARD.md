@@ -55,7 +55,7 @@ name-only candidates are unreviewed, 139 items are unmatched, and the six rows
 that reach the mapping gate lack quantity. No system-allowance calibration or
 RealBooks accuracy result is claimed.
 
-The unified Streamlit calculator is an internal candidate. It requires the
+The unified Streamlit calculator is a public demonstration candidate. It requires the
 tracked unified release manifest and verifies both the local model and
 canonical-table fingerprints plus the precomputed disposition-ledger hash
 recorded there. A nondefault release path also
@@ -66,16 +66,20 @@ tax, or production-accuracy claim, and
 performs no database write. Aggregate model results and hashes are generated in
 `reports/unified_pricing_release.md`.
 
-The calculator exposes a controlled scope, one of 50 states, quantity, governed
-unit, and Calculate action. It uses `unified-pricing-allowance.v2` to apply the
+The calculator exposes a plain category, searchable human work label, optional
+variant, quantity, automatically resolved unit, and one state/ZIP pair before a
+single Calculate action. It uses `unified-pricing-allowance.v2` to apply the
 selected state factor after base-price lookup and a fixed 10% contingency after
-extension. It displays the exact lookup-cell sources, state benchmark,
-matching hierarchy, and hides prior output whenever any input becomes stale.
+extension. It displays final allowance first, itemized reconciliation, exact
+lookup-cell sources, state benchmark and matching hierarchy, and hides prior
+output and exports whenever any pricing input becomes stale. Demo requests are
+never written to training or prospective evaluation.
 
-The serialized estimator is a private local artifact. Its lookup hierarchy has
-singleton-support cells that may reproduce exact authorized source values; the
-model must remain ignored and must not be distributed as a privacy-safe
-aggregate. Only the generated aggregate release manifest/report is trackable.
+The complete serialized estimator and canonical row tables remain local. A
+separate public serving bundle is explicitly authorized to publish derived
+lookup values and contains no canonical evidence rows, disposition rows,
+production identifiers, addresses, or property identity. Its compact manifest
+binds the bundle, calculator version, state table, and upstream lineage.
 
 ## Frozen positive-billing reference contract
 

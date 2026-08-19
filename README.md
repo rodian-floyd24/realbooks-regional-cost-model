@@ -54,23 +54,25 @@ August 16 membership or a production point-in-time snapshot. All 613 remain
 outside estimator fit until source-graph, reviewed mapping, unit, and quantity
 gates are satisfied.
 
-The unified calculator is an internal candidate, not a customer-facing quote
-engine, tax advice, production database writer, or production-accuracy claim:
+The unified calculator is a publicly distributable demonstration candidate,
+not a binding quote engine, tax advice, production database writer, or
+production-accuracy claim:
 
 ```bash
 streamlit run app/unified_pricing_calculator.py
 ```
 
-It requires the tracked unified release manifest and verifies the exact local
-model/table/disposition hashes it pins. The precomputed disposition ledger is
-also used to avoid re-running the full governance pass at app startup. The
-UI has controlled-scope and state selectors, quantity and governed-unit inputs,
-and a single Calculate action. Results show state-adjusted unit and extended
-prices, a versioned 10% contingency, final allowance, actual lookup-cell and
-state-benchmark sources, matching hierarchy,
-artifact version, fallback status, and the applied state factor. Changing any
-input hides the stale result until it is recalculated; detailed lineage is
-optional. The release defaults to
+The public deployment loads a manifest-bound derived serving bundle containing
+only governed lookup values and presentation choices; canonical rows,
+disposition rows, production identifiers, and property identities are not
+published. Private local validation may still verify the exact model,
+canonical-table, and disposition hashes. The three-step UI selects a plain
+category, searches a human work label and relevant variant, then collects
+quantity, the automatically resolved unit, state, and ZIP before one Calculate
+action. Results put final allowance first, reconcile the itemized unit price,
+extended cost and 10% contingency, and show only sources that actually
+contributed. Any pricing-input change hides stale output and its CSV/PDF
+downloads until recalculation; detailed lineage is optional. The release defaults to
 `data/manifests/unified_pricing_release.v1.json` and can be overridden with
 `REALBOOKS_UNIFIED_PRICING_RELEASE` only when an independently supplied expected
 hash is also set in `REALBOOKS_UNIFIED_PRICING_RELEASE_SHA256`. The state table
