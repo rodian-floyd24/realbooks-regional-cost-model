@@ -1,0 +1,65 @@
+{
+  "manifest_id": "realbooks_rehab_ingestion_manifest.v1",
+  "manifest_version": "1.0.0",
+  "authority": "RealBooks_production_database",
+  "schema_authority": "RealBooks_Aaron",
+  "source_role": "system_allowance",
+  "canonical_schema_contract": "data/contracts/realbooks/realbooks_rehab_schema_contract.v1.json",
+  "export_contract": "data/contracts/realbooks/realbooks_rehab_export_contract.v1.json",
+  "export_payload_schema": "data/contracts/realbooks/realbooks_rehab_export_payload.schema.v1.json",
+  "crosswalk": "data/crosswalks/realbooks_scope_to_rehab_property_crosswalk.v1.csv",
+  "crosswalk_source_hash_policy": "Approved source_hash must equal the authorized canonical export SHA-256.",
+  "adapter": "src/realbooks_cost_model/integration/realbooks_rehab.py",
+  "generator_command": "python scripts/reconcile_realbooks_rehab_export.py --input /authorized/private/realbooks_rehab_export.json --output data/processed/realbooks/realbooks_rehab_reconciliation.json",
+  "availability": "requires_authorized_private_input",
+  "status": "blocked_missing_authorized_row_level_export",
+  "required_private_input": true,
+  "private_input_committed": false,
+  "authoritative_population_claim": {
+    "rehab_calculation_item_count": 613,
+    "active_calculation_count": 116,
+    "provenance": "Binding user instruction reporting an audited RealBooks production database population."
+  },
+  "available_aggregate_evidence": {
+    "retrieved_at": "2026-08-16",
+    "rehab_calculation_item_count": 613,
+    "active_calculation_count": 116,
+    "pair_count": 164,
+    "historical_pair_level_dispositions": {
+      "admitted": 551,
+      "pending_human_review": 25,
+      "rejected": 37,
+      "implicit_unmatched": 0
+    },
+    "limitations": [
+      "Aggregate artifacts contain no RehabCalculationItem UIDs.",
+      "Aggregate artifacts contain no RehabCategory or RehabProperty UIDs.",
+      "The historical counts cannot satisfy record-level reconciliation or current-state recomputation."
+    ]
+  },
+  "current_row_level_reconciliation": {
+    "generated_at": null,
+    "source_file_sha256": null,
+    "admitted": null,
+    "quarantined": null,
+    "unmatched": null,
+    "rejected": null,
+    "total": null,
+    "complete": false,
+    "blocker": "No authorized row-level RealBooks export is available locally, and the configured MariaDB endpoint was unreachable with error code 2003."
+  },
+  "eligibility": {
+    "eligible_for_training": false,
+    "eligible_for_evaluation": false,
+    "eligible_for_reporting": false,
+    "eligible_for_geographic_validation": false,
+    "reason": "These flags remain false until the row-level adapter emits complete current dispositions from an authorized export."
+  },
+  "financial_semantics": {
+    "historical_typical_cost": "system_allowance",
+    "observed_outcome": false,
+    "allowed_stages_without_additional_evidence": [
+      "system_allowance"
+    ]
+  }
+}

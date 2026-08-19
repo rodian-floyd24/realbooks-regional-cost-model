@@ -4,6 +4,26 @@ This directory stores small, stable lookup and reference files that are safe to
 track. Generated local priors and private client-derived artifacts remain
 ignored unless explicitly reviewed for source rights and data sensitivity.
 
+## Authoritative RealBooks governance references
+
+`realbooks_data_role_registry.v1.csv` defines non-interchangeable source and
+financial roles. In particular, the exact Insurance 2026 Q2 artifact is
+`authoritative_costbook_training_truth`, while historical RealBooks
+`typical_cost` is `system_allowance`; neither is `final_paid`.
+
+The production UID crosswalk lives under
+`data/crosswalks/realbooks_scope_to_rehab_property_crosswalk.v1.csv`, not in
+this directory. It is intentionally header-only until an authorized row-level
+export supplies actual `RehabCategory.uid` and `RehabProperty.uid` values.
+Name-only mappings may be reviewed as candidates but cannot be admitted as
+identity. The Insurance unit crosswalk is also versioned under
+`data/crosswalks/`; it normalizes source units without inventing geography.
+
+`data/manifests/data_snapshot.v2.json` is the machine-readable inventory and
+`data/DATA_SNAPSHOT.md` is generated from it. Run
+`python scripts/build_data_snapshot.py --check` rather than hand-maintaining
+counts in documentation.
+
 ## Faster Freedom predefined scope catalog
 
 `faster_freedom_scope_catalog.csv` is the reviewed, curated planning catalog

@@ -24,3 +24,17 @@ Manual overrides change `effective_scope_allowance`; they never overwrite
 `resolved_median_allowance` or any source observation. No prospective accuracy
 claim is made.
 
+## Costbook and RealBooks integration boundary
+
+The Insurance costbook pipeline is not wired into this active surface. It
+trains/evaluates a separate source-unit target and may support traceable
+reporting calculations only after row-level eligibility gates. The current
+property product keeps its existing catalog and calculation versions until a
+separate promotion decision updates the complete input fingerprint.
+
+Canonical RealBooks rehab exports enter through the transport adapter described
+in `docs/architecture/realbooks_rehab_integration.md`. Production fields remain
+canonical; richer estimator fields are derived extensions. Historical
+`typical_cost` is a `system_allowance`, not an observed outcome, and missing
+IDs, values, mappings, or units are never filled with synthetic identifiers or
+false zeros.
