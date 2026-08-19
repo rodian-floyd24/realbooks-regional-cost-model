@@ -52,6 +52,8 @@ The local model, canonical table, and precomputed disposition ledger are require
 streamlit run app/unified_pricing_calculator.py
 ```
 
+The calculator exposes one controlled-scope selector, governed unit and quantity inputs, and a single Calculate action. It applies the versioned 10% contingency only after the quantity-extended price, shows the lookup-cell evidence sources and matching hierarchy, and hides a result immediately when any input becomes stale.
+
 Optional paths can be supplied with `REALBOOKS_UNIFIED_PRICING_MODEL`, `REALBOOKS_CANONICAL_PRICING_EVIDENCE`, and `REALBOOKS_UNIFIED_PRICING_DISPOSITIONS`; the required release manifest defaults to `data/manifests/unified_pricing_release.v1.json` and may be overridden with `REALBOOKS_UNIFIED_PRICING_RELEASE` only when its independent expected digest is supplied in `REALBOOKS_UNIFIED_PRICING_RELEASE_SHA256`. The app verifies the model, table, and disposition hashes against their artifact records in that release and fails closed on stale hashes, missing artifacts, unsupported targets, synthetic evidence, or unapproved geographic prediction features.
 The local serialized model is private-derived. Singleton-support lookup cells may reproduce exact source values, so the model remains ignored and is not a privacy-safe artifact to publish.
 

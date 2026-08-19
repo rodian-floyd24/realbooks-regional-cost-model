@@ -12,6 +12,7 @@ Run: ``streamlit run app/unified_pricing_calculator.py``
 from __future__ import annotations
 
 from dataclasses import dataclass
+from decimal import Decimal, ROUND_HALF_UP
 import hashlib
 import json
 import math
@@ -57,6 +58,10 @@ DEFAULT_RELEASE_PATH = (
     PROJECT_ROOT / "data/manifests/unified_pricing_release.v1.json"
 )
 RELEASE_MANIFEST_VERSION = "unified-pricing-release-manifest.v1"
+ALLOWANCE_CALCULATION_VERSION = "unified-pricing-allowance.v1"
+CONTINGENCY_RATE = Decimal("0.10")
+_CENT = Decimal("0.01")
+_RESULT_STATE_KEY = "unified_pricing_current_result_v1"
 
 # Historical billing totals and system allowances remain in the one governed
 # artifact as separate compatibility heads, but they are not unit/job price
@@ -123,6 +128,18 @@ class CalculatorAssets:
     dispositions_sha256: str
     model_sha256: str
     release_manifest_sha256: str
+
+
+@dataclass(frozen=True)
+class AllowanceAmounts:
+    """Currency amounts rendered by the simple allowance calculator."""
+
+    unit_price: Decimal
+    extended_price: Decimal
+    contingency: Decimal
+    final_allowance: Decimal
+    contingency_rate: Decimal = CONTINGENCY_RATE
+    calculation_version: str = ALLOWANCE_CALCULATION_VERSION
 
 
 def configured_paths(environ: Mapping[str, str] | None = None) -> CalculatorPaths:
@@ -234,6 +251,11 @@ def _validate_release_payload(
         "accuracy_claim": False,
         "production_database_writes_authorized": False,
         "promotion_status": "internal_candidate_only_not_production_promoted",
+        "streamlit_calculator_version": "unified-pricing-calculator.v2",
+        "streamlit_allowance_calculation_version": ALLOWANCE_CALCULATION_VERSION,
+        "streamlit_contingency_rate": str(CONTINGENCY_RATE),
+        "streamlit_stale_result_blocking": True,
+        "lookup_cell_source_lineage_required": True,
     }
     for field, expected in required_architecture.items():
         if architecture.get(field) != expected:
@@ -267,14 +289,60 @@ def _validate_release_payload(
             )
 
 
-def _choice_label(row: pd.Series) -> str:
-    name = _text(row.get("description_normalized")) or _text(row.get("scope_id"))
-    category = _text(row.get("category_normalized"))
-    namespace = _text(row.get("scope_namespace"))
-    version = _text(row.get("scope_catalog_version"))
-    identity = ":".join(value for value in (namespace, version) if value)
-    details = " · ".join(value for value in (category, identity) if value)
-    return f"{name} — {details}" if details else name
+def _source_display_name(value: object) -> str:
+    labels = {
+        "insurance_2026_q2": "Insurance Q2 costbook",
+        "faster_freedom": "Faster Freedom CPI prior",
+        "k5": "K5 historical billing",
+        "realbooks": "RealBooks system allowance",
+    }
+    text = _text(value).casefold()
+    return labels.get(text, _human(text))
+
+
+def _controlled_scope_label(row: pd.Series) -> str:
+    """Render one complete priced scope variant behind a single selector."""
+
+    name = _text(row.get("description_normalized")) or _human(row.get("scope_id"))
+    action = _human(row.get("work_action"))
+    tier = _text(row.get("finish_tier"))
+    material = _text(row.get("material_class"))
+    qualifiers = [action]
+    if tier and tier.casefold() not in {"unknown", "unspecified"}:
+        qualifiers.append(_human(tier))
+    if material and material.casefold() not in {"unknown", "unspecified"}:
+        qualifiers.append(_human(material))
+    target = SERVABLE_PARTITIONS.get(
+        _text(row.get("compatibility_partition")),
+        _human(row.get("compatibility_partition")),
+    )
+    source = _source_display_name(row.get("source_system"))
+    return f"{name} — {' · '.join(qualifiers)} · {target} [{source}]"
+
+
+def _controlled_scope_key(row: pd.Series) -> str:
+    """Return a stable identity for every non-unit model input in a choice."""
+
+    fields = (
+        "compatibility_partition",
+        "target_kind",
+        "currency",
+        "scope_id",
+        "scope_namespace",
+        "scope_catalog_version",
+        "source_scope_key",
+        "canonical_scope_key",
+        "source_system",
+        "source_role",
+        "category_normalized",
+        "description_normalized",
+        "work_action",
+        "finish_tier",
+        "material_class",
+    )
+    payload = {field: _text(row.get(field)) for field in fields}
+    serialized = json.dumps(payload, sort_keys=True, separators=(",", ":"))
+    return hashlib.sha256(serialized.encode("utf-8")).hexdigest()
 
 
 def build_governed_choices(
@@ -351,7 +419,10 @@ def build_governed_choices(
             "the governed model and canonical table share no supported unit/job choices"
         )
 
-    choices["scope_label"] = choices.apply(_choice_label, axis=1)
+    choices["controlled_scope_key"] = choices.apply(_controlled_scope_key, axis=1)
+    choices["controlled_scope_label"] = choices.apply(
+        _controlled_scope_label, axis=1
+    )
     feature_columns = [
         "compatibility_partition",
         "target_kind",
@@ -369,13 +440,15 @@ def build_governed_choices(
         "normalized_unit",
         "finish_tier",
         "material_class",
-        "scope_label",
+        "controlled_scope_key",
+        "controlled_scope_label",
     ]
     choices = choices.loc[:, feature_columns].drop_duplicates()
     return choices.sort_values(
         [
             "compatibility_partition",
-            "scope_label",
+            "controlled_scope_label",
+            "controlled_scope_key",
             "work_action",
             "normalized_unit",
             "finish_tier",
@@ -629,6 +702,137 @@ def _priced_unit_label(value_unit: str | None) -> str:
     return _human(unit)
 
 
+def calculate_allowance(response: UnifiedPricingResponse) -> AllowanceAmounts:
+    """Apply the versioned 10% contingency with currency-safe rounding."""
+
+    if (
+        response.status != "estimated"
+        or response.unit_estimate is None
+        or response.extended_estimate is None
+        or response.currency != "USD"
+    ):
+        raise ValueError("allowance amounts require an estimated USD response")
+    unit_price = Decimal(str(response.unit_estimate)).quantize(
+        _CENT, rounding=ROUND_HALF_UP
+    )
+    extended_price = Decimal(str(response.extended_estimate)).quantize(
+        _CENT, rounding=ROUND_HALF_UP
+    )
+    contingency = (extended_price * CONTINGENCY_RATE).quantize(
+        _CENT, rounding=ROUND_HALF_UP
+    )
+    return AllowanceAmounts(
+        unit_price=unit_price,
+        extended_price=extended_price,
+        contingency=contingency,
+        final_allowance=(extended_price + contingency).quantize(
+            _CENT, rounding=ROUND_HALF_UP
+        ),
+    )
+
+
+def calculation_signature(
+    assets: CalculatorAssets,
+    row: pd.Series,
+    *,
+    quantity: float,
+) -> str:
+    """Bind a visible result to all inputs and governed artifact identities."""
+
+    payload = {
+        "controlled_scope_key": _text(row.get("controlled_scope_key")),
+        "normalized_unit": _text(row.get("normalized_unit")),
+        "quantity": str(Decimal(str(quantity)).normalize()),
+        "model_sha256": assets.model_sha256,
+        "evidence_sha256": assets.evidence_sha256,
+        "release_manifest_sha256": assets.release_manifest_sha256,
+        "allowance_calculation_version": ALLOWANCE_CALCULATION_VERSION,
+        "contingency_rate": str(CONTINGENCY_RATE),
+    }
+    serialized = json.dumps(payload, sort_keys=True, separators=(",", ":"))
+    return hashlib.sha256(serialized.encode("utf-8")).hexdigest()
+
+
+def _primary_hierarchy_level(
+    model_payload: Mapping[str, object], partition: str
+) -> str:
+    heads = model_payload.get("heads", {})
+    head = heads.get(partition, {}) if isinstance(heads, Mapping) else {}
+    levels = head.get("lookup_levels", []) if isinstance(head, Mapping) else []
+    if not isinstance(levels, list) or not levels:
+        return ""
+    first = levels[0]
+    return _text(first.get("name")) if isinstance(first, Mapping) else ""
+
+
+def _fallback_display(
+    assets: CalculatorAssets, response: UnifiedPricingResponse
+) -> str:
+    partition = _text(response.lineage.get("compatibility_partition"))
+    primary = _primary_hierarchy_level(assets.model_payload, partition)
+    if primary and response.fallback_level == primary:
+        return "None"
+    return f"Applied — {_human(response.fallback_level)}"
+
+
+def _render_result(
+    assets: CalculatorAssets,
+    response: UnifiedPricingResponse,
+    amounts: AllowanceAmounts | None,
+) -> None:
+    """Render either a governed abstention or the simple allowance result."""
+
+    if response.status != "estimated" or amounts is None:
+        st.warning(
+            "Estimator abstained: "
+            + (
+                _human(response.abstention_reason)
+                if response.abstention_reason
+                else "Unsupported request"
+            )
+        )
+        return
+
+    unit_label = _priced_unit_label(response.value_unit)
+    metrics = st.columns(4)
+    metrics[0].metric(f"Unit price / {unit_label}", _money(float(amounts.unit_price), "USD"))
+    metrics[1].metric("Extended price", _money(float(amounts.extended_price), "USD"))
+    metrics[2].metric(
+        f"Contingency ({amounts.contingency_rate:.0%})",
+        _money(float(amounts.contingency), "USD"),
+    )
+    metrics[3].metric("Final allowance", _money(float(amounts.final_allowance), "USD"))
+
+    source_names = [
+        _source_display_name(source) for source in response.evidence_sources_used
+    ]
+    st.markdown(
+        "**Evidence sources actually used:** "
+        + (", ".join(source_names) if source_names else "Unavailable")
+    )
+    st.markdown(f"**Matching hierarchy:** {_human(response.fallback_level)}")
+    st.markdown(
+        "**Artifact version:** "
+        + _text(response.lineage.get("model_version"))
+    )
+    st.markdown(f"**Fallback:** {_fallback_display(assets, response)}")
+
+    with st.expander("Optional lineage"):
+        st.json(
+            {
+                **dict(response.lineage),
+                "support_count": response.support_count,
+                "source_count": response.source_count,
+                "allowance_calculation_version": amounts.calculation_version,
+                "contingency_rate": str(amounts.contingency_rate),
+                "geographic_adjustment_applied": False,
+                "model_sha256": assets.model_sha256,
+                "canonical_evidence_sha256": assets.evidence_sha256,
+                "release_manifest_sha256": assets.release_manifest_sha256,
+            }
+        )
+
+
 def _show_setup_abstention(error: CalculatorSetupError, paths: CalculatorPaths) -> None:
     st.error("Estimator abstained: governed serving inputs are not ready.")
     st.write(str(error))
@@ -648,11 +852,8 @@ def _show_setup_abstention(error: CalculatorSetupError, paths: CalculatorPaths) 
 
 def main() -> None:
     st.set_page_config(page_title="RealBooks unified pricing", page_icon="↗", layout="centered")
-    st.title("Unified rehab pricing")
-    st.caption(
-        "One governed estimator across compatible source evidence. Unit and job "
-        "partitions stay separate, and no geographic adjustment is applied."
-    )
+    st.title("Rehab allowance calculator")
+    st.caption("Choose a controlled scope, enter quantity and unit, then calculate.")
 
     paths = configured_paths()
     try:
@@ -662,104 +863,85 @@ def main() -> None:
         return
 
     choices = assets.choices
-    partition_values = sorted(choices["compatibility_partition"].unique().tolist())
-    partition = st.selectbox(
-        "Price target",
-        partition_values,
-        format_func=lambda value: SERVABLE_PARTITIONS.get(value, _human(value)),
+    scope_table = choices.loc[
+        :, ["controlled_scope_key", "controlled_scope_label"]
+    ].drop_duplicates()
+    scope_labels = dict(
+        zip(
+            scope_table["controlled_scope_key"],
+            scope_table["controlled_scope_label"],
+            strict=True,
+        )
     )
-    filtered = choices.loc[choices["compatibility_partition"].eq(partition)].copy()
-
-    scope_values = sorted(filtered["scope_label"].unique().tolist())
-    scope_label = st.selectbox("Scope", scope_values)
-    filtered = filtered.loc[filtered["scope_label"].eq(scope_label)].copy()
-
-    action_values = sorted(filtered["work_action"].dropna().unique().tolist())
-    action = st.selectbox("Work action", action_values, format_func=_human)
-    filtered = filtered.loc[filtered["work_action"].eq(action)].copy()
-
-    unit_values = sorted(filtered["normalized_unit"].dropna().unique().tolist())
-    unit = st.selectbox("Unit", unit_values, format_func=_human)
-    filtered = filtered.loc[filtered["normalized_unit"].eq(unit)].copy()
-
-    tier_values = sorted(filtered["finish_tier"].fillna("").unique().tolist())
-    tier = st.selectbox("Finish tier", tier_values, format_func=_human)
-    filtered = filtered.loc[filtered["finish_tier"].fillna("").eq(tier)].copy()
-
-    material_values = sorted(filtered["material_class"].fillna("").unique().tolist())
-    material = st.selectbox("Material / assembly", material_values, format_func=_human)
-    filtered = filtered.loc[
-        filtered["material_class"].fillna("").eq(material)
+    scope_keys = scope_table.sort_values(
+        "controlled_scope_label", kind="mergesort"
+    )["controlled_scope_key"].tolist()
+    controlled_scope_key = st.selectbox(
+        "1. Controlled scope",
+        scope_keys,
+        format_func=lambda key: scope_labels[key],
+    )
+    filtered = choices.loc[
+        choices["controlled_scope_key"].eq(controlled_scope_key)
     ].copy()
 
-    if not filtered.empty:
-        selected_role = _text(filtered.iloc[0]["source_role"])
-        head_status = assets.model_payload.get("head_status", {})
-        raw_status = (
-            head_status.get(partition, {})
-            if isinstance(head_status, Mapping)
-            else {}
-        )
-        status = (
-            _text(raw_status.get("status"))
-            if isinstance(raw_status, Mapping)
-            else ""
-        )
-        st.caption(
-            f"Evidence role: {_human(selected_role)} · model head: "
-            f"{_human(status or 'trained')}"
-        )
-        if selected_role.casefold() == "static_catalog_prior":
-            st.warning(
-                "This selection is a CPI-adjusted Faster Freedom planning prior. "
-                "It is not observed-outcome evaluation truth."
-            )
-
-    quantity = st.number_input(
-        f"Quantity ({_human(unit)})",
+    quantity_column, unit_column = st.columns(2)
+    quantity = quantity_column.number_input(
+        "2. Quantity",
         min_value=0.01,
         value=1.0,
         step=1.0,
     )
-    st.info(
-        "Geographic calibration is intentionally disabled: this request contains "
-        "no ZIP, county, state, metro, or region multiplier."
-    )
-
-    if not st.button("Calculate governed estimate", type="primary"):
-        return
-    if filtered.empty:
-        st.warning("Estimator abstained: the selected governed combination is unavailable.")
-        return
-
-    response = estimate_choice(assets, filtered.iloc[0], quantity=float(quantity))
-    if response.status != "estimated":
+    unit_values = sorted(filtered["normalized_unit"].dropna().unique().tolist())
+    unit = unit_column.selectbox("Unit", unit_values, format_func=_human)
+    filtered = filtered.loc[filtered["normalized_unit"].eq(unit)].copy()
+    if len(filtered) != 1:
         st.warning(
-            "Estimator abstained: "
-            + (_human(response.abstention_reason) if response.abstention_reason else "unsupported request")
+            "Estimator abstained: the controlled scope and unit do not resolve "
+            "to exactly one governed request."
         )
-    else:
-        left, right = st.columns(2)
-        left.metric(
-            f"Per {_priced_unit_label(response.value_unit)}",
-            _money(response.unit_estimate, response.currency),
-        )
-        right.metric(
-            f"Extended × {response.quantity:g}",
-            _money(response.extended_estimate, response.currency),
-        )
-        st.success(
-            f"Fallback: {_human(response.fallback_level)} · "
-            f"support rows: {response.support_count} · sources: {response.source_count}"
-        )
+        st.session_state.pop(_RESULT_STATE_KEY, None)
+        return
 
-    with st.expander("Governance and lineage", expanded=response.status != "estimated"):
-        st.json(dict(response.lineage))
-        st.caption(
-            f"Model SHA-256: {assets.model_sha256} · evidence SHA-256: "
-            f"{assets.evidence_sha256} · release SHA-256: "
-            f"{assets.release_manifest_sha256}"
+    selected = filtered.iloc[0]
+    signature = calculation_signature(
+        assets,
+        selected,
+        quantity=float(quantity),
+    )
+    calculate = st.button("3. Calculate", type="primary", use_container_width=True)
+    stored = st.session_state.get(_RESULT_STATE_KEY)
+    if stored is not None and not isinstance(stored, Mapping):
+        st.session_state.pop(_RESULT_STATE_KEY, None)
+        stored = None
+
+    if calculate:
+        response = estimate_choice(assets, selected, quantity=float(quantity))
+        amounts = (
+            calculate_allowance(response) if response.status == "estimated" else None
         )
+        stored = {
+            "signature": signature,
+            "response": response,
+            "amounts": amounts,
+        }
+        st.session_state[_RESULT_STATE_KEY] = stored
+    elif isinstance(stored, Mapping) and stored.get("signature") != signature:
+        st.session_state.pop(_RESULT_STATE_KEY, None)
+        st.warning(
+            "Inputs changed. The previous result is stale and has been hidden. "
+            "Select Calculate to refresh it."
+        )
+        return
+
+    if not isinstance(stored, Mapping):
+        st.caption(
+            "Changing the scope, quantity, or unit invalidates any previous result."
+        )
+        return
+
+    st.subheader("4. Allowance")
+    _render_result(assets, stored["response"], stored.get("amounts"))
 
 
 if __name__ == "__main__":

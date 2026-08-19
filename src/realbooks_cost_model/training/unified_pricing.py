@@ -27,7 +27,7 @@ import pandas as pd
 
 
 CANONICAL_EVIDENCE_CONTRACT_VERSION = "canonical-pricing-evidence.v1"
-UNIFIED_MODEL_VERSION = "unified-source-aware-pricing-hierarchy.v1"
+UNIFIED_MODEL_VERSION = "unified-source-aware-pricing-hierarchy.v2"
 WEIGHTING_POLICY_VERSION = "source-family-credibility-weighting.v1"
 SPLIT_POLICY_VERSION = "cross-source-leakage-group-hash-split.v1"
 EVALUATION_POLICY_VERSION = "unified-pricing-evidence-holdout.v1"
@@ -744,6 +744,7 @@ class CellEstimate:
     row_count: int
     family_count: int
     source_count: int
+    source_systems: tuple[str, ...]
 
 
 HIERARCHY_LEVELS: tuple[tuple[str, tuple[str, ...]], ...] = (
@@ -876,6 +877,9 @@ class PricingPartitionHead:
                     row_count=int(len(group)),
                     family_count=int(group["evidence_family_id"].nunique()),
                     source_count=int(group["source_system"].nunique()),
+                    source_systems=tuple(
+                        sorted(group["source_system"].astype(str).unique().tolist())
+                    ),
                 )
             self.tables.append((name, columns, table))
         return self
@@ -894,6 +898,7 @@ class PricingPartitionHead:
                         "fallback_level": "abstain",
                         "support_count": 0,
                         "source_count": 0,
+                        "source_systems": [],
                         "abstention_reason": "compatibility_partition_mismatch",
                     }
                 )
@@ -905,6 +910,7 @@ class PricingPartitionHead:
                         "fallback_level": "abstain",
                         "support_count": 0,
                         "source_count": 0,
+                        "source_systems": [],
                         "abstention_reason": "target_partition_mismatch",
                     }
                 )
@@ -916,6 +922,7 @@ class PricingPartitionHead:
                         "fallback_level": "abstain",
                         "support_count": 0,
                         "source_count": 0,
+                        "source_systems": [],
                         "abstention_reason": "missing_normalized_unit",
                     }
                 )
@@ -927,6 +934,7 @@ class PricingPartitionHead:
                         "fallback_level": "abstain",
                         "support_count": 0,
                         "source_count": 0,
+                        "source_systems": [],
                         "abstention_reason": "unseen_normalized_unit",
                     }
                 )
@@ -947,6 +955,7 @@ class PricingPartitionHead:
                         "fallback_level": "abstain",
                         "support_count": 0,
                         "source_count": 0,
+                        "source_systems": [],
                         "abstention_reason": "no_unit_preserving_fallback",
                     }
                 )
@@ -957,6 +966,7 @@ class PricingPartitionHead:
                         "fallback_level": selected_level,
                         "support_count": selected.row_count,
                         "source_count": selected.source_count,
+                        "source_systems": list(selected.source_systems),
                         "abstention_reason": "",
                     }
                 )
@@ -975,6 +985,7 @@ class PricingPartitionHead:
                         "row_count": cell.row_count,
                         "family_count": cell.family_count,
                         "source_count": cell.source_count,
+                        "source_systems": list(cell.source_systems),
                     }
                 )
             levels.append({"name": name, "columns": list(columns), "cells": cells})
@@ -1024,11 +1035,20 @@ class PricingPartitionHead:
             for raw_cell in level["cells"]:
                 raw_key = raw_cell["key"]
                 key = tuple(str(raw_key[column]) for column in columns)
+                source_systems = tuple(
+                    sorted(str(value) for value in raw_cell.get("source_systems", []))
+                )
+                source_count = int(raw_cell["source_count"])
+                if len(source_systems) != source_count:
+                    raise UnifiedPricingSafetyError(
+                        "lookup-cell source lineage does not match source_count"
+                    )
                 table[key] = CellEstimate(
                     value=float(raw_cell["weighted_median"]),
                     row_count=int(raw_cell["row_count"]),
                     family_count=int(raw_cell["family_count"]),
-                    source_count=int(raw_cell["source_count"]),
+                    source_count=source_count,
+                    source_systems=source_systems,
                 )
             tables.append((str(level["name"]), columns, table))
         head.tables = tables
@@ -1126,6 +1146,7 @@ class UnifiedPricingEstimator:
             },
             index=requests.index,
         )
+        result["source_systems"] = [[] for _ in range(len(result))]
         partitions = requests["compatibility_partition"].astype("string").str.casefold()
         for partition, head in self.heads.items():
             mask = partitions.eq(partition)

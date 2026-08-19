@@ -134,6 +134,14 @@ hash-pinned precomputed admitted/excluded ledger, and caches loaded assets by
 their exact content-hash tuple. This improves cold start without weakening the
 governance decision or trusting an unpinned cache.
 
+The interaction is deliberately narrow: select one complete controlled scope,
+enter quantity and a governed unit, and calculate. Four currency outputs show
+unit price, extended price, fixed 10% contingency, and final allowance. The
+matched lookup cell carries its actual source-system list; hierarchy, artifact
+version, and fallback are visible, while hashes and full lineage stay in one
+optional expander. The input/artifact signature removes stale output before a
+changed request can be mistaken for a current result.
+
 The calculator is an internal candidate, not a customer quote engine or a
 production accuracy claim. It performs no database write.
 

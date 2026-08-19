@@ -62,6 +62,11 @@ streamlit run app/unified_pricing_calculator.py
 It requires the tracked unified release manifest and verifies the exact local
 model/table/disposition hashes it pins. The precomputed disposition ledger is
 also used to avoid re-running the full governance pass at app startup. The
+UI has one controlled-scope selector, quantity and governed-unit inputs, and a
+single Calculate action. Results show unit and extended prices, a versioned 10%
+contingency, final allowance, actual lookup-cell sources, matching hierarchy,
+artifact version, and fallback status. Changing any input hides the stale
+result until it is recalculated; detailed lineage is optional.
 release defaults to
 `data/manifests/unified_pricing_release.v1.json` and can be overridden with
 `REALBOOKS_UNIFIED_PRICING_RELEASE` only when an independently supplied expected

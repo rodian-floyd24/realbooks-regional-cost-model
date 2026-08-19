@@ -1,7 +1,7 @@
 {
   "contract_version": "unified-pricing-estimator.v1",
   "input_contract_version": "canonical-pricing-evidence.v1",
-  "model_version": "unified-source-aware-pricing-hierarchy.v1",
+  "model_version": "unified-source-aware-pricing-hierarchy.v2",
   "model_artifact_schema": "unified-pricing-estimator-artifact.v1",
   "evaluation_artifact_schema": "unified-pricing-evaluation-artifact.v1",
   "architecture": {
@@ -11,7 +11,8 @@
     "unit_preserving_fallbacks_only": true,
     "raw_scope_label_pooling": false,
     "scope_identity": "approved canonical_scope_key, otherwise source_scope_key within scope_namespace",
-    "crew_rate_conditioning": "crew_code and crew_trade are governed predictors only in the crew_hourly_rate head; all broader fallbacks remain unchanged"
+    "crew_rate_conditioning": "crew_code and crew_trade are governed predictors only in the crew_hourly_rate head; all broader fallbacks remain unchanged",
+    "cell_source_lineage": "every lookup cell stores the sorted source_system values actually contributing to that cell, and source_count must match their count"
   },
   "heads": {
     "base_unit_cost": ["unit_cost"],
@@ -187,8 +188,16 @@
       "weighting_policy_version",
       "head_prediction_features",
       "crew_conditioning",
+      "matching_hierarchy",
+      "evidence_sources_used",
       "source_mass",
       "source_lineage"
     ]
+  },
+  "calculator_policy": {
+    "version": "unified-pricing-allowance.v1",
+    "contingency_rate": "0.10",
+    "currency_rounding": "ROUND_HALF_UP to 0.01 USD",
+    "stale_result_policy": "any controlled-scope, unit, quantity, model, evidence, or release fingerprint change hides the prior result until Calculate is pressed again"
   }
 }
