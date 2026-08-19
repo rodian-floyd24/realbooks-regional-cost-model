@@ -1,0 +1,1411 @@
+{
+  "$defs": {
+    "AssetRecord": {
+      "additionalProperties": false,
+      "properties": {
+        "account_id": {
+          "exclusiveMinimum": 0,
+          "title": "Account Id",
+          "type": "integer"
+        },
+        "acquisition_method": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Acquisition Method"
+        },
+        "address_1": {
+          "minLength": 1,
+          "title": "Address 1",
+          "type": "string"
+        },
+        "address_2": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Address 2"
+        },
+        "arv": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Arv"
+        },
+        "asset_metadata": {
+          "anyOf": [
+            {},
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Asset Metadata"
+        },
+        "asset_type": {
+          "minLength": 1,
+          "title": "Asset Type",
+          "type": "string"
+        },
+        "building_value": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Building Value"
+        },
+        "city": {
+          "minLength": 1,
+          "title": "City",
+          "type": "string"
+        },
+        "create_timestamp": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Create Timestamp"
+        },
+        "delete_timestamp": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Delete Timestamp"
+        },
+        "display_name": {
+          "minLength": 1,
+          "title": "Display Name",
+          "type": "string"
+        },
+        "entity_id": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Entity Id"
+        },
+        "estimated_rehab_cost": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Estimated Rehab Cost"
+        },
+        "file_ids": {
+          "anyOf": [
+            {},
+            {
+              "type": "null"
+            }
+          ],
+          "title": "File Ids"
+        },
+        "garage_cars": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Garage Cars"
+        },
+        "garage_type": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Garage Type"
+        },
+        "in_service_date": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "In Service Date"
+        },
+        "insurance_amount": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Insurance Amount"
+        },
+        "is_archived": {
+          "title": "Is Archived",
+          "type": "boolean"
+        },
+        "land_value": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Land Value"
+        },
+        "not_allocated_separately": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Not Allocated Separately"
+        },
+        "number_of_bathrooms": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Number Of Bathrooms"
+        },
+        "number_of_bedrooms": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Number Of Bedrooms"
+        },
+        "number_of_stories": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Number Of Stories"
+        },
+        "number_of_units": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Number Of Units"
+        },
+        "personal_property_value": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Personal Property Value"
+        },
+        "property_tax": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Property Tax"
+        },
+        "property_type": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Property Type"
+        },
+        "purchase_date": {
+          "format": "date-time",
+          "title": "Purchase Date",
+          "type": "string"
+        },
+        "purchase_price": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+              "type": "string"
+            }
+          ],
+          "title": "Purchase Price"
+        },
+        "square_footage": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Square Footage"
+        },
+        "state": {
+          "minLength": 1,
+          "title": "State",
+          "type": "string"
+        },
+        "status_code_id": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Status Code Id"
+        },
+        "uid": {
+          "exclusiveMinimum": 0,
+          "title": "Uid",
+          "type": "integer"
+        },
+        "update_timestamp": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Update Timestamp"
+        },
+        "year_built": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Year Built"
+        },
+        "zip": {
+          "minLength": 1,
+          "title": "Zip",
+          "type": "string"
+        }
+      },
+      "required": [
+        "create_timestamp",
+        "update_timestamp",
+        "delete_timestamp",
+        "is_archived",
+        "uid",
+        "account_id",
+        "address_1",
+        "address_2",
+        "display_name",
+        "city",
+        "state",
+        "zip",
+        "purchase_price",
+        "purchase_date",
+        "estimated_rehab_cost",
+        "arv",
+        "property_tax",
+        "in_service_date",
+        "insurance_amount",
+        "status_code_id",
+        "asset_type",
+        "file_ids",
+        "asset_metadata",
+        "property_type",
+        "year_built",
+        "number_of_bedrooms",
+        "number_of_units",
+        "number_of_stories",
+        "garage_type",
+        "garage_cars",
+        "acquisition_method",
+        "land_value",
+        "building_value",
+        "personal_property_value",
+        "not_allocated_separately"
+      ],
+      "title": "AssetRecord",
+      "type": "object"
+    },
+    "ItemUnitAssertion": {
+      "additionalProperties": false,
+      "description": "Optional sidecar assertion used only to detect unit conflicts.",
+      "properties": {
+        "evidence_reference": {
+          "minLength": 1,
+          "title": "Evidence Reference",
+          "type": "string"
+        },
+        "rehab_calculation_item_uid": {
+          "exclusiveMinimum": 0,
+          "title": "Rehab Calculation Item Uid",
+          "type": "integer"
+        },
+        "reported_unit": {
+          "minLength": 1,
+          "title": "Reported Unit",
+          "type": "string"
+        }
+      },
+      "required": [
+        "rehab_calculation_item_uid",
+        "reported_unit",
+        "evidence_reference"
+      ],
+      "title": "ItemUnitAssertion",
+      "type": "object"
+    },
+    "ProjectRecord": {
+      "additionalProperties": false,
+      "properties": {
+        "account_id": {
+          "exclusiveMinimum": 0,
+          "title": "Account Id",
+          "type": "integer"
+        },
+        "asset_id": {
+          "exclusiveMinimum": 0,
+          "title": "Asset Id",
+          "type": "integer"
+        },
+        "create_timestamp": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Create Timestamp"
+        },
+        "delete_timestamp": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Delete Timestamp"
+        },
+        "file_ids": {
+          "anyOf": [
+            {},
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "File Ids"
+        },
+        "is_archived": {
+          "title": "Is Archived",
+          "type": "boolean"
+        },
+        "project_budget_total": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+              "type": "string"
+            }
+          ],
+          "title": "Project Budget Total"
+        },
+        "project_id": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Project Id"
+        },
+        "project_name": {
+          "minLength": 1,
+          "title": "Project Name",
+          "type": "string"
+        },
+        "project_room_breakout": {
+          "title": "Project Room Breakout",
+          "type": "boolean"
+        },
+        "project_status_id": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Project Status Id"
+        },
+        "uid": {
+          "exclusiveMinimum": 0,
+          "title": "Uid",
+          "type": "integer"
+        },
+        "update_timestamp": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Update Timestamp"
+        }
+      },
+      "required": [
+        "create_timestamp",
+        "update_timestamp",
+        "delete_timestamp",
+        "is_archived",
+        "uid",
+        "account_id",
+        "asset_id",
+        "project_name",
+        "project_budget_total",
+        "project_room_breakout",
+        "project_id",
+        "project_status_id"
+      ],
+      "title": "ProjectRecord",
+      "type": "object"
+    },
+    "RehabCalculationItemRecord": {
+      "additionalProperties": false,
+      "properties": {
+        "calculation_id": {
+          "exclusiveMinimum": 0,
+          "title": "Calculation Id",
+          "type": "integer"
+        },
+        "category_name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Category Name"
+        },
+        "create_timestamp": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Create Timestamp"
+        },
+        "delete_timestamp": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Delete Timestamp"
+        },
+        "is_archived": {
+          "title": "Is Archived",
+          "type": "boolean"
+        },
+        "notes": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Notes"
+        },
+        "property_display_name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Property Display Name"
+        },
+        "property_name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Property Name"
+        },
+        "quantity": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Quantity"
+        },
+        "typical_cost": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Typical Cost"
+        },
+        "uid": {
+          "exclusiveMinimum": 0,
+          "title": "Uid",
+          "type": "integer"
+        },
+        "update_timestamp": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Update Timestamp"
+        }
+      },
+      "required": [
+        "create_timestamp",
+        "update_timestamp",
+        "delete_timestamp",
+        "is_archived",
+        "uid",
+        "calculation_id",
+        "category_name",
+        "property_name",
+        "property_display_name",
+        "typical_cost",
+        "quantity",
+        "notes"
+      ],
+      "title": "RehabCalculationItemRecord",
+      "type": "object"
+    },
+    "RehabCalculationRecord": {
+      "additionalProperties": false,
+      "properties": {
+        "account_id": {
+          "exclusiveMinimum": 0,
+          "title": "Account Id",
+          "type": "integer"
+        },
+        "calculation_name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Calculation Name"
+        },
+        "create_timestamp": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Create Timestamp"
+        },
+        "delete_timestamp": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Delete Timestamp"
+        },
+        "estimated_duration_months": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Estimated Duration Months"
+        },
+        "finance_costs": {
+          "anyOf": [
+            {},
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Finance Costs"
+        },
+        "holding_costs": {
+          "anyOf": [
+            {},
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Holding Costs"
+        },
+        "is_archived": {
+          "title": "Is Archived",
+          "type": "boolean"
+        },
+        "misc_percentage": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Misc Percentage"
+        },
+        "project_id": {
+          "exclusiveMinimum": 0,
+          "title": "Project Id",
+          "type": "integer"
+        },
+        "region_id": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Region Id"
+        },
+        "uid": {
+          "exclusiveMinimum": 0,
+          "title": "Uid",
+          "type": "integer"
+        },
+        "update_timestamp": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Update Timestamp"
+        }
+      },
+      "required": [
+        "create_timestamp",
+        "update_timestamp",
+        "delete_timestamp",
+        "is_archived",
+        "uid",
+        "project_id",
+        "account_id",
+        "calculation_name",
+        "misc_percentage",
+        "holding_costs",
+        "finance_costs"
+      ],
+      "title": "RehabCalculationRecord",
+      "type": "object"
+    },
+    "RehabCategoryRecord": {
+      "additionalProperties": false,
+      "properties": {
+        "create_timestamp": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Create Timestamp"
+        },
+        "delete_timestamp": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Delete Timestamp"
+        },
+        "description": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Description"
+        },
+        "display_name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Display Name"
+        },
+        "is_archived": {
+          "title": "Is Archived",
+          "type": "boolean"
+        },
+        "name": {
+          "minLength": 1,
+          "title": "Name",
+          "type": "string"
+        },
+        "uid": {
+          "exclusiveMinimum": 0,
+          "title": "Uid",
+          "type": "integer"
+        },
+        "update_timestamp": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Update Timestamp"
+        }
+      },
+      "required": [
+        "create_timestamp",
+        "update_timestamp",
+        "delete_timestamp",
+        "is_archived",
+        "uid",
+        "name",
+        "display_name",
+        "description"
+      ],
+      "title": "RehabCategoryRecord",
+      "type": "object"
+    },
+    "RehabPropertyRecord": {
+      "additionalProperties": false,
+      "properties": {
+        "category_id": {
+          "exclusiveMinimum": 0,
+          "title": "Category Id",
+          "type": "integer"
+        },
+        "cost_type": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Cost Type"
+        },
+        "create_timestamp": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Create Timestamp"
+        },
+        "delete_timestamp": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Delete Timestamp"
+        },
+        "display_name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Display Name"
+        },
+        "is_archived": {
+          "title": "Is Archived",
+          "type": "boolean"
+        },
+        "name": {
+          "minLength": 1,
+          "title": "Name",
+          "type": "string"
+        },
+        "typical_cost": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Typical Cost"
+        },
+        "uid": {
+          "exclusiveMinimum": 0,
+          "title": "Uid",
+          "type": "integer"
+        },
+        "unit": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Unit"
+        },
+        "update_timestamp": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Update Timestamp"
+        }
+      },
+      "required": [
+        "create_timestamp",
+        "update_timestamp",
+        "delete_timestamp",
+        "is_archived",
+        "uid",
+        "category_id",
+        "name",
+        "display_name",
+        "typical_cost"
+      ],
+      "title": "RehabPropertyRecord",
+      "type": "object"
+    },
+    "RehabRegionRecord": {
+      "additionalProperties": false,
+      "properties": {
+        "create_timestamp": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Create Timestamp"
+        },
+        "delete_timestamp": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Delete Timestamp"
+        },
+        "is_archived": {
+          "title": "Is Archived",
+          "type": "boolean"
+        },
+        "is_default": {
+          "title": "Is Default",
+          "type": "boolean"
+        },
+        "name": {
+          "minLength": 1,
+          "title": "Name",
+          "type": "string"
+        },
+        "uid": {
+          "exclusiveMinimum": 0,
+          "title": "Uid",
+          "type": "integer"
+        },
+        "update_timestamp": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Update Timestamp"
+        }
+      },
+      "required": [
+        "create_timestamp",
+        "update_timestamp",
+        "delete_timestamp",
+        "is_archived",
+        "uid",
+        "name",
+        "is_default"
+      ],
+      "title": "RehabRegionRecord",
+      "type": "object"
+    },
+    "SourceIdentity": {
+      "additionalProperties": false,
+      "description": "Governed export identity; it is not a production-model field.",
+      "properties": {
+        "governed_scope_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Governed Scope Id"
+        },
+        "rehab_calculation_item_uid": {
+          "exclusiveMinimum": 0,
+          "title": "Rehab Calculation Item Uid",
+          "type": "integer"
+        },
+        "scope_mapping_method": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Scope Mapping Method"
+        },
+        "scope_mapping_reviewed_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Scope Mapping Reviewed At"
+        },
+        "scope_mapping_reviewed_by": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Scope Mapping Reviewed By"
+        },
+        "source_record_id": {
+          "minLength": 1,
+          "title": "Source Record Id",
+          "type": "string"
+        },
+        "source_row": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Source Row"
+        }
+      },
+      "required": [
+        "rehab_calculation_item_uid",
+        "source_record_id"
+      ],
+      "title": "SourceIdentity",
+      "type": "object"
+    }
+  },
+  "$id": "urn:realbooks:rehab-export:v1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "Transport-neutral snapshot of the canonical production tables.",
+  "properties": {
+    "assets": {
+      "items": {
+        "$ref": "#/$defs/AssetRecord"
+      },
+      "title": "Assets",
+      "type": "array"
+    },
+    "catalog_version": {
+      "minLength": 1,
+      "title": "Catalog Version",
+      "type": "string"
+    },
+    "cohort_cutoff_exclusive": {
+      "anyOf": [
+        {
+          "format": "date-time",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Cohort Cutoff Exclusive"
+    },
+    "cohort_name": {
+      "minLength": 1,
+      "title": "Cohort Name",
+      "type": "string"
+    },
+    "cohort_query_version": {
+      "const": "realbooks-rehab-active-item-calculation.v1",
+      "title": "Cohort Query Version",
+      "type": "string"
+    },
+    "exported_at": {
+      "format": "date-time",
+      "title": "Exported At",
+      "type": "string"
+    },
+    "item_unit_assertions": {
+      "items": {
+        "$ref": "#/$defs/ItemUnitAssertion"
+      },
+      "title": "Item Unit Assertions",
+      "type": "array"
+    },
+    "projects": {
+      "items": {
+        "$ref": "#/$defs/ProjectRecord"
+      },
+      "title": "Projects",
+      "type": "array"
+    },
+    "rehab_calculation_items": {
+      "items": {
+        "$ref": "#/$defs/RehabCalculationItemRecord"
+      },
+      "title": "Rehab Calculation Items",
+      "type": "array"
+    },
+    "rehab_calculations": {
+      "items": {
+        "$ref": "#/$defs/RehabCalculationRecord"
+      },
+      "title": "Rehab Calculations",
+      "type": "array"
+    },
+    "rehab_categories": {
+      "items": {
+        "$ref": "#/$defs/RehabCategoryRecord"
+      },
+      "title": "Rehab Categories",
+      "type": "array"
+    },
+    "rehab_properties": {
+      "items": {
+        "$ref": "#/$defs/RehabPropertyRecord"
+      },
+      "title": "Rehab Properties",
+      "type": "array"
+    },
+    "rehab_regions": {
+      "items": {
+        "$ref": "#/$defs/RehabRegionRecord"
+      },
+      "title": "Rehab Regions",
+      "type": "array"
+    },
+    "schema_version": {
+      "const": "realbooks-rehab-export.v1",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "snapshot_as_of": {
+      "format": "date-time",
+      "title": "Snapshot As Of",
+      "type": "string"
+    },
+    "snapshot_canonicalization_version": {
+      "const": "realbooks-rehab-snapshot-c14n.v1",
+      "title": "Snapshot Canonicalization Version",
+      "type": "string"
+    },
+    "source_identities": {
+      "items": {
+        "$ref": "#/$defs/SourceIdentity"
+      },
+      "title": "Source Identities",
+      "type": "array"
+    },
+    "source_snapshot_sha256": {
+      "pattern": "^[0-9a-f]{64}$",
+      "title": "Source Snapshot Sha256",
+      "type": "string"
+    },
+    "source_system": {
+      "minLength": 1,
+      "title": "Source System",
+      "type": "string"
+    }
+  },
+  "required": [
+    "schema_version",
+    "catalog_version",
+    "source_system",
+    "source_snapshot_sha256",
+    "snapshot_canonicalization_version",
+    "cohort_name",
+    "cohort_query_version",
+    "cohort_cutoff_exclusive",
+    "snapshot_as_of",
+    "exported_at",
+    "projects",
+    "assets",
+    "rehab_regions",
+    "rehab_categories",
+    "rehab_properties",
+    "rehab_calculations",
+    "rehab_calculation_items",
+    "source_identities"
+  ],
+  "title": "CanonicalRealBooksRehabExport",
+  "type": "object"
+}

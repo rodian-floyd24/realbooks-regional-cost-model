@@ -1,0 +1,139 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://realbooks.example/contracts/public_pricing_calculator_bundle.v1.json",
+  "title": "RealBooks public pricing calculator bundle v1",
+  "description": "Publicly distributable derived model values and controlled serving choices. Canonical row evidence and production identities are excluded.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "bundle_version",
+    "generator_version",
+    "effective_at",
+    "publication",
+    "calculator_contract",
+    "lineage",
+    "model",
+    "choices"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "public-pricing-calculator-bundle.v1"
+    },
+    "bundle_version": {
+      "type": "string",
+      "minLength": 1
+    },
+    "generator_version": {
+      "const": "public-pricing-calculator-bundle-builder.v1"
+    },
+    "effective_at": {
+      "type": "string",
+      "format": "date"
+    },
+    "publication": {
+      "type": "object",
+      "required": [
+        "authorization",
+        "authorization_recorded_at",
+        "public_distribution_authorized",
+        "included",
+        "excluded"
+      ],
+      "properties": {
+        "authorization": {
+          "const": "user_authorized_public_derived_model_and_values"
+        },
+        "authorization_recorded_at": {
+          "type": "string",
+          "format": "date"
+        },
+        "public_distribution_authorized": {
+          "const": true
+        },
+        "included": {
+          "type": "array",
+          "items": { "type": "string" },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "excluded": {
+          "type": "array",
+          "items": { "type": "string" },
+          "minItems": 4,
+          "uniqueItems": true
+        }
+      }
+    },
+    "calculator_contract": {
+      "type": "object"
+    },
+    "lineage": {
+      "type": "object",
+      "required": [
+        "choice_count",
+        "model_sha256",
+        "canonical_evidence_sha256",
+        "dispositions_sha256",
+        "release_manifest_sha256",
+        "state_multipliers_sha256"
+      ],
+      "properties": {
+        "choice_count": { "type": "integer", "minimum": 1 },
+        "model_sha256": { "$ref": "#/$defs/sha256" },
+        "canonical_evidence_sha256": { "$ref": "#/$defs/sha256" },
+        "dispositions_sha256": { "$ref": "#/$defs/sha256" },
+        "release_manifest_sha256": { "$ref": "#/$defs/sha256" },
+        "state_multipliers_sha256": { "$ref": "#/$defs/sha256" }
+      }
+    },
+    "model": {
+      "type": "object"
+    },
+    "choices": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "controlled_scope_key",
+          "controlled_scope_label",
+          "compatibility_partition",
+          "target_kind",
+          "normalized_unit",
+          "source_system",
+          "source_role",
+          "work_action"
+        ],
+        "properties": {
+          "canonical_scope_key": { "type": ["string", "null"] },
+          "category_normalized": { "type": ["string", "null"] },
+          "compatibility_partition": { "type": "string" },
+          "controlled_scope_key": { "type": "string" },
+          "controlled_scope_label": { "type": "string" },
+          "currency": { "type": "string" },
+          "description_normalized": { "type": ["string", "null"] },
+          "finish_tier": { "type": ["string", "null"] },
+          "material_class": { "type": ["string", "null"] },
+          "normalized_unit": { "type": "string" },
+          "price_adjustment_status": { "type": ["string", "null"] },
+          "scope_catalog_version": { "type": ["string", "null"] },
+          "scope_id": { "type": ["string", "null"] },
+          "scope_namespace": { "type": ["string", "null"] },
+          "source_role": { "type": "string" },
+          "source_scope_key": { "type": ["string", "null"] },
+          "source_system": { "type": "string" },
+          "target_kind": { "type": "string" },
+          "work_action": { "type": "string" }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    }
+  }
+}

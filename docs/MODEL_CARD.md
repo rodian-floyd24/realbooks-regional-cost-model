@@ -1,18 +1,96 @@
 # Model Card — RealBooks Regional Cost Model (current state)
 
-Last updated: 2026-07-23. Regenerate the numbers cited here from
+Last updated: 2026-08-18. Regenerate the numbers cited here from
 `reports/` and `data/DATA_SNAPSHOT.md`; do not hand-edit them elsewhere.
 
-## Current production contract (supersedes legacy resolver descriptions below)
+## Unified source-aware pricing candidate
 
-The served model estimates **positive billing-event cost conditional on a
+The current candidate is one `unified-source-aware-pricing-hierarchy.v1`
+artifact over one `canonical-pricing-evidence.v1` table. Insurance, Faster
+Freedom, K5, and RealBooks are evidence provenance—not separate applications.
+Incompatible financial meanings remain target-aware heads inside the artifact;
+they are never pooled into one label.
+
+The governed population has 13,520 source records and 53,079 evidence records;
+19,449 are estimator-admitted and 33,630 remain explicit exclusions.
+Insurance contributes authoritative unit/component/crew targets; Faster Freedom
+contributes CPI-adjusted native-scope prior anchors; K5 contributes historical
+transaction and line-item totals in native heads; RealBooks contributes only
+potential system-allowance calibration. Synthetic evidence has zero admissions.
+
+Raw source system, role, and authority are used for enforcement,
+family/source weighting, and diagnostics, but are not unconstrained predictors.
+The estimator uses governed scope/category/namespace identity, work action,
+normalized unit, finish tier, and material class. `governed_namespace_key`
+acts as a compatibility firewall so an unbridged namespace cannot borrow
+another namespace's fallback; it is not a learned raw-source price effect.
+Every fallback retains the same compatibility partition and normalized unit.
+The estimator has no geographic predictor. The calculator applies the governed
+`florida-rebased-state-multipliers.v1` table only after the base-price lookup;
+this post-model layer is a provisional benchmark prior, not learned local truth.
+Preserved Insurance `crew_code` and
+`crew_trade` fields condition only the `crew_hourly_rate` head's most-specific
+lookup; they are absent from every other head, and broader crew-rate fallbacks
+retain the standard scope/category/namespace hierarchy.
+
+The split is deterministic by whole `leakage_group_id`; no leakage group may
+enter both fit and evaluation, and source-specific overlap audits must remain
+zero. `evidence_family_id` is a weighting key, not a blanket split key, so its
+partition overlap is reported rather than misclassified as leakage. Weights
+normalize source mass and then family mass so row repetition cannot dominate.
+Faster Freedom priors are bounded and are not evaluation truth. RealBooks
+allowances are calibration evidence, never final-paid outcomes.
+
+Insurance is not a contractor bid, invoice, transaction, or final-paid outcome
+and has no geographic signal. K5 billing totals are not direct unit prices.
+Faster Freedom's St. Louis history defines the BLS CPI restatement, not a market
+effect. No raw source-system/role/authority field or geography field is an
+unconstrained predictor.
+
+The authorized private read-only development reconstruction reproduces the
+613-item/116-calculation count gate but cannot prove identical August 16
+membership or production point-in-time identity. All 613 rows remain outside
+estimator fit: 607 fail graph/activity gates and 6 are unmatched; all 474
+name-only candidates are unreviewed, 139 items are unmatched, and the six rows
+that reach the mapping gate lack quantity. No system-allowance calibration or
+RealBooks accuracy result is claimed.
+
+The unified Streamlit calculator is a public demonstration candidate. It requires the
+tracked unified release manifest and verifies both the local model and
+canonical-table fingerprints plus the precomputed disposition-ledger hash
+recorded there. A nondefault release path also
+requires an independent expected SHA-256. It has no legacy or synthetic
+fallback, and the state table is separately hash/version bound. It is not
+production-promoted, makes no contractor-bid, final-paid, local-geographic,
+tax, or production-accuracy claim, and
+performs no database write. Aggregate model results and hashes are generated in
+`reports/unified_pricing_release.md`.
+
+The calculator exposes a plain category, searchable human work label, optional
+variant, quantity, automatically resolved unit, and one state/ZIP pair before a
+single Calculate action. It uses `unified-pricing-allowance.v2` to apply the
+selected state factor after base-price lookup and a fixed 10% contingency after
+extension. It displays final allowance first, itemized reconciliation, exact
+lookup-cell sources, state benchmark and matching hierarchy, and hides prior
+output and exports whenever any pricing input becomes stale. Demo requests are
+never written to training or prospective evaluation.
+
+The complete serialized estimator and canonical row tables remain local. A
+separate public serving bundle is explicitly authorized to publish derived
+lookup values and contains no canonical evidence rows, disposition rows,
+production identifiers, addresses, or property identity. Its compact manifest
+binds the bundle, calculator version, state table, and upstream lineage.
+
+## Frozen positive-billing reference contract
+
+The older frozen model estimates **positive billing-event cost conditional on a
 recorded event and controlled request-time scope**. It does not predict event
 occurrence, event timing, total horizon spend, or a complete renovation
 project. The point model is a transparent service-category/subcategory median
 hierarchy with training-selected partial pooling. A fixed-tail, log-scale 90%
 split-conformal calibrator is serialized with that exact point model.
 
-Only controlled category and subcategory influence the point. Geography is
+Only controlled category and subcategory influence that frozen point. Geography is
 diagnostic metadata with production weight `0.0`. Quantity, unit, room/system,
 finish, property type, and purchase channel are captured but remain unused
 until consistent request-time collection and governed validation justify them.
@@ -177,8 +255,9 @@ median baseline.
 - **Operational intake is not automatically predictive.** Quantity, unit,
   room, building system, finish quality, work action, cost composition, and
   stable project/property IDs are captured for linkage and future governed
-  experiments. The current model continues to read only controlled category
-  and subcategory.
+  experiments. The frozen positive-billing reference continues to read only
+  controlled category and subcategory; the unified candidate uses only the
+  explicitly contracted, request-time fields listed above.
 - **Modeling moratorium (ADR 0013).** Defer further LightGBM tuning, deep
   learning, geographic point modeling, high-capacity interactions,
   project-total prediction, recurring-service prediction, and

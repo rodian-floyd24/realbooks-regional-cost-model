@@ -1,5 +1,85 @@
 # Current State
 
+## 2026-08-18 unified source-aware pricing candidate
+
+| Capability | Current status | Boundary |
+|---|---|---|
+| Insurance-only costbook pricing/reporting | **READY WITH LIMITATIONS** | Authorized deterministic costbook methodology; not observed/final-paid truth and no geography |
+| Unified source-aware training dataset | **READY WITH LIMITATIONS** | Complete four-source canonical table; 613 RealBooks rows retained but zero admitted |
+| Unified trained pricing estimator | **READY WITH LIMITATIONS** | One local nine-head candidate artifact; head-specific promotion decisions and no production-accuracy claim |
+| Streamlit unified pricing calculator | **READY WITH LIMITATIONS** | Implemented, release/hash-bound, 50-state post-model benchmark, local/private artifacts required, no legacy fallback |
+| Intended calculator for internal testing | **READY WITH LIMITATIONS** | May be exercised internally with human review; not customer/production promoted |
+| Production database writes | **NOT READY** | Outside the implementation and authorization boundary |
+| Geographic calibration | **NOT READY** | No authorized geographic model signal in the unified estimator |
+| Production/final-paid accuracy claims | **NOT READY** | No qualifying prospective or admitted RealBooks outcome validation |
+
+- Insurance, Faster Freedom, K5, and RealBooks now feed one
+  `canonical-pricing-evidence.v1` table and one
+  `unified-source-aware-pricing-hierarchy.v1` estimator artifact. They are
+  provenance sources, not competing applications. Financially incompatible
+  targets remain internal heads rather than being averaged together.
+- The build preserves 13,520 source records as 53,079 target-aware evidence
+  rows: Insurance 11,649/51,208, Faster Freedom 56/56, K5 1,202/1,202, and
+  RealBooks 613/613. The estimator firewall admits 19,449 and retains 33,630
+  as explicit exclusions; every row has a deterministic disposition.
+- The source-input manifest pins every immediate input hash, row count, schema,
+  and upstream lineage before canonicalization. Missing sources, hash/schema
+  drift, or synthetic substitution fail closed.
+- Insurance remains authorized costbook truth, not an observed outcome, and has
+  unknown geography. Faster Freedom is an approved CPI-adjusted planning prior
+  in its native scope namespace. K5 trains only native transaction/line-item
+  total heads and has zero direct unit-cost labels. RealBooks `typical_cost`
+  remains `system_allowance`.
+- Source/family-balanced weights prevent volume domination. Deterministic whole-
+  `leakage_group_id` splits and source-specific overlap audits prevent declared
+  duplicate/assembly leakage; weighting families are not blanket split keys.
+  Raw source metadata and geography are excluded as unconstrained predictors;
+  `governed_namespace_key` remains a deliberate scope-identity/compatibility
+  firewall for fallback. `crew_code` and `crew_trade` are retained and condition
+  only the crew-rate head's highest hierarchy level; broader fallbacks and every
+  non-crew head remain unchanged. Units and target grains cannot fall back
+  across heads; prior anchors and allowances are not evaluation truth;
+  synthetic rows have zero admissions.
+- The unified Streamlit calculator v4 is implemented at
+  `app/unified_pricing_calculator.py`. It requires the exact fingerprinted local
+  model, evidence table, and precomputed disposition ledger plus the tracked
+  release manifest that binds all three hashes. It loads only selected evidence
+  columns and caches by the exact hash tuple. Public deployment instead uses
+  the authorized derived serving bundle, which excludes private row tables and
+  identifiers. The simple flow is category, searchable human work, optional
+  variant, quantity, automatic unit, state/ZIP, and one Calculate action; a
+  changed pricing input blocks the stale result and its in-memory CSV/PDF
+  exports. It reports final allowance first, an itemized reconciliation, actual
+  lookup-cell sources, hierarchy, version, fallback, and applied state factor
+  with one optional plain-language lineage expander. Only the promoted base
+  unit-cost head is served. The 50-state
+  factor is a separately governed provisional benchmark applied after the
+  geography-neutral lookup; it is not a learned local-market effect. The app
+  has no legacy/synthetic fallback and fails closed on drift or unsupported requests. It is a public demo candidate,
+  not production-promoted and not a production-accuracy claim.
+- The exact Insurance 2026 Q2 workbook remains hash-pinned and authorized for
+  deterministic reporting separately from model serving. Reporting uses
+  Decimal arithmetic, period/version selection, explicit rounding, and source-
+  row lineage; it is methodology implementation, not tax advice.
+- Aaron's production schema is encoded separately from estimator extensions.
+  The transport adapter validates integer IDs, tenant equality, active rows,
+  physical/logical links, approved UID mappings, and RehabProperty-derived
+  units.
+- Read-only VPN connectivity is restored. The private development-database
+  reconstruction reproduces the 613-item/116-calculation count gate; the
+  current active linked cohort is 652/124. The 613 cohort cannot prove identical
+  August 16 membership and is not a production point-in-time snapshot.
+- Strict RealBooks reconciliation remains 607 rejected and 6 unmatched, with
+  zero admitted/estimator-eligible rows. The 474 name-only candidates and 139
+  unmatched items remain review-only. Costbook-to-system-allowance calibration
+  is still blocked by graph failures, no approved granular bridge, and missing
+  unit/quantity evidence.
+- Clean clones validate the source-input contract, aggregate unified release,
+  data snapshot, contracts, and tests without private files. Authorized local
+  preflight additionally verifies canonical/model/evaluation/disposition hashes.
+  See [the generated unified release](../reports/unified_pricing_release.md) and
+  [the 2026-08-18 integration audit](reports/authoritative_costbook_integration_audit_2026-08-18.md).
+
 ## 2026-08-03 property estimator and operational-learning contract
 
 - The default Streamlit surface is the multi-scope property estimator governed
@@ -16,13 +96,15 @@
   deduplicated by stable property/project identity. Demo, fixture, synthetic,
   backfill, zero-dollar, ambiguous, and incomplete records do not count.
 - Comparisons require six-version lineage and reject mismatches. The frozen
-  positive-billing pilot remains unchanged in its separate lane.
+  positive-billing pilot remains an unchanged historical reference and is not
+  a competing source application for the unified candidate.
 
 ## 2026-07-28 scope evidence and static-geography implementation
 
-- The Streamlit interface now opens on the Faster Freedom predefined scope
-  catalog. The frozen positive-billing pilot remains available as a separate
-  comparison mode and its artifact is unchanged.
+- The legacy Streamlit interface opens on the Faster Freedom predefined scope
+  catalog and retains the unchanged positive-billing comparison. The unified
+  calculator has its own fail-closed entrypoint; these older surfaces remain
+  historical/product references rather than separate source applications.
 - The tracked catalog contains 56 reusable scopes across 12 trade/system
   categories. Each row carries component, operation, controlled work action,
   labor trade, material class, physical scope, quantity basis, unit, static

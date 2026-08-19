@@ -4,6 +4,39 @@ This directory stores small, stable lookup and reference files that are safe to
 track. Generated local priors and private client-derived artifacts remain
 ignored unless explicitly reviewed for source rights and data sensitivity.
 
+## Authoritative RealBooks governance references
+
+`realbooks_data_role_registry.v1.csv` defines non-interchangeable source and
+financial roles. In particular, the exact Insurance 2026 Q2 artifact is
+`authoritative_costbook_training_truth`, while historical RealBooks
+`typical_cost` is `system_allowance`; neither is `final_paid`.
+
+The production UID crosswalk lives under
+`data/crosswalks/realbooks_scope_to_rehab_property_crosswalk.v1.csv`, not in
+this directory. It remains intentionally header-only: an authorized row-level
+export now exists privately, but its actual `RehabCategory.uid` and
+`RehabProperty.uid` pairs have only produced name-based review candidates and
+none is approved for the committed crosswalk. Name-only mappings may be
+reviewed as candidates but cannot be admitted as identity. The Insurance unit
+crosswalk is also versioned under
+`data/crosswalks/`; it normalizes source units without inventing geography.
+
+`data/manifests/data_snapshot.v2.json` is the machine-readable inventory and
+`data/DATA_SNAPSHOT.md` is generated from it. Run
+`python scripts/build_data_snapshot.py --check` rather than hand-maintaining
+counts in documentation.
+
+`data/manifests/unified_pricing_source_inputs.v1.json` is the pre-ingestion
+contract for the single source-aware pricing table. It pins the immediate
+Insurance, CPI-adjusted Faster Freedom, K5, and RealBooks artifact hashes, row
+counts, schemas, and available upstream hashes. The canonical builder fails
+closed on a missing required source or mismatch; it never substitutes
+synthetic evidence. Partial inputs are permitted only for explicit
+`--allow-partial --check` diagnostics and cannot write the release table.
+`data/manifests/unified_pricing_release.v1.json` is the
+privacy-safe post-build record of canonical/model/evaluation/disposition
+hashes and aggregate counts.
+
 ## Faster Freedom predefined scope catalog
 
 `faster_freedom_scope_catalog.csv` is the reviewed, curated planning catalog
@@ -17,7 +50,16 @@ production-accuracy label. Regenerate and compare it with:
 ```bash
 python scripts/build_faster_freedom_scope_catalog.py
 python scripts/build_faster_freedom_scope_catalog.py --check
+python scripts/build_faster_freedom_cpi_catalog.py --check
 ```
+
+`faster_freedom_scope_catalog_cpi_2026_06.v1.csv` is the governed estimator
+input. It restates the 12–18-month-old St. Louis investor-delivery prices with
+BLS series `CUURS24BSA0`, June 2025 `293.580` to June 2026 `302.095` (factor
+`1.029004019347367`). Fixed/item/range values round upward to $50 and square-
+foot rates upward to $0.05. The source is all-inclusive and eligible only as a
+native Faster Freedom namespace prior. Its historical market does not authorize
+a geographic effect or a cross-source Insurance/RealBooks identity.
 
 Catalog v2 also records a labor-share engineering prior and a transparent
 mapping to the narrowest historical RealBooks accounting bucket. Those

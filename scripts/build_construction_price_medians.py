@@ -1,9 +1,11 @@
-"""Build construction-aware starting medians from every usable source.
+"""Build construction-aware starting medians from governed production sources.
 
 The output is an aggregate pricing artifact. RealBooks rows are mapped only at
 the confidence supported by their historical accounting taxonomy. External
 inputs must already be normalized to the six-column observation contract.
-Synthetic and benchmark rows retain their prior roles in source composition.
+Synthetic rows are excluded by default.  They may be added only to an explicit
+research artifact, which is marked non-production by making that input
+non-required in the artifact manifest.
 """
 
 from __future__ import annotations
@@ -219,20 +221,35 @@ def build_all_source_medians(
     external: Path = DEFAULT_EXTERNAL,
     operational_store: Path = DEFAULT_OPERATIONAL_STORE,
     allowed_missing: set[str] | None = None,
+    *,
+    include_synthetic_research: bool = False,
 ) -> pd.DataFrame:
-    """Map usable sources and calculate exact and fallback medians."""
+    """Map usable sources and calculate exact and fallback medians.
 
+    The default path cannot consume synthetic rows.  ``include_synthetic_research``
+    exists only for separately labeled research artifacts and is never selected
+    implicitly because a synthetic file happens to be present.
+    """
+
+    source_paths = {
+        "historical": canonical,
+        "external": external,
+        "operational": operational_store,
+    }
+    if include_synthetic_research:
+        source_paths["synthetic"] = synthetic
     _require_sources(
-        {"historical": canonical, "synthetic": synthetic, "external": external, "operational": operational_store},
+        source_paths,
         allowed_missing or set(),
     )
     sources = [
-            _catalog_observations(),
-            _historical_observations(canonical),
-            _standardized_external_observations(external),
-            _synthetic_observations(synthetic),
-            _operational_outcome_observations(operational_store),
+        _catalog_observations(),
+        _historical_observations(canonical),
+        _standardized_external_observations(external),
+        _operational_outcome_observations(operational_store),
     ]
+    if include_synthetic_research:
+        sources.append(_synthetic_observations(synthetic))
     observations = pd.concat(
         [source for source in sources if not source.empty], ignore_index=True
     )
@@ -254,11 +271,34 @@ def main() -> int:
     parser.add_argument("--promotion-record", type=Path, required=True)
     parser.add_argument("--operational-store", type=Path, default=DEFAULT_OPERATIONAL_STORE)
     parser.add_argument("--allow-missing", action="append", choices=["historical", "synthetic", "external", "operational"], default=[])
+    parser.add_argument(
+        "--include-synthetic-research",
+        action="store_true",
+        help="include synthetic priors in an explicitly research-only artifact",
+    )
     args = parser.parse_args()
     promotion = _validate_promotion_record(args.promotion_record, args.artifact_version)
-    input_paths = {"historical": args.canonical, "synthetic": args.synthetic, "external": args.external, "operational": args.operational_store}
-    input_records = _require_sources(input_paths, set(args.allow_missing))
-    result = build_all_source_medians(args.canonical, args.synthetic, args.external, args.operational_store, set(args.allow_missing))
+    allowed_missing = set(args.allow_missing)
+    input_paths = {
+        "historical": args.canonical,
+        "external": args.external,
+        "operational": args.operational_store,
+    }
+    if args.include_synthetic_research:
+        input_paths["synthetic"] = args.synthetic
+        # A synthetic-bearing artifact remains research-only even when the file
+        # is present: MedianArtifactManifest.production_eligible then evaluates
+        # false because this input is intentionally non-required.
+        allowed_missing.add("synthetic")
+    input_records = _require_sources(input_paths, allowed_missing)
+    result = build_all_source_medians(
+        args.canonical,
+        args.synthetic,
+        args.external,
+        args.operational_store,
+        allowed_missing,
+        include_synthetic_research=args.include_synthetic_research,
+    )
     args.output.parent.mkdir(parents=True, exist_ok=True)
     result.to_csv(args.output, index=False)
     manifest = write_median_manifest(

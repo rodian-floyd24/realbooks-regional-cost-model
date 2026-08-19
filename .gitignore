@@ -66,6 +66,8 @@ data/private/
 !data/templates/
 
 # Generated outputs: keep structure, ignore contents
+.tmp/
+outputs/**/*.xlsx
 outputs/figures/*
 outputs/tables/*
 outputs/reports/*

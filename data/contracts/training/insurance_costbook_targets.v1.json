@@ -1,0 +1,100 @@
+{
+  "contract_version": "insurance-costbook-targets.v1",
+  "authority": "RealBooks_Aaron",
+  "source_role": "authoritative_costbook_training_truth",
+  "source_semantics": {
+    "authoritative_for": [
+      "base_unit_cost",
+      "cost_components",
+      "crew_rate",
+      "scope_and_action_conditioning"
+    ],
+    "not_evidence_of": [
+      "contractor_bid",
+      "approved_contract",
+      "final_invoice",
+      "final_paid",
+      "observed_transaction",
+      "geographic_effect"
+    ]
+  },
+  "targets": [
+    {
+      "target_id": "A",
+      "name": "authoritative_costbook_unit_cost",
+      "field": "lump_sum_cost",
+      "grain": "per_normalized_source_unit",
+      "condition_on": [
+        "scope_id_or_approved_reporting_category",
+        "work_action",
+        "normalized_unit",
+        "finish_tier",
+        "material_class",
+        "crew_trade"
+      ],
+      "compatible_adjustments": [
+        "none",
+        "minimum_charge",
+        "lump_sum_soft_cost"
+      ]
+    },
+    {
+      "target_id": "B",
+      "name": "cost_components",
+      "fields": [
+        "material_cost_per_unit",
+        "labor_cost_per_unit",
+        "equipment_cost_per_unit",
+        "manhours_per_unit",
+        "embedded_hourly_rate"
+      ],
+      "grain": "separate_per_normalized_source_unit_targets"
+    },
+    {
+      "target_id": "C",
+      "name": "realbooks_system_allowance_compatibility",
+      "field": "system_allowance",
+      "status": "requires_canonical_realbooks_export_and_uid_crosswalk",
+      "forbidden_reclassification": [
+        "contractor_bid",
+        "approved_contract",
+        "final_invoice",
+        "final_paid"
+      ]
+    },
+    {
+      "target_id": "D",
+      "name": "approved_reporting_calculation",
+      "implementation": "insurance-costbook-reporting.v1",
+      "model_target": false
+    }
+  ],
+  "training_controls": {
+    "synthetic_default_inclusion": false,
+    "geographic_features": [],
+    "split_policy": "insurance-costbook-grouped-evaluation.v1",
+    "family_algorithm": "insurance-item-family.v1",
+    "source_weighting": "equal_source_mass_equal_family_mass_within_source",
+    "conflicting_identity_rows_admitted": false,
+    "random_row_split_allowed": false,
+    "evaluation_partition_rows_used_for_training": false,
+    "reporting_eligibility_used_as_predictor": false,
+    "reporting_calculation_outputs_used_for_training": false
+  },
+  "evaluation_metrics": [
+    "mae",
+    "median_absolute_error",
+    "weighted_mae",
+    "underestimation_rate",
+    "p90_absolute_error",
+    "p95_absolute_error",
+    "interval_coverage_when_applicable"
+  ],
+  "comparison_policy": {
+    "existing_catalog_baseline": "only_on_unit_consistent_scope_matches",
+    "costbook_hierarchy": "required",
+    "costbook_trained_model": "required",
+    "realbooks_allowance_calibration": "only_after_canonical_uid_linkage",
+    "frozen_positive_billing_estimator": "not_scientifically_comparable_without_a_matched_target_population"
+  }
+}

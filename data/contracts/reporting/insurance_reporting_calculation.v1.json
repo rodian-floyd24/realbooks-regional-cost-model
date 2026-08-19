@@ -1,0 +1,39 @@
+{
+  "contract_version": "insurance-costbook-reporting.v1",
+  "authority": "RealBooks_Aaron",
+  "approved_source_role": "authoritative_costbook_training_truth",
+  "approved_reporting_source_role": "authoritative_reporting_costbook",
+  "approved_costbook_version": "insurance-2026-q2.v1",
+  "calculation": {
+    "input_grain": "one_approved_costbook_source_row",
+    "formula": "reported_amount = round_half_up(lump_sum_cost * quantity, 0.01 USD)",
+    "currency_arithmetic": "decimal",
+    "rounding_policy_version": "usd-cent-half-up.v1",
+    "component_reconciliation": "explicit_source_component_reconciliation_adjustment",
+    "adjustment_semantic": "preserved_from_approved_source_row",
+    "period_selection": "exact_effective_period_only",
+    "temporal_fallback": false,
+    "synthetic_fallback": false,
+    "geographic_multiplier": "prohibited_unless_a_later_separately_authorized_contract_replaces_this_version"
+  },
+  "required_lineage": [
+    "source_record_id",
+    "source_excel_row",
+    "source_file_sha256",
+    "source_sheet",
+    "costbook_version",
+    "report_period",
+    "calculation_version",
+    "rounding_policy_version",
+    "authority",
+    "source_role",
+    "reporting_source_role"
+  ],
+  "eligibility": {
+    "reporting_eligible_must_be_true": true,
+    "currency": "USD",
+    "geography_precision": "unknown",
+    "unresolved_conflicts_allowed": false
+  },
+  "notice": "Implementation of the RealBooks-approved reporting methodology; not legal or tax advice and not a depreciation-class determination."
+}
