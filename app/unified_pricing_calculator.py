@@ -1,7 +1,7 @@
 """Governed calculator for the unified, source-aware pricing estimator.
 
-This calculator serves only the canonical unit-cost and source-basis job-cost
-heads.  It requires both the versioned unified model artifact and the exact
+This calculator serves only the promoted canonical unit-cost head.  It
+requires both the versioned unified model artifact and the exact
 canonical evidence table fingerprinted by that artifact.  Missing, stale, or
 unsupported inputs cause an explicit abstention; there is no legacy or
 synthetic fallback.  A separately governed provisional state benchmark is
@@ -14,7 +14,9 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from decimal import Decimal, ROUND_HALF_UP
+import csv
 import hashlib
+import io
 import json
 import math
 import os
@@ -82,7 +84,7 @@ DEFAULT_PUBLIC_BUNDLE_MANIFEST_PATH = (
 RELEASE_MANIFEST_VERSION = "unified-pricing-release-manifest.v1"
 PUBLIC_BUNDLE_VERSION = "public-pricing-calculator-bundle.v1"
 PUBLIC_BUNDLE_MANIFEST_VERSION = "public-pricing-calculator-bundle-manifest.v1"
-CALCULATOR_VERSION = "unified-pricing-calculator.v3"
+CALCULATOR_VERSION = "unified-pricing-calculator.v4"
 ALLOWANCE_CALCULATION_VERSION = "unified-pricing-allowance.v2"
 CONTINGENCY_RATE = Decimal("0.10")
 _CENT = Decimal("0.01")
@@ -145,7 +147,69 @@ STATE_NAMES: Mapping[str, str] = {
 # targets for this calculator.
 SERVABLE_PARTITIONS: Mapping[str, str] = {
     "base_unit_cost": "Unit cost",
-    "scope_job_cost": "Job-basis cost",
+}
+
+CATEGORY_ORDER = (
+    "Kitchen",
+    "Bathroom",
+    "Painting",
+    "Flooring",
+    "Roofing",
+    "Electrical",
+    "Plumbing",
+    "HVAC",
+    "Windows and Doors",
+    "Exterior",
+    "Other",
+)
+
+_SCOPE_CATEGORY: Mapping[str, str] = {
+    "kitchen": "Kitchen",
+    "cabinets_countertops": "Kitchen",
+    "appliances_fixtures": "Kitchen",
+    "bathroom": "Bathroom",
+    "painting": "Painting",
+    "drywall_plaster": "Painting",
+    "flooring": "Flooring",
+    "roofing": "Roofing",
+    "gutters_drainage": "Roofing",
+    "electrical": "Electrical",
+    "safety_security": "Electrical",
+    "plumbing": "Plumbing",
+    "water_heater": "Plumbing",
+    "septic_sewer": "Plumbing",
+    "hvac": "HVAC",
+    "windows_doors": "Windows and Doors",
+    "trim_doors_finish_carpentry": "Windows and Doors",
+    "siding_exterior": "Exterior",
+    "fencing_deck_patio": "Exterior",
+    "driveway_concrete_pavers": "Exterior",
+    "garage_carport": "Exterior",
+    "outdoor_living": "Exterior",
+    "pool_spa": "Exterior",
+}
+
+_ACTION_VERBS: Mapping[str, str] = {
+    "installation": "Install",
+    "new_installation": "Install",
+    "replacement": "Replace",
+    "full_replacement": "Replace",
+    "partial_replacement": "Partially replace",
+    "removal_plus_replacement": "Remove and replace",
+    "remove_then_reinstall": "Remove and reinstall",
+    "removal_or_demolition": "Remove",
+    "repair": "Repair",
+    "cleaning": "Clean",
+    "maintenance": "Maintain",
+    "refinishing": "Refinish",
+    "add_or_upgrade": "Upgrade",
+    "minimum_charge": "Minimum charge for",
+    "not_applicable": "",
+}
+
+_SOURCE_PRIORITY: Mapping[str, int] = {
+    "authoritative_costbook_training_truth": 0,
+    "static_catalog_prior": 1,
 }
 REQUIRED_CHOICE_COLUMNS = frozenset(
     {
@@ -411,6 +475,7 @@ def _validate_release_payload(
         "streamlit_contingency_rate": str(CONTINGENCY_RATE),
         "streamlit_stale_result_blocking": True,
         "lookup_cell_source_lineage_required": True,
+        "streamlit_served_partitions": ["base_unit_cost"],
     }
     for field, expected in required_architecture.items():
         if architecture.get(field) != expected:
@@ -957,6 +1022,14 @@ def _load_public_calculator_assets_cached(
     choices = choices.loc[:, sorted(PUBLIC_CHOICE_COLUMNS)].copy()
     if choices.duplicated().any():
         raise CalculatorSetupError("the public pricing bundle contains duplicate choices")
+    unsupported_partitions = sorted(
+        set(choices["compatibility_partition"]) - set(SERVABLE_PARTITIONS)
+    )
+    if unsupported_partitions:
+        raise CalculatorSetupError(
+            "the public pricing bundle contains an unpromoted serving head: "
+            + ", ".join(unsupported_partitions)
+        )
     source_identity = (
         choices["source_system"].fillna("").astype(str)
         + " "
@@ -1131,6 +1204,187 @@ def _human(value: object) -> str:
     return text.title() if text else "Unspecified"
 
 
+def _sentence(value: object) -> str:
+    """Return compact sentence case while preserving common trade acronyms."""
+
+    text = re.sub(r"\s+", " ", _text(value)).strip(" .,-")
+    if not text:
+        return "Other work"
+    text = text[:1].upper() + text[1:].lower()
+    replacements = {
+        r"\bhvac\b": "HVAC",
+        r"\bgfci\b": "GFCI",
+        r"\bpvc\b": "PVC",
+        r"\bromex\b": "Romex",
+    }
+    for pattern, replacement in replacements.items():
+        text = re.sub(pattern, replacement, text, flags=re.IGNORECASE)
+    return text
+
+
+def _presentation_category(row: pd.Series) -> str:
+    """Map controlled scopes to eleven plain-language demo categories."""
+
+    scope_id = _text(row.get("scope_id")).casefold()
+    if scope_id in _SCOPE_CATEGORY:
+        return _SCOPE_CATEGORY[scope_id]
+    prefix = scope_id.split("__", 1)[0]
+    prefix_category = {
+        "kitchen": "Kitchen",
+        "bathroom": "Bathroom",
+        "paint": "Painting",
+        "flooring": "Flooring",
+        "electrical": "Electrical",
+        "mechanical": "HVAC",
+        "exterior": "Exterior",
+        "garage": "Exterior",
+        "millwork_and_trim": "Windows and Doors",
+    }
+    return prefix_category.get(prefix, "Other")
+
+
+_LEADING_ACTION = re.compile(
+    r"^(?:install(?:ation of)?|replace|remove|demolition of|demolish|clean|"
+    r"repair|refinish|maintain|upgrade|add for)\s+",
+    flags=re.IGNORECASE,
+)
+_LEADING_SPECIFICATION = re.compile(
+    r"^[\s(]*[#\d][#\d,\s./'\"“”’\-xX]*[)\s]*"
+)
+
+
+def _work_subject(row: pd.Series) -> str:
+    """Collapse dimensions and action prefixes into a human work concept."""
+
+    subject = (
+        _text(row.get("category_normalized"))
+        or _text(row.get("description_normalized"))
+        or _text(row.get("scope_id"))
+    )
+    previous = None
+    while subject and subject != previous:
+        previous = subject
+        subject = _LEADING_ACTION.sub("", subject).strip()
+        subject = _LEADING_SPECIFICATION.sub("", subject).strip()
+    subject = re.sub(
+        r"^(?:volt|amp|gallon|sf|square foot|foot|feet|inch|inches|yard|yards|"
+        r"wide|high|thick)\s+",
+        "",
+        subject,
+        flags=re.IGNORECASE,
+    )
+    subject = re.sub(r",?\s+per square foot$", "", subject, flags=re.IGNORECASE)
+    subject = re.sub(r"^complete house\s+", "", subject, flags=re.IGNORECASE)
+    scope_id = _text(row.get("scope_id")).casefold()
+    if scope_id == "electrical" and "wiring" in subject.casefold():
+        subject = re.sub(r"^electrical\s+", "", subject, flags=re.IGNORECASE)
+        subject = f"electrical {subject}"
+    if not subject or subject.casefold() in {"typical", "unspecified"}:
+        subject = _human(row.get("scope_id"))
+    return re.sub(r"\s+", " ", subject).strip(" .,-")
+
+
+def _base_work_label(row: pd.Series) -> str:
+    subject = _work_subject(row)
+    action_key = _text(row.get("work_action")).casefold()
+    if action_key == "cleaning":
+        subject = re.sub(r"\s+cleaning$", "", subject, flags=re.IGNORECASE)
+    elif action_key == "removal_or_demolition":
+        subject = re.sub(r"^demolition\s+", "", subject, flags=re.IGNORECASE)
+    action = _ACTION_VERBS.get(
+        action_key,
+        _human(row.get("work_action")),
+    )
+    return _sentence(f"{action} {subject}" if action else subject)
+
+
+def _variant_label(row: pd.Series) -> str:
+    """Describe only the technical detail needed to choose one priced variant."""
+
+    candidates: list[str] = []
+    category = _text(row.get("category_normalized"))
+    description = _text(row.get("description_normalized"))
+    subject = _work_subject(row).casefold()
+    for value in (description, category):
+        if value and value.casefold() != subject and value.casefold() not in {
+            item.casefold() for item in candidates
+        }:
+            candidates.append(value)
+    for field in ("material_class", "finish_tier"):
+        value = _text(row.get(field))
+        if value and value.casefold() not in {"unknown", "unspecified", "none"}:
+            candidates.append(_human(value))
+    if not candidates:
+        return "Standard"
+    label = " · ".join(_sentence(value) for value in candidates[:3])
+    return label if len(label) <= 110 else label[:107].rstrip() + "…"
+
+
+def build_presentation_choices(choices: pd.DataFrame) -> pd.DataFrame:
+    """Create searchable work groups without changing governed request rows."""
+
+    if choices.empty:
+        raise CalculatorSetupError("the calculator has no promoted serving choices")
+    presented = choices.loc[
+        choices["compatibility_partition"].isin(SERVABLE_PARTITIONS)
+    ].copy()
+    if presented.empty:
+        raise CalculatorSetupError(
+            "the calculator has no promoted compatible estimator head"
+        )
+    presented["presentation_category"] = presented.apply(
+        _presentation_category, axis=1
+    )
+    presented["base_work_label"] = presented.apply(_base_work_label, axis=1)
+    unit_counts = presented.groupby(
+        ["presentation_category", "base_work_label"], dropna=False
+    )["normalized_unit"].transform("nunique")
+    presented["work_label"] = presented["base_work_label"]
+    multiple_units = unit_counts.gt(1)
+    presented.loc[multiple_units, "work_label"] = (
+        presented.loc[multiple_units, "base_work_label"]
+        + " — per "
+        + presented.loc[multiple_units, "normalized_unit"].map(_human)
+    )
+    presented["work_key"] = presented.apply(
+        lambda row: hashlib.sha256(
+            json.dumps(
+                {
+                    "category": row["presentation_category"],
+                    "work": row["base_work_label"],
+                    "unit": _text(row["normalized_unit"]),
+                },
+                sort_keys=True,
+                separators=(",", ":"),
+            ).encode("utf-8")
+        ).hexdigest(),
+        axis=1,
+    )
+    presented["variant_label"] = presented.apply(_variant_label, axis=1)
+    presented["source_priority"] = presented["source_role"].map(
+        lambda value: _SOURCE_PRIORITY.get(_text(value).casefold(), 99)
+    )
+    presented = presented.sort_values(
+        [
+            "source_priority",
+            "presentation_category",
+            "work_label",
+            "variant_label",
+            "controlled_scope_key",
+        ],
+        kind="mergesort",
+    )
+    # Equivalent visible variants resolve deterministically to the strongest
+    # governed role; source names never become user-facing selector labels.
+    presented = presented.drop_duplicates(
+        ["work_key", "variant_label"], keep="first"
+    )
+    return presented.sort_values(
+        ["presentation_category", "work_label", "variant_label"],
+        kind="mergesort",
+    ).reset_index(drop=True)
+
+
 def _money(value: float | None, currency: str | None) -> str:
     if value is None or not math.isfinite(float(value)):
         return "Unavailable"
@@ -1197,6 +1451,7 @@ def calculation_signature(
     *,
     quantity: float,
     state_multiplier: StateMultiplierRecord,
+    postal_code: str = "",
 ) -> str:
     """Bind a visible result to all inputs and governed artifact identities."""
 
@@ -1207,6 +1462,7 @@ def calculation_signature(
         "state_code": state_multiplier.state,
         "state_multiplier": str(state_multiplier.multiplier),
         "state_multiplier_version": state_multiplier.version,
+        "postal_code": postal_code,
         "state_multipliers_sha256": assets.state_multipliers_sha256,
         "model_sha256": assets.model_sha256,
         "evidence_sha256": assets.evidence_sha256,
@@ -1240,10 +1496,121 @@ def _fallback_display(
     return f"Applied — {_human(response.fallback_level)}"
 
 
+def _result_record(
+    *,
+    work_label: str,
+    variant_label: str,
+    quantity: float,
+    unit: str,
+    state_code: str,
+    postal_code: str,
+    amounts: AllowanceAmounts,
+    response: UnifiedPricingResponse,
+) -> dict[str, str]:
+    """Return the single reconciled item shown in CSV and PDF exports."""
+
+    return {
+        "scope": work_label,
+        "variant": "" if variant_label == "Standard" else variant_label,
+        "quantity": str(Decimal(str(quantity)).normalize()),
+        "unit": _human(unit),
+        "state": state_code,
+        "zip": postal_code,
+        "unit_price": f"{amounts.unit_price:.2f}",
+        "extended_cost": f"{amounts.extended_price:.2f}",
+        "contingency": f"{amounts.contingency:.2f}",
+        "final_allowance": f"{amounts.final_allowance:.2f}",
+        "currency": "USD",
+        "evidence_sources_used": "; ".join(
+            _source_display_name(source)
+            for source in response.evidence_sources_used
+        ),
+        "matching_hierarchy": response.fallback_level,
+        "artifact_version": _text(response.lineage.get("model_version")),
+    }
+
+
+def _result_csv_bytes(record: Mapping[str, str]) -> bytes:
+    """Generate a one-row CSV in memory after a fresh calculation."""
+
+    buffer = io.StringIO(newline="")
+    writer = csv.DictWriter(buffer, fieldnames=list(record))
+    writer.writeheader()
+    writer.writerow(record)
+    return buffer.getvalue().encode("utf-8")
+
+
+def _pdf_escape(value: object) -> str:
+    text = str(value).encode("ascii", errors="replace").decode("ascii")
+    return text.replace("\\", "\\\\").replace("(", "\\(").replace(")", "\\)")
+
+
+def _result_pdf_bytes(record: Mapping[str, str]) -> bytes:
+    """Generate a compact, explicit one-page PDF entirely in memory."""
+
+    lines = [
+        "RealBooks Rehab Allowance",
+        "",
+        f"Scope: {record['scope']}",
+        f"Variant: {record['variant'] or 'Standard'}",
+        f"Quantity: {record['quantity']} {record['unit']}",
+        f"Location: {record['state']} {record['zip']}",
+        f"Unit price: ${record['unit_price']}",
+        f"Extended cost: ${record['extended_cost']}",
+        f"Contingency: ${record['contingency']}",
+        f"Final allowance: ${record['final_allowance']}",
+        "",
+        f"Evidence used: {record['evidence_sources_used']}",
+        f"Matching hierarchy: {record['matching_hierarchy']}",
+        f"Artifact version: {record['artifact_version']}",
+    ]
+    content = "BT\n/F1 11 Tf\n48 750 Td\n15 TL\n"
+    content += "\n".join(f"({_pdf_escape(line)}) Tj\nT*" for line in lines)
+    content += "\nET\n"
+    stream = content.encode("ascii")
+    objects = [
+        b"<< /Type /Catalog /Pages 2 0 R >>",
+        b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+        (
+            b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] "
+            b"/Resources << /Font << /F1 5 0 R >> >> /Contents 4 0 R >>"
+        ),
+        b"<< /Length " + str(len(stream)).encode("ascii") + b" >>\nstream\n"
+        + stream
+        + b"endstream",
+        b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+    ]
+    payload = bytearray(b"%PDF-1.4\n%\xe2\xe3\xcf\xd3\n")
+    offsets = [0]
+    for index, obj in enumerate(objects, start=1):
+        offsets.append(len(payload))
+        payload.extend(f"{index} 0 obj\n".encode("ascii"))
+        payload.extend(obj)
+        payload.extend(b"\nendobj\n")
+    xref_offset = len(payload)
+    payload.extend(f"xref\n0 {len(objects) + 1}\n".encode("ascii"))
+    payload.extend(b"0000000000 65535 f \n")
+    for offset in offsets[1:]:
+        payload.extend(f"{offset:010d} 00000 n \n".encode("ascii"))
+    payload.extend(
+        (
+            f"trailer\n<< /Size {len(objects) + 1} /Root 1 0 R >>\n"
+            f"startxref\n{xref_offset}\n%%EOF\n"
+        ).encode("ascii")
+    )
+    return bytes(payload)
+
+
 def _render_result(
     assets: CalculatorAssets,
     response: UnifiedPricingResponse,
     amounts: AllowanceAmounts | None,
+    *,
+    selected: pd.Series,
+    work_label: str,
+    variant_label: str,
+    quantity: float,
+    postal_code: str,
 ) -> None:
     """Render either a governed abstention or the simple allowance result."""
 
@@ -1259,72 +1626,109 @@ def _render_result(
         return
 
     unit_label = _priced_unit_label(response.value_unit)
-    metrics = st.columns(4)
-    metrics[0].metric(f"Unit price / {unit_label}", _money(float(amounts.unit_price), "USD"))
-    metrics[1].metric("Extended price", _money(float(amounts.extended_price), "USD"))
-    metrics[2].metric(
-        f"Contingency ({amounts.contingency_rate:.0%})",
-        _money(float(amounts.contingency), "USD"),
+    st.markdown("### Final allowance")
+    st.metric("Recommended allowance", _money(float(amounts.final_allowance), "USD"))
+    itemized = pd.DataFrame(
+        [
+            {
+                "Scope": work_label,
+                "Quantity": f"{quantity:g}",
+                "Unit": unit_label,
+                "Unit price": _money(float(amounts.unit_price), "USD"),
+                "Extended cost": _money(float(amounts.extended_price), "USD"),
+                "Contingency": _money(float(amounts.contingency), "USD"),
+            }
+        ]
     )
-    metrics[3].metric("Final allowance", _money(float(amounts.final_allowance), "USD"))
+    st.table(itemized)
 
     source_names = [
         _source_display_name(source) for source in response.evidence_sources_used
     ]
-    state_record = assets.state_multipliers[amounts.state_code]
     source_names.append("Cost To Renovate state-index prior")
-    st.markdown(
-        "**Evidence sources actually used:** "
-        + (", ".join(source_names) if source_names else "Unavailable")
-    )
-    st.markdown(f"**Matching hierarchy:** {_human(response.fallback_level)}")
-    st.markdown(
-        "**Artifact version:** "
-        + _text(response.lineage.get("model_version"))
-    )
-    st.markdown(f"**Fallback:** {_fallback_display(assets, response)}")
     state_name = STATE_NAMES[amounts.state_code]
-    st.markdown(
-        "**State benchmark adjustment:** "
-        f"{state_name} ({amounts.state_code}) × {amounts.state_multiplier:.4f}"
-    )
     st.caption(
-        "The state factor is a provisional benchmark applied after the base-price "
-        "lookup. It is not a learned local-market effect or observed contractor outcome."
+        f"Includes a {amounts.contingency_rate:.0%} contingency and the governed "
+        f"{state_name} state factor ({amounts.state_multiplier:.4f}×)."
     )
 
-    with st.expander("Optional lineage"):
-        st.json(
-            {
-                **dict(response.lineage),
-                "support_count": response.support_count,
-                "source_count": response.source_count,
-                "allowance_calculation_version": amounts.calculation_version,
-                "contingency_rate": str(amounts.contingency_rate),
-                "geographic_adjustment_applied": True,
-                "geographic_adjustment_level": "state",
-                "state_code": amounts.state_code,
-                "state_name": STATE_NAMES[amounts.state_code],
-                "state_multiplier": str(amounts.state_multiplier),
-                "state_multiplier_version": amounts.state_multiplier_version,
-                "state_multiplier_validation_status": (
-                    amounts.state_validation_status
-                ),
-                "state_multiplier_source": state_record.source,
-                "state_multiplier_source_url": state_record.source_url,
-                "state_multiplier_source_year": state_record.source_year,
-                "state_multiplier_sha256": assets.state_multipliers_sha256,
-                "base_unit_price_before_state_adjustment": str(
-                    amounts.base_unit_price
-                ),
-                "base_extended_price_before_state_adjustment": str(
-                    amounts.base_extended_price
-                ),
-                "model_sha256": assets.model_sha256,
-                "canonical_evidence_sha256": assets.evidence_sha256,
-                "release_manifest_sha256": assets.release_manifest_sha256,
-            }
+    with st.expander("How this price was determined"):
+        st.markdown(
+            "**Evidence actually used:** "
+            + (", ".join(source_names) if source_names else "Unavailable")
         )
+        st.markdown(f"**Matching hierarchy:** {_human(response.fallback_level)}")
+        st.markdown(f"**Evidence count:** {response.support_count:,}")
+        st.markdown(
+            "**Artifact version:** " + _text(response.lineage.get("model_version"))
+        )
+        st.markdown(f"**Fallback:** {_fallback_display(assets, response)}")
+        prior_only = set(response.evidence_sources_used) == {"faster_freedom"}
+        if prior_only:
+            st.warning(
+                "Prior fallback: this price uses the CPI-adjusted Faster Freedom "
+                "planning prior, not an observed contractor outcome."
+            )
+        else:
+            st.caption(
+                "No source is listed unless its evidence contributed to this exact lookup cell."
+            )
+        st.markdown(
+            f"**State adjustment:** {state_name} ({amounts.state_code}) × "
+            f"{amounts.state_multiplier:.4f}"
+        )
+        st.caption(
+            "The state factor is a provisional benchmark applied after the base-price "
+            "lookup; ZIP is retained in the calculation fingerprint but does not create "
+            "a ZIP-level multiplier."
+        )
+        source_lineage = response.lineage.get("source_lineage", {})
+        if isinstance(source_lineage, Mapping):
+            for source in response.evidence_sources_used:
+                record = source_lineage.get(source, {})
+                hashes = (
+                    record.get("source_artifact_sha256s", [])
+                    if isinstance(record, Mapping)
+                    else []
+                )
+                short_hashes = [f"{_text(value)[:12]}…" for value in hashes]
+                if short_hashes:
+                    st.caption(
+                        f"{_source_display_name(source)} lineage: "
+                        + ", ".join(short_hashes)
+                    )
+        st.caption(
+            f"Model {assets.model_sha256[:12]}… · Evidence "
+            f"{assets.evidence_sha256[:12]}… · Release "
+            f"{assets.release_manifest_sha256[:12]}… · State table "
+            f"{assets.state_multipliers_sha256[:12]}…"
+        )
+
+    record = _result_record(
+        work_label=work_label,
+        variant_label=variant_label,
+        quantity=quantity,
+        unit=_text(selected.get("normalized_unit")),
+        state_code=amounts.state_code,
+        postal_code=postal_code,
+        amounts=amounts,
+        response=response,
+    )
+    export_columns = st.columns(2)
+    export_columns[0].download_button(
+        "Download CSV",
+        data=_result_csv_bytes(record),
+        file_name="realbooks_rehab_allowance.csv",
+        mime="text/csv",
+        use_container_width=True,
+    )
+    export_columns[1].download_button(
+        "Download PDF",
+        data=_result_pdf_bytes(record),
+        file_name="realbooks_rehab_allowance.pdf",
+        mime="application/pdf",
+        use_container_width=True,
+    )
 
 
 def _show_setup_abstention(error: CalculatorSetupError) -> None:
@@ -1345,11 +1749,23 @@ def _show_setup_abstention(error: CalculatorSetupError) -> None:
 
 
 def main() -> None:
-    st.set_page_config(page_title="RealBooks unified pricing", page_icon="↗", layout="centered")
-    st.title("Rehab allowance calculator")
-    st.caption(
-        "Choose a controlled scope and state, enter quantity and unit, then calculate."
+    st.set_page_config(
+        page_title="RealBooks rehab allowance",
+        page_icon="↗",
+        layout="wide",
     )
+    st.markdown(
+        """
+        <style>
+        .block-container {max-width: 1120px; padding-top: 2rem;}
+        div[data-testid="stMetric"] {background: #f4f7fb; padding: 1rem; border-radius: .7rem;}
+        div[data-testid="stDataFrame"], div[data-testid="stTable"] {width: 100%;}
+        </style>
+        """,
+        unsafe_allow_html=True,
+    )
+    st.title("Rehab allowance calculator")
+    st.caption("Choose the work, enter the quantity and location, then calculate.")
 
     try:
         assets = load_serving_assets()
@@ -1357,55 +1773,110 @@ def main() -> None:
         _show_setup_abstention(exc)
         return
 
-    choices = assets.choices
-    scope_table = choices.loc[
-        :, ["controlled_scope_key", "controlled_scope_label"]
+    try:
+        choices = build_presentation_choices(assets.choices)
+    except CalculatorSetupError as exc:
+        _show_setup_abstention(exc)
+        return
+
+    st.subheader("1. Choose a category")
+    categories_present = set(choices["presentation_category"])
+    categories = [name for name in CATEGORY_ORDER if name in categories_present]
+    category = st.selectbox("Category", categories, label_visibility="collapsed")
+
+    st.subheader("2. Choose the work")
+    search = st.text_input(
+        "Search work",
+        placeholder="Try wiring, shingles, cabinets…",
+    ).strip()
+    work_table = choices.loc[
+        choices["presentation_category"].eq(category),
+        ["work_key", "work_label"],
     ].drop_duplicates()
-    scope_labels = dict(
-        zip(
-            scope_table["controlled_scope_key"],
-            scope_table["controlled_scope_label"],
-            strict=True,
+    if search:
+        terms = [term.casefold() for term in search.split() if term]
+        label_text = work_table["work_label"].astype(str).str.casefold()
+        for term in terms:
+            work_table = work_table.loc[label_text.loc[work_table.index].str.contains(
+                re.escape(term), regex=True
+            )]
+    if work_table.empty:
+        st.info("No matching work was found. Try a broader search.")
+        st.session_state.pop(_RESULT_STATE_KEY, None)
+        return
+    work_table = work_table.sort_values("work_label", kind="mergesort")
+    work_labels = dict(
+        zip(work_table["work_key"], work_table["work_label"], strict=True)
+    )
+    work_key = st.selectbox(
+        "Work",
+        work_table["work_key"].tolist(),
+        format_func=lambda key: work_labels[key],
+        label_visibility="collapsed",
+    )
+    selected_work_label = work_labels[work_key]
+    filtered = choices.loc[choices["work_key"].eq(work_key)].copy()
+    variant_table = filtered.loc[
+        :, ["controlled_scope_key", "variant_label"]
+    ].drop_duplicates()
+    if len(variant_table) > 1:
+        variant_labels = dict(
+            zip(
+                variant_table["controlled_scope_key"],
+                variant_table["variant_label"],
+                strict=True,
+            )
         )
+        variant_key = st.selectbox(
+            "Variant",
+            variant_table["controlled_scope_key"].tolist(),
+            format_func=lambda key: variant_labels[key],
+            help="Choose a size, material, finish, or other detail only when pricing differs.",
+        )
+        filtered = filtered.loc[
+            filtered["controlled_scope_key"].eq(variant_key)
+        ].copy()
+    selected_variant_label = _text(filtered.iloc[0]["variant_label"])
+
+    st.subheader("3. Enter quantity and calculate")
+    quantity_column, unit_column = st.columns(2)
+    quantity = quantity_column.number_input(
+        "Quantity",
+        min_value=0.01,
+        value=1.0,
+        step=1.0,
     )
-    scope_keys = scope_table.sort_values(
-        "controlled_scope_label", kind="mergesort"
-    )["controlled_scope_key"].tolist()
-    controlled_scope_key = st.selectbox(
-        "1. Controlled scope",
-        scope_keys,
-        format_func=lambda key: scope_labels[key],
-    )
-    filtered = choices.loc[
-        choices["controlled_scope_key"].eq(controlled_scope_key)
-    ].copy()
+    unit_values = filtered["normalized_unit"].dropna().unique().tolist()
+    if len(unit_values) != 1:
+        st.warning(
+            "This work does not resolve to one approved unit. Choose a more specific variant."
+        )
+        st.session_state.pop(_RESULT_STATE_KEY, None)
+        return
+    unit = _text(unit_values[0])
+    unit_column.text_input("Unit", value=_human(unit), disabled=True)
 
     state_codes = sorted(
         assets.state_multipliers,
         key=lambda code: STATE_NAMES[code],
     )
-    state_code = st.selectbox(
-        "2. State",
+    state_column, zip_column = st.columns(2)
+    state_code = state_column.selectbox(
+        "State",
         state_codes,
         index=state_codes.index("FL"),
         format_func=lambda code: f"{STATE_NAMES[code]} ({code})",
     )
+    postal_code = zip_column.text_input(
+        "ZIP code",
+        max_chars=5,
+        placeholder="e.g. 33101",
+    ).strip()
     selected_state_multiplier = assets.state_multipliers[state_code]
 
-    quantity_column, unit_column = st.columns(2)
-    quantity = quantity_column.number_input(
-        "3. Quantity",
-        min_value=0.01,
-        value=1.0,
-        step=1.0,
-    )
-    unit_values = sorted(filtered["normalized_unit"].dropna().unique().tolist())
-    unit = unit_column.selectbox("Unit", unit_values, format_func=_human)
-    filtered = filtered.loc[filtered["normalized_unit"].eq(unit)].copy()
     if len(filtered) != 1:
         st.warning(
-            "Estimator abstained: the controlled scope and unit do not resolve "
-            "to exactly one governed request."
+            "This scope and variant do not resolve to exactly one governed price."
         )
         st.session_state.pop(_RESULT_STATE_KEY, None)
         return
@@ -1416,14 +1887,21 @@ def main() -> None:
         selected,
         quantity=float(quantity),
         state_multiplier=selected_state_multiplier,
+        postal_code=postal_code,
     )
-    calculate = st.button("4. Calculate", type="primary", use_container_width=True)
+    calculate = st.button(
+        "Calculate estimate", type="primary", use_container_width=True
+    )
     stored = st.session_state.get(_RESULT_STATE_KEY)
     if stored is not None and not isinstance(stored, Mapping):
         st.session_state.pop(_RESULT_STATE_KEY, None)
         stored = None
 
     if calculate:
+        if not re.fullmatch(r"\d{5}", postal_code):
+            st.session_state.pop(_RESULT_STATE_KEY, None)
+            st.error("Enter a five-digit ZIP code before calculating.")
+            return
         response = estimate_choice(assets, selected, quantity=float(quantity))
         amounts = (
             calculate_allowance(response, selected_state_multiplier)
@@ -1440,18 +1918,26 @@ def main() -> None:
         st.session_state.pop(_RESULT_STATE_KEY, None)
         st.warning(
             "Inputs changed. The previous result is stale and has been hidden. "
-            "Select Calculate to refresh it."
+            "Select Calculate estimate to refresh it."
         )
         return
 
     if not isinstance(stored, Mapping):
         st.caption(
-            "Changing the scope, state, quantity, or unit invalidates any previous result."
+            "Changing category, work, variant, quantity, state, or ZIP hides the previous result."
         )
         return
 
-    st.subheader("5. Allowance")
-    _render_result(assets, stored["response"], stored.get("amounts"))
+    _render_result(
+        assets,
+        stored["response"],
+        stored.get("amounts"),
+        selected=selected,
+        work_label=selected_work_label,
+        variant_label=selected_variant_label,
+        quantity=float(quantity),
+        postal_code=postal_code,
+    )
 
 
 if __name__ == "__main__":

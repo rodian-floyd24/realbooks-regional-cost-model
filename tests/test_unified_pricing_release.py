@@ -45,8 +45,9 @@ def test_unified_release_is_one_estimator_with_source_firewalls() -> None:
     assert architecture["state_adjustment_applied_after_model_lookup"] is True
     assert architecture["state_adjustment_accuracy_claim"] is False
     assert architecture["streamlit_calculator_version"] == (
-        "unified-pricing-calculator.v3"
+        "unified-pricing-calculator.v4"
     )
+    assert architecture["streamlit_served_partitions"] == ["base_unit_cost"]
     assert architecture["accuracy_claim"] is False
     assert architecture["production_database_writes_authorized"] is False
     assert architecture["streamlit_default_release_path"] == (

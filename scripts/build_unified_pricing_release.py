@@ -36,7 +36,7 @@ MANIFEST_PATH = ROOT / "data/manifests/unified_pricing_release.v1.json"
 REPORT_PATH = ROOT / "reports/unified_pricing_release.md"
 GENERATOR_VERSION = "unified-pricing-release-builder.v1"
 EFFECTIVE_AT = "2026-08-18"
-CALCULATOR_VERSION = "unified-pricing-calculator.v3"
+CALCULATOR_VERSION = "unified-pricing-calculator.v4"
 ALLOWANCE_CALCULATION_VERSION = "unified-pricing-allowance.v2"
 CONTINGENCY_RATE = "0.10"
 STATE_MULTIPLIER_VERSION = "florida-rebased-state-multipliers.v1"
@@ -825,9 +825,11 @@ def build_payload() -> dict[str, Any]:
             "streamlit_contingency_rate": CONTINGENCY_RATE,
             "streamlit_stale_result_blocking": True,
             "streamlit_flow": (
-                "controlled scope and state; quantity and governed unit; calculate; "
-                "allowance result with optional lineage"
+                "plain category; searchable human work and optional variant; quantity "
+                "and automatic unit; state and ZIP; calculate; final allowance and "
+                "itemized reconciliation with optional lineage"
             ),
+            "streamlit_served_partitions": ["base_unit_cost"],
             "lookup_cell_source_lineage_required": True,
             "promotion_status": "internal_candidate_only_not_production_promoted",
             "accuracy_claim": False,
