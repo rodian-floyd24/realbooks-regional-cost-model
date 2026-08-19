@@ -1,10 +1,30 @@
 # System Architecture
 
-Date: 2026-07-28
+Date: 2026-08-18
 
-This diagram separates the frozen serving path, the private operational
-feedback lane, and research-only challenger infrastructure. There is no
-automatic reinforcement learning or automatic retraining loop.
+The current pricing candidate uses one canonical source-aware table and one
+governed estimator. Insurance, Faster Freedom, K5, and RealBooks are evidence
+provenance with distinct financial grains, not competing applications. See
+[`unified_pricing_estimator.md`](unified_pricing_estimator.md) for the primary
+architecture.
+
+The larger diagram below records the frozen serving path, private operational
+feedback lane, and research infrastructure that predate the unified candidate.
+Those surfaces remain versioned references and provide no automatic fallback
+from the unified calculator. There is no automatic reinforcement learning or
+automatic retraining loop.
+
+## Unified candidate summary
+
+```mermaid
+flowchart LR
+  SOURCES["Insurance + Faster Freedom + K5 + RealBooks"]
+  TABLE["One canonical source-aware pricing table"]
+  GOVERN["Role · grain · scope · unit · leakage firewalls"]
+  MODEL["One estimator artifact with target-aware heads"]
+  UI["Fail-closed unified Streamlit calculator"]
+  SOURCES --> TABLE --> GOVERN --> MODEL --> UI
+```
 
 Rendered versions: [`system_architecture.svg`](system_architecture.svg) and
 [`system_architecture.png`](system_architecture.png).
@@ -12,7 +32,7 @@ Rendered versions: [`system_architecture.svg`](system_architecture.svg) and
 For the smaller July 27 scope-catalog decision flow and technology stack, see
 [`scope_catalog_feedback_architecture.md`](scope_catalog_feedback_architecture.md).
 
-## Diagram
+## Frozen operational-reference diagram
 
 ```mermaid
 flowchart TB

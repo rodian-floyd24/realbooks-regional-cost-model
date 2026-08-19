@@ -1,10 +1,12 @@
 from __future__ import annotations
 
 import csv
+import hashlib
 import json
+import stat
 import subprocess
 import sys
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from decimal import Decimal
 from pathlib import Path
 
@@ -22,7 +24,8 @@ from realbooks_cost_model.integration.realbooks_rehab import (
     RealBooksRehabAdapter,
     ScopePropertyCrosswalk,
     ScopePropertyCrosswalkEntry,
-    flat_export_columns,
+    compute_source_snapshot_sha256,
+    compute_taxonomy_snapshot_sha256,
     load_rehab_export,
     load_scope_property_crosswalk,
 )
@@ -46,7 +49,12 @@ def _export_payload() -> dict[str, object]:
         "schema_version": "realbooks-rehab-export.v1",
         "catalog_version": "scope-catalog.test.v1",
         "source_system": "RealBooks synthetic contract fixture",
-        "source_file_sha256": "a" * 64,
+        "source_snapshot_sha256": "0" * 64,
+        "snapshot_canonicalization_version": "realbooks-rehab-snapshot-c14n.v1",
+        "cohort_name": "synthetic_contract_fixture",
+        "cohort_query_version": "realbooks-rehab-active-item-calculation.v1",
+        "cohort_cutoff_exclusive": None,
+        "snapshot_as_of": STAMP,
         "exported_at": STAMP,
         "projects": [
             {
@@ -175,11 +183,16 @@ def _export_payload() -> dict[str, object]:
 def _export(**mutations: object) -> CanonicalRealBooksRehabExport:
     payload = _export_payload()
     payload.update(mutations)
-    return CanonicalRealBooksRehabExport.model_validate(payload)
+    draft = CanonicalRealBooksRehabExport.model_validate(payload)
+    return draft.model_copy(
+        update={"source_snapshot_sha256": compute_source_snapshot_sha256(draft)}
+    )
 
 
 def _crosswalk(
-    *, status: CrosswalkMappingStatus = CrosswalkMappingStatus.approved
+    *,
+    status: CrosswalkMappingStatus = CrosswalkMappingStatus.approved,
+    source_hash: str | None = None,
 ) -> ScopePropertyCrosswalk:
     return ScopePropertyCrosswalk(
         [
@@ -212,7 +225,9 @@ def _crosswalk(
                 ),
                 effective_from="2026-08-16",
                 effective_to=None,
-                source_hash="a" * 64,
+                source_hash=(
+                    source_hash or compute_taxonomy_snapshot_sha256(_export())
+                ),
                 notes="Synthetic contract fixture",
             )
         ]
@@ -220,7 +235,13 @@ def _crosswalk(
 
 
 def _adapt(export: CanonicalRealBooksRehabExport, crosswalk=None):
-    return RealBooksRehabAdapter(crosswalk or _crosswalk()).ingest(export)
+    export = export.model_copy(
+        update={"source_snapshot_sha256": compute_source_snapshot_sha256(export)}
+    )
+    return RealBooksRehabAdapter(
+        crosswalk
+        or _crosswalk(source_hash=compute_taxonomy_snapshot_sha256(export))
+    ).ingest(export)
 
 
 def test_admitted_record_preserves_canonical_lineage_and_maps_allowance() -> None:
@@ -257,6 +278,27 @@ def test_admitted_record_preserves_canonical_lineage_and_maps_allowance() -> Non
     assert estimate.project_id == "100"
     assert estimate.property_zip == "00601"
     assert estimate.scope_lines[0].line_id == "realbooks_rehab_item:700"
+
+
+def test_canonical_numeric_asset_fields_preserve_decimal_precision() -> None:
+    payload = _export_payload()
+    asset = payload["assets"][0]  # type: ignore[index]
+    asset.update(  # type: ignore[union-attr]
+        estimated_rehab_cost="12345.678901",
+        arv="234567.890123",
+        property_tax="3456.789012",
+        insurance_amount="4567.890123",
+        square_footage="1200.125",
+    )
+
+    export = CanonicalRealBooksRehabExport.model_validate(payload)
+
+    canonical_asset = export.assets[0]
+    assert canonical_asset.estimated_rehab_cost == Decimal("12345.678901")
+    assert canonical_asset.arv == Decimal("234567.890123")
+    assert canonical_asset.property_tax == Decimal("3456.789012")
+    assert canonical_asset.insurance_amount == Decimal("4567.890123")
+    assert canonical_asset.square_footage == Decimal("1200.125")
 
 
 def test_integer_production_identifiers_are_strict() -> None:
@@ -355,6 +397,31 @@ def test_tenant_mismatch_is_rejected() -> None:
     result = _adapt(CanonicalRealBooksRehabExport.model_validate(payload))
 
     assert result.dispositions[0].reason_codes == [DispositionReason.tenant_mismatch]
+
+
+def test_missing_asset_entity_id_is_preserved_and_rejected() -> None:
+    payload = _export_payload()
+    payload["assets"][0]["entity_id"] = None  # type: ignore[index]
+
+    result = _adapt(CanonicalRealBooksRehabExport.model_validate(payload))
+
+    assert result.dispositions[0].reason_codes == [
+        DispositionReason.missing_asset_entity_id
+    ]
+
+
+def test_null_region_is_preserved_and_rejected_at_item_grain() -> None:
+    payload = _export_payload()
+    payload["rehab_calculations"][0]["region_id"] = None  # type: ignore[index]
+
+    export = CanonicalRealBooksRehabExport.model_validate(payload)
+    assert export.rehab_calculations[0].region_id is None
+
+    result = _adapt(export)
+    assert result.dispositions[0].status is DispositionStatus.rejected
+    assert result.dispositions[0].reason_codes == [
+        DispositionReason.missing_region_link
+    ]
 
 
 @pytest.mark.parametrize(
@@ -459,6 +526,16 @@ def test_unreferenced_inactive_record_fails_closed() -> None:
         _adapt(CanonicalRealBooksRehabExport.model_validate(payload))
 
 
+def test_unreferenced_asset_without_entity_id_fails_closed() -> None:
+    payload = _export_payload()
+    asset = dict(payload["assets"][0])  # type: ignore[index]
+    asset.update(uid=201, entity_id=None)
+    payload["assets"].append(asset)  # type: ignore[union-attr]
+
+    with pytest.raises(CanonicalGraphIntegrityError, match="has no entity_id"):
+        _adapt(CanonicalRealBooksRehabExport.model_validate(payload))
+
+
 def test_unit_is_derived_from_property_and_conflicts_are_quarantined() -> None:
     payload = _export_payload()
     payload["item_unit_assertions"] = [
@@ -534,7 +611,7 @@ def test_name_only_mapping_cannot_be_approved() -> None:
         )
 
 
-def test_crosswalk_source_hash_must_match_export() -> None:
+def test_crosswalk_source_hash_must_match_production_taxonomy() -> None:
     crosswalk = _crosswalk()
     crosswalk.entries[0] = crosswalk.entries[0].model_copy(
         update={"source_hash": "b" * 64}
@@ -542,6 +619,51 @@ def test_crosswalk_source_hash_must_match_export() -> None:
 
     with pytest.raises(CrosswalkIntegrityError, match="source_hash"):
         _adapt(_export(), crosswalk)
+
+
+def test_crosswalk_survives_unrelated_rows_and_later_snapshot_time() -> None:
+    export = _export(exported_at="2026-08-18T12:00:00Z")
+    crosswalk = _crosswalk(
+        source_hash=compute_taxonomy_snapshot_sha256(export)
+    )
+    changed_item = export.rehab_calculation_items[0].model_copy(
+        update={"notes": "Unrelated canonical item update"}
+    )
+    later = export.model_copy(
+        update={
+            "snapshot_as_of": datetime(2026, 8, 18, 12, tzinfo=timezone.utc),
+            "exported_at": datetime(2026, 8, 18, 12, 1, tzinfo=timezone.utc),
+            "rehab_calculation_items": [changed_item],
+        }
+    )
+    crosswalk.entries[0] = crosswalk.entries[0].model_copy(
+        update={"effective_to": date(2026, 8, 18)}
+    )
+
+    assert later.source_snapshot_sha256 != compute_source_snapshot_sha256(later)
+    assert compute_taxonomy_snapshot_sha256(later) == (
+        compute_taxonomy_snapshot_sha256(export)
+    )
+    result = _adapt(later, crosswalk)
+
+    assert result.counts.admitted == 1
+
+
+def test_crosswalk_fails_closed_on_taxonomy_semantic_drift() -> None:
+    export = _export()
+    crosswalk = _crosswalk(
+        source_hash=compute_taxonomy_snapshot_sha256(export)
+    )
+    changed_property = export.rehab_properties[0].model_copy(
+        update={"unit": "sf"}
+    )
+    drifted = export.model_copy(update={"rehab_properties": [changed_property]})
+
+    assert compute_taxonomy_snapshot_sha256(drifted) != (
+        compute_taxonomy_snapshot_sha256(export)
+    )
+    with pytest.raises(CrosswalkIntegrityError, match="production taxonomy"):
+        _adapt(drifted, crosswalk)
 
 
 def test_unused_approved_crosswalk_uids_are_validated() -> None:
@@ -574,6 +696,66 @@ def test_missing_private_export_fails_with_clear_message(tmp_path: Path) -> None
         load_rehab_export(missing)
 
 
+def test_flattened_csv_is_not_an_accepted_canonical_transport(
+    tmp_path: Path,
+) -> None:
+    source = tmp_path / "legacy-flat-export.csv"
+    source.write_text("schema_version\nrealbooks-rehab-export.v1\n", encoding="utf-8")
+
+    with pytest.raises(ValueError, match="must use separated JSON"):
+        load_rehab_export(source)
+
+
+def test_reconciliation_cli_writes_owner_only_and_refuses_overwrite(
+    tmp_path: Path,
+) -> None:
+    source = tmp_path / "authorized-export.json"
+    source.write_text(
+        json.dumps(_export().model_dump(mode="json"), sort_keys=True) + "\n",
+        encoding="utf-8",
+    )
+    output = tmp_path / "reconciliation.json"
+    command = [
+        sys.executable,
+        "scripts/reconcile_realbooks_rehab_export.py",
+        "--input",
+        str(source),
+        "--output",
+        str(output),
+    ]
+
+    completed = subprocess.run(
+        command,
+        cwd=REPOSITORY_ROOT,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+    assert completed.returncode == 0, completed.stderr
+    assert json.loads(completed.stdout) == {
+        "admitted": 0,
+        "quarantined": 0,
+        "rejected": 0,
+        "total": 1,
+        "unmatched": 1,
+    }
+    assert output.stat().st_mode & 0o777 == 0o600
+    payload = json.loads(output.read_text(encoding="utf-8"))
+    assert "input_transport_path" not in payload
+    assert payload["cohort_name"] == "synthetic_contract_fixture"
+
+    repeated = subprocess.run(
+        command,
+        cwd=REPOSITORY_ROOT,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert repeated.returncode == 2
+    assert "refusing to overwrite" in repeated.stderr
+
+
 def test_committed_templates_contain_no_fabricated_uid_rows() -> None:
     crosswalk_path = (
         REPOSITORY_ROOT
@@ -591,8 +773,19 @@ def test_committed_templates_contain_no_fabricated_uid_rows() -> None:
     )
     with export_template.open(newline="", encoding="utf-8") as stream:
         reader = csv.DictReader(stream)
-        assert tuple(reader.fieldnames or ()) == flat_export_columns()
+        assert reader.fieldnames
         assert list(reader) == []
+
+    export_contract = json.loads(
+        (
+            REPOSITORY_ROOT
+            / "data/contracts/realbooks/realbooks_rehab_export_contract.v1.json"
+        ).read_text(encoding="utf-8")
+    )
+    assert set(export_contract["accepted_transports"]) == {"separated_json"}
+    assert export_contract["deprecated_transports"]["flattened_csv"]["status"] == (
+        "not_accepted_canonical_transport"
+    )
 
 
 def test_contract_separates_physical_and_logical_relationships() -> None:
@@ -634,15 +827,47 @@ def test_generated_realbooks_export_schema_is_current() -> None:
     assert completed.returncode == 0, completed.stderr
 
 
-def test_manifest_does_not_claim_record_level_reconciliation() -> None:
+def test_manifest_records_safe_reconciliation_without_committing_private_rows() -> None:
     manifest = json.loads(
         (
             REPOSITORY_ROOT
             / "data/manifests/realbooks_rehab_ingestion_manifest.v1.json"
         ).read_text(encoding="utf-8")
     )
-    assert manifest["status"] == "blocked_missing_authorized_row_level_export"
-    current = manifest["current_row_level_reconciliation"]
-    assert current["complete"] is False
-    assert current["admitted"] is None
+    assert manifest["status"] == "row_level_reconciled_mapping_review_required"
+    assert manifest["private_input_committed"] is False
+    historical = manifest["row_level_reconciliation"][
+        "reconstructed_historical_cohort"
+    ]
+    assert historical["complete"] is True
+    assert historical["total"] == 613
+    assert sum(historical["reason_counts"].values()) == 613
+    assert historical["admitted"] == 0
+    assert historical["taxonomy_snapshot_sha256"] == (
+        "abdd93f69b64f858ddb2c1a5e93fd3dcfc27c1788985f55ff412c0e75b846178"
+    )
+    current = manifest["row_level_reconciliation"][
+        "current_active_linked_cohort"
+    ]
+    assert current["complete"] is True
+    assert current["total"] == 652
+    assert current["taxonomy_snapshot_sha256"] == historical[
+        "taxonomy_snapshot_sha256"
+    ]
     assert manifest["authoritative_population_claim"]["rehab_calculation_item_count"] == 613
+    assert manifest["read_only_live_verification_2026_08_18"][
+        "production_snapshot_claimed"
+    ] is False
+
+    artifacts = manifest["final_code_private_artifacts"]
+    assert artifacts["tracked_in_git"] is False
+    for cohort in ("reconstructed_613", "current_652"):
+        for artifact in artifacts[cohort].values():
+            assert len(artifact["sha256"]) == 64
+            local_path = REPOSITORY_ROOT / artifact["path"]
+            if not local_path.exists():
+                continue
+            assert hashlib.sha256(local_path.read_bytes()).hexdigest() == artifact[
+                "sha256"
+            ]
+            assert stat.S_IMODE(local_path.stat().st_mode) == 0o600

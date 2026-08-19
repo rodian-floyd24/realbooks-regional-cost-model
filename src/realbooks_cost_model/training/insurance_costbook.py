@@ -561,7 +561,12 @@ def evaluate_costbook_models(frame: pd.DataFrame) -> dict[str, Any]:
                 "status": "not_evaluated_without_unit-consistent_scope_matches",
             },
             "costbook_plus_realbooks_allowance_calibration": {
-                "status": "blocked_pending_canonical_realbooks_export_and_uid_crosswalk",
+                "status": "blocked_zero_admitted_realbooks_rows_and_no_approved_unit_bridge",
+                "reason": (
+                    "The authorized read-only export is available, but the strict adapter "
+                    "admits zero rows; all six mapping-reachable historical items also lack "
+                    "quantity, and no reviewed unit-compatible taxonomy bridge is approved."
+                ),
             },
             "frozen_positive_billing_estimator": {
                 "status": "not_scientifically_comparable",

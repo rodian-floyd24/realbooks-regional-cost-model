@@ -41,10 +41,16 @@ from bids, contracts, invoices, and payments.
 
 ## Consequences
 
-The costbook pipeline remains separate from the observed positive-billing
-estimator and from geographic calibration. Clean clones can validate contracts,
-manifests, reference files, and tests without private inputs; private rebuilds
-fail with an actionable message. Production UID reconciliation and database
-writes remain blocked until an authorized row-level export or reachable
-read-only database is available. No active serving model is promoted by this
-decision.
+The costbook retains a separate target meaning from observed positive-billing
+records and geographic calibration, but ADR 0021 places all compatible evidence
+in one canonical source-aware table and one target-aware estimator artifact.
+Target separation is not application separation. Clean clones can validate
+contracts, manifests, reference files, and tests without private inputs;
+private rebuilds fail with an actionable message. An authorized read-only
+development-database export has exercised the adapter for both the reconstructed
+613/116 cohort and the current 652/124 cohort. Development-database canonical
+UID candidates remain review-only and do not establish production identity.
+Source-graph defects, absent reviewed mappings, and missing quantity on all six
+mapping-reachable historical rows yield zero admissions. Database writes are
+outside this decision, the database principal still needs least-privilege remediation,
+and no active serving model is promoted.

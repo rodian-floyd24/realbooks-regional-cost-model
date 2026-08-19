@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 from pathlib import Path
 import sys
 
@@ -34,7 +35,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--input",
         type=Path,
         required=True,
-        help="Authorized private separated JSON or flattened CSV export.",
+        help="Authorized private canonical separated-JSON export.",
     )
     parser.add_argument(
         "--crosswalk",
@@ -71,6 +72,18 @@ def main(argv: list[str] | None = None) -> int:
         load_rehab_export,
         load_scope_property_crosswalk,
     )
+    from realbooks_cost_model.integration.realbooks_rehab_export import (
+        PrivateOutputError,
+        validate_private_output_path,
+    )
+
+    try:
+        output = validate_private_output_path(
+            output=args.output,
+            repository_root=REPOSITORY_ROOT,
+        )
+    except PrivateOutputError as exc:
+        parser.error(str(exc))
 
     transport_sha256 = sha256_file(args.input)
     if (
@@ -86,16 +99,19 @@ def main(argv: list[str] | None = None) -> int:
     crosswalk = load_scope_property_crosswalk(args.crosswalk)
     result = RealBooksRehabAdapter(crosswalk).ingest(export)
     payload = {
-        "input_transport_path": str(args.input),
+        "schema_version": "realbooks-rehab-reconciliation.v1",
+        "cohort_name": export.cohort_name,
+        "snapshot_as_of": export.snapshot_as_of.isoformat(),
         "input_transport_sha256": transport_sha256,
-        "source_snapshot_sha256": export.source_file_sha256,
+        "source_snapshot_sha256": export.source_snapshot_sha256,
         "result": result.model_dump(mode="json"),
     }
-    args.output.parent.mkdir(parents=True, exist_ok=True)
-    args.output.write_text(
-        json.dumps(payload, indent=2, sort_keys=True) + "\n",
-        encoding="utf-8",
-    )
+    data = (json.dumps(payload, indent=2, sort_keys=True) + "\n").encode("utf-8")
+    descriptor = os.open(output, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    with os.fdopen(descriptor, "wb") as stream:
+        stream.write(data)
+        stream.flush()
+        os.fsync(stream.fileno())
     print(json.dumps(result.counts.model_dump(), sort_keys=True))
     return 0
 

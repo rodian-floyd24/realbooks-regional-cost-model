@@ -91,16 +91,72 @@ def test_insurance_authority_hash_and_geography_exclusion_are_pinned() -> None:
     assert all_rows["eligible_for_training"] is False
 
 
-def test_realbooks_export_absence_and_system_allowance_are_explicit() -> None:
-    export = _by_id(_manifest())["realbooks_rehab_production_export_v1"]
-    assert export["availability"] == "missing"
+def test_unified_source_manifest_and_cpi_prior_are_clean_clone_inputs() -> None:
+    datasets = _by_id(_manifest())
+    source_manifest = datasets["unified_pricing_source_inputs_v1"]
+    assert source_manifest["tracked_in_git"] is True
+    assert source_manifest["reconstructable_from_clean_clone"] is True
+    assert source_manifest["required_private_input"] is False
+    assert source_manifest["row_count"] is None
+    assert source_manifest["eligible_for_training"] is False
+
+    prior = datasets["faster_freedom_scope_catalog_cpi_2026_06_v1"]
+    assert prior["row_count"] == 56
+    assert prior["column_count"] == 78
+    assert prior["source_role"] == "static_catalog_prior"
+    assert prior["eligible_for_training"] is False
+    assert prior["eligible_for_geographic_validation"] is False
+    assert "native-namespace" in prior["notes"]
+
+
+def test_realbooks_private_exports_and_system_allowance_are_explicit() -> None:
+    export = _by_id(_manifest())["realbooks_rehab_development_current_export_v1"]
+    assert export["availability"] == "requires_authorized_private_input"
     assert export["required_private_input"] is True
     assert export["reconstructable_from_clean_clone"] is False
     assert export["source_role"] == "system_allowance"
-    assert export["row_count"] is None
-    assert export["sha256"] is None
-    assert "613 active items across 116 calculations" in export["notes"]
-    assert "typical_cost must remain system_allowance" in export["notes"]
+    assert export["authority"] == "RealBooks_development_database"
+    assert export["row_count"] == 652
+    assert export["sha256"] == (
+        "2c5e196673d0a7b3a9981db52e7285a67726fa051f1a5b52c183484b4fec8018"
+    )
+    assert "not verified as a production snapshot" in export["notes"]
+    assert "typical_cost remains system_allowance" in export["notes"]
+
+    historical = _by_id(_manifest())["realbooks_rehab_reconstructed_613_v1"]
+    assert historical["availability"] == "requires_authorized_private_input"
+    assert historical["authority"] == "RealBooks_development_database"
+    assert historical["row_count"] == 613
+    assert historical["sha256"] == (
+        "9ab1c861a8496dead1cf43c03f285b2e582ba322a9763fc06df757708ae99100"
+    )
+    assert "cannot prove identical August 16 membership" in historical["notes"]
+
+    sidecar = _by_id(_manifest())[
+        "realbooks_rehab_reviewed_item_mapping_sidecar_v1"
+    ]
+    assert sidecar["availability"] == "missing"
+    assert sidecar["row_count"] is None
+    assert "Name-only UID candidates cannot substitute" in sidecar["notes"]
+
+
+def test_historical_613_evidence_is_declared_as_local_aggregate_only() -> None:
+    datasets = _by_id(_manifest())
+    category = datasets["realbooks_rehab_historical_category_aggregate_local"]
+    coverage = datasets["realbooks_rehab_historical_field_coverage_local"]
+    migration = datasets["realbooks_rehab_historical_migration_audit_local"]
+    pair_log = datasets["realbooks_rehab_historical_pair_review_log_local"]
+
+    assert category["availability"] == "local_only_artifact"
+    assert category["row_count"] == 35
+    assert category["tracked_in_git"] is False
+    assert "not the 613 canonical item records" in category["notes"]
+    assert coverage["sha256"] == (
+        "97758cc9343bcc720c1e4fcf42ed81a8010d54e62142107148e45566dd18f508"
+    )
+    assert migration["eligible_for_training"] is False
+    assert pair_log["file_size"] == 75_189
+    assert "164-label-pair" in pair_log["notes"]
 
 
 def test_tracked_manifest_hash_shape_and_size_consistency() -> None:

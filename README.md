@@ -1,132 +1,80 @@
 # RealBooks Regional Cost Model
 
-Internal decision-support prototype with two intentionally separate planning
-lanes:
+This repository now has one canonical, source-aware pricing architecture.
+Insurance, Faster Freedom, K5, and RealBooks are evidence sources—not separate
+competing applications. One canonical table retains their authority, financial
+stage, native grain, unit, scope namespace, eligibility, and disposition. One
+governed estimator artifact uses target-aware heads where amounts are not
+scientifically interchangeable.
 
-1. a predefined Faster Freedom scope catalog for component-level allowances
-   and transparent operational feedback; and
-2. the frozen positive-billing pilot for estimating the cost of a recorded
-   rehab billing event from controlled RealBooks category/subcategory data.
+The governed local cohort contains 13,520 source records expanded to 53,079
+target-aware evidence rows. The estimator firewall admits 19,449 and retains
+33,630 as explicit exclusions:
 
-This is not a customer-facing quote engine. It does not predict whether work
-will occur or when it will occur. Scope-catalog totals are planning allowances,
-not contractor quotes or validated production accuracy. Nearby geography has
-no separate ZIP-level price effect. The scope-catalog lane uses versioned
-state and broad Florida-market benchmark priors for static initialization;
-these are not observed geographic effects.
+| Source | Source rows | Evidence rows | Governed use |
+|---|---:|---:|---|
+| Insurance 2026 Q2 | 11,649 | 51,208 | Authoritative unit/component/crew targets after row gates |
+| Faster Freedom | 56 | 56 | CPI-adjusted native-namespace prior anchors |
+| K5 | 1,202 | 1,202 | Historical transaction and line-item totals in native heads |
+| RealBooks | 613 | 613 | `system_allowance` calibration candidates; currently zero eligible |
 
-## Authoritative costbook and production-schema lane
+The model never pools transaction totals, unit costs, component costs, and
+system allowances into one label. Raw `source_system`, `source_role`, and
+`authority` control governance and weighting but are not unconstrained
+predictors. `governed_namespace_key` is deliberately used as a scope-identity
+firewall so unbridged namespaces cannot share a fallback. Whole
+`leakage_group_id` groups keep declared duplicate/assembly variants together
+across deterministic splits;
+`evidence_family_id` separately controls weight and is not a blanket split key.
+Repeated family rows divide rather than multiply weight, units never fall back
+across units or target heads, and synthetic evidence is excluded. Insurance
+`crew_code` and `crew_trade` are preserved without mixing them into other
+targets: they condition only the crew-hourly-rate head's highest hierarchy
+level, whose broader fallbacks remain unchanged.
 
-The hash-pinned Insurance 2026 Q2 workbook supplied and authorized by Aaron is
-a third, deliberately separate lane. It is authoritative RealBooks costbook
-truth for governed base unit-cost/component training and approved reporting
-calculations. It is not an observed bid, transaction, invoice, or final-paid
-outcome, and it contains no geographic evidence. Its adapter preserves every
-source row, applies explicit eligibility/quarantine gates, prevents duplicate-
-family leakage and source-volume domination, and retains workbook-row lineage.
-The governed roles are separately recorded as
-`authoritative_costbook_training_truth` and
-`authoritative_reporting_costbook`.
+The hash-pinned Insurance workbook supplied and authorized by Aaron is
+`authoritative_costbook_training_truth` and its reporting view is
+`authoritative_reporting_costbook`. It is not a bid, invoice, transaction, or
+final-paid outcome. Faster Freedom is a planning prior restated by BLS St. Louis
+CPI through June 2026 and rounded under the approved policy. K5 contains
+first-party billing totals but zero direct unit-cost labels. Historical
+`RehabCalculationItem.typical_cost` remains `system_allowance`.
 
-Aaron's data-model reference is the canonical production contract. The local
-transport adapter validates `Project → RehabCalculation →
-RehabCalculationItem` plus Asset, RehabRegion, RehabCategory, and
-RehabProperty relationships without redefining the production ORM. Historical
-`RehabCalculationItem.typical_cost` is always `system_allowance`. See
-[`docs/architecture/realbooks_rehab_integration.md`](docs/architecture/realbooks_rehab_integration.md),
-[`docs/methodology/insurance_costbook_training.md`](docs/methodology/insurance_costbook_training.md),
-and [ADR 0020](docs/adr/0020-authoritative-insurance-costbook-and-realbooks-rehab-adapter.md).
+No geographic signal is invented. Insurance has unknown geography; Faster
+Freedom's St. Louis history identifies its CPI reference rather than a location
+multiplier; RealBooks currently has zero admitted rows; and no geography field
+enters the unified model's prediction features. The namespace firewall is not
+a learned raw-source price effect. Administrative crosswalk consistency is not pricing validation.
 
-## Current planning surfaces
+The 613 RealBooks records reproduce the 116-calculation count gate through an
+authorized development-database reconstruction. They cannot prove identical
+August 16 membership or a production point-in-time snapshot. All 613 remain
+outside estimator fit until source-graph, reviewed mapping, unit, and quantity
+gates are satisfied.
 
-The default Streamlit surface is now a multi-scope property estimator. Quick
-mode proposes a visible controlled-scope basket; detailed mode exposes all 56
-scopes and the construction taxonomy. Both use the same property calculation
-contract, immutable local snapshots, and reconciled CSV/PDF exports. See
-[`docs/PROPERTY_ESTIMATOR_WORKFLOW.md`](docs/PROPERTY_ESTIMATOR_WORKFLOW.md).
+The unified calculator is an internal candidate, not a customer-facing quote
+engine, tax advice, production database writer, or production-accuracy claim:
 
-The Streamlit interface opens on the predefined scope catalog implemented by
-ADR 0016. Its versioned reference contains 56 reusable scopes extracted from
-the Faster Freedom workbook with component, action, labor trade, material
-class, quantity basis, unit, static price, and workbook lineage.
-
-ADR 0018 adds explicit construction subcategories and controlled job types.
-Geography proposes applicable construction defaults (for example, Florida
-stucco versus other regional wall systems) before price resolution. Starting
-prices use the exact scope/subcategory/job median when available, then fall
-back to scope/subcategory, scope, and finally the Faster Freedom catalog price.
-Each median exposes row count, P10/P90, source composition, and mapping
-confidence.
-
-The remediated property estimator is frozen as `property-product-contract.v2`
-for
-prospective evaluation. Operational use follows an append-only estimate → bid
-→ approved change order → final outcome sequence with stable property/project
-identifiers and explicit version lineage. Ambiguous bid lump sums remain
-unmapped, and approved scope growth is separated from original-scope pricing
-error. See [`docs/OPERATIONAL_ACCURACY_LOOP.md`](docs/OPERATIONAL_ACCURACY_LOOP.md)
-and [ADR 0019](docs/adr/0019-frozen-product-contract-and-operational-learning.md).
-No prospective accuracy claim is made.
-
-The catalog price is a `static_catalog_prior`. Eligible finalized outcomes
-from the exact scope and broad market gradually replace its static geographic
-weight through:
-
-```text
-observed_weight = n_eff / (n_eff + 25)
+```bash
+streamlit run app/unified_pricing_calculator.py
 ```
 
-Paid and invoice evidence has the highest weight. Quotes are supplementary;
-manual adjustments have weight `0.10` and are capped. Synthetic, fixture,
-unlinked, invalid, and unreviewed anomalous evidence has zero influence.
-
-Every scope also has two explicitly non-learning evidence summaries:
-
-- a historical RealBooks category/subcategory proxy aggregate with count,
-  total, mean, median, P10/P90, property count, ZIP count, and match level; and
-- exact-schema synthetic scenarios spanning all 56 scopes and 55 broad
-  geography profiles.
-
-Historical rows predate `scope_id`, so the proxies are descriptive and may be
-shared across scopes. Synthetic rows are simulation only. Both have dynamic
-weight fixed at zero.
-
-The observed-billing comparison mode retains the frozen pilot:
-
-The Streamlit demo and service layer use the frozen positive-billing pilot:
-
-| Contract | Current value |
-|---|---|
-| Artifact | `caab2afe37f66d59` |
-| Pilot | `positive-billing-pilot-caab2afe37f66d59.v1` |
-| Point model | `positive-billing-partial-pool.v2` |
-| Calibration | `positive-billing-log-split-conformal.v2` |
-| Official predictors | `service_category`, `sub_category` |
-| Geography weight | `0.0` |
-| Response schema | `5.0.0` |
-
-The estimator is a transparent category/subcategory median hierarchy with
-training-selected partial pooling and a paired 90% split-conformal interval.
-Identical controlled scope receives the same point estimate and interval for
-every ZIP; only diagnostic geographic metadata may differ.
-
-**Administrative crosswalk consistency is not pricing validation.** Geographic
-identity checks can verify that ZIP, county, metro, and state fields agree;
-they cannot establish a geographic cost effect or authorize geographic
-adjustment.
-
-Serving behavior is evidence-tiered:
-
-| Evidence tier | Product behavior |
-|---|---|
-| `supported_subcategory` | `PLANNING_ESTIMATE_AVAILABLE` |
-| `partially_pooled_subcategory` | `LOW_CONFIDENCE_PLANNING_ESTIMATE` |
-| `parent_category_fallback` | `CATEGORY_LEVEL_PLANNING_ESTIMATE` |
-| `global_fallback` | `ABSTAIN_INSUFFICIENT_EVIDENCE`; no validated point or interval |
-
-Historical P10-P90 values are displayed separately from the calibrated
-predictive interval. A global historical median, when shown, is descriptive
-evidence—not a validated estimate.
+It requires the tracked unified release manifest and verifies the exact local
+model/table/disposition hashes it pins. The precomputed disposition ledger is
+also used to avoid re-running the full governance pass at app startup. The
+release defaults to
+`data/manifests/unified_pricing_release.v1.json` and can be overridden with
+`REALBOOKS_UNIFIED_PRICING_RELEASE` only when an independently supplied expected
+hash is also set in `REALBOOKS_UNIFIED_PRICING_RELEASE_SHA256`. Hash drift fails
+closed—there is no legacy,
+synthetic, or geographic fallback. The older property estimator and
+positive-billing pilot remain frozen historical/reference surfaces while this
+candidate is evaluated; they are not competing source applications. See
+[`docs/architecture/unified_pricing_estimator.md`](docs/architecture/unified_pricing_estimator.md),
+[`docs/methodology/unified_pricing_evidence_and_estimator.md`](docs/methodology/unified_pricing_evidence_and_estimator.md),
+[ADR 0021](docs/adr/0021-one-source-aware-pricing-table-and-governed-estimator.md),
+and the generated
+[`reports/unified_pricing_release.md`](reports/unified_pricing_release.md).
 
 ## Start here
 
@@ -146,6 +94,8 @@ evidence—not a validated estimate.
 | Review binding decisions | [`docs/adr/`](docs/adr/) |
 | Rebuild the authorized costbook tables | [`docs/methodology/insurance_costbook_training.md`](docs/methodology/insurance_costbook_training.md) |
 | Integrate canonical RealBooks rehab exports | [`docs/architecture/realbooks_rehab_integration.md`](docs/architecture/realbooks_rehab_integration.md) |
+| Understand the one-table/one-estimator candidate | [`docs/architecture/unified_pricing_estimator.md`](docs/architecture/unified_pricing_estimator.md) |
+| Review the privacy-safe unified release | [`reports/unified_pricing_release.md`](reports/unified_pricing_release.md) |
 
 The governing decisions for the current pilot are:
 
@@ -158,6 +108,7 @@ The governing decisions for the current pilot are:
 - ADR 0018: construction taxonomy and all-source median hierarchy.
 - ADR 0019: frozen property contract and prospective operational learning.
 - ADR 0020: authorized Insurance costbook and canonical RealBooks rehab adapter.
+- ADR 0021: one source-aware pricing table and governed estimator artifact.
 
 ## Quickstart
 
@@ -233,15 +184,37 @@ Validate the tracked inventory without either private source:
 
 ```bash
 python scripts/build_data_snapshot.py --check
+python scripts/build_unified_pricing_release.py --check
 ```
 
 With the authorized Insurance workbook available locally, build private
 canonical and quarantine tables using the exact CLI documented by
-`python scripts/build_insurance_costbook_training.py --help`. With an
-authorized canonical RealBooks export, run
-`python scripts/reconcile_realbooks_rehab_export.py --help`. Both commands fail
-closed with clear messages when private inputs are absent; generated row-level
-outputs stay ignored.
+`python scripts/build_insurance_costbook_training.py --help`. For RealBooks,
+install `pip install -e '.[realbooks-database]'`, connect to the authorized
+private network, and verify transaction-enforced read-only access with
+`python scripts/check_database_connection.py`. Then use
+`python scripts/export_realbooks_rehab.py --help`,
+`python scripts/build_realbooks_uid_crosswalk_candidates.py --help`, and
+`python scripts/reconcile_realbooks_rehab_export.py --help`. These commands
+fail closed on missing or mismatched private inputs; row-level exports,
+candidate queues, and reconciliations remain ignored and owner-readable only.
+
+With all authorized local inputs available, build the source-aware table, train
+the one governed estimator, verify the aggregate release, and start the
+candidate calculator:
+
+```bash
+python scripts/build_canonical_pricing_evidence.py --help
+python scripts/train_unified_pricing_estimator.py --help
+python scripts/build_unified_pricing_release.py --local-preflight
+streamlit run app/unified_pricing_calculator.py
+```
+
+The row-level evidence, dispositions, and private source exports remain ignored.
+The serialized model also remains ignored and private-derived: singleton-
+support lookup cells may reproduce exact source values. It is not a safe model
+artifact to publish. The tracked unified release manifest contains hashes,
+versions, aggregate counts, controls, and aggregate holdout metrics only.
 
 ## Operational feedback lane
 
@@ -297,8 +270,11 @@ Review gates permit investigation; they never authorize automatic retraining:
 
 | Path | Responsibility |
 |---|---|
-| `app/` | Streamlit interface; defaults to the scope catalog and retains the frozen billing-pilot mode |
-| `artifacts/` | Frozen serialized estimator used by the pilot |
+| `app/unified_pricing_calculator.py` | Internal one-estimator candidate; exact table/model hashes and fail-closed serving |
+| `app/demo_streamlit_app.py` | Frozen property/billing reference interface; not a competing source application |
+| `artifacts/` | Frozen pilot plus ignored local unified estimator artifact |
+| `src/realbooks_cost_model/pricing/canonical_evidence.py` | Four-source canonical pricing evidence and dispositions |
+| `src/realbooks_cost_model/training/unified_pricing.py` | One target-aware, source/family-weighted estimator artifact |
 | `src/realbooks_cost_model/serving/` | Request/response contracts, grain routing, decision guidance, and capture |
 | `src/realbooks_cost_model/pricing/positive_billing_estimator.py` | Current category/subcategory point model and calibrator |
 | `src/realbooks_cost_model/pricing/property_estimator.py` | Default multi-scope hierarchy, contingency, persistence, and export contract |
@@ -428,3 +404,4 @@ REALBOOKS_LIVE_TESTS=1 pytest tests/test_live_geo_providers.py
 - Run `python scripts/check_artifact_governance.py` before staging.
 
 See [`AGENTS.md`](AGENTS.md) for the full development and data policy.
+No geographic signal is invented. Insurance has unknown geography; Faster

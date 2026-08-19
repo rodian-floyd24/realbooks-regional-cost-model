@@ -23,6 +23,9 @@ dependencies = [
 data-extraction = [
     "pdfplumber>=0.11",
 ]
+realbooks-database = [
+    "PyMySQL>=1.1,<2",
+]
 web-collection = [
     "camoufox==0.4.11",
     # Camoufox 0.4.11 leaves Playwright unbounded, but its bundled Firefox

@@ -1,20 +1,42 @@
 {
   "manifest_id": "realbooks_rehab_ingestion_manifest.v1",
-  "manifest_version": "1.0.0",
-  "authority": "RealBooks_production_database",
+  "manifest_version": "1.2.0",
+  "authority": "RealBooks_development_database",
   "schema_authority": "RealBooks_Aaron",
   "source_role": "system_allowance",
   "canonical_schema_contract": "data/contracts/realbooks/realbooks_rehab_schema_contract.v1.json",
   "export_contract": "data/contracts/realbooks/realbooks_rehab_export_contract.v1.json",
   "export_payload_schema": "data/contracts/realbooks/realbooks_rehab_export_payload.schema.v1.json",
   "crosswalk": "data/crosswalks/realbooks_scope_to_rehab_property_crosswalk.v1.csv",
-  "crosswalk_source_hash_policy": "Approved source_hash must equal the authorized canonical export SHA-256.",
+  "crosswalk_source_hash_policy": "Approved source_hash must equal the realbooks-rehab-taxonomy-c14n.v1 digest over canonical RehabCategory and RehabProperty mapping semantics. Full-cohort source snapshot and transport SHA-256 values remain separate row-lineage evidence.",
   "adapter": "src/realbooks_cost_model/integration/realbooks_rehab.py",
+  "exporter": "src/realbooks_cost_model/integration/realbooks_rehab_export.py",
+  "exporter_cli": "scripts/export_realbooks_rehab.py",
   "generator_command": "python scripts/reconcile_realbooks_rehab_export.py --input /authorized/private/realbooks_rehab_export.json --output data/processed/realbooks/realbooks_rehab_reconciliation.json",
   "availability": "requires_authorized_private_input",
-  "status": "blocked_missing_authorized_row_level_export",
+  "status": "row_level_reconciled_mapping_review_required",
   "required_private_input": true,
   "private_input_committed": false,
+  "read_only_live_verification_2026_08_18": {
+    "database_environment": "development",
+    "production_snapshot_claimed": false,
+    "current_active_linked_cohort": {
+      "cutoff_exclusive": null,
+      "rehab_calculation_item_count": 652,
+      "active_calculation_count": 124,
+      "status": "development_current_count_gate"
+    },
+    "reconstructed_historical_cohort": {
+      "cutoff_exclusive": "2026-08-17T00:00:00Z",
+      "rehab_calculation_item_count": 613,
+      "active_calculation_count": 116,
+      "status": "reconstruction_not_point_in_time_snapshot",
+      "limitation": "Uses current active item/calculation state plus item.create_timestamp cutoff; later updates, archives, or deletes cannot be reconstructed without an immutable export or database point-in-time recovery."
+    },
+    "transaction_controls": "SET SESSION TRANSACTION READ ONLY; START TRANSACTION READ ONLY; asserted @@tx_read_only=1, REPEATABLE-READ, UTC; rollback and close required",
+    "database_principal_least_privilege_read_only": false,
+    "principal_remediation": "Provision a dedicated SELECT-only principal and rotate the local secret; retain transaction-enforced read-only mode as defense in depth."
+  },
   "authoritative_population_claim": {
     "rehab_calculation_item_count": 613,
     "active_calculation_count": 116,
@@ -37,23 +59,158 @@
       "The historical counts cannot satisfy record-level reconciliation or current-state recomputation."
     ]
   },
-  "current_row_level_reconciliation": {
-    "generated_at": null,
-    "source_file_sha256": null,
-    "admitted": null,
-    "quarantined": null,
-    "unmatched": null,
-    "rejected": null,
-    "total": null,
-    "complete": false,
-    "blocker": "No authorized row-level RealBooks export is available locally, and the configured MariaDB endpoint was unreachable with error code 2003."
+  "row_level_reconciliation": {
+    "reconstructed_historical_cohort": {
+      "snapshot_as_of": "2026-08-18T23:00:04.541984Z",
+      "cohort_cutoff_exclusive": "2026-08-17T00:00:00Z",
+      "source_snapshot_sha256": "e6e572a2a546ce3e91d245d0bc5a90a9f7b14658d8be2941930ae27f4efb6eda",
+      "taxonomy_snapshot_sha256": "abdd93f69b64f858ddb2c1a5e93fd3dcfc27c1788985f55ff412c0e75b846178",
+      "transport_sha256": "9ab1c861a8496dead1cf43c03f285b2e582ba322a9763fc06df757708ae99100",
+      "admitted": 0,
+      "quarantined": 0,
+      "unmatched": 6,
+      "rejected": 607,
+      "total": 613,
+      "reason_counts": {
+        "project_inactive": 107,
+        "asset_inactive": 55,
+        "missing_region_link": 445,
+        "no_governed_scope_mapping": 6
+      },
+      "complete": true,
+      "limitation": "This is a reconstructed historical cohort, not a point-in-time August 16 snapshot."
+    },
+    "current_active_linked_cohort": {
+      "snapshot_as_of": "2026-08-18T23:00:32.323147Z",
+      "source_snapshot_sha256": "0eaae36abd15b2dda6ce441addcc081611bdf8cd2997306eb6d81ceea3a685ec",
+      "taxonomy_snapshot_sha256": "abdd93f69b64f858ddb2c1a5e93fd3dcfc27c1788985f55ff412c0e75b846178",
+      "transport_sha256": "2c5e196673d0a7b3a9981db52e7285a67726fa051f1a5b52c183484b4fec8018",
+      "admitted": 0,
+      "quarantined": 0,
+      "unmatched": 6,
+      "rejected": 646,
+      "total": 652,
+      "reason_counts": {
+        "project_inactive": 107,
+        "asset_inactive": 55,
+        "missing_region_link": 484,
+        "no_governed_scope_mapping": 6
+      },
+      "complete": true
+    }
+  },
+  "canonical_uid_candidate_review": {
+    "candidate_source_environment": "development",
+    "production_identity_approved": false,
+    "approval_status": "review_required_no_candidates_approved",
+    "active_catalog_scopes": 56,
+    "active_canonical_category_property_pairs_in_development": 56,
+    "unique_name_only_scope_candidates": 51,
+    "unmatched_catalog_scopes": 5,
+    "reconstructed_613_items": {
+      "quarantined_name_only_candidates": 474,
+      "unmatched": 139,
+      "candidate_coverage": 0.773246
+    },
+    "current_652_items": {
+      "quarantined_name_only_candidates": 513,
+      "unmatched": 139,
+      "candidate_coverage": 0.78681
+    },
+    "blocker": "Name-only candidates require authorized human review and a governed item sidecar before any record can be admitted."
+  },
+  "final_code_private_artifacts": {
+    "tracked_in_git": false,
+    "file_mode": "0600",
+    "snapshot_scope": "The generated data snapshot inventories source datasets; this manifest pins the private derived reconciliation and review artifacts.",
+    "reconstructed_613": {
+      "export": {
+        "path": "data/private/realbooks_rehab_development_reconstructed_613_2026-08-18.v2.json",
+        "row_count": 613,
+        "file_size": 626751,
+        "sha256": "9ab1c861a8496dead1cf43c03f285b2e582ba322a9763fc06df757708ae99100"
+      },
+      "reconciliation": {
+        "path": "data/private/realbooks/realbooks_rehab_reconciliation_reconstructed_613.v2.json",
+        "row_count": 613,
+        "file_size": 1101757,
+        "sha256": "30c560a7776d96cfc30881bbb1271bd84b0090d3d47018d4eb5fb8594800faed"
+      },
+      "scope_uid_candidates": {
+        "path": "data/processed/realbooks/realbooks_uid_crosswalk_candidates_reconstructed_613.v2.csv",
+        "row_count": 56,
+        "file_size": 22902,
+        "sha256": "73d05a9cd17877cdc65e49fe56993712aae8f257451b889cd74ab24483869aa3"
+      },
+      "item_review_queue": {
+        "path": "data/private/realbooks/item_scope_review_queue_reconstructed_613.v2.csv",
+        "row_count": 613,
+        "file_size": 248670,
+        "sha256": "d0b4b851d09fa36f8e734a96db249b6eb799714bded83c8e718d64fce79d8229"
+      },
+      "safe_review_summary": {
+        "path": "data/processed/realbooks/realbooks_uid_review_summary_reconstructed_613.v2.json",
+        "file_size": 4749,
+        "sha256": "203f68291d2210583cf2affbaedeb48489814ecbe3e609d5dacd8012234d0e68"
+      }
+    },
+    "current_652": {
+      "export": {
+        "path": "data/private/realbooks_rehab_development_current_652_2026-08-18.v2.json",
+        "row_count": 652,
+        "file_size": 662185,
+        "sha256": "2c5e196673d0a7b3a9981db52e7285a67726fa051f1a5b52c183484b4fec8018"
+      },
+      "reconciliation": {
+        "path": "data/private/realbooks/realbooks_rehab_reconciliation_current_652.v2.json",
+        "row_count": 652,
+        "file_size": 1171338,
+        "sha256": "126982de067cf094a0c2b5bd8b9d1453c7c8b78411dd31cf26f3ffab9a429769"
+      },
+      "scope_uid_candidates": {
+        "path": "data/processed/realbooks/realbooks_uid_crosswalk_candidates_current_652.v2.csv",
+        "row_count": 56,
+        "file_size": 22902,
+        "sha256": "73d05a9cd17877cdc65e49fe56993712aae8f257451b889cd74ab24483869aa3"
+      },
+      "item_review_queue": {
+        "path": "data/private/realbooks/item_scope_review_queue_current_652.v2.csv",
+        "row_count": 652,
+        "file_size": 265249,
+        "sha256": "bfef708de369fe09b590c4ffd1a7e24c4df4235bb75712090b62d6343695af1a"
+      },
+      "safe_review_summary": {
+        "path": "data/processed/realbooks/realbooks_uid_review_summary_current_652.v2.json",
+        "file_size": 4721,
+        "sha256": "957b626628b8b231228f701ef7bb8b533210fa3fcc17e88955f741e4502d7bd5"
+      }
+    }
+  },
+  "insurance_costbook_allowance_comparison": {
+    "status": "not_run_no_governed_comparable_pairs",
+    "realbooks_target": "RehabCalculationItem.typical_cost as system_allowance",
+    "insurance_target": "authoritative costbook lump_sum_cost per normalized source unit",
+    "insurance_training_eligible_rows": 3950,
+    "active_rehab_property_cost_type_unit_summary": {
+      "fixed_with_null_unit": 38,
+      "per_sqft_with_sf_unit": 13,
+      "per_unit_with_semantic_unit": 5
+    },
+    "blockers": [
+      "The strict RealBooks adapter currently admits zero rows.",
+      "The 51 scope/property candidates and 474 historical item candidates are name-only and unreviewed.",
+      "All 6 reconstructed historical items that reach the mapping gate have null quantity.",
+      "The Insurance reporting taxonomy has 31 broad categories while the RealBooks estimator catalog has 56 granular scopes; no approved bridge exists.",
+      "Fixed system allowances with null source units cannot be compared to costbook unit prices without manufacturing a unit."
+    ],
+    "prohibited_shortcut": "Do not average or compare incompatible scopes, actions, or units merely to create a metric."
   },
   "eligibility": {
     "eligible_for_training": false,
     "eligible_for_evaluation": false,
     "eligible_for_reporting": false,
     "eligible_for_geographic_validation": false,
-    "reason": "These flags remain false until the row-level adapter emits complete current dispositions from an authorized export."
+    "reason": "Row-level dispositions are complete, but zero rows are admitted because canonical graph defects, missing quantity on all 6 mapping-reachable historical items, and governed mapping evidence remain unresolved."
   },
   "financial_semantics": {
     "historical_typical_cost": "system_allowance",

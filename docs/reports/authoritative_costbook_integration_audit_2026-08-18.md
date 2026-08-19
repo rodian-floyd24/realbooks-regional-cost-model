@@ -14,12 +14,19 @@ limitations. The candidate is not promoted into the active property estimator.
 It does not establish contractor-bid, final-paid, geographic, or production
 accuracy.
 
-The transport-neutral RealBooks rehab contract and adapter are ready for an
-authorized staging export. End-to-end RealBooks staging acceptance, the
-613-item record-level reconciliation, and a production-UID crosswalk remain
-blocked because no authorized row-level export is locally available and the
-configured MariaDB endpoint was unreachable with error 2003. Production writes
-are outside this adapter's read-only scope.
+VPN connectivity was restored and the transport-neutral RealBooks rehab lane
+was executed against the authorized development database in an asserted
+read-only, repeatable-read transaction. The current cohort is 652 items across
+124 active linked calculations. A reconstruction using an exclusive August 17
+item-creation cutoff reproduces 613/116; it is not an immutable August 16
+snapshot. Private source rows and development-database canonical UIDs remain
+gitignored; production identity is not inferred from that environment.
+
+All 613 development-database reconstruction records now have strict
+dispositions: 607 rejected and 6 unmatched, with zero admitted. Canonical-UID
+discovery produced review-only candidates for 474 items and left 139 unmatched;
+no name-only candidate or production identity was approved. Production writes
+remain outside this adapter's scope.
 
 ## Source verification
 
@@ -89,11 +96,13 @@ family one effective unit of source mass.
 | Deterministic hierarchy | 813 | 277.7440 | 19.0900 | 252.0992 | 49.57% | 470.3800 | 958.1400 |
 | Interpretable Ridge | 813 | 535.9109 | 31.0197 | 435.6438 | 52.52% | 994.7489 | 1932.1261 |
 
-The existing catalog lacks unit-consistent exact matches for this evaluation,
-the RealBooks allowance calibration is blocked by the missing canonical export,
-and the frozen positive-billing estimator has an incompatible billing-event
-target. No candidate is promoted. These are internal grouped-split diagnostics,
-not production accuracy claims.
+The existing catalog lacks unit-consistent exact matches for this evaluation.
+RealBooks allowance calibration remains blocked after live extraction because
+the strict adapter admits zero rows, the candidate taxonomy bridge is
+unreviewed, all 6 mapping-reachable historical items have null quantity, and 38
+of 56 fixed RehabProperties have no source unit. The frozen positive-billing
+estimator has an incompatible billing-event target. No candidate is promoted.
+These are internal grouped-split diagnostics, not production accuracy claims.
 
 ## Reporting validation
 
@@ -127,11 +136,35 @@ existence, crosswalk source hash, approved production UID evidence, and
 Historical `typical_cost` is always `system_allowance`; other financial stages
 require separate evidence.
 
-The crosswalk and export template intentionally contain headers only: there are
-no authorized production UIDs to populate. The current row-level counts are
-therefore null, not inferred. Historical aggregate evidence covers 613 items
-across 116 calculations and reports 551 admitted, 25 pending review, and 37
-rejected at pair level, but it is not a record-level disposition or UID audit.
+The committed crosswalk and export template intentionally contain headers only;
+private development-database canonical UIDs are not committed. The read-only exporter generated an
+owner-readable private transport with explicit projections of all seven
+canonical tables. Its source digest is recomputed independently from its
+transport digest, and a JSON round-trip test prevents temporal hash drift.
+
+| Private development cohort | Items / calculations | Source snapshot SHA-256 | Taxonomy SHA-256 | Transport SHA-256 |
+|---|---:|---|---|---|
+| Reconstructed historical | 613 / 116 | `e6e572a2a546ce3e91d245d0bc5a90a9f7b14658d8be2941930ae27f4efb6eda` | `abdd93f69b64f858ddb2c1a5e93fd3dcfc27c1788985f55ff412c0e75b846178` | `9ab1c861a8496dead1cf43c03f285b2e582ba322a9763fc06df757708ae99100` |
+| Current active linked | 652 / 124 | `0eaae36abd15b2dda6ce441addcc081611bdf8cd2997306eb6d81ceea3a685ec` | `abdd93f69b64f858ddb2c1a5e93fd3dcfc27c1788985f55ff412c0e75b846178` | `2c5e196673d0a7b3a9981db52e7285a67726fa051f1a5b52c183484b4fec8018` |
+
+The full source digest identifies a cohort snapshot, the stable taxonomy digest
+governs reviewed crosswalk identity, and the transport digest identifies the
+serialized private bytes. The final-code reconciliation and review artifacts
+are separately hash-pinned in the ingestion manifest and remain mode `0600`.
+
+For the development reconstruction reproducing the 613/116 count gate, the adapter emitted 107
+`project_inactive`, 55 `asset_inactive`, 445 `missing_region_link`, and 6
+`no_governed_scope_mapping` dispositions. Candidate discovery against the 56
+active canonical category/property pairs in development found 51 unique name-only scope
+candidates and 5 unmatched catalog scopes. At item grain, 474 rows have a
+review-only canonical UID candidate from development and 139 are unmatched. These are not
+admissions, do not establish production identity, and do not supersede the
+older 551/25/37 aggregate pair review.
+
+The configured database principal is not least-privilege read-only. Every
+export nevertheless asserted `@@tx_read_only=1`, repeatable-read isolation, and
+UTC before source reads, then rolled back and closed. A dedicated SELECT-only
+principal is still required before broader staging use.
 
 ## Governance and reproducibility verdict
 
@@ -139,7 +172,7 @@ rejected at pair level, but it is not a record-level disposition or UID audit.
 |---|---|---|
 | Data governance | A | Explicit roles and stages, row gates, quarantine, lineage, private-data exclusion, no invented geography, synthetic default exclusion |
 | Clean-clone reproducibility | A | Generated snapshots/manifests, deterministic `--check` modes, offline tests, clear missing-private-input errors, committed-archive verification |
-| Production-model alignment | Not yet grade A end to end | Canonical static contract/adapter is aligned; live UID/crosswalk and 613-item execution evidence are unavailable |
+| Production-model alignment | Not yet grade A end to end | Canonical contract and live read-only execution align, but development identity is not production-verified; source graph defects, missing quantity, and unreviewed item/property mappings yield zero admitted rows |
 
 The active property product contract remains unchanged. The costbook lane is a
 versioned, non-promoted candidate recorded in the
@@ -158,14 +191,17 @@ documentation links, and private-artifact governance are implemented.
 
 The following acceptance items remain open:
 
-1. Obtain an authorized canonical row-level export containing the 613 active
-   items and the referenced production records.
-2. Populate and review the scope-to-`RehabProperty` crosswalk with actual
-   production UIDs and the exact export hash.
-3. Recompute all 613 record-level admitted, quarantined, unmatched, and rejected
-   dispositions.
-4. Run staging integration against that export and separately authorize any
-   production-write mechanism.
+1. Review the 51 scope-level and 474 item-level name-only candidates; approve or
+   reject them with reviewer identity, timestamp, method, unit, and source hash.
+2. Repair or explicitly govern the 607 reconstructed source-graph failures,
+   especially null regions and inactive Project/Asset parents; do not filter
+   them away.
+3. Establish a governed, unit-compatible bridge from the granular RealBooks
+   scopes to the Insurance reporting taxonomy before comparing system
+   allowances with costbook unit prices, and obtain or govern missing quantity
+   for the 6 historical records that reached the mapping gate.
+4. Provision a dedicated SELECT-only database principal. Separately authorize
+   any production-write mechanism; this implementation performs none.
 5. Collect compatible observed outcomes and governed geographic evidence before
    making accuracy or geographic-calibration claims.
 

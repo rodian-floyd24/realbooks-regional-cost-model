@@ -1,11 +1,37 @@
 # Estimator Surface
 
-Date: 2026-08-03
+Date: 2026-08-18
 
-This document defines the two current RealBooks internal planning paths and
-which layers are descriptive, legacy, or experimental.
+The current candidate is one canonical source-aware pricing table, one governed
+target-aware estimator artifact, and one fail-closed calculator. The older
+property and positive-billing surfaces below remain frozen references while the
+candidate is evaluated; Insurance, Faster Freedom, K5, and RealBooks are not
+separate competing applications.
 
-## Default multi-scope property path
+## Unified pricing candidate
+
+```text
+Insurance + Faster Freedom + K5 + RealBooks
+  -> canonical-pricing-evidence.v1
+  -> role / grain / unit / scope / leakage governance
+  -> unified-source-aware-pricing-hierarchy.v1
+     (internal compatibility heads)
+  -> app/unified_pricing_calculator.py
+```
+
+The calculator accepts only target partitions represented by the exact model
+artifact and exact canonical-table fingerprint. It has no legacy, synthetic, or
+geographic fallback. Source and geography fields are lineage, not prediction
+features. Run it locally with:
+
+```bash
+streamlit run app/unified_pricing_calculator.py
+```
+
+This is an internal candidate, not a production-promoted quote engine or an
+accuracy claim. See `docs/architecture/unified_pricing_estimator.md`.
+
+## Frozen multi-scope property reference
 
 The Streamlit app opens on a property basket composed from the Faster Freedom
 scope catalog:
@@ -30,7 +56,7 @@ shares the explicit construction-confirmation and missingness invariant.
 This path is an internal planning allowance, not a calibrated predictive model
 or a customer quote.
 
-## Frozen observed-billing path
+## Frozen observed-billing reference
 
 The stable service boundary is:
 
@@ -61,8 +87,12 @@ Geography is diagnostic with production weight `0.0`.
 
 | Layer | Module | Status | Used for |
 |---|---|---|---|
-| Scope catalog | `pricing.scope_catalog` | **Default planning surface** | Predefined scope prior, quantity normalization, feedback weighting, anomaly review |
-| Scope catalog reference | `data/reference/faster_freedom_scope_catalog.csv` | **Current static prior** | Versioned components, action, labor trade, material, unit, price, and lineage |
+| Canonical pricing table | `pricing.canonical_evidence` | **Unified candidate input** | Source-aware roles, financial grains, units, scope identity, eligibility, and dispositions |
+| Unified estimator | `training.unified_pricing` | **Unified internal candidate** | One artifact with target-aware, unit-preserving heads and source/family weighting |
+| Unified calculator | `app/unified_pricing_calculator.py` | **Unified internal candidate** | Exact hash validation, supported-head pricing, and fail-closed abstention |
+| Scope catalog | `pricing.scope_catalog` | Frozen planning reference | Predefined scope prior, quantity normalization, feedback weighting, anomaly review |
+| Scope catalog reference | `data/reference/faster_freedom_scope_catalog.csv` | Superseded source reference | Versioned components, action, labor trade, material, unit, price, and lineage |
+| CPI catalog reference | `data/reference/faster_freedom_scope_catalog_cpi_2026_06.v1.csv` | **Unified candidate prior** | Approved June 2026 CPI restatement in native Faster Freedom namespace |
 | Scope geography profiles | `data/reference/scope_geography_profiles.csv` | **Current static prior** | State and Florida-metro benchmark initialization; no ZIP-level learning |
 | Scope evidence products | `pricing.scope_evidence` | **Current descriptive support** | RealBooks old-taxonomy proxy aggregates and exact-schema synthetic scenarios, both dynamic weight zero |
 | Service contract | `serving.estimate_service` | **Frozen pilot** | Request validation, grain routing, response contract, capture |
