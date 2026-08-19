@@ -4,7 +4,7 @@ This report is generated from `data/manifests/unified_pricing_release.v1.json`. 
 
 ## Candidate verdict
 
-The pipeline and local Streamlit calculator are internal candidates. They are not production-promoted, do not authorize database writes, and make no contractor-bid, final-paid, geographic, or production-accuracy claim.
+The pipeline and local Streamlit calculator are internal candidates. They are not production-promoted, do not authorize database writes, and make no contractor-bid, final-paid, local-geographic, or production-accuracy claim.
 
 ## Population
 
@@ -52,9 +52,10 @@ The local model, canonical table, and precomputed disposition ledger are require
 streamlit run app/unified_pricing_calculator.py
 ```
 
-The calculator exposes one controlled-scope selector, governed unit and quantity inputs, and a single Calculate action. It applies the versioned 10% contingency only after the quantity-extended price, shows the lookup-cell evidence sources and matching hierarchy, and hides a result immediately when any input becomes stale.
+The calculator exposes controlled-scope and state selectors, governed unit and quantity inputs, and a single Calculate action. It applies the provisional state benchmark after the geography-neutral model lookup, then applies the versioned 10% contingency, shows the lookup-cell and state-benchmark sources plus matching hierarchy, and hides a result immediately when any input becomes stale.
+The 50-state table is version `florida-rebased-state-multipliers.v1`, rebased to Florida/Sarasota at 1.0000. It is a Cost To Renovate benchmark prior, not a learned state effect, contractor outcome, or county/ZIP precision claim.
 
-Optional paths can be supplied with `REALBOOKS_UNIFIED_PRICING_MODEL`, `REALBOOKS_CANONICAL_PRICING_EVIDENCE`, and `REALBOOKS_UNIFIED_PRICING_DISPOSITIONS`; the required release manifest defaults to `data/manifests/unified_pricing_release.v1.json` and may be overridden with `REALBOOKS_UNIFIED_PRICING_RELEASE` only when its independent expected digest is supplied in `REALBOOKS_UNIFIED_PRICING_RELEASE_SHA256`. The app verifies the model, table, and disposition hashes against their artifact records in that release and fails closed on stale hashes, missing artifacts, unsupported targets, synthetic evidence, or unapproved geographic prediction features.
+Optional paths can be supplied with `REALBOOKS_UNIFIED_PRICING_MODEL`, `REALBOOKS_CANONICAL_PRICING_EVIDENCE`, and `REALBOOKS_UNIFIED_PRICING_DISPOSITIONS`; the required release manifest defaults to `data/manifests/unified_pricing_release.v1.json` and may be overridden with `REALBOOKS_UNIFIED_PRICING_RELEASE` only when its independent expected digest is supplied in `REALBOOKS_UNIFIED_PRICING_RELEASE_SHA256`. The app verifies the model, table, disposition, and state-multiplier hashes against their records in that release and fails closed on stale hashes, missing artifacts, unsupported targets, or synthetic evidence. The state path may be set with `REALBOOKS_STATE_MULTIPLIERS`; unapproved geography still cannot enter model prediction features, and the state adjustment remains a post-model policy layer.
 The local serialized model is private-derived. Singleton-support lookup cells may reproduce exact source values, so the model remains ignored and is not a privacy-safe artifact to publish.
 
 ## Reproducibility

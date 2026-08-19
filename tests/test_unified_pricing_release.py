@@ -42,6 +42,11 @@ def test_unified_release_is_one_estimator_with_source_firewalls() -> None:
         "scope_identity_compatibility_firewall_and_fallback"
     )
     assert architecture["geography_is_prediction_feature"] is False
+    assert architecture["state_adjustment_applied_after_model_lookup"] is True
+    assert architecture["state_adjustment_accuracy_claim"] is False
+    assert architecture["streamlit_calculator_version"] == (
+        "unified-pricing-calculator.v3"
+    )
     assert architecture["accuracy_claim"] is False
     assert architecture["production_database_writes_authorized"] is False
     assert architecture["streamlit_default_release_path"] == (
@@ -56,6 +61,18 @@ def test_unified_release_is_one_estimator_with_source_firewalls() -> None:
     assert "artifacts.dispositions.sha256" in architecture[
         "streamlit_release_hash_binding"
     ]
+    assert "state_adjustment.sha256" in architecture[
+        "streamlit_release_hash_binding"
+    ]
+    state_adjustment = payload["state_adjustment"]
+    assert state_adjustment["row_count"] == 50
+    assert state_adjustment["baseline_state"] == "FL"
+    assert state_adjustment["baseline_multiplier"] == "1.00000000"
+    assert state_adjustment["validation_status"] == (
+        "provisional_benchmark_adjustment"
+    )
+    assert state_adjustment["model_prediction_feature"] is False
+    assert state_adjustment["eligible_for_training_truth"] is False
 
     assert population["source_record_count"] == 13_520
     assert population["evidence_record_count"] == 53_079
@@ -109,6 +126,8 @@ def test_unified_release_pins_private_artifacts_without_row_values() -> None:
     assert len(payload["population"]["disposition_ledger"]["logical_sha256"]) == 64
     input_paths = {entry["path"] for entry in payload["input_fingerprint"]}
     assert "scripts/build_unified_pricing_release.py" in input_paths
+    assert "data/reference/florida_rebased_state_multipliers.v1.csv" in input_paths
+    assert "src/realbooks_cost_model/pricing/regional_adjustment.py" in input_paths
     assert len(payload["artifacts"]) == 5
     for artifact in payload["artifacts"].values():
         assert len(artifact["sha256"]) == 64

@@ -40,11 +40,13 @@ CPI through June 2026 and rounded under the approved policy. K5 contains
 first-party billing totals but zero direct unit-cost labels. Historical
 `RehabCalculationItem.typical_cost` remains `system_allowance`.
 
-No geographic signal is invented. Insurance has unknown geography; Faster
-Freedom's St. Louis history identifies its CPI reference rather than a location
-multiplier; RealBooks currently has zero admitted rows; and no geography field
-enters the unified model's prediction features. The namespace firewall is not
-a learned raw-source price effect. Administrative crosswalk consistency is not pricing validation.
+No geographic signal is invented inside the estimator. Insurance has unknown
+geography; Faster Freedom's St. Louis history identifies its CPI reference;
+RealBooks currently has zero admitted rows; and no geography field enters the
+unified model's prediction features. The calculator applies a separately
+governed 50-state benchmark after the base lookup. That provisional factor is
+rebased to Florida/Sarasota at 1.0000 and is not a learned local-market effect,
+contractor outcome, or county/ZIP precision claim.
 
 The 613 RealBooks records reproduce the 116-calculation count gate through an
 authorized development-database reconstruction. They cannot prove identical
@@ -62,19 +64,22 @@ streamlit run app/unified_pricing_calculator.py
 It requires the tracked unified release manifest and verifies the exact local
 model/table/disposition hashes it pins. The precomputed disposition ledger is
 also used to avoid re-running the full governance pass at app startup. The
-UI has one controlled-scope selector, quantity and governed-unit inputs, and a
-single Calculate action. Results show unit and extended prices, a versioned 10%
-contingency, final allowance, actual lookup-cell sources, matching hierarchy,
-artifact version, and fallback status. Changing any input hides the stale
-result until it is recalculated; detailed lineage is optional.
-release defaults to
+UI has controlled-scope and state selectors, quantity and governed-unit inputs,
+and a single Calculate action. Results show state-adjusted unit and extended
+prices, a versioned 10% contingency, final allowance, actual lookup-cell and
+state-benchmark sources, matching hierarchy,
+artifact version, fallback status, and the applied state factor. Changing any
+input hides the stale result until it is recalculated; detailed lineage is
+optional. The release defaults to
 `data/manifests/unified_pricing_release.v1.json` and can be overridden with
 `REALBOOKS_UNIFIED_PRICING_RELEASE` only when an independently supplied expected
-hash is also set in `REALBOOKS_UNIFIED_PRICING_RELEASE_SHA256`. Hash drift fails
-closed—there is no legacy,
-synthetic, or geographic fallback. The older property estimator and
-positive-billing pilot remain frozen historical/reference surfaces while this
-candidate is evaluated; they are not competing source applications. See
+hash is also set in `REALBOOKS_UNIFIED_PRICING_RELEASE_SHA256`. The state table
+may be overridden with `REALBOOKS_STATE_MULTIPLIERS`; its exact hash and version
+are also release-bound. Hash drift fails closed—there is no legacy or synthetic
+fallback, and no unapproved geography enters the estimator. The older property
+estimator and positive-billing pilot remain frozen historical/reference
+surfaces while this candidate is evaluated; they are not competing source
+applications. See
 [`docs/architecture/unified_pricing_estimator.md`](docs/architecture/unified_pricing_estimator.md),
 [`docs/methodology/unified_pricing_evidence_and_estimator.md`](docs/methodology/unified_pricing_evidence_and_estimator.md),
 [ADR 0021](docs/adr/0021-one-source-aware-pricing-table-and-governed-estimator.md),

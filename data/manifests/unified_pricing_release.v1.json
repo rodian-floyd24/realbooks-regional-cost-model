@@ -17,23 +17,29 @@
       "k5",
       "realbooks"
     ],
-    "streamlit_allowance_calculation_version": "unified-pricing-allowance.v1",
-    "streamlit_calculator_version": "unified-pricing-calculator.v2",
+    "state_adjustment_accuracy_claim": false,
+    "state_adjustment_applied_after_model_lookup": true,
+    "state_adjustment_validation_status": "provisional_benchmark_adjustment",
+    "state_adjustment_version": "florida-rebased-state-multipliers.v1",
+    "streamlit_allowance_calculation_version": "unified-pricing-allowance.v2",
+    "streamlit_calculator_version": "unified-pricing-calculator.v3",
     "streamlit_contingency_rate": "0.10",
     "streamlit_default_dispositions_path": "data/processed/pricing/unified_pricing_dispositions.v1.csv",
     "streamlit_default_evidence_path": "data/processed/pricing/canonical_pricing_evidence.v1.csv",
     "streamlit_default_model_path": "artifacts/unified_pricing_estimator.v1.json",
     "streamlit_default_release_path": "data/manifests/unified_pricing_release.v1.json",
+    "streamlit_default_state_multipliers_path": "data/reference/florida_rebased_state_multipliers.v1.csv",
     "streamlit_dispositions_path_environment_variable": "REALBOOKS_UNIFIED_PRICING_DISPOSITIONS",
     "streamlit_entrypoint": "app/unified_pricing_calculator.py",
     "streamlit_evidence_path_environment_variable": "REALBOOKS_CANONICAL_PRICING_EVIDENCE",
-    "streamlit_flow": "controlled scope; quantity and governed unit; calculate; allowance result with optional lineage",
+    "streamlit_flow": "controlled scope and state; quantity and governed unit; calculate; allowance result with optional lineage",
     "streamlit_model_path_environment_variable": "REALBOOKS_UNIFIED_PRICING_MODEL",
-    "streamlit_release_hash_binding": "artifacts.model.sha256, artifacts.canonical_evidence.sha256, and artifacts.dispositions.sha256",
+    "streamlit_release_hash_binding": "artifacts.model.sha256, artifacts.canonical_evidence.sha256, artifacts.dispositions.sha256, and state_adjustment.sha256",
     "streamlit_release_override_policy": "an overridden release path requires an independently supplied matching SHA-256",
     "streamlit_release_path_environment_variable": "REALBOOKS_UNIFIED_PRICING_RELEASE",
     "streamlit_release_sha256_environment_variable": "REALBOOKS_UNIFIED_PRICING_RELEASE_SHA256",
-    "streamlit_stale_result_blocking": true
+    "streamlit_stale_result_blocking": true,
+    "streamlit_state_multipliers_path_environment_variable": "REALBOOKS_STATE_MULTIPLIERS"
   },
   "artifacts": {
     "canonical_evidence": {
@@ -142,6 +148,16 @@
       "version": "realbooks-scope-property-crosswalk.v1"
     },
     {
+      "path": "data/reference/florida_rebased_state_multipliers.v1.csv",
+      "sha256": "4fde521ab5d5839ef24a4d8d211da4d293d5880651ae5c7275b9959a52b33ad2",
+      "version": "florida-rebased-state-multipliers.v1"
+    },
+    {
+      "path": "src/realbooks_cost_model/pricing/regional_adjustment.py",
+      "sha256": "e472103b19ae8af12c558e2555f817ec307e9ca45dd4de3d58e6f8d3b3b4f680",
+      "version": "state-multiplier-governance.v1"
+    },
+    {
       "path": "src/realbooks_cost_model/pricing/canonical_evidence.py",
       "sha256": "0ceec336bf8343002a4be464c3dd8d524198741cb13090a9b624a18377b1e3a1",
       "version": "canonical-pricing-evidence-builder.v1"
@@ -168,20 +184,20 @@
     },
     {
       "path": "scripts/build_unified_pricing_release.py",
-      "sha256": "518b561dedf9cf1f9da836e38374c4fbb42dcd480622552ceaf2aee453bb9a9c",
+      "sha256": "54a4ec6014cd35089a20f4bbacbfbcf96be8c78674054bb23fc7e23695bbc235",
       "version": "unified-pricing-release-builder.v1"
     },
     {
       "path": "app/unified_pricing_calculator.py",
-      "sha256": "c65ac2c1700b121e9cb04008613b823cb286acfd0f96b5f69ba3b64dcbac86eb",
-      "version": "unified-pricing-calculator.v2"
+      "sha256": "d7800b132fe309b118017d6f50784196197536bba4f08cfb04ee4ba934d1e51e",
+      "version": "unified-pricing-calculator.v3"
     }
   ],
   "limitations": [
     "The 613 RealBooks records are a development-database reconstruction, not a verified production point-in-time snapshot.",
     "Zero RealBooks rows pass current estimator admission; no RealBooks allowance calibration is claimed.",
     "Evidence-holdout diagnostics are not contractor-bid, final-paid, geographic, or production-accuracy validation.",
-    "The unified Streamlit calculator is an internal candidate and has no legacy, synthetic, or geographic fallback.",
+    "The unified Streamlit calculator is an internal candidate. Its geography-neutral base lookup has no legacy or synthetic fallback; the separately governed state factor is a provisional benchmark, not local observed truth.",
     "The serialized estimator is private-derived: singleton-support lookup cells can reproduce exact source values, so the model must remain ignored and must not be published as a privacy-safe aggregate.",
     "No production database write is implemented or authorized by this release."
   ],
@@ -931,5 +947,22 @@
       "default_reporting_eligible": false,
       "default_training_eligible": false
     }
+  },
+  "state_adjustment": {
+    "accuracy_claim": false,
+    "applied_after_model_lookup": true,
+    "baseline_geography": "Sarasota County, Florida",
+    "baseline_multiplier": "1.00000000",
+    "baseline_state": "FL",
+    "cost_role": "benchmark_prior",
+    "county_or_zip_precision_claimed": false,
+    "eligible_for_training_truth": false,
+    "geography_level": "state",
+    "model_prediction_feature": false,
+    "path": "data/reference/florida_rebased_state_multipliers.v1.csv",
+    "row_count": 50,
+    "sha256": "4fde521ab5d5839ef24a4d8d211da4d293d5880651ae5c7275b9959a52b33ad2",
+    "validation_status": "provisional_benchmark_adjustment",
+    "version": "florida-rebased-state-multipliers.v1"
   }
 }

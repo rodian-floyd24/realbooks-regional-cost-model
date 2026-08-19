@@ -122,8 +122,10 @@ The defaults are
 `REALBOOKS_UNIFIED_PRICING_MODEL`, and
 `REALBOOKS_UNIFIED_PRICING_RELEASE`. A release-path override additionally
 requires its independently supplied expected digest in
-`REALBOOKS_UNIFIED_PRICING_RELEASE_SHA256`. The calculator checks the local
-model, evidence, and disposition hashes against their records in the release.
+`REALBOOKS_UNIFIED_PRICING_RELEASE_SHA256`. The state table defaults to
+`data/reference/florida_rebased_state_multipliers.v1.csv` and may be overridden
+with `REALBOOKS_STATE_MULTIPLIERS`. The calculator checks the local model,
+evidence, disposition, and state-table hashes against their release records.
 Missing files, hash drift,
 unsupported heads,
 unseen units, synthetic lineage, or geographic prediction fields produce an
@@ -134,12 +136,17 @@ hash-pinned precomputed admitted/excluded ledger, and caches loaded assets by
 their exact content-hash tuple. This improves cold start without weakening the
 governance decision or trusting an unpinned cache.
 
-The interaction is deliberately narrow: select one complete controlled scope,
-enter quantity and a governed unit, and calculate. Four currency outputs show
-unit price, extended price, fixed 10% contingency, and final allowance. The
+The interaction is deliberately narrow: select one complete controlled scope
+and state, enter quantity and a governed unit, and calculate. The estimator
+first produces a geography-neutral base price. The
+`florida-rebased-state-multipliers.v1` provisional benchmark is applied as a
+separate post-model policy layer; it does not enter prediction features and
+does not claim county/ZIP or observed-contractor precision. Four currency
+outputs show state-adjusted unit price, extended price, fixed 10% contingency,
+and final allowance. The
 matched lookup cell carries its actual source-system list; hierarchy, artifact
 version, and fallback are visible, while hashes and full lineage stay in one
-optional expander. The input/artifact signature removes stale output before a
+optional expander. The input/artifact/state signature removes stale output before a
 changed request can be mistaken for a current result.
 
 The calculator is an internal candidate, not a customer quote engine or a

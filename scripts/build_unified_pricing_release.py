@@ -36,9 +36,13 @@ MANIFEST_PATH = ROOT / "data/manifests/unified_pricing_release.v1.json"
 REPORT_PATH = ROOT / "reports/unified_pricing_release.md"
 GENERATOR_VERSION = "unified-pricing-release-builder.v1"
 EFFECTIVE_AT = "2026-08-18"
-CALCULATOR_VERSION = "unified-pricing-calculator.v2"
-ALLOWANCE_CALCULATION_VERSION = "unified-pricing-allowance.v1"
+CALCULATOR_VERSION = "unified-pricing-calculator.v3"
+ALLOWANCE_CALCULATION_VERSION = "unified-pricing-allowance.v2"
 CONTINGENCY_RATE = "0.10"
+STATE_MULTIPLIER_VERSION = "florida-rebased-state-multipliers.v1"
+STATE_MULTIPLIER_PATH = (
+    ROOT / "data/reference/florida_rebased_state_multipliers.v1.csv"
+)
 
 CANONICAL_PATH = ROOT / "data/processed/pricing/canonical_pricing_evidence.v1.csv"
 SUMMARY_PATH = (
@@ -98,6 +102,14 @@ TRACKED_INPUTS: tuple[tuple[str, str], ...] = (
     (
         "data/crosswalks/realbooks_scope_to_rehab_property_crosswalk.v1.csv",
         "realbooks-scope-property-crosswalk.v1",
+    ),
+    (
+        "data/reference/florida_rebased_state_multipliers.v1.csv",
+        STATE_MULTIPLIER_VERSION,
+    ),
+    (
+        "src/realbooks_cost_model/pricing/regional_adjustment.py",
+        "state-multiplier-governance.v1",
     ),
     (
         "src/realbooks_cost_model/pricing/canonical_evidence.py",
@@ -223,6 +235,50 @@ def _tracked_input_fingerprint() -> list[dict[str, str]]:
             {"path": raw_path, "sha256": sha256_file(path), "version": version}
         )
     return result
+
+
+def _state_adjustment_record() -> dict[str, Any]:
+    """Validate and fingerprint the governed 50-state post-model adjustment."""
+
+    with STATE_MULTIPLIER_PATH.open(newline="", encoding="utf-8-sig") as handle:
+        rows = list(csv.DictReader(handle))
+    states = [str(row.get("state", "")).strip() for row in rows]
+    if len(rows) != 50 or len(set(states)) != 50:
+        raise UnifiedPricingReleaseError(
+            "state adjustment must contain exactly 50 unique states"
+        )
+    if any(
+        row.get("version") != STATE_MULTIPLIER_VERSION
+        or row.get("validation_status") != "provisional_benchmark_adjustment"
+        or row.get("cost_role") != "benchmark_prior"
+        or str(row.get("eligible_for_training_truth", "")).casefold() != "false"
+        for row in rows
+    ):
+        raise UnifiedPricingReleaseError(
+            "state adjustment governance fields are invalid"
+        )
+    florida = next((row for row in rows if row.get("state") == "FL"), None)
+    if florida is None or florida.get("multiplier") != "1.00000000":
+        raise UnifiedPricingReleaseError(
+            "state adjustment must retain Florida as the 1.00000000 baseline"
+        )
+    return {
+        "path": _repo_path(STATE_MULTIPLIER_PATH),
+        "version": STATE_MULTIPLIER_VERSION,
+        "sha256": sha256_file(STATE_MULTIPLIER_PATH),
+        "row_count": 50,
+        "baseline_state": "FL",
+        "baseline_multiplier": "1.00000000",
+        "baseline_geography": "Sarasota County, Florida",
+        "geography_level": "state",
+        "validation_status": "provisional_benchmark_adjustment",
+        "cost_role": "benchmark_prior",
+        "eligible_for_training_truth": False,
+        "applied_after_model_lookup": True,
+        "model_prediction_feature": False,
+        "county_or_zip_precision_claimed": False,
+        "accuracy_claim": False,
+    }
 
 
 def _canonical_aggregates(path: Path) -> dict[str, Any]:
@@ -714,6 +770,12 @@ def build_payload() -> dict[str, Any]:
                 "scope_identity_compatibility_firewall_and_fallback"
             ),
             "geography_is_prediction_feature": False,
+            "state_adjustment_applied_after_model_lookup": True,
+            "state_adjustment_version": STATE_MULTIPLIER_VERSION,
+            "state_adjustment_validation_status": (
+                "provisional_benchmark_adjustment"
+            ),
+            "state_adjustment_accuracy_claim": False,
             "streamlit_entrypoint": "app/unified_pricing_calculator.py",
             "streamlit_default_model_path": (
                 "artifacts/unified_pricing_estimator.v1.json"
@@ -736,6 +798,12 @@ def build_payload() -> dict[str, Any]:
             "streamlit_default_release_path": (
                 "data/manifests/unified_pricing_release.v1.json"
             ),
+            "streamlit_default_state_multipliers_path": (
+                "data/reference/florida_rebased_state_multipliers.v1.csv"
+            ),
+            "streamlit_state_multipliers_path_environment_variable": (
+                "REALBOOKS_STATE_MULTIPLIERS"
+            ),
             "streamlit_release_path_environment_variable": (
                 "REALBOOKS_UNIFIED_PRICING_RELEASE"
             ),
@@ -748,7 +816,7 @@ def build_payload() -> dict[str, Any]:
             ),
             "streamlit_release_hash_binding": (
                 "artifacts.model.sha256, artifacts.canonical_evidence.sha256, "
-                "and artifacts.dispositions.sha256"
+                "artifacts.dispositions.sha256, and state_adjustment.sha256"
             ),
             "streamlit_calculator_version": CALCULATOR_VERSION,
             "streamlit_allowance_calculation_version": (
@@ -757,7 +825,7 @@ def build_payload() -> dict[str, Any]:
             "streamlit_contingency_rate": CONTINGENCY_RATE,
             "streamlit_stale_result_blocking": True,
             "streamlit_flow": (
-                "controlled scope; quantity and governed unit; calculate; "
+                "controlled scope and state; quantity and governed unit; calculate; "
                 "allowance result with optional lineage"
             ),
             "lookup_cell_source_lineage_required": True,
@@ -792,6 +860,7 @@ def build_payload() -> dict[str, Any]:
                 )
             },
         },
+        "state_adjustment": _state_adjustment_record(),
         "source_governance": {
             "insurance_2026_q2": {
                 "role": "authoritative_costbook_training_truth",
@@ -899,7 +968,7 @@ def build_payload() -> dict[str, Any]:
             "The 613 RealBooks records are a development-database reconstruction, not a verified production point-in-time snapshot.",
             "Zero RealBooks rows pass current estimator admission; no RealBooks allowance calibration is claimed.",
             "Evidence-holdout diagnostics are not contractor-bid, final-paid, geographic, or production-accuracy validation.",
-            "The unified Streamlit calculator is an internal candidate and has no legacy, synthetic, or geographic fallback.",
+            "The unified Streamlit calculator is an internal candidate. Its geography-neutral base lookup has no legacy or synthetic fallback; the separately governed state factor is a provisional benchmark, not local observed truth.",
             "The serialized estimator is private-derived: singleton-support lookup cells can reproduce exact source values, so the model must remain ignored and must not be published as a privacy-safe aggregate.",
             "No production database write is implemented or authorized by this release.",
         ],
@@ -944,7 +1013,7 @@ def render_report(payload: Mapping[str, Any]) -> str:
         "",
         "The pipeline and local Streamlit calculator are internal candidates. They "
         "are not production-promoted, do not authorize database writes, and make no "
-        "contractor-bid, final-paid, geographic, or production-accuracy claim.",
+        "contractor-bid, final-paid, local-geographic, or production-accuracy claim.",
         "",
         "## Population",
         "",
@@ -1036,11 +1105,16 @@ def render_report(payload: Mapping[str, Any]) -> str:
             "streamlit run app/unified_pricing_calculator.py",
             "```",
             "",
-            "The calculator exposes one controlled-scope selector, governed unit "
-            "and quantity inputs, and a single Calculate action. It applies the "
-            "versioned 10% contingency only after the quantity-extended price, "
-            "shows the lookup-cell evidence sources and matching hierarchy, and "
+            "The calculator exposes controlled-scope and state selectors, governed "
+            "unit and quantity inputs, and a single Calculate action. It applies "
+            "the provisional state benchmark after the geography-neutral model "
+            "lookup, then applies the versioned 10% contingency, "
+            "shows the lookup-cell and state-benchmark sources plus matching hierarchy, and "
             "hides a result immediately when any input becomes stale.",
+            "The 50-state table is version `florida-rebased-state-multipliers.v1`, "
+            "rebased to Florida/Sarasota at 1.0000. It is a Cost To Renovate "
+            "benchmark prior, not a learned state effect, contractor outcome, or "
+            "county/ZIP precision claim.",
             "",
             "Optional paths can be supplied with "
             "`REALBOOKS_UNIFIED_PRICING_MODEL`, "
@@ -1050,10 +1124,12 @@ def render_report(payload: Mapping[str, Any]) -> str:
             "overridden with `REALBOOKS_UNIFIED_PRICING_RELEASE` only when its "
             "independent expected digest is supplied in "
             "`REALBOOKS_UNIFIED_PRICING_RELEASE_SHA256`. The app verifies "
-            "the model, table, and disposition hashes against their artifact "
-            "records in that release and fails closed on stale "
-            "hashes, missing artifacts, unsupported targets, synthetic evidence, or "
-            "unapproved geographic prediction features.",
+            "the model, table, disposition, and state-multiplier hashes against "
+            "their records in that release and fails closed on stale "
+            "hashes, missing artifacts, unsupported targets, or synthetic evidence. "
+            "The state path may be set with `REALBOOKS_STATE_MULTIPLIERS`; "
+            "unapproved geography still cannot enter model prediction features, "
+            "and the state adjustment remains a post-model policy layer.",
             "The local serialized model is private-derived. Singleton-support "
             "lookup cells may reproduce exact source values, so the model remains "
             "ignored and is not a privacy-safe artifact to publish.",
@@ -1103,12 +1179,23 @@ def validate_tracked_release(payload: Mapping[str, Any]) -> None:
         "streamlit_contingency_rate": CONTINGENCY_RATE,
         "streamlit_stale_result_blocking": True,
         "lookup_cell_source_lineage_required": True,
+        "state_adjustment_applied_after_model_lookup": True,
+        "state_adjustment_version": STATE_MULTIPLIER_VERSION,
+        "state_adjustment_validation_status": (
+            "provisional_benchmark_adjustment"
+        ),
+        "state_adjustment_accuracy_claim": False,
     }
     for field, expected in expected_calculator_controls.items():
         if architecture.get(field) != expected:
             raise UnifiedPricingReleaseError(
                 f"release calculator control {field} is stale"
             )
+    state_adjustment = payload.get("state_adjustment")
+    if state_adjustment != _state_adjustment_record():
+        raise UnifiedPricingReleaseError(
+            "tracked state-adjustment lineage is stale"
+        )
     if population.get("source_record_count") != 13_520:
         raise UnifiedPricingReleaseError("tracked release source count is stale")
     if population.get("evidence_record_count") != 53_079:
