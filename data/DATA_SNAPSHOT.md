@@ -1,6 +1,6 @@
 # Data Snapshot Manifest
 
-Generated from `data/manifests/data_snapshot.v2.json` by `scripts/build_data_snapshot.py` (`data-snapshot-builder.v2`) at `2026-08-19T00:40:21Z` for repository commit `1f1d55f15db846551114f98513b9f90baef21d99`. Do not hand-edit this file.
+Generated from `data/manifests/data_snapshot.v2.json` by `scripts/build_data_snapshot.py` (`data-snapshot-builder.v2`) at `2026-08-19T10:19:20Z` for repository commit `5349de4f2ca61653f57d79769e398c692f171790`. Do not hand-edit this file.
 
 ## Availability semantics
 
@@ -61,8 +61,8 @@ Generated from `data/manifests/data_snapshot.v2.json` by `scripts/build_data_sna
 - `canonical_expense_transactions_local`: `local_only_artifact`; expected SHA-256 `fbff105186bba3db75dc14d3d98e5b1aa96c12d57657bc7af1b34ac8a5536be4`. Local canonical billing-event store. Its 1,202 rows are not the same target or grain as RealBooks rehab system allowances.
 - `canonical_pricing_evidence_v1`: `local_only_artifact`; expected SHA-256 `042df06db44989c6bc8f39bdd94d956d51f5579ac72636c5b1bedc0231faf351`. All 53,079 target-aware evidence rows with mixed compatibility and eligibility dispositions. The table is private; consumers must apply the governed estimator firewall rather than treating every row as truth.
 - `canonical_pricing_evidence_summary_v1`: `local_only_artifact`; expected SHA-256 `d364690a68f7b7013bb5c38fed899aa31188abe67aab6166b2b6e3a6578cd1e2`. Privacy-safe local aggregate of the canonical table; no row values.
-- `unified_pricing_estimator_v1`: `local_only_artifact`; expected SHA-256 `011a36a8ce1d814965882f5b94bdb1e06300a721ff36ce04cdb5e66c38f4b58d`. One target-aware estimator artifact. Singleton-support lookup cells may reproduce exact source values; the model is private-derived, ignored, and not safe to publish.
-- `unified_pricing_evaluation_v1`: `local_only_artifact`; expected SHA-256 `ba82544a0c2685d3ed18f6203f0bf35c39b1985c643764924cf6472f129fd120`. Aggregate grouped-holdout diagnostics and source-specific overlap audit; not a contractor-bid, final-paid, geographic, or production-accuracy validation.
+- `unified_pricing_estimator_v1`: `local_only_artifact`; expected SHA-256 `685a5fe43285173d22b8e7b774e2b111e21473c3b2547f2b4b130db4f888c18e`. One target-aware estimator artifact. Singleton-support lookup cells may reproduce exact source values; the model is private-derived, ignored, and not safe to publish.
+- `unified_pricing_evaluation_v1`: `local_only_artifact`; expected SHA-256 `d9bb3fcf3e3df9a1bf89ad58d2bb1e45d8d7171771656bfe1ad8d0ad1ccc1a68`. Aggregate grouped-holdout diagnostics and source-specific overlap audit; not a contractor-bid, final-paid, geographic, or production-accuracy validation.
 - `unified_pricing_dispositions_v1`: `local_only_artifact`; expected SHA-256 `34215810588f0959a0914c7fe753cba4ac78d4a5ee505c82ddd2a142a52954bf`. Private row-level admitted/excluded ledger covering every canonical evidence row with deterministic reason codes.
 - `legacy_modeling_dataset`: `deprecated`; expected SHA-256 `3ccb17b0e85f4bf2530902c3bb6d647506e62cbf3193fc29df35930a30a424a3`. Deprecated 1,400-row project/task frame retained for historical reproducibility; not pooled with current costbook or allowance targets.
 
