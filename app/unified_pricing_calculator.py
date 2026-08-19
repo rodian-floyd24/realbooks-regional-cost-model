@@ -53,6 +53,11 @@ DISPOSITIONS_PATH_ENV = "REALBOOKS_UNIFIED_PRICING_DISPOSITIONS"
 RELEASE_PATH_ENV = "REALBOOKS_UNIFIED_PRICING_RELEASE"
 RELEASE_SHA256_ENV = "REALBOOKS_UNIFIED_PRICING_RELEASE_SHA256"
 STATE_MULTIPLIERS_PATH_ENV = "REALBOOKS_STATE_MULTIPLIERS"
+PUBLIC_BUNDLE_PATH_ENV = "REALBOOKS_PUBLIC_PRICING_BUNDLE"
+PUBLIC_BUNDLE_MANIFEST_PATH_ENV = "REALBOOKS_PUBLIC_PRICING_BUNDLE_MANIFEST"
+PUBLIC_BUNDLE_MANIFEST_SHA256_ENV = (
+    "REALBOOKS_PUBLIC_PRICING_BUNDLE_MANIFEST_SHA256"
+)
 DEFAULT_MODEL_PATH = PROJECT_ROOT / "artifacts/unified_pricing_estimator.v1.json"
 DEFAULT_EVIDENCE_PATH = (
     PROJECT_ROOT
@@ -67,7 +72,16 @@ DEFAULT_RELEASE_PATH = (
 DEFAULT_STATE_MULTIPLIERS_PATH = (
     PROJECT_ROOT / "data/reference/florida_rebased_state_multipliers.v1.csv"
 )
+DEFAULT_PUBLIC_BUNDLE_PATH = (
+    PROJECT_ROOT / "artifacts/public/unified_pricing_calculator_bundle.v1.json"
+)
+DEFAULT_PUBLIC_BUNDLE_MANIFEST_PATH = (
+    PROJECT_ROOT
+    / "artifacts/public/unified_pricing_calculator_bundle.v1.manifest.json"
+)
 RELEASE_MANIFEST_VERSION = "unified-pricing-release-manifest.v1"
+PUBLIC_BUNDLE_VERSION = "public-pricing-calculator-bundle.v1"
+PUBLIC_BUNDLE_MANIFEST_VERSION = "public-pricing-calculator-bundle-manifest.v1"
 CALCULATOR_VERSION = "unified-pricing-calculator.v3"
 ALLOWANCE_CALCULATION_VERSION = "unified-pricing-allowance.v2"
 CONTINGENCY_RATE = Decimal("0.10")
@@ -154,6 +168,29 @@ REQUIRED_CHOICE_COLUMNS = frozenset(
         "price_adjustment_status",
     }
 )
+PUBLIC_CHOICE_COLUMNS = frozenset(
+    (REQUIRED_CHOICE_COLUMNS - {"price_adjustment_status"})
+    | {
+        "controlled_scope_key",
+        "controlled_scope_label",
+    }
+)
+FORBIDDEN_PUBLIC_CHOICE_COLUMNS = frozenset(
+    {
+        "evidence_record_id",
+        "source_record_id",
+        "source_excel_row",
+        "project_id",
+        "asset_id",
+        "account_id",
+        "vendor_id",
+        "property_id",
+        "notes",
+        "address_1",
+        "address_2",
+        "zip_code",
+    }
+)
 _FORBIDDEN_SOURCE_PATTERN = re.compile(r"synthetic", flags=re.IGNORECASE)
 _GEOGRAPHIC_FIELDS = frozenset(
     {
@@ -194,6 +231,16 @@ class CalculatorAssets:
     release_manifest_sha256: str
     state_multipliers_sha256: str
     state_multipliers: Mapping[str, StateMultiplierRecord]
+
+
+@dataclass(frozen=True)
+class PublicCalculatorPaths:
+    """Public-safe derived serving assets used by the deployed calculator."""
+
+    bundle: Path
+    manifest: Path
+    state_multipliers: Path
+    expected_manifest_sha256: str | None = None
 
 
 @dataclass(frozen=True)
@@ -241,6 +288,34 @@ def configured_paths(environ: Mapping[str, str] | None = None) -> CalculatorPath
         release=release,
         state_multipliers=state_multipliers,
         expected_release_sha256=expected_release_sha256,
+    )
+
+
+def configured_public_paths(
+    environ: Mapping[str, str] | None = None,
+) -> PublicCalculatorPaths:
+    """Resolve the public bundle, its manifest, and the state benchmark."""
+
+    values = os.environ if environ is None else environ
+    return PublicCalculatorPaths(
+        bundle=Path(
+            values.get(PUBLIC_BUNDLE_PATH_ENV, str(DEFAULT_PUBLIC_BUNDLE_PATH))
+        ).expanduser(),
+        manifest=Path(
+            values.get(
+                PUBLIC_BUNDLE_MANIFEST_PATH_ENV,
+                str(DEFAULT_PUBLIC_BUNDLE_MANIFEST_PATH),
+            )
+        ).expanduser(),
+        state_multipliers=Path(
+            values.get(
+                STATE_MULTIPLIERS_PATH_ENV,
+                str(DEFAULT_STATE_MULTIPLIERS_PATH),
+            )
+        ).expanduser(),
+        expected_manifest_sha256=values.get(
+            PUBLIC_BUNDLE_MANIFEST_SHA256_ENV
+        ),
     )
 
 
@@ -767,6 +842,252 @@ def load_calculator_assets(paths: CalculatorPaths | None = None) -> CalculatorAs
     )
 
 
+def _validate_public_bundle_manifest(
+    payload: Mapping[str, object],
+    *,
+    bundle_sha256: str,
+    state_multipliers_sha256: str,
+) -> None:
+    """Validate the public bundle against its compact deployment manifest."""
+
+    if payload.get("schema_version") != PUBLIC_BUNDLE_MANIFEST_VERSION:
+        raise CalculatorSetupError("the public bundle manifest is unsupported")
+    publication = payload.get("publication")
+    if not isinstance(publication, Mapping) or publication.get(
+        "public_distribution_authorized"
+    ) is not True:
+        raise CalculatorSetupError(
+            "the public bundle manifest lacks publication authorization"
+        )
+    bundle = payload.get("bundle")
+    if not isinstance(bundle, Mapping):
+        raise CalculatorSetupError("the public bundle manifest lacks bundle lineage")
+    required_bundle = {
+        "sha256": bundle_sha256,
+        "schema_version": PUBLIC_BUNDLE_VERSION,
+        "calculator_version": CALCULATOR_VERSION,
+        "allowance_calculation_version": ALLOWANCE_CALCULATION_VERSION,
+    }
+    for field, expected in required_bundle.items():
+        if bundle.get(field) != expected:
+            raise CalculatorSetupError(
+                f"the public bundle manifest has an invalid {field} control"
+            )
+    state = payload.get("state_adjustment")
+    if not isinstance(state, Mapping):
+        raise CalculatorSetupError(
+            "the public bundle manifest lacks state-adjustment lineage"
+        )
+    required_state = {
+        "version": STATE_MULTIPLIER_VERSION,
+        "sha256": state_multipliers_sha256,
+        "row_count": 50,
+        "baseline_state": "FL",
+        "applied_after_model_lookup": True,
+        "model_prediction_feature": False,
+    }
+    for field, expected in required_state.items():
+        if state.get(field) != expected:
+            raise CalculatorSetupError(
+                f"the public bundle manifest has an invalid state {field} control"
+            )
+    excluded = payload.get("excluded_private_artifacts")
+    required_exclusions = {
+        "canonical_row_evidence",
+        "row_disposition_ledger",
+        "production_identifiers",
+        "addresses_and_property_identity",
+    }
+    if not isinstance(excluded, list) or not required_exclusions.issubset(
+        {_text(value) for value in excluded}
+    ):
+        raise CalculatorSetupError(
+            "the public bundle manifest does not prove private row artifacts are excluded"
+        )
+
+
+@st.cache_resource(
+    show_spinner="Loading the public governed pricing bundle…",
+    max_entries=8,
+)
+def _load_public_calculator_assets_cached(
+    *,
+    bundle_path: str,
+    manifest_path: str,
+    state_multipliers_path: str,
+    bundle_sha256: str,
+    manifest_sha256: str,
+    state_multipliers_sha256: str,
+) -> CalculatorAssets:
+    """Load only public derived lookup values and controlled serving choices."""
+
+    try:
+        payload = json.loads(Path(bundle_path).read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        raise CalculatorSetupError(f"public pricing bundle is unreadable: {exc}") from exc
+    if not isinstance(payload, Mapping) or payload.get("schema_version") != PUBLIC_BUNDLE_VERSION:
+        raise CalculatorSetupError("the public pricing bundle is unsupported")
+    publication = payload.get("publication")
+    if not isinstance(publication, Mapping) or publication.get(
+        "public_distribution_authorized"
+    ) is not True:
+        raise CalculatorSetupError(
+            "the public pricing bundle lacks publication authorization"
+        )
+    model_payload = payload.get("model")
+    if not isinstance(model_payload, Mapping):
+        raise CalculatorSetupError("the public pricing bundle lacks a governed model")
+    _validate_model_payload(model_payload)
+    raw_choices = payload.get("choices")
+    if not isinstance(raw_choices, list) or not raw_choices:
+        raise CalculatorSetupError("the public pricing bundle has no serving choices")
+    if any(not isinstance(row, Mapping) for row in raw_choices):
+        raise CalculatorSetupError("the public pricing bundle has a malformed choice")
+    choices = pd.DataFrame(raw_choices)
+    missing = PUBLIC_CHOICE_COLUMNS.difference(choices.columns)
+    if missing:
+        raise CalculatorSetupError(
+            f"the public pricing bundle is missing choice fields: {sorted(missing)}"
+        )
+    forbidden = FORBIDDEN_PUBLIC_CHOICE_COLUMNS.intersection(choices.columns)
+    if forbidden:
+        raise CalculatorSetupError(
+            f"the public pricing bundle exposes forbidden row fields: {sorted(forbidden)}"
+        )
+    choices = choices.loc[:, sorted(PUBLIC_CHOICE_COLUMNS)].copy()
+    if choices.duplicated().any():
+        raise CalculatorSetupError("the public pricing bundle contains duplicate choices")
+    source_identity = (
+        choices["source_system"].fillna("").astype(str)
+        + " "
+        + choices["source_role"].fillna("").astype(str)
+    )
+    if source_identity.str.contains(_FORBIDDEN_SOURCE_PATTERN, na=False).any():
+        raise CalculatorSetupError("synthetic choices are forbidden from the public bundle")
+    lineage = payload.get("lineage")
+    if not isinstance(lineage, Mapping):
+        raise CalculatorSetupError("the public pricing bundle lacks source lineage")
+    expected_choice_count = lineage.get("choice_count")
+    if isinstance(expected_choice_count, bool) or not isinstance(
+        expected_choice_count, int
+    ) or expected_choice_count != len(choices):
+        raise CalculatorSetupError("the public pricing bundle choice count is invalid")
+    try:
+        state_multipliers = load_state_multipliers(Path(state_multipliers_path))
+    except (OSError, ValueError) as exc:
+        raise CalculatorSetupError(
+            f"governed state multiplier table is unreadable: {exc}"
+        ) from exc
+    if set(state_multipliers) != set(STATE_NAMES):
+        raise CalculatorSetupError(
+            "governed state multiplier table must contain exactly the 50 states"
+        )
+    return CalculatorAssets(
+        adapter=UnifiedPricingServingAdapter(model_payload),
+        model_payload=model_payload,
+        choices=choices,
+        paths=CalculatorPaths(
+            model=Path(bundle_path),
+            evidence=Path(bundle_path),
+            dispositions=Path(bundle_path),
+            release=Path(manifest_path),
+            state_multipliers=Path(state_multipliers_path),
+            expected_release_sha256=manifest_sha256,
+        ),
+        evidence_sha256=_text(lineage.get("canonical_evidence_sha256")),
+        dispositions_sha256=_text(lineage.get("dispositions_sha256")),
+        model_sha256=_text(lineage.get("model_sha256")),
+        release_manifest_sha256=_text(lineage.get("release_manifest_sha256")),
+        state_multipliers_sha256=state_multipliers_sha256,
+        state_multipliers=state_multipliers,
+    )
+
+
+def load_public_calculator_assets(
+    paths: PublicCalculatorPaths | None = None,
+) -> CalculatorAssets:
+    """Load the public-safe deployment bundle with a manifest trust anchor."""
+
+    resolved = paths or configured_public_paths()
+    for label, path in (
+        ("public pricing bundle", resolved.bundle),
+        ("public pricing bundle manifest", resolved.manifest),
+        ("governed state multiplier table", resolved.state_multipliers),
+    ):
+        if not path.is_file():
+            raise CalculatorSetupError(f"{label} is missing: {path}")
+    bundle_sha256 = sha256_file(resolved.bundle)
+    manifest_sha256 = sha256_file(resolved.manifest)
+    state_multipliers_sha256 = sha256_file(resolved.state_multipliers)
+    expected_manifest_hash = _text(resolved.expected_manifest_sha256).casefold()
+    uses_default_manifest = (
+        resolved.manifest.resolve() == DEFAULT_PUBLIC_BUNDLE_MANIFEST_PATH.resolve()
+    )
+    if not uses_default_manifest and not expected_manifest_hash:
+        raise CalculatorSetupError(
+            "an overridden public bundle manifest requires an independent expected "
+            f"SHA-256 in {PUBLIC_BUNDLE_MANIFEST_SHA256_ENV}"
+        )
+    if expected_manifest_hash:
+        if not re.fullmatch(r"[0-9a-f]{64}", expected_manifest_hash):
+            raise CalculatorSetupError("the expected public manifest SHA-256 is invalid")
+        if manifest_sha256 != expected_manifest_hash:
+            raise CalculatorSetupError(
+                "the public bundle manifest does not match its deployment trust anchor"
+            )
+    try:
+        manifest_payload = json.loads(resolved.manifest.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        raise CalculatorSetupError(
+            f"public bundle manifest is unreadable: {exc}"
+        ) from exc
+    if not isinstance(manifest_payload, Mapping):
+        raise CalculatorSetupError("public bundle manifest root must be an object")
+    _validate_public_bundle_manifest(
+        manifest_payload,
+        bundle_sha256=bundle_sha256,
+        state_multipliers_sha256=state_multipliers_sha256,
+    )
+    return _load_public_calculator_assets_cached(
+        bundle_path=str(resolved.bundle.resolve()),
+        manifest_path=str(resolved.manifest.resolve()),
+        state_multipliers_path=str(resolved.state_multipliers.resolve()),
+        bundle_sha256=bundle_sha256,
+        manifest_sha256=manifest_sha256,
+        state_multipliers_sha256=state_multipliers_sha256,
+    )
+
+
+def load_serving_assets() -> CalculatorAssets:
+    """Prefer the public deployment bundle; retain private local validation."""
+
+    private_override_requested = any(
+        os.environ.get(name)
+        for name in (
+            MODEL_PATH_ENV,
+            EVIDENCE_PATH_ENV,
+            DISPOSITIONS_PATH_ENV,
+            RELEASE_PATH_ENV,
+        )
+    )
+    if private_override_requested:
+        return load_calculator_assets(configured_paths())
+    public_paths = configured_public_paths()
+    public_override_requested = any(
+        os.environ.get(name)
+        for name in (PUBLIC_BUNDLE_PATH_ENV, PUBLIC_BUNDLE_MANIFEST_PATH_ENV)
+    )
+    bundle_exists = public_paths.bundle.is_file()
+    manifest_exists = public_paths.manifest.is_file()
+    if public_override_requested or bundle_exists or manifest_exists:
+        if not bundle_exists or not manifest_exists:
+            raise CalculatorSetupError(
+                "the public deployment bundle and manifest must be present together"
+            )
+        return load_public_calculator_assets(public_paths)
+    return load_calculator_assets(configured_paths())
+
+
 def _optional(value: object) -> str | None:
     text = _text(value)
     return text or None
@@ -1006,21 +1327,20 @@ def _render_result(
         )
 
 
-def _show_setup_abstention(error: CalculatorSetupError, paths: CalculatorPaths) -> None:
+def _show_setup_abstention(error: CalculatorSetupError) -> None:
     st.error("Estimator abstained: governed serving inputs are not ready.")
     st.write(str(error))
     st.caption(
         "This calculator never falls back to the legacy estimator, stale catalog "
         "prices, synthetic data, or an unverified evidence table."
     )
-    with st.expander("Expected local artifacts"):
+    with st.expander("Expected deployment artifacts"):
         st.code(
-            f"{MODEL_PATH_ENV}={paths.model}\n"
-            f"{EVIDENCE_PATH_ENV}={paths.evidence}\n"
-            f"{DISPOSITIONS_PATH_ENV}={paths.dispositions}\n"
-            f"{RELEASE_PATH_ENV}={paths.release}\n"
-            f"{STATE_MULTIPLIERS_PATH_ENV}={paths.state_multipliers}\n"
-            f"{RELEASE_SHA256_ENV}=<required when release path is overridden>"
+            f"{PUBLIC_BUNDLE_PATH_ENV}={DEFAULT_PUBLIC_BUNDLE_PATH}\n"
+            f"{PUBLIC_BUNDLE_MANIFEST_PATH_ENV}={DEFAULT_PUBLIC_BUNDLE_MANIFEST_PATH}\n"
+            f"{STATE_MULTIPLIERS_PATH_ENV}={DEFAULT_STATE_MULTIPLIERS_PATH}\n\n"
+            "Private local verification may instead provide the governed model, "
+            "evidence, dispositions, and release manifest."
         )
 
 
@@ -1031,11 +1351,10 @@ def main() -> None:
         "Choose a controlled scope and state, enter quantity and unit, then calculate."
     )
 
-    paths = configured_paths()
     try:
-        assets = load_calculator_assets(paths)
+        assets = load_serving_assets()
     except CalculatorSetupError as exc:
-        _show_setup_abstention(exc, paths)
+        _show_setup_abstention(exc)
         return
 
     choices = assets.choices

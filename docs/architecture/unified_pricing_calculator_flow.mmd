@@ -1,0 +1,21 @@
+flowchart TB
+    I["Insurance Q2 costbook<br/>authoritative unit-cost truth"] --> C
+    F["Faster Freedom<br/>CPI-adjusted planning prior"] --> C
+    K["K5<br/>historical billing totals"] --> C
+    R["RealBooks<br/>system allowances"] --> C
+
+    C["Canonical source-aware<br/>pricing evidence"] --> G
+    G["Role · grain · scope · unit<br/>eligibility and leakage gates"] --> E
+    E["One governed estimator<br/>target-aware heads"] --> B
+    B["Geography-neutral<br/>base price lookup"] --> S
+    S["50-state benchmark multiplier<br/>Florida = 1.0000"] --> Q
+    Q["Quantity extension"] --> T
+    T["10% contingency"] --> A
+    A["Streamlit final allowance<br/>with lineage + stale blocking"]
+
+    classDef source fill:#EDEDED,stroke:#B8BCC4,color:#000000
+    classDef core fill:#D0EDFA,stroke:#3D8DFF,color:#000000
+    classDef output fill:#6DCBF4,stroke:#3D8DFF,color:#000000
+    class I,F,K,R source
+    class C,G,E,B,S,Q,T core
+    class A output
