@@ -25,6 +25,14 @@ assert SPEC is not None and SPEC.loader is not None
 CALCULATOR = importlib.util.module_from_spec(SPEC)
 sys.modules[SPEC.name] = CALCULATOR
 SPEC.loader.exec_module(CALCULATOR)
+PUBLIC_BUNDLE_SCRIPT = REPO / "scripts/build_public_pricing_calculator_bundle.py"
+PUBLIC_SPEC = importlib.util.spec_from_file_location(
+    "build_public_pricing_calculator_bundle", PUBLIC_BUNDLE_SCRIPT
+)
+assert PUBLIC_SPEC is not None and PUBLIC_SPEC.loader is not None
+PUBLIC_BUILDER = importlib.util.module_from_spec(PUBLIC_SPEC)
+sys.modules[PUBLIC_SPEC.name] = PUBLIC_BUILDER
+PUBLIC_SPEC.loader.exec_module(PUBLIC_BUILDER)
 
 
 def _row(index: int, **overrides: object) -> dict[str, object]:
@@ -236,6 +244,73 @@ def test_configured_paths_use_explicit_overrides() -> None:
     assert paths.release == Path("/tmp/governed-release.json")
     assert paths.state_multipliers == Path("/tmp/governed-states.csv")
     assert paths.expected_release_sha256 == "d" * 64
+
+
+def test_public_paths_use_explicit_overrides() -> None:
+    paths = CALCULATOR.configured_public_paths(
+        {
+            CALCULATOR.PUBLIC_BUNDLE_PATH_ENV: "/tmp/public-bundle.json",
+            CALCULATOR.PUBLIC_BUNDLE_MANIFEST_PATH_ENV: "/tmp/public-manifest.json",
+            CALCULATOR.STATE_MULTIPLIERS_PATH_ENV: "/tmp/states.csv",
+            CALCULATOR.PUBLIC_BUNDLE_MANIFEST_SHA256_ENV: "e" * 64,
+        }
+    )
+    assert paths.bundle == Path("/tmp/public-bundle.json")
+    assert paths.manifest == Path("/tmp/public-manifest.json")
+    assert paths.state_multipliers == Path("/tmp/states.csv")
+    assert paths.expected_manifest_sha256 == "e" * 64
+
+
+def test_public_bundle_serves_without_private_row_tables(tmp_path: Path) -> None:
+    private_paths, _, _ = _assets(tmp_path)
+    private_assets = CALCULATOR.load_calculator_assets(private_paths)
+    bundle, manifest = PUBLIC_BUILDER.build_payloads_from_assets(private_assets)
+    bundle_path = tmp_path / "public-bundle.json"
+    manifest_path = tmp_path / "public-bundle.manifest.json"
+    bundle_path.write_bytes(PUBLIC_BUILDER._stable_json_bytes(bundle))
+    manifest_path.write_bytes(PUBLIC_BUILDER._stable_json_bytes(manifest))
+    public_paths = CALCULATOR.PublicCalculatorPaths(
+        bundle=bundle_path,
+        manifest=manifest_path,
+        state_multipliers=private_paths.state_multipliers,
+        expected_manifest_sha256=CALCULATOR.sha256_file(manifest_path),
+    )
+
+    assets = CALCULATOR.load_public_calculator_assets(public_paths)
+
+    assert len(assets.choices) == 1
+    assert not CALCULATOR.FORBIDDEN_PUBLIC_CHOICE_COLUMNS.intersection(
+        assets.choices.columns
+    )
+    response = CALCULATOR.estimate_choice(
+        assets, assets.choices.iloc[0], quantity=3
+    )
+    assert response.status == "estimated"
+    assert response.extended_estimate == pytest.approx(30)
+
+
+def test_public_bundle_rejects_private_identity_column(tmp_path: Path) -> None:
+    private_paths, _, _ = _assets(tmp_path)
+    private_assets = CALCULATOR.load_calculator_assets(private_paths)
+    bundle, manifest = PUBLIC_BUILDER.build_payloads_from_assets(private_assets)
+    bundle["choices"][0]["evidence_record_id"] = "private-row"
+    bundle_bytes = PUBLIC_BUILDER._stable_json_bytes(bundle)
+    manifest["bundle"]["sha256"] = PUBLIC_BUILDER._sha256_bytes(bundle_bytes)
+    manifest["bundle"]["file_size"] = len(bundle_bytes)
+    bundle_path = tmp_path / "public-bundle.json"
+    manifest_path = tmp_path / "public-bundle.manifest.json"
+    bundle_path.write_bytes(bundle_bytes)
+    manifest_path.write_bytes(PUBLIC_BUILDER._stable_json_bytes(manifest))
+
+    with pytest.raises(CALCULATOR.CalculatorSetupError, match="forbidden row fields"):
+        CALCULATOR.load_public_calculator_assets(
+            CALCULATOR.PublicCalculatorPaths(
+                bundle=bundle_path,
+                manifest=manifest_path,
+                state_multipliers=private_paths.state_multipliers,
+                expected_manifest_sha256=CALCULATOR.sha256_file(manifest_path),
+            )
+        )
 
 
 def test_assets_require_exact_evidence_hash_and_governed_choices(tmp_path: Path) -> None:
