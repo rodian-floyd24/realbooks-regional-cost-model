@@ -46,7 +46,7 @@ RealBooks currently has zero admitted rows; and no geography field enters the
 unified model's prediction features. The calculator applies a separately
 governed 50-state benchmark after the base lookup. That provisional factor is
 rebased to Florida/Sarasota at 1.0000 and is not a learned local-market effect,
-contractor outcome, or county/ZIP precision claim.
+contractor outcome, or county/ZIP precision claim. Administrative crosswalk consistency is not pricing validation.
 
 The 613 RealBooks records reproduce the 116-calculation count gate through an
 authorized development-database reconstruction. They cannot prove identical
