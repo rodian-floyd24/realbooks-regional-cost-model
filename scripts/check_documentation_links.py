@@ -16,10 +16,14 @@ DEFAULT_DOCUMENTS = (
     "docs/MODEL_CARD.md",
     "docs/PROPERTY_ESTIMATOR_WORKFLOW.md",
     "docs/architecture/realbooks_rehab_integration.md",
+    "docs/architecture/unified_pricing_estimator.md",
     "docs/methodology/insurance_costbook_training.md",
     "docs/methodology/insurance_costbook_reporting.md",
+    "docs/methodology/unified_pricing_evidence_and_estimator.md",
     "docs/adr/0020-authoritative-insurance-costbook-and-realbooks-rehab-adapter.md",
+    "docs/adr/0021-one-source-aware-pricing-table-and-governed-estimator.md",
     "docs/reports/authoritative_costbook_integration_audit_2026-08-18.md",
+    "reports/unified_pricing_release.md",
 )
 MARKDOWN_LINK = re.compile(r"(?<!!)\[[^\]]+\]\(([^)]+)\)")
 

@@ -165,6 +165,53 @@ DECLARATIONS: Final[tuple[DatasetDeclaration, ...]] = (
         inspect_tracked=True,
     ),
     DatasetDeclaration(
+        dataset_id="faster_freedom_scope_catalog_cpi_2026_06_v1",
+        dataset_path=(
+            "data/reference/faster_freedom_scope_catalog_cpi_2026_06.v1.csv"
+        ),
+        availability="generated_from_tracked_inputs",
+        privacy_classification="approved_derived_reference",
+        source_role="static_catalog_prior",
+        authority="RealBooks",
+        schema_version="faster-freedom-cpi-catalog.v1",
+        eligible_for_training=False,
+        eligible_for_evaluation=False,
+        eligible_for_reporting=False,
+        eligible_for_geographic_validation=False,
+        tracked_in_git=True,
+        reconstructable_from_clean_clone=True,
+        required_private_input=False,
+        generator_command="python scripts/build_faster_freedom_cpi_catalog.py --check",
+        notes=(
+            "Approved June 2026 CPI restatement for bounded native-namespace "
+            "estimator prior use; not supervised truth, an observed outcome, a "
+            "cross-source scope identity, or geographic evidence."
+        ),
+        inspect_tracked=True,
+    ),
+    DatasetDeclaration(
+        dataset_id="unified_pricing_source_inputs_v1",
+        dataset_path="data/manifests/unified_pricing_source_inputs.v1.json",
+        availability="tracked_and_immediately_available",
+        privacy_classification="privacy_safe_governance_manifest",
+        source_role="governed_source_input_contract",
+        authority="RealBooks",
+        schema_version="unified-pricing-source-inputs.v1",
+        eligible_for_training=False,
+        eligible_for_evaluation=False,
+        eligible_for_reporting=False,
+        eligible_for_geographic_validation=False,
+        tracked_in_git=True,
+        reconstructable_from_clean_clone=True,
+        required_private_input=False,
+        generator_command="python scripts/build_unified_pricing_release.py --check",
+        notes=(
+            "Pins required four-source artifact hashes, row counts, schemas, and "
+            "upstream lineage before canonicalization; metadata only."
+        ),
+        inspect_tracked=True,
+    ),
+    DatasetDeclaration(
         dataset_id="faster_freedom_scope_synthetic_v1",
         dataset_path="data/synthetic/faster_freedom_scope_synthetic_v1.csv.gz",
         availability="generated_from_tracked_inputs",
@@ -361,12 +408,15 @@ DECLARATIONS: Final[tuple[DatasetDeclaration, ...]] = (
         ),
     ),
     DatasetDeclaration(
-        dataset_id="realbooks_rehab_production_export_v1",
-        dataset_path="data/private/realbooks_rehab_export.v1.json",
-        availability="missing",
-        privacy_classification="authorized_private_production_export",
+        dataset_id="realbooks_rehab_development_current_export_v1",
+        dataset_path=(
+            "data/private/"
+            "realbooks_rehab_development_current_652_2026-08-18.v2.json"
+        ),
+        availability="requires_authorized_private_input",
+        privacy_classification="authorized_private_development_export",
         source_role="system_allowance",
-        authority="RealBooks_production_database",
+        authority="RealBooks_development_database",
         schema_version="realbooks-rehab-export.v1",
         eligible_for_training=False,
         eligible_for_evaluation=False,
@@ -376,15 +426,193 @@ DECLARATIONS: Final[tuple[DatasetDeclaration, ...]] = (
         reconstructable_from_clean_clone=False,
         required_private_input=True,
         generator_command=(
-            "python scripts/reconcile_realbooks_rehab_export.py "
-            "--input <authorized-path>/realbooks_rehab_export.v1.json "
-            "--output data/processed/realbooks/realbooks_rehab_reconciliation.json"
+            "python scripts/export_realbooks_rehab.py --cohort "
+            "current_active_linked_cohort_2026-08-18 --output "
+            "data/private/realbooks_rehab_development_current_652_2026-08-18.v2.json"
         ),
         notes=(
-            "No authorized row-level canonical export is present. Prior aggregate "
-            "audit facts report 613 active items across 116 calculations, but do "
-            "not supply production identifiers or export-row lineage. Historical "
-            "typical_cost must remain system_allowance."
+            "Authorized current read-only development-database audit export: 652 "
+            "active items linked to 124 active calculations. It is not verified as "
+            "a production snapshot. Private bytes and canonical identifiers remain "
+            "untracked; safe reconciliation results live in the RealBooks ingestion "
+            "manifest. typical_cost remains system_allowance."
+        ),
+        expected_row_count=652,
+        expected_file_size=662_185,
+        expected_sha256=(
+            "2c5e196673d0a7b3a9981db52e7285a67726fa051f1a5b52c183484b4fec8018"
+        ),
+    ),
+    DatasetDeclaration(
+        dataset_id="realbooks_rehab_reconstructed_613_v1",
+        dataset_path=(
+            "data/private/"
+            "realbooks_rehab_development_reconstructed_613_2026-08-18.v2.json"
+        ),
+        availability="requires_authorized_private_input",
+        privacy_classification="authorized_private_development_export",
+        source_role="system_allowance",
+        authority="RealBooks_development_database",
+        schema_version="realbooks-rehab-export.v1",
+        eligible_for_training=False,
+        eligible_for_evaluation=False,
+        eligible_for_reporting=False,
+        eligible_for_geographic_validation=False,
+        tracked_in_git=False,
+        reconstructable_from_clean_clone=False,
+        required_private_input=True,
+        generator_command=(
+            "python scripts/export_realbooks_rehab.py --cohort "
+            "reconstructed_historical_cohort_2026-08-16 --output "
+            "data/private/"
+            "realbooks_rehab_development_reconstructed_613_2026-08-18.v2.json"
+        ),
+        notes=(
+            "Authorized development-database reconstruction reproducing the "
+            "613-item/116-calculation count gate using current active item/calculation "
+            "state plus item.create_timestamp before 2026-08-17. It cannot prove "
+            "identical August 16 membership and is not a production point-in-time "
+            "snapshot. Private rows remain untracked and typical_cost remains "
+            "system_allowance."
+        ),
+        expected_row_count=613,
+        expected_file_size=626_751,
+        expected_sha256=(
+            "9ab1c861a8496dead1cf43c03f285b2e582ba322a9763fc06df757708ae99100"
+        ),
+    ),
+    DatasetDeclaration(
+        dataset_id="realbooks_rehab_reviewed_item_mapping_sidecar_v1",
+        dataset_path=(
+            "data/private/realbooks_rehab_reviewed_item_mapping_sidecar.v1.csv"
+        ),
+        availability="missing",
+        privacy_classification="authorized_private_governed_mapping_evidence",
+        source_role="realbooks_item_scope_mapping_review",
+        authority="RealBooks_authorized_reviewer",
+        schema_version="realbooks-item-scope-reviewed-sidecar.v1",
+        eligible_for_training=False,
+        eligible_for_evaluation=False,
+        eligible_for_reporting=False,
+        eligible_for_geographic_validation=False,
+        tracked_in_git=False,
+        reconstructable_from_clean_clone=False,
+        required_private_input=True,
+        generator_command=None,
+        notes=(
+            "No authorized reviewed item-to-scope sidecar exists. Name-only UID "
+            "candidates cannot substitute for reviewer identity, timestamp, method, "
+            "unit decision, and explicit approve/reject disposition."
+        ),
+    ),
+    DatasetDeclaration(
+        dataset_id="realbooks_rehab_historical_category_aggregate_local",
+        dataset_path=(
+            "data/processed/realbooks_dev/rehab_category_benchmark_summary.csv"
+        ),
+        availability="local_only_artifact",
+        privacy_classification="privacy_safe_first_party_aggregate",
+        source_role="system_allowance_aggregate_evidence",
+        authority="RealBooks_production_database",
+        schema_version="legacy-realbooks-rehab-category-aggregate.local-v1",
+        eligible_for_training=False,
+        eligible_for_evaluation=False,
+        eligible_for_reporting=False,
+        eligible_for_geographic_validation=False,
+        tracked_in_git=False,
+        reconstructable_from_clean_clone=False,
+        required_private_input=True,
+        generator_command=None,
+        notes=(
+            "Ignored local aggregate supporting the historical 613/116 claim; it "
+            "contains 35 category rows, not the 613 canonical item records or UIDs, "
+            "and is unavailable in a clean clone."
+        ),
+        expected_row_count=35,
+        expected_column_count=13,
+        expected_file_size=7_734,
+        expected_sha256=(
+            "ea118c136f34c60fda2c677c3fbcca11ef75c5033cdfee12cb95b1d07f138e85"
+        ),
+    ),
+    DatasetDeclaration(
+        dataset_id="realbooks_rehab_historical_field_coverage_local",
+        dataset_path="data/processed/realbooks_dev/rehab_field_coverage.json",
+        availability="local_only_artifact",
+        privacy_classification="privacy_safe_first_party_aggregate",
+        source_role="system_allowance_aggregate_evidence",
+        authority="RealBooks_production_database",
+        schema_version="legacy-realbooks-rehab-field-coverage.local-v1",
+        eligible_for_training=False,
+        eligible_for_evaluation=False,
+        eligible_for_reporting=False,
+        eligible_for_geographic_validation=False,
+        tracked_in_git=False,
+        reconstructable_from_clean_clone=False,
+        required_private_input=True,
+        generator_command=None,
+        notes=(
+            "Ignored local aggregate reporting 613 items across 116 calculations; "
+            "it has no row-level canonical identifiers and is unavailable in a "
+            "clean clone."
+        ),
+        expected_file_size=727,
+        expected_sha256=(
+            "97758cc9343bcc720c1e4fcf42ed81a8010d54e62142107148e45566dd18f508"
+        ),
+    ),
+    DatasetDeclaration(
+        dataset_id="realbooks_rehab_historical_migration_audit_local",
+        dataset_path="data/processed/realbooks_dev/rehab_migration_audit.json",
+        availability="local_only_artifact",
+        privacy_classification="privacy_safe_first_party_aggregate",
+        source_role="system_allowance_aggregate_evidence",
+        authority="RealBooks_production_database",
+        schema_version="legacy-realbooks-rehab-migration-audit.local-v1",
+        eligible_for_training=False,
+        eligible_for_evaluation=False,
+        eligible_for_reporting=False,
+        eligible_for_geographic_validation=False,
+        tracked_in_git=False,
+        reconstructable_from_clean_clone=False,
+        required_private_input=True,
+        generator_command=None,
+        notes=(
+            "Ignored local aggregate migration audit; it is evidence about the "
+            "historical population, not a canonical row export, and is unavailable "
+            "in a clean clone."
+        ),
+        expected_file_size=3_812,
+        expected_sha256=(
+            "d364865616d008424f9ac6d6ee85b0a90746bd83bedc0ee0a9b91b82a98d030f"
+        ),
+    ),
+    DatasetDeclaration(
+        dataset_id="realbooks_rehab_historical_pair_review_log_local",
+        dataset_path=(
+            "docs/reports/realbooks_rehab_taxonomy_review_log_2026-08-16.json"
+        ),
+        availability="local_only_artifact",
+        privacy_classification="privacy_safe_first_party_aggregate",
+        source_role="system_allowance_pair_review_evidence",
+        authority="RealBooks_production_database",
+        schema_version="legacy-realbooks-rehab-pair-review-log.local-v1",
+        eligible_for_training=False,
+        eligible_for_evaluation=False,
+        eligible_for_reporting=False,
+        eligible_for_geographic_validation=False,
+        tracked_in_git=False,
+        reconstructable_from_clean_clone=False,
+        required_private_input=True,
+        generator_command=None,
+        notes=(
+            "Untracked 164-label-pair review log whose pair counts sum to 613. It "
+            "contains no direct identifiers, is not a 613-row export, and is "
+            "unavailable in a clean clone."
+        ),
+        expected_file_size=75_189,
+        expected_sha256=(
+            "840a460a2c1271aae7d5563c821a607080f8660db8778188b7e64bec45286596"
         ),
     ),
     DatasetDeclaration(
@@ -442,6 +670,187 @@ DECLARATIONS: Final[tuple[DatasetDeclaration, ...]] = (
         ),
     ),
     DatasetDeclaration(
+        dataset_id="canonical_pricing_evidence_v1",
+        dataset_path="data/processed/pricing/canonical_pricing_evidence.v1.csv",
+        availability="local_only_artifact",
+        privacy_classification="authorized_private_row_level_derivative",
+        source_role="canonical_pricing_evidence_mixed_dispositions",
+        authority="RealBooks_governed_multi_source_pipeline",
+        schema_version="canonical-pricing-evidence.v1",
+        eligible_for_training=False,
+        eligible_for_evaluation=False,
+        eligible_for_reporting=False,
+        eligible_for_geographic_validation=False,
+        tracked_in_git=False,
+        reconstructable_from_clean_clone=False,
+        required_private_input=True,
+        generator_command=(
+            "python scripts/build_canonical_pricing_evidence.py "
+            "--require-source insurance_2026_q2 --require-source faster_freedom "
+            "--require-source k5 --require-source realbooks"
+        ),
+        notes=(
+            "All 53,079 target-aware evidence rows with mixed compatibility and "
+            "eligibility dispositions. The table is private; consumers must apply "
+            "the governed estimator firewall rather than treating every row as truth."
+        ),
+        expected_row_count=53_079,
+        expected_column_count=70,
+        expected_file_size=65_563_893,
+        expected_sha256=(
+            "042df06db44989c6bc8f39bdd94d956d51f5579ac72636c5b1bedc0231faf351"
+        ),
+    ),
+    DatasetDeclaration(
+        dataset_id="canonical_pricing_evidence_summary_v1",
+        dataset_path=(
+            "data/processed/pricing/canonical_pricing_evidence_summary.v1.json"
+        ),
+        availability="local_only_artifact",
+        privacy_classification="privacy_safe_aggregate_local_artifact",
+        source_role="canonical_pricing_evidence_aggregate",
+        authority="RealBooks_governed_multi_source_pipeline",
+        schema_version="canonical-pricing-evidence-summary.v1",
+        eligible_for_training=False,
+        eligible_for_evaluation=False,
+        eligible_for_reporting=False,
+        eligible_for_geographic_validation=False,
+        tracked_in_git=False,
+        reconstructable_from_clean_clone=False,
+        required_private_input=True,
+        generator_command="python scripts/build_canonical_pricing_evidence.py",
+        notes=(
+            "Privacy-safe local aggregate of the canonical table; no row values."
+        ),
+        expected_file_size=2_723,
+        expected_sha256=(
+            "d364690a68f7b7013bb5c38fed899aa31188abe67aab6166b2b6e3a6578cd1e2"
+        ),
+    ),
+    DatasetDeclaration(
+        dataset_id="unified_pricing_estimator_v1",
+        dataset_path="artifacts/unified_pricing_estimator.v1.json",
+        availability="local_only_artifact",
+        privacy_classification=(
+            "authorized_private_derived_model_may_reproduce_source_values"
+        ),
+        source_role="unified_pricing_estimator_artifact",
+        authority="RealBooks_governed_multi_source_pipeline",
+        schema_version="unified-pricing-estimator-artifact.v1",
+        eligible_for_training=False,
+        eligible_for_evaluation=False,
+        eligible_for_reporting=False,
+        eligible_for_geographic_validation=False,
+        tracked_in_git=False,
+        reconstructable_from_clean_clone=False,
+        required_private_input=True,
+        generator_command=(
+            "python scripts/train_unified_pricing_estimator.py --input "
+            "data/processed/pricing/canonical_pricing_evidence.v1.csv "
+            "--model-output artifacts/unified_pricing_estimator.v1.json "
+            "--evaluation-output "
+            "data/processed/pricing/unified_pricing_evaluation.v1.json "
+            "--dispositions-output "
+            "data/processed/pricing/unified_pricing_dispositions.v1.csv"
+        ),
+        notes=(
+            "One target-aware estimator artifact. Singleton-support lookup cells "
+            "may reproduce exact source values; the model is private-derived, "
+            "ignored, and not safe to publish."
+        ),
+        expected_file_size=8_454_222,
+        expected_sha256=(
+            "011a36a8ce1d814965882f5b94bdb1e06300a721ff36ce04cdb5e66c38f4b58d"
+        ),
+    ),
+    DatasetDeclaration(
+        dataset_id="unified_pricing_evaluation_v1",
+        dataset_path=(
+            "data/processed/pricing/unified_pricing_evaluation.v1.json"
+        ),
+        availability="local_only_artifact",
+        privacy_classification="privacy_safe_aggregate_local_artifact",
+        source_role="unified_pricing_evaluation_aggregate",
+        authority="RealBooks_governed_multi_source_pipeline",
+        schema_version="unified-pricing-evaluation-artifact.v1",
+        eligible_for_training=False,
+        eligible_for_evaluation=False,
+        eligible_for_reporting=False,
+        eligible_for_geographic_validation=False,
+        tracked_in_git=False,
+        reconstructable_from_clean_clone=False,
+        required_private_input=True,
+        generator_command=(
+            "python scripts/train_unified_pricing_estimator.py --check --input "
+            "data/processed/pricing/canonical_pricing_evidence.v1.csv "
+            "--model-output artifacts/unified_pricing_estimator.v1.json "
+            "--evaluation-output "
+            "data/processed/pricing/unified_pricing_evaluation.v1.json "
+            "--dispositions-output "
+            "data/processed/pricing/unified_pricing_dispositions.v1.csv"
+        ),
+        notes=(
+            "Aggregate grouped-holdout diagnostics and source-specific overlap "
+            "audit; not a contractor-bid, final-paid, geographic, or production-"
+            "accuracy validation."
+        ),
+        expected_file_size=135_136,
+        expected_sha256=(
+            "ba82544a0c2685d3ed18f6203f0bf35c39b1985c643764924cf6472f129fd120"
+        ),
+    ),
+    DatasetDeclaration(
+        dataset_id="unified_pricing_dispositions_v1",
+        dataset_path=(
+            "data/processed/pricing/unified_pricing_dispositions.v1.csv"
+        ),
+        availability="local_only_artifact",
+        privacy_classification="authorized_private_row_level_derivative",
+        source_role="unified_pricing_row_dispositions",
+        authority="RealBooks_governed_multi_source_pipeline",
+        schema_version="unified-pricing-dispositions.v1",
+        eligible_for_training=False,
+        eligible_for_evaluation=False,
+        eligible_for_reporting=False,
+        eligible_for_geographic_validation=False,
+        tracked_in_git=False,
+        reconstructable_from_clean_clone=False,
+        required_private_input=True,
+        generator_command="python scripts/train_unified_pricing_estimator.py --help",
+        notes=(
+            "Private row-level admitted/excluded ledger covering every canonical "
+            "evidence row with deterministic reason codes."
+        ),
+        expected_row_count=53_079,
+        expected_column_count=9,
+        expected_file_size=13_218_625,
+        expected_sha256=(
+            "34215810588f0959a0914c7fe753cba4ac78d4a5ee505c82ddd2a142a52954bf"
+        ),
+    ),
+    DatasetDeclaration(
+        dataset_id="unified_pricing_release_v1",
+        dataset_path="data/manifests/unified_pricing_release.v1.json",
+        availability="tracked_and_immediately_available",
+        privacy_classification="privacy_safe_governance_manifest",
+        source_role="unified_pricing_release_aggregate",
+        authority="RealBooks_governed_multi_source_pipeline",
+        schema_version="unified-pricing-release-manifest.v1",
+        eligible_for_training=False,
+        eligible_for_evaluation=False,
+        eligible_for_reporting=False,
+        eligible_for_geographic_validation=False,
+        tracked_in_git=True,
+        reconstructable_from_clean_clone=True,
+        required_private_input=False,
+        generator_command="python scripts/build_unified_pricing_release.py --check",
+        notes=(
+            "Tracked privacy-safe aggregate counts, versions, controls, metrics, "
+            "and hashes. It contains no canonical rows or model lookup cells."
+        ),
+        inspect_tracked=True,
+    ),
+    DatasetDeclaration(
         dataset_id="legacy_modeling_dataset",
         dataset_path="data/processed/modeling_dataset.csv",
         availability="deprecated",
@@ -481,8 +890,15 @@ def sha256_file(path: Path) -> str:
     return digest.hexdigest()
 
 
-def tabular_shape(path: Path) -> tuple[int, int]:
-    """Count CSV data rows and header columns without type coercion."""
+def tabular_shape(path: Path) -> tuple[int | None, int | None]:
+    """Count tabular rows/columns, or return no shape for structured JSON."""
+
+    if path.suffix.casefold() == ".json":
+        try:
+            json.loads(path.read_text(encoding="utf-8"))
+        except json.JSONDecodeError as exc:
+            raise SnapshotError(f"tracked JSON file is invalid: {path}") from exc
+        return None, None
 
     if path.suffix == ".gz":
         stream_context = gzip.open(
@@ -757,8 +1173,8 @@ def render_markdown(manifest: Mapping[str, Any]) -> str:
             "reporting, and geographic validation. The Insurance costbook is "
             "authorized costbook truth for approved base-cost training and "
             "reporting, but is not transaction or final-paid truth and supplies no "
-            "geographic evidence. The absent RealBooks rehab export is never "
-            "silently replaced by local or synthetic data.",
+            "geographic evidence. Private RealBooks rehab exports are never "
+            "committed or silently replaced by synthetic data.",
             "",
         ]
     )

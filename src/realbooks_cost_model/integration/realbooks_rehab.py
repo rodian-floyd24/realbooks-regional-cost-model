@@ -9,10 +9,12 @@ nested records.
 from __future__ import annotations
 
 import csv
+import hashlib
+import hmac
 import json
 import re
 from collections import Counter, defaultdict
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from decimal import Decimal
 from enum import StrEnum
 from pathlib import Path
@@ -27,6 +29,9 @@ from realbooks_cost_model.pricing.property_estimator import (
 
 
 SCHEMA_VERSION = "realbooks-rehab-export.v1"
+COHORT_QUERY_VERSION = "realbooks-rehab-active-item-calculation.v1"
+SNAPSHOT_CANONICALIZATION_VERSION = "realbooks-rehab-snapshot-c14n.v1"
+TAXONOMY_CANONICALIZATION_VERSION = "realbooks-rehab-taxonomy-c14n.v1"
 CROSSWALK_COLUMNS = (
     "catalog_version",
     "scope_id",
@@ -50,6 +55,10 @@ CROSSWALK_COLUMNS = (
 SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
 
 
+class SourceSnapshotIntegrityError(ValueError):
+    """Raised when canonical rows do not reproduce their declared digest."""
+
+
 class CanonicalRecord(BaseModel):
     """Fields supplied by the shared SQLAlchemy ``SoftDeleteMixin``."""
 
@@ -70,7 +79,7 @@ class ProjectRecord(CanonicalRecord):
     account_id: StrictInt = Field(gt=0)
     asset_id: StrictInt = Field(gt=0)
     project_name: str = Field(min_length=1)
-    project_budget_total: float = Field(allow_inf_nan=False)
+    project_budget_total: Decimal
     project_room_breakout: StrictBool
     project_id: StrictInt | None = Field(gt=0)
     project_status_id: StrictInt | None = Field(gt=0)
@@ -80,27 +89,27 @@ class ProjectRecord(CanonicalRecord):
 class AssetRecord(CanonicalRecord):
     uid: StrictInt = Field(gt=0)
     account_id: StrictInt = Field(gt=0)
-    entity_id: StrictInt = Field(gt=0)
+    entity_id: StrictInt | None = Field(default=None, gt=0)
     address_1: str = Field(min_length=1)
     address_2: str | None
     display_name: str = Field(min_length=1)
     city: str = Field(min_length=1)
     state: str = Field(min_length=1)
     zip: str = Field(min_length=1)
-    purchase_price: float = Field(allow_inf_nan=False)
-    purchase_date: date | datetime
-    estimated_rehab_cost: float | None
-    arv: float | None
-    property_tax: float | None
-    in_service_date: date | datetime | None
-    insurance_amount: float | None
+    purchase_price: Decimal
+    purchase_date: datetime
+    estimated_rehab_cost: Decimal | None
+    arv: Decimal | None
+    property_tax: Decimal | None
+    in_service_date: datetime | None
+    insurance_amount: Decimal | None
     status_code_id: StrictInt | None = Field(gt=0)
     asset_type: str = Field(min_length=1)
     file_ids: Any | None
     asset_metadata: Any | None
     property_type: str | None
     year_built: StrictInt | None
-    square_footage: float | None = Field(default=None, allow_inf_nan=False)
+    square_footage: Decimal | None = None
     number_of_bedrooms: StrictInt | None
     number_of_bathrooms: float | None = Field(default=None, allow_inf_nan=False)
     number_of_units: StrictInt | None
@@ -132,8 +141,8 @@ class RehabPropertyRecord(CanonicalRecord):
     category_id: StrictInt = Field(gt=0)
     name: str = Field(min_length=1)
     display_name: str | None
-    cost_type: Literal["fixed", "per_sqft", "per_unit"]
-    unit: str = Field(min_length=1)
+    cost_type: str | None = Field(default=None, min_length=1)
+    unit: str | None = Field(default=None, min_length=1)
     typical_cost: Decimal | None
 
 
@@ -142,8 +151,8 @@ class RehabCalculationRecord(CanonicalRecord):
     project_id: StrictInt = Field(gt=0)
     account_id: StrictInt = Field(gt=0)
     calculation_name: str | None
-    region_id: StrictInt = Field(gt=0)
-    estimated_duration_months: float | None = Field(default=None, allow_inf_nan=False)
+    region_id: StrictInt | None = Field(default=None, gt=0)
+    estimated_duration_months: Decimal | None = None
     misc_percentage: Decimal | None
     holding_costs: Any | None
     finance_costs: Any | None
@@ -210,7 +219,14 @@ class CanonicalRealBooksRehabExport(BaseModel):
     schema_version: Literal[SCHEMA_VERSION]
     catalog_version: str = Field(min_length=1)
     source_system: str = Field(min_length=1)
-    source_file_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
+    source_snapshot_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
+    snapshot_canonicalization_version: Literal[
+        "realbooks-rehab-snapshot-c14n.v1"
+    ]
+    cohort_name: str = Field(min_length=1)
+    cohort_query_version: Literal["realbooks-rehab-active-item-calculation.v1"]
+    cohort_cutoff_exclusive: datetime | None
+    snapshot_as_of: datetime
     exported_at: datetime
     projects: list[ProjectRecord]
     assets: list[AssetRecord]
@@ -224,6 +240,14 @@ class CanonicalRealBooksRehabExport(BaseModel):
 
     @model_validator(mode="after")
     def validate_snapshot_identity(self) -> "CanonicalRealBooksRehabExport":
+        for field_name in ("snapshot_as_of", "exported_at"):
+            value = getattr(self, field_name)
+            if value.tzinfo is None or value.utcoffset() != timedelta(0):
+                raise ValueError(f"{field_name} must be timezone-aware UTC")
+        if self.cohort_cutoff_exclusive is not None:
+            cutoff = self.cohort_cutoff_exclusive
+            if cutoff.tzinfo is None or cutoff.utcoffset() != timedelta(0):
+                raise ValueError("cohort_cutoff_exclusive must be timezone-aware UTC")
         collections: tuple[tuple[str, Iterable[CanonicalRecord]], ...] = (
             ("projects", self.projects),
             ("assets", self.assets),
@@ -265,6 +289,101 @@ class CanonicalRealBooksRehabExport(BaseModel):
         if unknown:
             raise ValueError(f"unit assertions reference unknown items: {unknown}")
         return self
+
+    def verify_source_snapshot_sha256(self) -> None:
+        """Fail when canonical source rows do not reproduce the declared digest."""
+
+        observed = compute_source_snapshot_sha256(self)
+        if not hmac.compare_digest(observed, self.source_snapshot_sha256):
+            raise SourceSnapshotIntegrityError(
+                "canonical RealBooks source snapshot SHA-256 mismatch"
+            )
+
+
+_SNAPSHOT_ENVELOPE_FIELDS = (
+    "schema_version",
+    "catalog_version",
+    "source_system",
+    "snapshot_canonicalization_version",
+    "cohort_name",
+    "cohort_query_version",
+    "cohort_cutoff_exclusive",
+    "snapshot_as_of",
+)
+_SNAPSHOT_RECORD_FIELDS = (
+    "projects",
+    "assets",
+    "rehab_regions",
+    "rehab_categories",
+    "rehab_properties",
+    "rehab_calculations",
+    "rehab_calculation_items",
+)
+
+
+def compute_source_snapshot_sha256(export: CanonicalRealBooksRehabExport) -> str:
+    """Hash UID-sorted canonical database content without a self-reference.
+
+    ``exported_at``, the digest itself, item identity sidecars, reviewed scope
+    mappings, and unit assertions are intentionally excluded. The byte-level
+    transport digest is computed separately by the writer/reconciliation CLI.
+    """
+
+    dumped = export.model_dump(mode="json")
+    payload = {field: dumped[field] for field in _SNAPSHOT_ENVELOPE_FIELDS}
+    for field in _SNAPSHOT_RECORD_FIELDS:
+        payload[field] = sorted(dumped[field], key=lambda row: int(row["uid"]))
+    canonical = json.dumps(
+        payload,
+        allow_nan=False,
+        ensure_ascii=False,
+        separators=(",", ":"),
+        sort_keys=True,
+    ).encode("utf-8")
+    return hashlib.sha256(canonical).hexdigest()
+
+
+def compute_taxonomy_snapshot_sha256(export: CanonicalRealBooksRehabExport) -> str:
+    """Hash mapping-relevant production taxonomy identity and semantics.
+
+    The taxonomy digest deliberately excludes cohort rows, snapshot timestamps,
+    audit timestamps, descriptions, and ``typical_cost``. Those fields do not
+    determine the identity of a scope-to-production-property mapping. A reviewed
+    crosswalk can therefore survive a later export while still failing closed on
+    UID, relationship, label, cost-type, or unit drift.
+    """
+
+    categories = [
+        {
+            "uid": row.uid,
+            "name": row.name,
+            "display_name": row.display_name,
+        }
+        for row in sorted(export.rehab_categories, key=lambda row: row.uid)
+    ]
+    properties = [
+        {
+            "uid": row.uid,
+            "category_id": row.category_id,
+            "name": row.name,
+            "display_name": row.display_name,
+            "cost_type": row.cost_type,
+            "unit": row.unit,
+        }
+        for row in sorted(export.rehab_properties, key=lambda row: row.uid)
+    ]
+    canonical = json.dumps(
+        {
+            "canonicalization_version": TAXONOMY_CANONICALIZATION_VERSION,
+            "rehab_categories": categories,
+            "rehab_properties": properties,
+        },
+        allow_nan=False,
+        ensure_ascii=False,
+        separators=(",", ":"),
+        sort_keys=True,
+    ).encode("utf-8")
+    return hashlib.sha256(canonical).hexdigest()
 
 
 class CrosswalkMappingStatus(StrEnum):
@@ -382,6 +501,7 @@ class DispositionReason(StrEnum):
     project_inactive = "project_inactive"
     missing_asset_link = "missing_asset_link"
     asset_inactive = "asset_inactive"
+    missing_asset_entity_id = "missing_asset_entity_id"
     missing_region_link = "missing_region_link"
     region_inactive = "region_inactive"
     tenant_mismatch = "tenant_mismatch"
@@ -391,6 +511,9 @@ class DispositionReason(StrEnum):
     crosswalk_reference_missing = "crosswalk_reference_missing"
     category_inactive = "category_inactive"
     property_inactive = "property_inactive"
+    missing_property_cost_type = "missing_property_cost_type"
+    unsupported_property_cost_type = "unsupported_property_cost_type"
+    missing_property_unit = "missing_property_unit"
     property_category_mismatch = "property_category_mismatch"
     crosswalk_source_mismatch = "crosswalk_source_mismatch"
     unit_conflict = "unit_conflict"
@@ -406,7 +529,7 @@ class CanonicalSourceLineage(BaseModel):
 
     source_record_id: str
     source_row: int | None
-    source_file_sha256: str
+    source_snapshot_sha256: str
     project: ProjectRecord
     asset: AssetRecord
     rehab_region: RehabRegionRecord
@@ -519,7 +642,7 @@ class DispositionCounts(BaseModel):
 
 class RehabIngestionResult(BaseModel):
     schema_version: str = SCHEMA_VERSION
-    source_file_sha256: str
+    source_snapshot_sha256: str
     dispositions: list[IngestionDisposition]
     admitted_records: list[AdmittedRehabRecord]
     property_estimates: list[PropertyEstimateInput]
@@ -533,6 +656,7 @@ class RealBooksRehabAdapter:
         self.crosswalk = crosswalk
 
     def ingest(self, export: CanonicalRealBooksRehabExport) -> RehabIngestionResult:
+        export.verify_source_snapshot_sha256()
         projects = {row.uid: row for row in export.projects}
         assets = {row.uid: row for row in export.assets}
         regions = {row.uid: row for row in export.rehab_regions}
@@ -614,7 +738,7 @@ class RealBooksRehabAdapter:
             total=len(dispositions),
         )
         return RehabIngestionResult(
-            source_file_sha256=export.source_file_sha256,
+            source_snapshot_sha256=export.source_snapshot_sha256,
             dispositions=dispositions,
             admitted_records=admitted,
             property_estimates=estimates,
@@ -642,7 +766,7 @@ class RealBooksRehabAdapter:
             self.crosswalk.get_effective(
                 catalog_version=export.catalog_version,
                 scope_id=identity.governed_scope_id,
-                as_of=export.exported_at.date(),
+                as_of=export.snapshot_as_of.date(),
             )
             if identity.governed_scope_id is not None
             else None
@@ -720,6 +844,12 @@ class RealBooksRehabAdapter:
                     f"unreferenced {kind} uid {uid} is archived or soft-deleted"
                 )
 
+        def require_asset_identity(asset: AssetRecord) -> None:
+            if asset.entity_id is None:
+                raise CanonicalGraphIntegrityError(
+                    f"unreferenced Asset uid {asset.uid} has no entity_id"
+                )
+
         for project in export.projects:
             if project.uid in referenced["project"]:
                 continue
@@ -731,6 +861,7 @@ class RealBooksRehabAdapter:
                     f"Asset uid {project.asset_id}"
                 )
             require_active("Asset", asset)
+            require_asset_identity(asset)
             if project.account_id != asset.account_id:
                 raise CanonicalGraphIntegrityError(
                     f"unreferenced Project uid {project.uid} and Asset uid "
@@ -762,6 +893,7 @@ class RealBooksRehabAdapter:
                     f"missing Asset uid {project.asset_id}"
                 )
             require_active("Asset", asset)
+            require_asset_identity(asset)
             if not (
                 calculation.account_id == project.account_id == asset.account_id
             ):
@@ -792,6 +924,9 @@ class RealBooksRehabAdapter:
             for record in records:
                 if record.uid not in referenced_uids:
                     require_active(kind, record)
+                    if kind == "Asset":
+                        assert isinstance(record, AssetRecord)
+                        require_asset_identity(record)
 
     def _validate_crosswalk_dependency(
         self,
@@ -818,16 +953,17 @@ class RealBooksRehabAdapter:
             if (
                 mapping.catalog_version != export.catalog_version
                 or mapping.mapping_status is not CrosswalkMappingStatus.approved
-                or mapping.effective_from > export.exported_at.date()
+                or mapping.effective_from > export.snapshot_as_of.date()
                 or (
                     mapping.effective_to is not None
-                    and export.exported_at.date() > mapping.effective_to
+                    and export.snapshot_as_of.date() > mapping.effective_to
                 )
             ):
                 continue
-            if mapping.source_hash != export.source_file_sha256:
+            if mapping.source_hash != compute_taxonomy_snapshot_sha256(export):
                 raise CrosswalkIntegrityError(
-                    "approved crosswalk source_hash does not match the canonical export"
+                    "approved crosswalk source_hash does not match the canonical "
+                    "production taxonomy"
                 )
             if (mapping.catalog_version, mapping.scope_id) in used_keys:
                 continue
@@ -893,6 +1029,11 @@ class RealBooksRehabAdapter:
             return self._stop(DispositionStatus.rejected, DispositionReason.missing_asset_link)
         if not asset.is_active:
             return self._stop(DispositionStatus.rejected, DispositionReason.asset_inactive)
+        if asset.entity_id is None:
+            return self._stop(
+                DispositionStatus.rejected,
+                DispositionReason.missing_asset_entity_id,
+            )
         region = regions.get(calculation.region_id)
         if region is None:
             return self._stop(DispositionStatus.rejected, DispositionReason.missing_region_link)
@@ -909,7 +1050,7 @@ class RealBooksRehabAdapter:
         mapping = self.crosswalk.get_effective(
             catalog_version=export.catalog_version,
             scope_id=identity.governed_scope_id,
-            as_of=export.exported_at.date(),
+            as_of=export.snapshot_as_of.date(),
         )
         if mapping is None:
             return self._stop(
@@ -943,6 +1084,22 @@ class RealBooksRehabAdapter:
             return self._stop(DispositionStatus.rejected, DispositionReason.category_inactive)
         if not rehab_property.is_active:
             return self._stop(DispositionStatus.rejected, DispositionReason.property_inactive)
+        if rehab_property.cost_type is None:
+            return self._stop(
+                DispositionStatus.quarantined,
+                DispositionReason.missing_property_cost_type,
+            )
+        normalized_cost_type = rehab_property.cost_type.casefold()
+        if normalized_cost_type not in {"fixed", "per_sqft", "per_unit"}:
+            return self._stop(
+                DispositionStatus.quarantined,
+                DispositionReason.unsupported_property_cost_type,
+            )
+        if rehab_property.unit is None:
+            return self._stop(
+                DispositionStatus.quarantined,
+                DispositionReason.missing_property_unit,
+            )
         if rehab_property.category_id != category.uid:
             return self._stop(
                 DispositionStatus.rejected,
@@ -999,7 +1156,7 @@ class RealBooksRehabAdapter:
                 scope_id=mapping.scope_id,
                 construction_subcategory=rehab_property.display_name,
                 construction_confirmed=True,
-                job_type=rehab_property.cost_type,
+                job_type=normalized_cost_type,
                 quantity=float(item.quantity),
                 unit=rehab_property.unit,
                 labor_material_composition="unknown",
@@ -1027,7 +1184,7 @@ class RealBooksRehabAdapter:
             canonical_realbooks_fields=CanonicalSourceLineage(
                 source_record_id=identity.source_record_id,
                 source_row=identity.source_row,
-                source_file_sha256=export.source_file_sha256,
+                source_snapshot_sha256=export.source_snapshot_sha256,
                 project=project,
                 asset=asset,
                 rehab_region=region,
@@ -1042,7 +1199,7 @@ class RealBooksRehabAdapter:
                 system_allowance=item.typical_cost,
                 allowance_basis=(
                     "flat_job"
-                    if rehab_property.cost_type == "fixed" or rehab_property.unit == "job"
+                    if normalized_cost_type == "fixed" or rehab_property.unit == "job"
                     else "per_normalized_unit"
                 ),
             ),
@@ -1199,194 +1356,13 @@ def load_scope_property_crosswalk(path: str | Path) -> ScopePropertyCrosswalk:
     return ScopePropertyCrosswalk(entries)
 
 
-_FLAT_MODELS: dict[str, type[CanonicalRecord]] = {
-    "project": ProjectRecord,
-    "asset": AssetRecord,
-    "rehab_region": RehabRegionRecord,
-    "rehab_category": RehabCategoryRecord,
-    "rehab_property": RehabPropertyRecord,
-    "rehab_calculation": RehabCalculationRecord,
-    "rehab_calculation_item": RehabCalculationItemRecord,
-}
-_INT_FIELDS = {
-    "uid",
-    "account_id",
-    "asset_id",
-    "entity_id",
-    "project_id",
-    "project_status_id",
-    "status_code_id",
-    "year_built",
-    "number_of_bedrooms",
-    "number_of_units",
-    "number_of_stories",
-    "garage_cars",
-    "category_id",
-    "region_id",
-    "calculation_id",
-}
-_BOOL_FIELDS = {
-    "is_archived",
-    "project_room_breakout",
-    "is_default",
-    "not_allocated_separately",
-}
-_FLOAT_FIELDS = {
-    "project_budget_total",
-    "purchase_price",
-    "estimated_rehab_cost",
-    "arv",
-    "property_tax",
-    "insurance_amount",
-    "square_footage",
-    "number_of_bathrooms",
-    "estimated_duration_months",
-}
-_DECIMAL_FIELDS = {
-    "land_value",
-    "building_value",
-    "personal_property_value",
-    "typical_cost",
-    "misc_percentage",
-    "quantity",
-}
-_JSON_FIELDS = {"file_ids", "asset_metadata", "holding_costs", "finance_costs"}
-
-
-def flat_export_columns() -> tuple[str, ...]:
-    columns = [
-        "schema_version",
-        "catalog_version",
-        "source_system",
-        "source_file_sha256",
-        "exported_at",
-        "source_record_id",
-        "source_row",
-        "governed_scope_id",
-        "scope_mapping_method",
-        "scope_mapping_reviewed_by",
-        "scope_mapping_reviewed_at",
-        "reported_item_unit",
-        "unit_evidence_reference",
-    ]
-    for prefix, model in _FLAT_MODELS.items():
-        columns.extend(f"{prefix}_{name}" for name in model.model_fields)
-    return tuple(columns)
-
-
-def _parse_flat_model(
-    row: Mapping[str, str], prefix: str, model: type[CanonicalRecord]
-) -> CanonicalRecord:
-    values: dict[str, Any] = {}
-    for field_name in model.model_fields:
-        column = f"{prefix}_{field_name}"
-        raw = _blank_to_none(row.get(column))
-        if field_name in _INT_FIELDS:
-            values[field_name] = int(raw) if raw is not None else None
-        elif field_name in _BOOL_FIELDS:
-            values[field_name] = _parse_bool(raw, field=column)
-        elif field_name in _FLOAT_FIELDS:
-            values[field_name] = float(raw) if raw is not None else None
-        elif field_name in _DECIMAL_FIELDS:
-            values[field_name] = Decimal(raw) if raw is not None else None
-        elif field_name in _JSON_FIELDS:
-            values[field_name] = json.loads(raw) if raw is not None else None
-        else:
-            values[field_name] = raw
-    return model.model_validate(values)
-
-
-def _load_flat_export(path: Path) -> CanonicalRealBooksRehabExport:
-    with path.open(newline="", encoding="utf-8-sig") as stream:
-        reader = csv.DictReader(stream)
-        if reader.fieldnames is None:
-            raise ValueError("flattened RealBooks export has no header")
-        missing = sorted(set(flat_export_columns()) - set(reader.fieldnames))
-        if missing:
-            raise ValueError(f"flattened RealBooks export missing columns: {missing}")
-        rows = list(reader)
-    if not rows:
-        raise ValueError("flattened RealBooks export contains no data rows")
-    constants = {
-        name: {row[name] for row in rows}
-        for name in (
-            "schema_version",
-            "catalog_version",
-            "source_system",
-            "source_file_sha256",
-            "exported_at",
-        )
-    }
-    inconsistent = sorted(name for name, values in constants.items() if len(values) != 1)
-    if inconsistent:
-        raise ValueError(f"flattened export has inconsistent snapshot fields: {inconsistent}")
-
-    entities: dict[str, dict[int, CanonicalRecord]] = {
-        prefix: {} for prefix in _FLAT_MODELS
-    }
-    identities: list[SourceIdentity] = []
-    assertions: list[ItemUnitAssertion] = []
-    for row_number, row in enumerate(rows, start=2):
-        parsed: dict[str, CanonicalRecord] = {}
-        for prefix, model in _FLAT_MODELS.items():
-            try:
-                record = _parse_flat_model(row, prefix, model)
-            except (TypeError, ValueError) as exc:
-                raise ValueError(
-                    f"invalid flattened export row {row_number}, entity {prefix}: {exc}"
-                ) from exc
-            parsed[prefix] = record
-            uid = getattr(record, "uid")
-            existing = entities[prefix].get(uid)
-            if existing is not None and existing != record:
-                raise ValueError(
-                    f"conflicting repeated {prefix} uid {uid} at row {row_number}"
-                )
-            entities[prefix][uid] = record
-        item_uid = getattr(parsed["rehab_calculation_item"], "uid")
-        identities.append(
-            SourceIdentity(
-                rehab_calculation_item_uid=item_uid,
-                source_record_id=row["source_record_id"],
-                source_row=int(row["source_row"]) if row["source_row"] else None,
-                governed_scope_id=_blank_to_none(row["governed_scope_id"]),
-                scope_mapping_method=_blank_to_none(row["scope_mapping_method"]),
-                scope_mapping_reviewed_by=_blank_to_none(
-                    row["scope_mapping_reviewed_by"]
-                ),
-                scope_mapping_reviewed_at=_blank_to_none(
-                    row["scope_mapping_reviewed_at"]
-                ),
-            )
-        )
-        if row["reported_item_unit"]:
-            assertions.append(
-                ItemUnitAssertion(
-                    rehab_calculation_item_uid=item_uid,
-                    reported_unit=row["reported_item_unit"],
-                    evidence_reference=row["unit_evidence_reference"],
-                )
-            )
-    return CanonicalRealBooksRehabExport(
-        schema_version=next(iter(constants["schema_version"])),
-        catalog_version=next(iter(constants["catalog_version"])),
-        source_system=next(iter(constants["source_system"])),
-        source_file_sha256=next(iter(constants["source_file_sha256"])),
-        exported_at=next(iter(constants["exported_at"])),
-        projects=list(entities["project"].values()),
-        assets=list(entities["asset"].values()),
-        rehab_regions=list(entities["rehab_region"].values()),
-        rehab_categories=list(entities["rehab_category"].values()),
-        rehab_properties=list(entities["rehab_property"].values()),
-        rehab_calculations=list(entities["rehab_calculation"].values()),
-        rehab_calculation_items=list(entities["rehab_calculation_item"].values()),
-        source_identities=identities,
-        item_unit_assertions=assertions,
-    )
-
-
 def load_rehab_export(path: str | Path) -> CanonicalRealBooksRehabExport:
-    """Read a separated JSON snapshot or a flattened CSV export."""
+    """Read the canonical separated JSON transport.
+
+    A one-row-per-item CSV cannot losslessly encode nullable relationships and
+    independent taxonomy arrays, so CSV is deliberately not an accepted
+    canonical transport.
+    """
 
     source = Path(path)
     if not source.is_file():
@@ -1399,10 +1375,10 @@ def load_rehab_export(path: str | Path) -> CanonicalRealBooksRehabExport:
             payload = json.loads(source.read_text(encoding="utf-8"))
         except json.JSONDecodeError as exc:
             raise ValueError(f"invalid RealBooks export JSON: {exc}") from exc
-        return CanonicalRealBooksRehabExport.model_validate(payload)
-    if source.suffix.lower() == ".csv":
-        return _load_flat_export(source)
-    raise ValueError("RealBooks rehab export must be .json or flattened .csv")
+        export = CanonicalRealBooksRehabExport.model_validate(payload)
+        export.verify_source_snapshot_sha256()
+        return export
+    raise ValueError("canonical RealBooks rehab export must use separated JSON")
 
 
 __all__ = [
@@ -1410,6 +1386,7 @@ __all__ = [
     "AssetRecord",
     "CanonicalGraphIntegrityError",
     "CanonicalRealBooksRehabExport",
+    "COHORT_QUERY_VERSION",
     "CrosswalkMappingStatus",
     "DispositionReason",
     "DispositionStatus",
@@ -1423,7 +1400,11 @@ __all__ = [
     "RehabRegionRecord",
     "ScopePropertyCrosswalk",
     "ScopePropertyCrosswalkEntry",
-    "flat_export_columns",
+    "SNAPSHOT_CANONICALIZATION_VERSION",
+    "TAXONOMY_CANONICALIZATION_VERSION",
+    "SourceSnapshotIntegrityError",
+    "compute_source_snapshot_sha256",
+    "compute_taxonomy_snapshot_sha256",
     "load_rehab_export",
     "load_scope_property_crosswalk",
 ]

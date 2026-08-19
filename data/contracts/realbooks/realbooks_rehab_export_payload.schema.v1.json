@@ -41,6 +41,10 @@
               "type": "number"
             },
             {
+              "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+              "type": "string"
+            },
+            {
               "type": "null"
             }
           ],
@@ -110,14 +114,26 @@
           "type": "string"
         },
         "entity_id": {
-          "exclusiveMinimum": 0,
-          "title": "Entity Id",
-          "type": "integer"
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Entity Id"
         },
         "estimated_rehab_cost": {
           "anyOf": [
             {
               "type": "number"
+            },
+            {
+              "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+              "type": "string"
             },
             {
               "type": "null"
@@ -159,10 +175,6 @@
         "in_service_date": {
           "anyOf": [
             {
-              "format": "date",
-              "type": "string"
-            },
-            {
               "format": "date-time",
               "type": "string"
             },
@@ -176,6 +188,10 @@
           "anyOf": [
             {
               "type": "number"
+            },
+            {
+              "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+              "type": "string"
             },
             {
               "type": "null"
@@ -279,6 +295,10 @@
               "type": "number"
             },
             {
+              "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+              "type": "string"
+            },
+            {
               "type": "null"
             }
           ],
@@ -296,26 +316,30 @@
           "title": "Property Type"
         },
         "purchase_date": {
+          "format": "date-time",
+          "title": "Purchase Date",
+          "type": "string"
+        },
+        "purchase_price": {
           "anyOf": [
             {
-              "format": "date",
-              "type": "string"
+              "type": "number"
             },
             {
-              "format": "date-time",
+              "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
               "type": "string"
             }
           ],
-          "title": "Purchase Date"
-        },
-        "purchase_price": {
-          "title": "Purchase Price",
-          "type": "number"
+          "title": "Purchase Price"
         },
         "square_footage": {
           "anyOf": [
             {
               "type": "number"
+            },
+            {
+              "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+              "type": "string"
             },
             {
               "type": "null"
@@ -382,7 +406,6 @@
         "is_archived",
         "uid",
         "account_id",
-        "entity_id",
         "address_1",
         "address_2",
         "display_name",
@@ -496,8 +519,16 @@
           "type": "boolean"
         },
         "project_budget_total": {
-          "title": "Project Budget Total",
-          "type": "number"
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+              "type": "string"
+            }
+          ],
+          "title": "Project Budget Total"
         },
         "project_id": {
           "anyOf": [
@@ -761,6 +792,10 @@
               "type": "number"
             },
             {
+              "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+              "type": "string"
+            },
+            {
               "type": "null"
             }
           ],
@@ -810,9 +845,17 @@
           "type": "integer"
         },
         "region_id": {
-          "exclusiveMinimum": 0,
-          "title": "Region Id",
-          "type": "integer"
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Region Id"
         },
         "uid": {
           "exclusiveMinimum": 0,
@@ -841,7 +884,6 @@
         "project_id",
         "account_id",
         "calculation_name",
-        "region_id",
         "misc_percentage",
         "holding_costs",
         "finance_costs"
@@ -947,13 +989,17 @@
           "type": "integer"
         },
         "cost_type": {
-          "enum": [
-            "fixed",
-            "per_sqft",
-            "per_unit"
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
           ],
-          "title": "Cost Type",
-          "type": "string"
+          "default": null,
+          "title": "Cost Type"
         },
         "create_timestamp": {
           "anyOf": [
@@ -1020,9 +1066,17 @@
           "type": "integer"
         },
         "unit": {
-          "minLength": 1,
-          "title": "Unit",
-          "type": "string"
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Unit"
         },
         "update_timestamp": {
           "anyOf": [
@@ -1046,8 +1100,6 @@
         "category_id",
         "name",
         "display_name",
-        "cost_type",
-        "unit",
         "typical_cost"
       ],
       "title": "RehabPropertyRecord",
@@ -1225,6 +1277,28 @@
       "title": "Catalog Version",
       "type": "string"
     },
+    "cohort_cutoff_exclusive": {
+      "anyOf": [
+        {
+          "format": "date-time",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Cohort Cutoff Exclusive"
+    },
+    "cohort_name": {
+      "minLength": 1,
+      "title": "Cohort Name",
+      "type": "string"
+    },
+    "cohort_query_version": {
+      "const": "realbooks-rehab-active-item-calculation.v1",
+      "title": "Cohort Query Version",
+      "type": "string"
+    },
     "exported_at": {
       "format": "date-time",
       "title": "Exported At",
@@ -1284,9 +1358,14 @@
       "title": "Schema Version",
       "type": "string"
     },
-    "source_file_sha256": {
-      "pattern": "^[0-9a-f]{64}$",
-      "title": "Source File Sha256",
+    "snapshot_as_of": {
+      "format": "date-time",
+      "title": "Snapshot As Of",
+      "type": "string"
+    },
+    "snapshot_canonicalization_version": {
+      "const": "realbooks-rehab-snapshot-c14n.v1",
+      "title": "Snapshot Canonicalization Version",
       "type": "string"
     },
     "source_identities": {
@@ -1295,6 +1374,11 @@
       },
       "title": "Source Identities",
       "type": "array"
+    },
+    "source_snapshot_sha256": {
+      "pattern": "^[0-9a-f]{64}$",
+      "title": "Source Snapshot Sha256",
+      "type": "string"
     },
     "source_system": {
       "minLength": 1,
@@ -1306,7 +1390,12 @@
     "schema_version",
     "catalog_version",
     "source_system",
-    "source_file_sha256",
+    "source_snapshot_sha256",
+    "snapshot_canonicalization_version",
+    "cohort_name",
+    "cohort_query_version",
+    "cohort_cutoff_exclusive",
+    "snapshot_as_of",
     "exported_at",
     "projects",
     "assets",

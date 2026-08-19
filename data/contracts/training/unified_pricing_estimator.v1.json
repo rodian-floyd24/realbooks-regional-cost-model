@@ -1,0 +1,194 @@
+{
+  "contract_version": "unified-pricing-estimator.v1",
+  "input_contract_version": "canonical-pricing-evidence.v1",
+  "model_version": "unified-source-aware-pricing-hierarchy.v1",
+  "model_artifact_schema": "unified-pricing-estimator-artifact.v1",
+  "evaluation_artifact_schema": "unified-pricing-evaluation-artifact.v1",
+  "architecture": {
+    "application_count": 1,
+    "description": "One governed estimator artifact with internal target-aware compatibility heads; source systems are evidence provenance, not competing applications.",
+    "cross_partition_pooling": false,
+    "unit_preserving_fallbacks_only": true,
+    "raw_scope_label_pooling": false,
+    "scope_identity": "approved canonical_scope_key, otherwise source_scope_key within scope_namespace",
+    "crew_rate_conditioning": "crew_code and crew_trade are governed predictors only in the crew_hourly_rate head; all broader fallbacks remain unchanged"
+  },
+  "heads": {
+    "base_unit_cost": ["unit_cost"],
+    "scope_job_cost": ["unit_cost"],
+    "adjustment_unit_cost": ["adjustment_unit_cost"],
+    "material_unit_cost": ["material_unit_cost"],
+    "labor_unit_cost": ["labor_unit_cost"],
+    "equipment_unit_cost": ["equipment_unit_cost"],
+    "crew_manhours_per_unit": ["manhours_per_unit"],
+    "crew_hourly_rate": ["embedded_crew_rate"],
+    "historical_transaction_total": ["transaction_total"],
+    "historical_line_item_total": ["line_item_total"],
+    "system_allowance_calibration": ["system_allowance"]
+  },
+  "eligible_uses": {
+    "supervised_target": {
+      "fit": true,
+      "evaluation_truth": true,
+      "requires_training_eligible": true,
+      "requires_evaluation_eligible_for_holdout_scoring": true
+    },
+    "prior_anchor": {
+      "fit": true,
+      "evaluation_truth": false,
+      "requires_estimator_eligible": true,
+      "requires_approved_price_adjustment": true,
+      "requires_approved_native_scope": true
+    },
+    "calibration_target": {
+      "fit": true,
+      "evaluation_truth": false,
+      "requires_estimator_eligible": true,
+      "must_remain_in_own_partition": true
+    },
+    "excluded": {
+      "fit": false,
+      "evaluation_truth": false
+    }
+  },
+  "weighting": {
+    "policy_version": "source-family-credibility-weighting.v1",
+    "source_mass_factors": {
+      "supervised_target": 1.0,
+      "calibration_target": 0.5,
+      "prior_anchor": 0.25
+    },
+    "normalization": "within compatibility partition",
+    "family_policy": "equal mass per evidence_family_id within source; repeated rows divide family mass",
+    "row_clone_increases_mass": false,
+    "faster_freedom_max_source_mass_with_one_supervised_source": 0.2
+  },
+  "fit_support": {
+    "minimum_rows": 2,
+    "minimum_independent_leakage_groups": 2,
+    "evidence_family_count_is_support_gate": false,
+    "rationale": "evidence_family_id governs weighting, while leakage_group_id identifies independent project/property/duplicate-family support"
+  },
+  "split": {
+    "policy_version": "cross-source-leakage-group-hash-split.v1",
+    "method": "deterministic SHA-256 assignment by leakage_group_id",
+    "random_row_split_allowed": false,
+    "default_evaluation_fraction": 0.2,
+    "evaluation_rows_used_in_holdout_fit": false,
+    "leakage_group_overlap_allowed": false,
+    "source_specific_semantics": {
+      "insurance_2026_q2": "duplicate_or_assembly_family; evidence-family overlap forbidden",
+      "faster_freedom": "native_scope_family; evidence-family overlap forbidden",
+      "k5": "property_id; category/subcategory weighting family may span held-out properties",
+      "realbooks": "project_uid or governed property identity; scope weighting family may recur across projects"
+    }
+  },
+  "evaluation": {
+    "policy_version": "unified-pricing-evidence-holdout.v1",
+    "truth_use": "supervised_target only",
+    "prior_anchors_scored_as_truth": false,
+    "calibration_targets_scored_as_outcomes": false,
+    "required_internal_baseline": "train-only governed_category_key/normalized_unit median with governed_namespace_key/normalized_unit fallback on the identical grouped holdout",
+    "relative_mae_comparison_required": true,
+    "promotion_policy": "per head; internal candidate only when hierarchy beats the identical-holdout baseline on both MAE and weighted MAE; prior-only, calibration-only, under-supported, and baseline-losing heads are not promoted",
+    "frozen_positive_billing_estimator": "external historical reference only unless target and grouped split are identical",
+    "metrics": [
+      "mae",
+      "median_absolute_error",
+      "weighted_mae",
+      "underestimation_rate",
+      "p90_absolute_error",
+      "p95_absolute_error",
+      "prediction_coverage"
+    ],
+    "accuracy_claim": false
+  },
+  "prediction_features": [
+    "crew_code",
+    "crew_trade",
+    "governed_scope_key",
+    "governed_category_key",
+    "governed_namespace_key",
+    "work_action",
+    "normalized_unit",
+    "finish_tier",
+    "material_class"
+  ],
+  "head_specific_conditioning": {
+    "crew_hourly_rate": {
+      "highest_level": "crew_scope_action_unit_tier_material",
+      "fields": [
+        "crew_code",
+        "crew_trade",
+        "governed_scope_key",
+        "work_action",
+        "normalized_unit",
+        "finish_tier",
+        "material_class"
+      ]
+    },
+    "all_other_heads": {
+      "crew_identity_fields_used": false,
+      "existing_hierarchy_unchanged": true
+    }
+  },
+  "governed_namespace_key_semantic": "scope identity, compatibility firewall, and fallback segmentation; it is not an unconstrained raw source-system feature",
+  "prohibited_prediction_features": [
+    "source_system",
+    "source_role",
+    "authority",
+    "country",
+    "state",
+    "county",
+    "zip_code",
+    "metro_area",
+    "region_id",
+    "geography_precision"
+  ],
+  "source_firewalls": {
+    "insurance_2026_q2": "authoritative unit/component/crew targets; no geographic effect",
+    "faster_freedom": "approved CPI-adjusted native-namespace prior only; no Insurance scope identity until a separate cross-source bridge is approved",
+    "k5": "historical_transaction_total or historical_line_item_total only; never direct unit-cost truth",
+    "realbooks": "system_allowance_calibration only after governed scope mapping and canonical scope identity; never final-paid"
+  },
+  "abstention": {
+    "required": true,
+    "reasons": [
+      "unknown_compatibility_partition",
+      "target_partition_mismatch",
+      "missing_normalized_unit",
+      "unseen_normalized_unit",
+      "missing_controlled_scope_or_category",
+      "missing_scope_namespace",
+      "invalid_quantity",
+      "unsupported_currency",
+      "native_total_quantity_must_equal_one",
+      "quantity_extension_not_defined_for_crew_hourly_rate"
+    ],
+    "cross_unit_fallback_allowed": false,
+    "cross_partition_fallback_allowed": false
+  },
+  "serving": {
+    "request_requires": [
+      "compatibility_partition",
+      "target_kind",
+      "normalized_unit",
+      "quantity"
+    ],
+    "request_optional": [
+      "crew_code",
+      "crew_trade"
+    ],
+    "currency_rounding": "ROUND_HALF_UP to 0.01 USD after quantity extension",
+    "lineage_requires": [
+      "model_version",
+      "evidence_frame_sha256",
+      "compatibility_partition",
+      "weighting_policy_version",
+      "head_prediction_features",
+      "crew_conditioning",
+      "source_mass",
+      "source_lineage"
+    ]
+  }
+}

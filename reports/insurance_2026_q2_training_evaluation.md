@@ -34,7 +34,7 @@ frozen positive-billing estimator.
 ## Required comparison boundaries
 
 - Existing catalog baseline: `not_evaluated_without_unit-consistent_scope_matches`.
-- Costbook plus RealBooks allowance calibration: `blocked_pending_canonical_realbooks_export_and_uid_crosswalk`.
+- Costbook plus RealBooks allowance calibration: `blocked_zero_admitted_realbooks_rows_and_no_approved_unit_bridge`.
 - Frozen positive-billing estimator: `not_scientifically_comparable` because its billing-event target is incompatible with source-unit cost.
 
 These figures are internal grouped-split diagnostics, not an accuracy claim.

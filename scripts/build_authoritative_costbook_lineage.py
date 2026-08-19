@@ -37,7 +37,7 @@ def build_payload() -> dict[str, Any]:
         "schema_version": "authoritative-costbook-version-lineage.v1",
         "generator_version": GENERATOR_VERSION,
         "generated_at": GENERATED_AT,
-        "serving_effect": "none_not_promoted",
+        "serving_effect": "internal_unified_candidate_not_production_promoted",
         "active_property_contract": {
             "path": "data/reference/property_pricing_contract.v1.json",
             "sha256": sha256_file(active_path),
@@ -48,9 +48,13 @@ def build_payload() -> dict[str, Any]:
             "catalog_version": active["catalog"]["version"],
             "geographic_reference_version": active["geography"]["precedence_version"],
             "model_version": active["application_version"],
-            "status": "unchanged_by_costbook_candidate",
+            "status": "frozen_reference_unchanged_by_unified_candidate",
         },
         "candidate_integration": {
+            "pricing_architecture_version": "one-source-aware-table-estimator.v1",
+            "canonical_source_count": 4,
+            "canonical_source_record_count": 13_520,
+            "canonical_evidence_record_count": 53_079,
             "insurance_costbook_version": "insurance-2026-q2.v1",
             "insurance_source_sha256": (
                 "6076ef5ac258d1cea816d93fc9f90a4b23cb6f441b5a507a7d0a6c19bde0f08b"
@@ -58,15 +62,49 @@ def build_payload() -> dict[str, Any]:
             "realbooks_schema_contract_version": "realbooks_rehab_schema_contract.v1",
             "realbooks_export_contract_version": "realbooks-rehab-export.v1",
             "crosswalk_version": "realbooks-scope-property-crosswalk.v1",
+            "faster_freedom_source_catalog_version": (
+                "faster-freedom-scope-catalog.v2"
+            ),
+            "faster_freedom_price_adjustment_version": (
+                "faster-freedom-stl-cpi-adjustment.v1"
+            ),
+            "canonical_pricing_evidence_version": "canonical-pricing-evidence.v1",
             "reporting_calculation_version": "insurance-costbook-reporting.v1",
             "reporting_rounding_policy_version": "usd-cent-half-up.v1",
-            "training_dataset_version": "insurance-costbook-training-table.v1",
-            "training_target_version": "insurance-costbook-targets.v1",
-            "model_version": "insurance-costbook-hierarchy-ridge.v1",
-            "evaluation_policy_version": "insurance-costbook-grouped-evaluation.v1",
-            "promotion_status": "not_promoted_separate_target",
+            "training_dataset_version": "canonical-pricing-evidence.v1",
+            "training_target_version": "target-aware-compatibility-heads.v1",
+            "model_version": "unified-source-aware-pricing-hierarchy.v1",
+            "evaluation_policy_version": "unified-pricing-evidence-holdout.v1",
+            "weighting_policy_version": "source-family-credibility-weighting.v1",
+            "split_policy_version": "cross-source-leakage-group-hash-split.v1",
+            "streamlit_application_version": "unified-pricing-calculator.v1",
+            "promotion_status": "internal_candidate_only_not_production_promoted",
         },
         "input_fingerprint": [
+            tracked_input(
+                "data/manifests/unified_pricing_source_inputs.v1.json",
+                "unified-pricing-source-inputs.v1",
+            ),
+            tracked_input(
+                "data/contracts/training/canonical_pricing_evidence.v1.json",
+                "canonical-pricing-evidence.v1",
+            ),
+            tracked_input(
+                "data/contracts/training/unified_pricing_estimator.v1.json",
+                "unified-pricing-estimator.v1",
+            ),
+            tracked_input(
+                "data/manifests/unified_pricing_release.v1.json",
+                "unified-pricing-release-manifest.v1",
+            ),
+            tracked_input(
+                "data/reference/faster_freedom_scope_catalog_cpi_2026_06.v1.csv",
+                "faster-freedom-cpi-catalog.v1",
+            ),
+            tracked_input(
+                "data/reference/faster_freedom_scope_catalog_cpi_2026_06.v1.manifest.json",
+                "faster-freedom-cpi-catalog-manifest.v1",
+            ),
             tracked_input(
                 "data/manifests/insurance_2026_q2_costbook_manifest.v1.json",
                 "insurance-costbook-manifest.v1",
@@ -136,17 +174,57 @@ def build_payload() -> dict[str, Any]:
                 "realbooks-rehab-adapter.v1",
             ),
             tracked_input(
+                "src/realbooks_cost_model/integration/realbooks_rehab_export.py",
+                "realbooks-rehab-read-only-exporter.v1",
+            ),
+            tracked_input(
+                "src/realbooks_cost_model/integration/realbooks_uid_crosswalk_candidates.py",
+                "realbooks-production-uid-candidate-builder.v1",
+            ),
+            tracked_input(
+                "scripts/reconcile_realbooks_rehab_export.py",
+                "realbooks-rehab-reconciliation-cli.v1",
+            ),
+            tracked_input(
                 "src/realbooks_cost_model/taxonomy/rehab_taxonomy.py",
                 "construction-taxonomy.v1.1",
             ),
+            tracked_input(
+                "src/realbooks_cost_model/pricing/canonical_evidence.py",
+                "canonical-pricing-evidence-builder.v1",
+            ),
+            tracked_input(
+                "src/realbooks_cost_model/training/unified_pricing.py",
+                "unified-source-aware-pricing-hierarchy.v1",
+            ),
+            tracked_input(
+                "src/realbooks_cost_model/pricing/unified_serving.py",
+                "unified-pricing-serving-adapter.v1",
+            ),
+            tracked_input(
+                "app/unified_pricing_calculator.py",
+                "unified-pricing-calculator.v1",
+            ),
         ],
         "governance": {
+            "application_count": 1,
+            "estimator_artifact_count": 1,
+            "source_systems_are_competing_applications": False,
+            "cross_partition_pooling": False,
             "costbook_role": "authoritative_costbook_training_truth",
             "reporting_costbook_role": "authoritative_reporting_costbook",
             "costbook_observed_outcome": False,
             "costbook_geography_precision": "unknown",
             "realbooks_typical_cost_role": "system_allowance",
+            "realbooks_estimator_eligible_count": 0,
+            "raw_source_metadata_unconstrained_prediction_allowed": False,
+            "governed_namespace_key_role": (
+                "scope_identity_compatibility_firewall_and_fallback"
+            ),
+            "geography_prediction_feature": False,
             "synthetic_default_eligible": False,
+            "accuracy_claim": False,
+            "production_database_writes_authorized": False,
         },
     }
 

@@ -1,0 +1,77 @@
+{
+  "adjustment": {
+    "adjusted_catalog_version": "faster-freedom-scope-catalog-cpi-2026-06.v1",
+    "as_of_date": "2026-08-18",
+    "base_index": "293.58",
+    "base_period": "2025-06",
+    "cost_inclusion": "all_inclusive",
+    "cpi_series_id": "CUURS24BSA0",
+    "cpi_series_name": "CPI-U All items St. Louis MO-IL not seasonally adjusted",
+    "cpi_source_url": "https://data.bls.gov/timeseries/CUURS24BSA0",
+    "current_index": "302.095",
+    "current_period": "2026-06",
+    "factor": "1.029004019347367",
+    "fixed_item_and_range_rounding": "ceil_to_50_per_source_basis",
+    "historical_market": "st_louis_mo_il",
+    "pricing_basis": "investor_delivery",
+    "square_foot_rate_rounding": "ceil_to_0.05_per_square_foot",
+    "status": "approved",
+    "uplift_rate": "0.029004019347367",
+    "version": "faster-freedom-stl-cpi-adjustment.v1"
+  },
+  "artifact_id": "faster_freedom_scope_catalog_cpi_2026_06",
+  "clean_clone_reconstructable": true,
+  "eligibility": {
+    "eligible_as_observed_outcome": false,
+    "eligible_as_prior": true,
+    "eligible_for_cross_source_scope_pooling": false,
+    "eligible_for_evaluation": false,
+    "eligible_for_geographic_evidence": false,
+    "prior_eligibility_scope": "native_namespace_only",
+    "source_role": "static_catalog_prior"
+  },
+  "generator_command": "python scripts/build_faster_freedom_cpi_catalog.py",
+  "generator_version": "faster-freedom-cpi-catalog-builder.v1",
+  "known_values": {
+    "junk_removal_adjusted_basis_price": "300.00",
+    "junk_removal_adjusted_unit_cost": "30.00",
+    "junk_removal_basis_quantity": "10.0",
+    "professional_pictures_adjusted_high": "200.00",
+    "professional_pictures_adjusted_low": "100.00",
+    "professional_pictures_adjusted_midpoint": "150.00"
+  },
+  "output": {
+    "column_count": 78,
+    "path": "data/reference/faster_freedom_scope_catalog_cpi_2026_06.v1.csv",
+    "row_count": 56,
+    "sha256": "5cc8820d0f3147a371a233426462f085e26d860d830caac282cedae5fc8543d5",
+    "unit_counts": {
+      "cubic_yard": 1,
+      "each": 1,
+      "job": 38,
+      "opening": 3,
+      "sqft": 13
+    }
+  },
+  "required_private_input": false,
+  "schema_version": "faster-freedom-cpi-catalog-manifest.v1",
+  "scope_identity": {
+    "catalog_version": "faster-freedom-scope-catalog.v2",
+    "cross_source_scope_bridge": {
+      "explicitly_not_asserted_identity": "faster_freedom_to_insurance",
+      "method": null,
+      "status": "not_established",
+      "version": null
+    },
+    "namespace": "faster_freedom",
+    "native_scope_approval_semantic": "approved_within_source_namespace_only",
+    "native_scope_status": "approved"
+  },
+  "source": {
+    "catalog_version": "faster-freedom-scope-catalog.v2",
+    "path": "data/reference/faster_freedom_scope_catalog.csv",
+    "row_count": 56,
+    "sha256": "ac0d11f9d3868be1ed4c6669313a9a6dbfe7565844d203936658a3f7f1745697",
+    "workbook_sha256": "7016e4c46d413d8cd8b644aa23f5a90ff8386b5dadcb97374baf918bcaee8533"
+  }
+}

@@ -1045,7 +1045,8 @@
       }
     },
     "costbook_plus_realbooks_allowance_calibration": {
-      "status": "blocked_pending_canonical_realbooks_export_and_uid_crosswalk"
+      "reason": "The authorized read-only export is available, but the strict adapter admits zero rows; all six mapping-reachable historical items also lack quantity, and no reviewed unit-compatible taxonomy bridge is approved.",
+      "status": "blocked_zero_admitted_realbooks_rows_and_no_approved_unit_bridge"
     },
     "existing_catalog_baseline": {
       "status": "not_evaluated_without_unit-consistent_scope_matches"
