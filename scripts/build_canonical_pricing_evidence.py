@@ -27,6 +27,20 @@ DEFAULT_INSURANCE = (
     REPOSITORY_ROOT
     / "data/processed/insurance_costbook/insurance_2026_q2_costbook_all_rows.v1.csv"
 )
+DEFAULT_INSURANCE_SCOPE_MAPPING = (
+    REPOSITORY_ROOT
+    / "data/processed/insurance_costbook/insurance_2026_q2_job_scope_mapping.v1.csv"
+)
+DEFAULT_INSURANCE_SCOPE_CANDIDATE_MAPPING = (
+    REPOSITORY_ROOT
+    / "data/processed/insurance_costbook/insurance_scope_decision_compilation.v1"
+    / "candidate_mapping.v1.csv"
+)
+DEFAULT_INSURANCE_SCOPE_DECISION_SUMMARY = (
+    REPOSITORY_ROOT
+    / "data/processed/insurance_costbook/insurance_scope_decision_compilation.v1"
+    / "summary.v1.json"
+)
 STALE_FASTER_FREEDOM = (
     REPOSITORY_ROOT / "data/reference/faster_freedom_scope_catalog.csv"
 )
@@ -45,6 +59,9 @@ DEFAULT_K5 = (
 DEFAULT_CROSSWALK = (
     REPOSITORY_ROOT
     / "data/crosswalks/realbooks_scope_to_rehab_property_crosswalk.v1.csv"
+)
+DEFAULT_REALBOOKS_SCOPE_CATALOG = (
+    REPOSITORY_ROOT / "data/reference/faster_freedom_scope_catalog.csv"
 )
 DEFAULT_SOURCE_INPUT_MANIFEST = (
     REPOSITORY_ROOT / "data/manifests/unified_pricing_source_inputs.v1.json"
@@ -69,6 +86,30 @@ def _parser() -> argparse.ArgumentParser:
     )
     parser.add_argument("--insurance", type=Path, default=DEFAULT_INSURANCE)
     parser.add_argument(
+        "--insurance-scope-mapping",
+        type=Path,
+        default=DEFAULT_INSURANCE_SCOPE_MAPPING,
+        help=(
+            "Governed item-family bridge from Insurance evidence into the "
+            "existing Faster Freedom scope catalog."
+        ),
+    )
+    parser.add_argument(
+        "--insurance-scope-candidate-mapping",
+        type=Path,
+        default=DEFAULT_INSURANCE_SCOPE_CANDIDATE_MAPPING,
+        help=(
+            "Compiled, versioned overlay of reviewed exact, component, assembly, "
+            "reject, and defer decisions. It never replaces the immutable base mapping."
+        ),
+    )
+    parser.add_argument(
+        "--insurance-scope-decision-summary",
+        type=Path,
+        default=DEFAULT_INSURANCE_SCOPE_DECISION_SUMMARY,
+        help="Hash-bound accepted compilation summary for the candidate mapping.",
+    )
+    parser.add_argument(
         "--faster-freedom",
         "--faster-freedom-adjusted",
         dest="faster_freedom",
@@ -88,6 +129,21 @@ def _parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "--realbooks-crosswalk", type=Path, default=DEFAULT_CROSSWALK
+    )
+    parser.add_argument(
+        "--realbooks-reviewed-item-sidecar",
+        type=Path,
+        default=None,
+        help=(
+            "Governed item-level RealBooks semantic decisions. The sidecar is "
+            "validated and overlaid only in memory; the source export is unchanged."
+        ),
+    )
+    parser.add_argument(
+        "--realbooks-scope-catalog",
+        type=Path,
+        default=DEFAULT_REALBOOKS_SCOPE_CATALOG,
+        help="Governed scope catalog used to validate the reviewed sidecar.",
     )
     parser.add_argument(
         "--source-input-manifest",
@@ -132,10 +188,21 @@ def main() -> int:
     try:
         result = build_canonical_pricing_evidence_from_paths(
             insurance_path=args.insurance,
+            insurance_scope_mapping_path=args.insurance_scope_mapping,
+            insurance_scope_candidate_mapping_path=(
+                args.insurance_scope_candidate_mapping
+            ),
+            insurance_scope_decision_summary_path=(
+                args.insurance_scope_decision_summary
+            ),
             faster_freedom_path=args.faster_freedom,
             k5_path=args.k5,
             realbooks_export_path=args.realbooks_export,
             realbooks_crosswalk_path=args.realbooks_crosswalk,
+            realbooks_reviewed_item_sidecar_path=(
+                args.realbooks_reviewed_item_sidecar
+            ),
+            realbooks_scope_catalog_path=args.realbooks_scope_catalog,
             required_sources=args.require_source,
             source_input_manifest_path=args.source_input_manifest,
             allow_partial_sources=args.allow_partial,

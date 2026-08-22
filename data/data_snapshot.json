@@ -2,8 +2,8 @@
   "schema_version": "data-snapshot-compat.v2",
   "manifest_path": "data/manifests/data_snapshot.v2.json",
   "generator_version": "data-snapshot-builder.v2",
-  "generated": "2026-08-19",
-  "commit": "02c442f",
+  "generated": "2026-08-21",
+  "commit": "dfbdda9",
   "datasets": {
     "data/reference/realbooks_data_role_registry.v1.csv": 12,
     "data/reference/faster_freedom_scope_catalog.csv": 56,
@@ -25,12 +25,18 @@
     "docs/reports/realbooks_rehab_taxonomy_review_log_2026-08-16.json": null,
     "data/processed/k5_2023_historical_transactions_cleaned.csv": 1169,
     "outputs/canonical_expenses/transactions.csv": 1202,
-    "data/processed/pricing/canonical_pricing_evidence.v1.csv": 53079,
+    "data/processed/insurance_costbook/insurance_2026_q2_job_scope_mapping.v1.csv": 11518,
+    "data/processed/insurance_costbook/insurance_2026_q2_job_scope_mapping_summary.v1.json": null,
+    "data/processed/pricing/canonical_pricing_evidence.v1.csv": 53191,
     "data/processed/pricing/canonical_pricing_evidence_summary.v1.json": null,
     "artifacts/unified_pricing_estimator.v1.json": null,
     "data/processed/pricing/unified_pricing_evaluation.v1.json": null,
-    "data/processed/pricing/unified_pricing_dispositions.v1.csv": 53079,
+    "data/processed/pricing/unified_pricing_dispositions.v1.csv": 53191,
+    "data/processed/pricing/unified_pricing_head_evaluation.v1.csv": 11,
+    "reports/unified_pricing_head_evaluation.v1.md": 150,
     "data/manifests/unified_pricing_release.v1.json": null,
+    "artifacts/public/unified_pricing_calculator_bundle.v1.json": null,
+    "artifacts/public/unified_pricing_calculator_bundle.v1.manifest.json": null,
     "data/processed/modeling_dataset.csv": 1400
   }
 }

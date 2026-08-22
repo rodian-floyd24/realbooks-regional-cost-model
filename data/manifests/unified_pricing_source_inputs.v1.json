@@ -34,6 +34,45 @@
         "sha256": "6076ef5ac258d1cea816d93fc9f90a4b23cb6f441b5a507a7d0a6c19bde0f08b",
         "worksheet": "Costbook Export",
         "schema_version": "insurance-2026-q2.source.v1"
+      },
+      "governed_job_scope_crosswalk": {
+        "required": true,
+        "path": "data/processed/insurance_costbook/insurance_2026_q2_job_scope_mapping.v1.csv",
+        "sha256": "295d6ae672db31ae99a0eb418deb2491e654879743c54eaa02d78e1ac8b48f67",
+        "row_count": 11518,
+        "schema_version": "insurance-job-scope-crosswalk.v1",
+        "approved_mapping_count": 3,
+        "quarantined_mapping_count": 11515,
+        "source_row_count": 11649,
+        "target_catalog_version": "faster-freedom-scope-catalog.v2",
+        "target_catalog_sha256": "ac0d11f9d3868be1ed4c6669313a9a6dbfe7565844d203936658a3f7f1745697",
+        "unseen_key_policy": "fail_closed_to_manual_review"
+      },
+      "governed_job_scope_candidate_mapping": {
+        "required": true,
+        "path": "data/processed/insurance_costbook/insurance_scope_decision_compilation.v1/candidate_mapping.v1.csv",
+        "sha256": "389273d56ce4cb836859658f16af103d99b4cffae74c2f892010eb000450fb01",
+        "row_count": 11518,
+        "column_count": 73,
+        "schema_version": "insurance-job-scope-candidate-mapping.v1",
+        "compiler_version": "insurance-job-scope-decision-compiler.v1",
+        "base_mapping_sha256": "295d6ae672db31ae99a0eb418deb2491e654879743c54eaa02d78e1ac8b48f67",
+        "effective_exact_mapping_count": 3,
+        "component_relationship_count": 1,
+        "assembly_candidate_count": 8,
+        "rejected_candidate_count": 100,
+        "deferred_candidate_count": 1,
+        "unreviewed_candidate_count": 11405,
+        "pending_human_signoff_count": 110,
+        "production_eligible": false,
+        "compilation_summary": {
+          "path": "data/processed/insurance_costbook/insurance_scope_decision_compilation.v1/summary.v1.json",
+          "sha256": "98b4b9433372237c7dc81a3a15c87191327c70dac36b4de72964e7817dbaf5db",
+          "schema_version": "insurance-job-scope-decision-compilation-summary.v1",
+          "accepted": true,
+          "invalid_decision_count": 0,
+          "unexplained_decision_loss": 0
+        }
       }
     },
     "faster_freedom": {

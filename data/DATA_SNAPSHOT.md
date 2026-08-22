@@ -1,6 +1,6 @@
 # Data Snapshot Manifest
 
-Generated from `data/manifests/data_snapshot.v2.json` by `scripts/build_data_snapshot.py` (`data-snapshot-builder.v2`) at `2026-08-19T12:23:39Z` for repository commit `02c442f1250a1f310e421e817070e5201c02ef4e`. Do not hand-edit this file.
+Generated from `data/manifests/data_snapshot.v2.json` by `scripts/build_data_snapshot.py` (`data-snapshot-builder.v2`) at `2026-08-21T18:17:24Z` for repository commit `dfbdda9dda5f31828199031edefd728b162f9221`. Do not hand-edit this file.
 
 ## Availability semantics
 
@@ -36,12 +36,18 @@ Generated from `data/manifests/data_snapshot.v2.json` by `scripts/build_data_sna
 | `docs/reports/realbooks_rehab_taxonomy_review_log_2026-08-16.json` | `local_only_artifact` | — | `system_allowance_pair_review_evidence` | no / no / no / no | no | yes |
 | `data/processed/k5_2023_historical_transactions_cleaned.csv` | `local_only_artifact` | 1,169 × 23 | `first_party_historical_billing_record` | yes / yes / no / no | no | yes |
 | `outputs/canonical_expenses/transactions.csv` | `local_only_artifact` | 1,202 × 50 | `first_party_historical_billing_record` | yes / yes / no / no | no | yes |
-| `data/processed/pricing/canonical_pricing_evidence.v1.csv` | `local_only_artifact` | 53,079 × 70 | `canonical_pricing_evidence_mixed_dispositions` | no / no / no / no | no | yes |
+| `data/processed/insurance_costbook/insurance_2026_q2_job_scope_mapping.v1.csv` | `local_only_artifact` | 11,518 × 59 | `governed_item_family_scope_crosswalk` | no / no / no / no | no | yes |
+| `data/processed/insurance_costbook/insurance_2026_q2_job_scope_mapping_summary.v1.json` | `local_only_artifact` | — | `governed_item_family_scope_crosswalk_summary` | no / no / no / no | no | yes |
+| `data/processed/pricing/canonical_pricing_evidence.v1.csv` | `local_only_artifact` | 53,191 × 76 | `canonical_pricing_evidence_mixed_dispositions` | no / no / no / no | no | yes |
 | `data/processed/pricing/canonical_pricing_evidence_summary.v1.json` | `local_only_artifact` | — | `canonical_pricing_evidence_aggregate` | no / no / no / no | no | yes |
 | `artifacts/unified_pricing_estimator.v1.json` | `local_only_artifact` | — | `unified_pricing_estimator_artifact` | no / no / no / no | no | yes |
 | `data/processed/pricing/unified_pricing_evaluation.v1.json` | `local_only_artifact` | — | `unified_pricing_evaluation_aggregate` | no / no / no / no | no | yes |
-| `data/processed/pricing/unified_pricing_dispositions.v1.csv` | `local_only_artifact` | 53,079 × 9 | `unified_pricing_row_dispositions` | no / no / no / no | no | yes |
+| `data/processed/pricing/unified_pricing_dispositions.v1.csv` | `local_only_artifact` | 53,191 × 9 | `unified_pricing_row_dispositions` | no / no / no / no | no | yes |
+| `data/processed/pricing/unified_pricing_head_evaluation.v1.csv` | `local_only_artifact` | 11 × 49 | `unified_pricing_head_evaluation_summary` | no / no / yes / no | no | yes |
+| `reports/unified_pricing_head_evaluation.v1.md` | `tracked_and_immediately_available` | 150 × 1 | `unified_pricing_head_evaluation_report` | no / no / yes / no | no | yes |
 | `data/manifests/unified_pricing_release.v1.json` | `tracked_and_immediately_available` | — | `unified_pricing_release_aggregate` | no / no / no / no | yes | no |
+| `artifacts/public/unified_pricing_calculator_bundle.v1.json` | `local_only_artifact` | — | `public_pricing_calculator_serving_bundle` | no / no / no / no | no | yes |
+| `artifacts/public/unified_pricing_calculator_bundle.v1.manifest.json` | `local_only_artifact` | — | `public_pricing_calculator_bundle_manifest` | no / no / no / no | no | yes |
 | `data/processed/modeling_dataset.csv` | `deprecated` | 1,400 × 18 | `deprecated_legacy_project_task_frame` | no / no / no / no | no | yes |
 
 ## Authoritative private inputs
@@ -59,11 +65,17 @@ Generated from `data/manifests/data_snapshot.v2.json` by `scripts/build_data_sna
 - `realbooks_rehab_historical_pair_review_log_local`: `local_only_artifact`; expected SHA-256 `840a460a2c1271aae7d5563c821a607080f8660db8778188b7e64bec45286596`. Untracked 164-label-pair review log whose pair counts sum to 613. It contains no direct identifiers, is not a 613-row export, and is unavailable in a clean clone.
 - `k5_2023_historical_transactions_cleaned`: `local_only_artifact`; expected SHA-256 `55968aae34d69efa887a77a7bf7fda903e04f9f01247ec6ede1c2e7299e1edb9`. Local derivative of an authorized private workbook; unavailable in a clean clone and never silently replaced with synthetic data.
 - `canonical_expense_transactions_local`: `local_only_artifact`; expected SHA-256 `fbff105186bba3db75dc14d3d98e5b1aa96c12d57657bc7af1b34ac8a5536be4`. Local canonical billing-event store. Its 1,202 rows are not the same target or grain as RealBooks rehab system allowances.
-- `canonical_pricing_evidence_v1`: `local_only_artifact`; expected SHA-256 `042df06db44989c6bc8f39bdd94d956d51f5579ac72636c5b1bedc0231faf351`. All 53,079 target-aware evidence rows with mixed compatibility and eligibility dispositions. The table is private; consumers must apply the governed estimator firewall rather than treating every row as truth.
-- `canonical_pricing_evidence_summary_v1`: `local_only_artifact`; expected SHA-256 `d364690a68f7b7013bb5c38fed899aa31188abe67aab6166b2b6e3a6578cd1e2`. Privacy-safe local aggregate of the canonical table; no row values.
-- `unified_pricing_estimator_v1`: `local_only_artifact`; expected SHA-256 `685a5fe43285173d22b8e7b774e2b111e21473c3b2547f2b4b130db4f888c18e`. One target-aware estimator artifact. Singleton-support lookup cells may reproduce exact source values; the model is private-derived, ignored, and not safe to publish.
-- `unified_pricing_evaluation_v1`: `local_only_artifact`; expected SHA-256 `d9bb3fcf3e3df9a1bf89ad58d2bb1e45d8d7171771656bfe1ad8d0ad1ccc1a68`. Aggregate grouped-holdout diagnostics and source-specific overlap audit; not a contractor-bid, final-paid, geographic, or production-accuracy validation.
-- `unified_pricing_dispositions_v1`: `local_only_artifact`; expected SHA-256 `34215810588f0959a0914c7fe753cba4ac78d4a5ee505c82ddd2a142a52954bf`. Private row-level admitted/excluded ledger covering every canonical evidence row with deterministic reason codes.
+- `insurance_2026_q2_job_scope_mapping_v1`: `local_only_artifact`; expected SHA-256 `295d6ae672db31ae99a0eb418deb2491e654879743c54eaa02d78e1ac8b48f67`. One governed row per Insurance duplicate_family_id. All 11,649 source rows reconcile through 11,518 families; only 3 exact direct-unit soffit mappings are approved and all unseen keys fail closed to review.
+- `insurance_2026_q2_job_scope_mapping_summary_v1`: `local_only_artifact`; expected SHA-256 `812380a96db36da054a1a7a15da6a229c93cdcc04e74fac16e305189f21383f8`. Aggregate mapping coverage, dispositions, target-scope coverage, and artifact hashes; no row-level source labels.
+- `canonical_pricing_evidence_v1`: `local_only_artifact`; expected SHA-256 `f7c16ea08be4f7270da49f8b10a652723f1b186b88d9724fb39ce5ae689979e7`. All 53,191 target-aware evidence rows with mixed compatibility and eligibility dispositions, including separately governed exact, component, assembly, reject, and defer scope relationships. The table is private; consumers must apply the governed estimator firewall rather than treating every row as truth.
+- `canonical_pricing_evidence_summary_v1`: `local_only_artifact`; expected SHA-256 `70fd9d3a51d901526c41258bad612e9290eda230fe9f232710e2017e278499a7`. Privacy-safe local aggregate of the canonical table with mapping-effect, component-reconciliation, weighting-family, and disposition audits; no row values.
+- `unified_pricing_estimator_v1`: `local_only_artifact`; expected SHA-256 `3dfd0e1f21028f9f52ca616cd8599d1a4d266bb5e45cb51a3b687c55b4aa5771`. One target-aware estimator artifact. Singleton-support lookup cells may reproduce exact source values; the model is private-derived, ignored, and not safe to publish.
+- `unified_pricing_evaluation_v1`: `local_only_artifact`; expected SHA-256 `24e2c6e87e3a393be3c2513ac99596721a3a9a9c363c7df37236103ffd49d807`. Aggregate grouped-holdout diagnostics and source-specific overlap audit; not a contractor-bid, final-paid, geographic, or production-accuracy validation.
+- `unified_pricing_dispositions_v1`: `local_only_artifact`; expected SHA-256 `1fa514457366e79174b807f48167403e57173914f1bdb7229b329558990410b1`. Private row-level admitted/excluded ledger covering every canonical evidence row with deterministic reason codes.
+- `unified_pricing_head_evaluation_v1`: `local_only_artifact`; expected SHA-256 `0af9080fe8ce6fec225788a78ccd008e29d83dec0f114cc93367ef23a91aa9b5`. One privacy-safe aggregate row per financial head with support, holdout, error, stability, dominance, derivative, and readiness fields.
+- `unified_pricing_head_evaluation_report_v1`: `tracked_and_immediately_available`; expected SHA-256 `25d04633b103b9c472f7a0d0474d4072e6ba24996bfde636badc0a889ee6604d`. Human-readable aggregate report; classifications govern internal candidate use only and cannot promote a production release.
+- `public_pricing_calculator_bundle_v1`: `local_only_artifact`; expected SHA-256 `123af86641e435fc3df8aa59c8680f25ef016e3b1961358cebd25dda92e5fe55`. Explicitly authorized public derived lookup bundle with 4,005 controlled choices, all 56 governed prototype scopes, component heads, aggregate support, and no canonical row records.
+- `public_pricing_calculator_bundle_manifest_v1`: `local_only_artifact`; expected SHA-256 `bf6dabf1d0e32011915e12786f8e69776afaa38d27a5a160069efdb91f84633c`. Public-bundle hash, size, authorization, state-adjustment lineage, and explicit private-artifact exclusions.
 - `legacy_modeling_dataset`: `deprecated`; expected SHA-256 `3ccb17b0e85f4bf2530902c3bb6d647506e62cbf3193fc29df35930a30a424a3`. Deprecated 1,400-row project/task frame retained for historical reproducibility; not pooled with current costbook or allowance targets.
 
 ## Reproducibility contract

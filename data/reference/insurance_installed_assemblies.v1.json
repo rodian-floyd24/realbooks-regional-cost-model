@@ -1,0 +1,56 @@
+{
+  "contract_version": "insurance-installed-assembly.v1",
+  "production_status": "NOT_READY",
+  "definitions": [
+    {
+      "contract_version": "insurance-installed-assembly.v1",
+      "assembly_id": "insurance-vinyl-siding-installed.v1",
+      "version": "1.0.0",
+      "target_scope_id": "exterior__vinyl_siding",
+      "action": "new_installation",
+      "output_unit": "sqft",
+      "components": [
+        {"component_id": "installation_labor", "kind": "installation_labor", "input_unit": "square_foot", "quantity_conversion_factor": 1.0, "waste_factor": 1.0, "required": true, "inclusion_semantic": "installation labor only", "mapping_decision_references": []},
+        {"component_id": "materials", "kind": "materials", "input_unit": "square_foot", "quantity_conversion_factor": 1.0, "waste_factor": 1.1, "required": true, "inclusion_semantic": "vinyl panels and reviewed accessories", "mapping_decision_references": []},
+        {"component_id": "removal", "kind": "demolition", "input_unit": "square_foot", "quantity_conversion_factor": 1.0, "waste_factor": 1.0, "required": false, "inclusion_semantic": "existing siding removal when scope requires it", "mapping_decision_references": []},
+        {"component_id": "disposal", "kind": "disposal", "input_unit": "square_foot", "quantity_conversion_factor": 1.0, "waste_factor": 1.0, "required": true, "inclusion_semantic": "hauling and disposal allocation", "mapping_decision_references": []}
+      ],
+      "exclusions": ["substrate repair", "hazardous material remediation", "unreviewed access premiums"],
+      "source_families": ["insurance_2026_q2"],
+      "review_status": "pending_human_review",
+      "reviewed_by": null,
+      "reviewed_at": null,
+      "missing_component_policy": "incomplete",
+      "prohibit_all_in_component_mixing": true,
+      "prohibit_duplicate_component_evidence": true
+    },
+    {
+      "contract_version": "insurance-installed-assembly.v1",
+      "assembly_id": "insurance-junk-removal-demo.v1",
+      "version": "1.0.0",
+      "target_scope_id": "miscellaneous__junk_removal_demo",
+      "action": "not_applicable",
+      "output_unit": "cubic_yard",
+      "components": [
+        {"component_id": "demolition_labor", "kind": "demolition", "input_unit": "cubic_yard", "quantity_conversion_factor": 1.0, "waste_factor": 1.0, "required": true, "inclusion_semantic": "demolition and loading labor", "mapping_decision_references": []},
+        {"component_id": "equipment", "kind": "equipment", "input_unit": "cubic_yard", "quantity_conversion_factor": 1.0, "waste_factor": 1.0, "required": true, "inclusion_semantic": "reviewed demolition and loading equipment", "mapping_decision_references": []},
+        {"component_id": "hauling", "kind": "hauling", "input_unit": "cubic_yard", "quantity_conversion_factor": 1.0, "waste_factor": 1.0, "required": true, "inclusion_semantic": "transport to disposal site", "mapping_decision_references": []},
+        {"component_id": "disposal", "kind": "disposal", "input_unit": "cubic_yard", "quantity_conversion_factor": 1.0, "waste_factor": 1.0, "required": true, "inclusion_semantic": "reviewed landfill or dumpster fee", "mapping_decision_references": []}
+      ],
+      "exclusions": ["hazardous waste", "unreviewed concrete volume conversions"],
+      "source_families": ["insurance_2026_q2"],
+      "review_status": "pending_human_review",
+      "reviewed_by": null,
+      "reviewed_at": null,
+      "missing_component_policy": "incomplete",
+      "prohibit_all_in_component_mixing": true,
+      "prohibit_duplicate_component_evidence": true
+    }
+  ],
+  "actual_complete_assembly_count": 0,
+  "blockers": [
+    "no governed human-approved exact Insurance mappings",
+    "vinyl siding labor component is pending human signoff and remaining required components are absent",
+    "demolition candidates are pending human signoff and lack equipment, hauling, disposal, and reviewed conversion semantics"
+  ]
+}

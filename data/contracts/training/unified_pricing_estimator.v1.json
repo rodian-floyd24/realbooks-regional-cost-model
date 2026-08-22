@@ -86,20 +86,51 @@
   },
   "evaluation": {
     "policy_version": "unified-pricing-evidence-holdout.v1",
+    "head_evaluation_report_version": "unified-pricing-head-evaluation.v1",
+    "head_readiness_policy_version": "unified-pricing-head-readiness.v1",
     "truth_use": "supervised_target only",
     "prior_anchors_scored_as_truth": false,
     "calibration_targets_scored_as_outcomes": false,
     "required_internal_baseline": "train-only governed_category_key/normalized_unit median with governed_namespace_key/normalized_unit fallback on the identical grouped holdout",
     "relative_mae_comparison_required": true,
-    "promotion_policy": "per head; internal candidate only when hierarchy beats the identical-holdout baseline on both MAE and weighted MAE; prior-only, calibration-only, under-supported, and baseline-losing heads are not promoted",
+    "promotion_policy": "per head and fail closed; eligible means internal candidate only after adequate family/leakage-group support, at least 80% identical comparison coverage, improvement on MAE and weighted MAE, p90/p95 no worse than baseline, underestimation no greater than 60%, and no severe regression on an important governed scope; prior-only, calibration-only, under-supported, baseline-losing, tail-regressing, and materially unstable heads are not promoted",
+    "classification_vocabulary": [
+      "eligible",
+      "diagnostic",
+      "prior_only",
+      "rejected"
+    ],
+    "eligibility_thresholds": {
+      "minimum_training_families": 100,
+      "minimum_holdout_families": 30,
+      "minimum_holdout_leakage_groups": 30,
+      "minimum_identical_holdout_coverage": 0.8,
+      "maximum_underestimation_rate": 0.6,
+      "important_segment_minimum_rows": 20,
+      "maximum_important_scope_relative_mae_regression": 0.25
+    },
+    "production_promotion_automatic": false,
+    "production_requirements_outside_this_evaluation": [
+      "final-paid rehab outcome truth",
+      "geographic validation",
+      "prospective parity evidence",
+      "rollback evidence",
+      "recorded human promotion decision"
+    ],
     "frozen_positive_billing_estimator": "external historical reference only unless target and grouped split are identical",
     "metrics": [
       "mae",
       "median_absolute_error",
       "weighted_mae",
+      "rmse",
+      "weighted_rmse",
+      "mean_error",
+      "weighted_mean_error",
       "underestimation_rate",
       "p90_absolute_error",
       "p95_absolute_error",
+      "p99_absolute_error",
+      "max_absolute_error",
       "prediction_coverage"
     ],
     "accuracy_claim": false

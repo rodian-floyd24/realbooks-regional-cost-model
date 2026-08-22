@@ -12,7 +12,7 @@
     "taxonomy_version": "construction-taxonomy.v1.1"
   },
   "candidate_integration": {
-    "canonical_evidence_record_count": 53079,
+    "canonical_evidence_record_count": 53191,
     "canonical_pricing_evidence_version": "canonical-pricing-evidence.v1",
     "canonical_source_count": 4,
     "canonical_source_record_count": 13520,
@@ -20,26 +20,34 @@
     "evaluation_policy_version": "unified-pricing-evidence-holdout.v1",
     "faster_freedom_price_adjustment_version": "faster-freedom-stl-cpi-adjustment.v1",
     "faster_freedom_source_catalog_version": "faster-freedom-scope-catalog.v2",
+    "geographic_production_readiness_policy_version": "geographic-production-readiness.v1",
     "insurance_costbook_version": "insurance-2026-q2.v1",
+    "insurance_job_scope_approved_family_count": 3,
+    "insurance_job_scope_crosswalk_version": "insurance-job-scope-crosswalk.v1",
+    "insurance_job_scope_human_reviewed_approved_family_count": 0,
+    "insurance_job_scope_mapping_family_count": 11518,
+    "insurance_scope_review_ledger_version": "insurance-job-scope-review-decisions.v1",
     "insurance_source_sha256": "6076ef5ac258d1cea816d93fc9f90a4b23cb6f441b5a507a7d0a6c19bde0f08b",
-    "model_version": "unified-source-aware-pricing-hierarchy.v1",
-    "pricing_architecture_version": "one-source-aware-table-estimator.v1",
+    "model_version": "unified-source-aware-pricing-hierarchy.v2",
+    "pricing_architecture_version": "one-source-aware-table-estimator.v2",
     "promotion_status": "internal_candidate_only_not_production_promoted",
     "realbooks_export_contract_version": "realbooks-rehab-export.v1",
+    "realbooks_reviewed_item_sidecar_version": "realbooks-item-scope-reviewed-sidecar.v1",
     "realbooks_schema_contract_version": "realbooks_rehab_schema_contract.v1",
     "reporting_calculation_version": "insurance-costbook-reporting.v1",
     "reporting_rounding_policy_version": "usd-cent-half-up.v1",
     "split_policy_version": "cross-source-leakage-group-hash-split.v1",
-    "streamlit_application_version": "unified-pricing-calculator.v1",
+    "streamlit_application_version": "unified-pricing-calculator.v5",
     "training_dataset_version": "canonical-pricing-evidence.v1",
     "training_target_version": "target-aware-compatibility-heads.v1",
     "weighting_policy_version": "source-family-credibility-weighting.v1"
   },
-  "generated_at": "2026-08-18T00:00:00Z",
+  "generated_at": "2026-08-19T00:00:00Z",
   "generator_version": "authoritative-costbook-lineage-generator.v1",
   "governance": {
     "accuracy_claim": false,
     "application_count": 1,
+    "component_breakdown_non_additive": true,
     "costbook_geography_precision": "unknown",
     "costbook_observed_outcome": false,
     "costbook_role": "authoritative_costbook_training_truth",
@@ -47,6 +55,11 @@
     "estimator_artifact_count": 1,
     "geography_prediction_feature": false,
     "governed_namespace_key_role": "scope_identity_compatibility_firewall_and_fallback",
+    "insurance_scope_mapping_approved_family_count": 3,
+    "insurance_scope_mapping_family_count": 11518,
+    "insurance_scope_mapping_human_reviewed_approved_family_count": 0,
+    "insurance_scope_mapping_human_reviewed_decision_family_count": 0,
+    "insurance_scope_mapping_unseen_key_policy": "fail_closed_to_manual_review",
     "production_database_writes_authorized": false,
     "raw_source_metadata_unconstrained_prediction_allowed": false,
     "realbooks_estimator_eligible_count": 0,
@@ -58,22 +71,22 @@
   "input_fingerprint": [
     {
       "path": "data/manifests/unified_pricing_source_inputs.v1.json",
-      "sha256": "60efab6173c074af93d0bf28462951cfb48a2320cec7177d52e70215c4d58acd",
+      "sha256": "ce07fee90d5f535a480ecc9dee50ad07edd6d5d9fddb8c582c45d8bafbe551da",
       "version": "unified-pricing-source-inputs.v1"
     },
     {
       "path": "data/contracts/training/canonical_pricing_evidence.v1.json",
-      "sha256": "8531ca9a4f72f947b32c430e98597b067159e40b4fef6735d2e2d84156a4c26b",
+      "sha256": "f3959e2b7507ecd2378e79fadbd897d5f54aafd7177bcf7e4f18b576c3eda99d",
       "version": "canonical-pricing-evidence.v1"
     },
     {
       "path": "data/contracts/training/unified_pricing_estimator.v1.json",
-      "sha256": "0584e5214960e428c34b27c577c6d30d2f9b706ce17d9921a3005c74f691573a",
+      "sha256": "e70fda40f55c594413c1c4684ad702e7033df77cadacf057f7827f7e6f87dcac",
       "version": "unified-pricing-estimator.v1"
     },
     {
       "path": "data/manifests/unified_pricing_release.v1.json",
-      "sha256": "ed66569d185051d4d9b05b0d0685428cb6b6815471d2c9ae85693bebd1880a6c",
+      "sha256": "277f9665bd16cf743dda2887ac2c027d2ecd057e0658d715f9a5a409e47f0f1c",
       "version": "unified-pricing-release-manifest.v1"
     },
     {
@@ -182,8 +195,18 @@
       "version": "realbooks-production-uid-candidate-builder.v1"
     },
     {
+      "path": "src/realbooks_cost_model/integration/realbooks_reviewed_sidecar.py",
+      "sha256": "01b3598883a0b91e17b5a7b911b34089c494209ec5800fc546a33abd5a2659e4",
+      "version": "realbooks-item-scope-reviewed-sidecar.v1"
+    },
+    {
+      "path": "scripts/compile_realbooks_reviewed_sidecar.py",
+      "sha256": "ee64ab60129c8cb4ebe54c044e858d33cba70d3e34b706ee0180a1172ae0824d",
+      "version": "realbooks-reviewed-item-sidecar-compiler.v1"
+    },
+    {
       "path": "scripts/reconcile_realbooks_rehab_export.py",
-      "sha256": "6994ef9512f4d01c40f946d2b3788c301c4b1376b75cf5690bd06bbe29dfebed",
+      "sha256": "d5a5e01f8ef181ff7a452e53c058bd2ce54e4945ca07f3418e5249c0a935634c",
       "version": "realbooks-rehab-reconciliation-cli.v1"
     },
     {
@@ -193,12 +216,27 @@
     },
     {
       "path": "src/realbooks_cost_model/pricing/canonical_evidence.py",
-      "sha256": "0ceec336bf8343002a4be464c3dd8d524198741cb13090a9b624a18377b1e3a1",
+      "sha256": "6fa775bc1688af0b47710c4cf7ecbf0b0ae6028851c3f1d9840a98b2ddf14ad7",
       "version": "canonical-pricing-evidence-builder.v1"
     },
     {
+      "path": "src/realbooks_cost_model/pricing/insurance_scope_mapping.py",
+      "sha256": "50b1b5e572ee06b1812a33a39b374c7fbc483f83628c3b583da2bee9254eeead",
+      "version": "insurance-job-scope-crosswalk.v1"
+    },
+    {
+      "path": "src/realbooks_cost_model/pricing/insurance_scope_review.py",
+      "sha256": "35ee4ce39111e00cc4720f5e304c9e3615168dffb63ccb34b11b900aef7b6ab9",
+      "version": "insurance-job-scope-review-decisions.v1"
+    },
+    {
+      "path": "src/realbooks_cost_model/pricing/component_breakdown.py",
+      "sha256": "28d69727c45f4ed11b56ed62e2172fa6daf8f55525c1b45527236fd00259e4f0",
+      "version": "pricing-component-breakdown.v1"
+    },
+    {
       "path": "src/realbooks_cost_model/training/unified_pricing.py",
-      "sha256": "fa55e19058c2ec6c72dc63ddbc3135e5a7c3f6d7b7f72281891c3d5f4e43ae1b",
+      "sha256": "2b1dcb9cd484301fc5e2789f6ad5eb464761df6e6aa76d84866bf2bfd101d246",
       "version": "unified-source-aware-pricing-hierarchy.v1"
     },
     {
@@ -207,9 +245,24 @@
       "version": "unified-pricing-serving-adapter.v1"
     },
     {
+      "path": "scripts/build_insurance_scope_mapping.py",
+      "sha256": "86b6a74fbb307a5951a422dbe642c9c330f1585db113c72e58d3106ca8a8e7b0",
+      "version": "insurance-job-scope-crosswalk-cli.v1"
+    },
+    {
+      "path": "src/realbooks_cost_model/evaluation/geographic_production_readiness.py",
+      "sha256": "ae10157a9d7989646f0177d0a0cfd0d53b28f48719d3ea010b9a6b5e4df19aef",
+      "version": "geographic-production-readiness.v1"
+    },
+    {
+      "path": "scripts/assess_geographic_production_readiness.py",
+      "sha256": "8d1379b70e8b9422598e1bd0f8aafca9f7c251ae77b9db876240da60d2a60b24",
+      "version": "geographic-production-readiness-cli.v1"
+    },
+    {
       "path": "app/unified_pricing_calculator.py",
-      "sha256": "2bb0ab33851f65e6d4f2ddf982a210f2446d1dcea511007ba677795f22dcc2c9",
-      "version": "unified-pricing-calculator.v1"
+      "sha256": "215a5cb7ffcdd13141d61ef13ff2b7c459f373ad9938928639cbd943f0b743a4",
+      "version": "unified-pricing-calculator.v5"
     }
   ],
   "schema_version": "authoritative-costbook-version-lineage.v1",

@@ -45,9 +45,14 @@ def test_unified_release_is_one_estimator_with_source_firewalls() -> None:
     assert architecture["state_adjustment_applied_after_model_lookup"] is True
     assert architecture["state_adjustment_accuracy_claim"] is False
     assert architecture["streamlit_calculator_version"] == (
-        "unified-pricing-calculator.v4"
+        "unified-pricing-calculator.v5"
     )
-    assert architecture["streamlit_served_partitions"] == ["base_unit_cost"]
+    assert architecture["streamlit_served_partitions"] == [
+        "base_unit_cost",
+        "scope_job_cost",
+    ]
+    assert architecture["component_breakdown_is_non_additive"] is True
+    assert architecture["component_breakdown_reconciles_to_all_in_base"] is True
     assert architecture["accuracy_claim"] is False
     assert architecture["production_database_writes_authorized"] is False
     assert architecture["streamlit_default_release_path"] == (
@@ -76,8 +81,8 @@ def test_unified_release_is_one_estimator_with_source_firewalls() -> None:
     assert state_adjustment["eligible_for_training_truth"] is False
 
     assert population["source_record_count"] == 13_520
-    assert population["evidence_record_count"] == 53_079
-    assert population["estimator_eligible_count"] == 19_449
+    assert population["evidence_record_count"] == 53_191
+    assert population["estimator_eligible_count"] == 19_552
     assert population["source_record_counts"] == {
         "faster_freedom": 56,
         "insurance_2026_q2": 11_649,
@@ -87,8 +92,24 @@ def test_unified_release_is_one_estimator_with_source_firewalls() -> None:
     assert population["estimator_eligible_counts_by_source"]["realbooks"] == 0
     assert governance["synthetic"]["admitted_count"] == 0
     assert governance["insurance_2026_q2"]["geography_precision"] == "unknown"
+    assert governance["insurance_2026_q2"]["scope_mapping_family_count"] == 11_518
+    assert governance["insurance_2026_q2"][
+        "scope_mapping_approved_family_count"
+    ] == 3
+    assert governance["insurance_2026_q2"][
+        "scope_mapping_human_reviewed_approved_family_count"
+    ] == 0
+    assert governance["insurance_2026_q2"][
+        "scope_mapping_human_reviewed_decision_family_count"
+    ] == 0
+    assert governance["insurance_2026_q2"][
+        "scope_mapping_rule_approved_family_count"
+    ] == 3
+    assert governance["insurance_2026_q2"][
+        "scope_mapping_approvals_are_human_reviewed"
+    ] is False
     assert governance["faster_freedom"]["cross_source_scope_bridge"] == (
-        "not_established"
+        "partially_established"
     )
     assert governance["k5"]["direct_unit_cost_labels"] == 0
     assert governance["realbooks"]["production_point_in_time_verified"] is False
@@ -107,7 +128,7 @@ def test_unified_release_is_one_estimator_with_source_firewalls() -> None:
 
 def test_unified_release_pins_private_artifacts_without_row_values() -> None:
     payload = _payload()
-    assert payload["effective_at"] == "2026-08-18"
+    assert payload["effective_at"] == "2026-08-19"
     assert "generated_at" not in payload
     assert payload["model"]["trained_head_count"] == 9
     assert payload["model"]["crew_rate_highest_hierarchy_level"] == (
@@ -120,16 +141,17 @@ def test_unified_release_pins_private_artifacts_without_row_values() -> None:
     for head, features in payload["model"]["head_prediction_features"].items():
         if head != "crew_hourly_rate":
             assert {"crew_code", "crew_trade"}.isdisjoint(features)
-    assert payload["population"]["disposition_ledger"]["row_count"] == 53_079
+    assert payload["population"]["disposition_ledger"]["row_count"] == 53_191
     assert payload["population"]["disposition_ledger"][
         "admitted_row_count"
-    ] == 19_449
+    ] == 19_552
     assert len(payload["population"]["disposition_ledger"]["logical_sha256"]) == 64
     input_paths = {entry["path"] for entry in payload["input_fingerprint"]}
     assert "scripts/build_unified_pricing_release.py" in input_paths
     assert "data/reference/florida_rebased_state_multipliers.v1.csv" in input_paths
     assert "src/realbooks_cost_model/pricing/regional_adjustment.py" in input_paths
-    assert len(payload["artifacts"]) == 5
+    assert "src/realbooks_cost_model/pricing/insurance_scope_review.py" in input_paths
+    assert len(payload["artifacts"]) == 6
     for artifact in payload["artifacts"].values():
         assert len(artifact["sha256"]) == 64
         assert artifact["tracked_in_git"] is False

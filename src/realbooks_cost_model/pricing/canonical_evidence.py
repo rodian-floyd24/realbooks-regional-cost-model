@@ -17,12 +17,14 @@ compatible evidence without pooling incompatible targets.
 
 from __future__ import annotations
 
+from collections import Counter
 from dataclasses import dataclass
 from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
 import hashlib
 import json
 import math
+import re
 from pathlib import Path
 from typing import Any, Iterable, Mapping, Sequence
 
@@ -37,15 +39,31 @@ from realbooks_cost_model.integration.realbooks_rehab import (
     load_rehab_export,
     load_scope_property_crosswalk,
 )
+from realbooks_cost_model.integration.realbooks_reviewed_sidecar import (
+    ReviewedSidecarError,
+    SidecarDecision,
+    load_reviewed_item_sidecar,
+    overlay_reviewed_item_sidecar,
+)
 
 
 CONTRACT_VERSION = "canonical-pricing-evidence.v1"
 BUILDER_VERSION = "canonical-pricing-evidence-builder.v1"
 SOURCE_INPUT_MANIFEST_VERSION = "unified-pricing-source-inputs.v1"
+INSURANCE_SCOPE_MAPPING_VERSION = "insurance-job-scope-crosswalk.v1"
+INSURANCE_SCOPE_CANDIDATE_MAPPING_VERSION = (
+    "insurance-job-scope-candidate-mapping.v1"
+)
+INSURANCE_SCOPE_DECISION_COMPILER_VERSION = (
+    "insurance-job-scope-decision-compiler.v1"
+)
 REPOSITORY_ROOT = Path(__file__).resolve().parents[3]
 DEFAULT_MACHINE_CONTRACT_PATH = (
     REPOSITORY_ROOT
     / "data/contracts/training/canonical_pricing_evidence.v1.json"
+)
+DEFAULT_REALBOOKS_SCOPE_CATALOG_PATH = (
+    REPOSITORY_ROOT / "data/reference/faster_freedom_scope_catalog.csv"
 )
 
 SOURCE_INSURANCE = "insurance_2026_q2"
@@ -97,6 +115,12 @@ CANONICAL_EVIDENCE_COLUMNS = (
     "scope_bridge_status",
     "scope_bridge_version",
     "scope_bridge_method",
+    "scope_relationship_target_key",
+    "scope_relationship_kind",
+    "scope_relationship_status",
+    "scope_relationship_governance_status",
+    "scope_relationship_version",
+    "scope_relationship_method",
     "currency",
     "scope_id",
     "scope_namespace",
@@ -151,6 +175,77 @@ _INSURANCE_TARGETS: tuple[tuple[str, str, str], ...] = (
     ("manhours_per_unit", "manhours_per_unit", "crew_manhours_per_unit"),
     ("embedded_crew_rate", "embedded_hourly_rate", "crew_hourly_rate"),
 )
+
+_FASTER_FREEDOM_COMPONENT_PRIORS: tuple[tuple[str, str, str], ...] = (
+    ("labor_unit_cost", "labor_share_prior", "labor_unit_cost"),
+    ("material_unit_cost", "material_share_prior", "material_unit_cost"),
+)
+_COMPONENT_SHARE_SUM_TOLERANCE = Decimal("1E-12")
+
+_INSURANCE_SCOPE_MAPPING_COLUMNS = frozenset(
+    {
+        "crosswalk_version",
+        "authorization_reference",
+        "source_system",
+        "source_costbook_version",
+        "source_item_family_id",
+        "category_normalized",
+        "description_normalized",
+        "controlled_unit",
+        "work_action",
+        "target_scope_namespace",
+        "target_scope_catalog_version",
+        "target_scope_id",
+        "target_canonical_scope_key",
+        "target_normalized_unit",
+        "candidate_count",
+        "bridge_kind",
+        "unit_bridge_status",
+        "unit_conversion_factor",
+        "action_bridge_status",
+        "mapping_status",
+        "mapping_confidence",
+        "mapping_method",
+        "manual_review_required",
+        "review_reason_codes_json",
+        "reviewed_by",
+        "reviewed_at",
+        "source_adapter_sha256",
+        "target_catalog_sha256",
+    }
+)
+
+_INSURANCE_SCOPE_CANDIDATE_COLUMNS = frozenset(
+    {
+        "candidate_mapping_version",
+        "decision_compiler_version",
+        "decision_file_sha256",
+        "decision_queue_sha256",
+        "substantive_disposition",
+        "governance_status",
+        "compiled_relationship_kind",
+        "compiled_mapping_status",
+        "cross_source_pooling_eligible",
+        "compiler_reason_codes_json",
+        "decision_confidence",
+        "decision_rationale",
+        "decision_additional_requirements",
+        "human_signoff_required",
+    }
+)
+
+_INSURANCE_SCOPE_RELATIONSHIP_KINDS = frozenset(
+    {
+        "exact_mapping",
+        "component_relationship",
+        "assembly_candidate",
+        "rejected_candidate",
+        "deferred_candidate",
+        "source_clarification_required",
+        "unreviewed_candidate",
+    }
+)
+_COMPONENT_RECONCILIATION_TOLERANCE = Decimal("0.01")
 
 _UNIT_ALIASES = {
     "ea": "each",
@@ -312,6 +407,265 @@ def _validate_source_input_artifact(
             )
 
 
+def _validate_insurance_scope_mapping_artifact(
+    manifest: Mapping[str, Any],
+    *,
+    path: Path,
+    sha256: str,
+    mapping: pd.DataFrame,
+) -> None:
+    """Bind the governed item-family bridge to the source-input manifest."""
+
+    sources = manifest.get("sources")
+    insurance = (
+        sources.get(SOURCE_INSURANCE) if isinstance(sources, Mapping) else None
+    )
+    contract = (
+        insurance.get("governed_job_scope_crosswalk")
+        if isinstance(insurance, Mapping)
+        else None
+    )
+    if not isinstance(contract, Mapping):
+        raise CanonicalEvidenceError(
+            "source-input manifest has no governed Insurance job-scope crosswalk"
+        )
+    expected_hash = str(contract.get("sha256") or "").casefold()
+    if sha256.casefold() != expected_hash:
+        raise CanonicalEvidenceError(
+            f"Insurance scope mapping SHA-256 mismatch for {path}; "
+            f"expected {expected_hash}, got {sha256.casefold()}"
+        )
+    expected_rows = contract.get("row_count")
+    if isinstance(expected_rows, bool) or not isinstance(expected_rows, int):
+        raise CanonicalEvidenceError(
+            "Insurance scope mapping manifest row_count is invalid"
+        )
+    if len(mapping) != expected_rows:
+        raise CanonicalEvidenceError(
+            "Insurance scope mapping row count mismatch: "
+            f"expected {expected_rows}, got {len(mapping)}"
+        )
+    versions = set(mapping.get("crosswalk_version", pd.Series(dtype=str)).astype(str))
+    if versions != {str(contract.get("schema_version") or "")}:
+        raise CanonicalEvidenceError(
+            "Insurance scope mapping schema version does not match its manifest"
+        )
+    status_counts = mapping.get("mapping_status", pd.Series(dtype=str)).value_counts()
+    for status, field in (
+        ("approved", "approved_mapping_count"),
+        ("quarantined", "quarantined_mapping_count"),
+    ):
+        expected = contract.get(field)
+        if isinstance(expected, bool) or not isinstance(expected, int):
+            raise CanonicalEvidenceError(
+                f"Insurance scope mapping manifest {field} is invalid"
+            )
+        actual = int(status_counts.get(status, 0))
+        if actual != expected:
+            raise CanonicalEvidenceError(
+                f"Insurance scope mapping {status} count mismatch: "
+                f"expected {expected}, got {actual}"
+            )
+
+
+def _insurance_contract(
+    manifest: Mapping[str, Any], field: str
+) -> Mapping[str, Any]:
+    """Return one governed Insurance auxiliary-artifact contract."""
+
+    sources = manifest.get("sources")
+    insurance = (
+        sources.get(SOURCE_INSURANCE) if isinstance(sources, Mapping) else None
+    )
+    contract = insurance.get(field) if isinstance(insurance, Mapping) else None
+    if not isinstance(contract, Mapping):
+        raise CanonicalEvidenceError(
+            f"source-input manifest has no governed Insurance {field} contract"
+        )
+    return contract
+
+
+def _validate_insurance_scope_candidate_artifacts(
+    manifest: Mapping[str, Any],
+    *,
+    candidate_path: Path,
+    candidate_sha256: str,
+    candidate: pd.DataFrame,
+    base_mapping: pd.DataFrame,
+    base_mapping_sha256: str,
+    summary_path: Path,
+    summary_sha256: str,
+    summary: Mapping[str, Any],
+) -> None:
+    """Bind compiled decisions to their base mapping and accepted summary."""
+
+    contract = _insurance_contract(
+        manifest, "governed_job_scope_candidate_mapping"
+    )
+    expected_candidate_hash = str(contract.get("sha256") or "").casefold()
+    if candidate_sha256.casefold() != expected_candidate_hash:
+        raise CanonicalEvidenceError(
+            f"Insurance scope candidate mapping SHA-256 mismatch for {candidate_path}; "
+            f"expected {expected_candidate_hash}, got {candidate_sha256.casefold()}"
+        )
+    expected_rows = contract.get("row_count")
+    if isinstance(expected_rows, bool) or not isinstance(expected_rows, int):
+        raise CanonicalEvidenceError(
+            "Insurance scope candidate mapping manifest row_count is invalid"
+        )
+    if len(candidate) != expected_rows:
+        raise CanonicalEvidenceError(
+            "Insurance scope candidate mapping row count mismatch: "
+            f"expected {expected_rows}, got {len(candidate)}"
+        )
+    expected_columns = contract.get("column_count")
+    if isinstance(expected_columns, bool) or not isinstance(expected_columns, int):
+        raise CanonicalEvidenceError(
+            "Insurance scope candidate mapping manifest column_count is invalid"
+        )
+    if len(candidate.columns) != expected_columns:
+        raise CanonicalEvidenceError(
+            "Insurance scope candidate mapping column count mismatch: "
+            f"expected {expected_columns}, got {len(candidate.columns)}"
+        )
+    missing = sorted(
+        (_INSURANCE_SCOPE_MAPPING_COLUMNS | _INSURANCE_SCOPE_CANDIDATE_COLUMNS)
+        - set(candidate.columns)
+    )
+    if missing:
+        raise CanonicalEvidenceError(
+            f"Insurance scope candidate mapping missing columns: {missing}"
+        )
+    versions = set(candidate["candidate_mapping_version"].astype(str))
+    expected_version = str(contract.get("schema_version") or "")
+    if versions != {expected_version} or expected_version != (
+        INSURANCE_SCOPE_CANDIDATE_MAPPING_VERSION
+    ):
+        raise CanonicalEvidenceError(
+            "Insurance scope candidate mapping schema version is unsupported"
+        )
+    compiler_versions = set(candidate["decision_compiler_version"].astype(str))
+    expected_compiler = str(contract.get("compiler_version") or "")
+    if compiler_versions != {expected_compiler} or expected_compiler != (
+        INSURANCE_SCOPE_DECISION_COMPILER_VERSION
+    ):
+        raise CanonicalEvidenceError(
+            "Insurance scope candidate mapping compiler version is unsupported"
+        )
+    if set(base_mapping.columns) - set(candidate.columns):
+        raise CanonicalEvidenceError(
+            "Insurance scope candidate mapping does not retain every base column"
+        )
+    if not base_mapping.equals(candidate.loc[:, list(base_mapping.columns)]):
+        raise CanonicalEvidenceError(
+            "Insurance scope candidate mapping changed the immutable base mapping"
+        )
+    expected_base_hash = str(contract.get("base_mapping_sha256") or "").casefold()
+    if base_mapping_sha256.casefold() != expected_base_hash:
+        raise CanonicalEvidenceError(
+            "Insurance scope candidate mapping is bound to a different base mapping"
+        )
+
+    summary_contract = contract.get("compilation_summary")
+    if not isinstance(summary_contract, Mapping):
+        raise CanonicalEvidenceError(
+            "Insurance scope candidate mapping manifest lacks its compilation summary"
+        )
+    expected_summary_hash = str(summary_contract.get("sha256") or "").casefold()
+    if summary_sha256.casefold() != expected_summary_hash:
+        raise CanonicalEvidenceError(
+            f"Insurance scope compilation summary SHA-256 mismatch for {summary_path}; "
+            f"expected {expected_summary_hash}, got {summary_sha256.casefold()}"
+        )
+    if summary.get("schema_version") != summary_contract.get("schema_version"):
+        raise CanonicalEvidenceError(
+            "Insurance scope compilation summary schema version is unsupported"
+        )
+    if summary.get("accepted") is not True:
+        raise CanonicalEvidenceError(
+            "Insurance scope decision compilation was not accepted"
+        )
+    summary_outputs = summary.get("output_sha256")
+    if not isinstance(summary_outputs, Mapping) or (
+        str(summary_outputs.get("candidate_mapping.v1.csv") or "").casefold()
+        != candidate_sha256.casefold()
+    ):
+        raise CanonicalEvidenceError(
+            "Insurance scope compilation summary does not bind the candidate mapping"
+        )
+    summary_inputs = summary.get("inputs")
+    if not isinstance(summary_inputs, Mapping) or (
+        str(summary_inputs.get("base_mapping_sha256") or "").casefold()
+        != base_mapping_sha256.casefold()
+    ):
+        raise CanonicalEvidenceError(
+            "Insurance scope compilation summary does not bind the base mapping"
+        )
+    summary_counts = summary.get("counts")
+    if not isinstance(summary_counts, Mapping):
+        raise CanonicalEvidenceError(
+            "Insurance scope compilation summary lacks decision counts"
+        )
+    if int(summary_counts.get("invalid", -1)) != 0 or int(
+        summary_counts.get("unexplained_decision_loss", -1)
+    ) != 0:
+        raise CanonicalEvidenceError(
+            "Insurance scope compilation has invalid or unexplained decisions"
+        )
+
+    actual_counts = candidate["compiled_relationship_kind"].value_counts()
+    count_contract = {
+        "exact_mapping": "effective_exact_mapping_count",
+        "component_relationship": "component_relationship_count",
+        "assembly_candidate": "assembly_candidate_count",
+        "rejected_candidate": "rejected_candidate_count",
+        "unreviewed_candidate": "unreviewed_candidate_count",
+    }
+    for relationship_kind, field in count_contract.items():
+        expected = contract.get(field)
+        if isinstance(expected, bool) or not isinstance(expected, int):
+            raise CanonicalEvidenceError(
+                f"Insurance scope candidate mapping manifest {field} is invalid"
+            )
+        actual = int(actual_counts.get(relationship_kind, 0))
+        if actual != expected:
+            raise CanonicalEvidenceError(
+                f"Insurance scope candidate {relationship_kind} count mismatch: "
+                f"expected {expected}, got {actual}"
+            )
+    expected_deferred = contract.get("deferred_candidate_count")
+    if isinstance(expected_deferred, bool) or not isinstance(
+        expected_deferred, int
+    ):
+        raise CanonicalEvidenceError(
+            "Insurance scope candidate mapping manifest deferred_candidate_count "
+            "is invalid"
+        )
+    actual_deferred = int(
+        candidate["compiled_relationship_kind"]
+        .isin({"deferred_candidate", "source_clarification_required"})
+        .sum()
+    )
+    if actual_deferred != expected_deferred:
+        raise CanonicalEvidenceError(
+            "Insurance scope candidate deferred count mismatch: "
+            f"expected {expected_deferred}, got {actual_deferred}"
+        )
+    expected_pending = contract.get("pending_human_signoff_count")
+    if isinstance(expected_pending, bool) or not isinstance(expected_pending, int):
+        raise CanonicalEvidenceError(
+            "Insurance scope candidate mapping manifest pending count is invalid"
+        )
+    actual_pending = int(
+        candidate["governance_status"].eq("pending_human_signoff").sum()
+    )
+    if actual_pending != expected_pending:
+        raise CanonicalEvidenceError(
+            "Insurance scope candidate pending-signoff count mismatch: "
+            f"expected {expected_pending}, got {actual_pending}"
+        )
+
+
 def _dataframe_sha256(frame: pd.DataFrame) -> str:
     payload = frame.to_csv(index=False, lineterminator="\n").encode("utf-8")
     return hashlib.sha256(payload).hexdigest()
@@ -348,6 +702,36 @@ def _decimal_or_none(value: object) -> Decimal | None:
     return result if result.is_finite() else None
 
 
+def _faster_freedom_component_shares(
+    row: Mapping[str, object],
+) -> tuple[dict[str, Decimal], list[str]]:
+    """Return validated engineering share priors and any quarantine reasons."""
+
+    shares: dict[str, Decimal] = {}
+    reasons: list[str] = []
+    for _, source_column, _ in _FASTER_FREEDOM_COMPONENT_PRIORS:
+        raw_share = row.get(source_column)
+        if _text_or_none(raw_share) is None:
+            reasons.append(f"missing_{source_column}")
+            continue
+        share = _decimal_or_none(raw_share)
+        if share is None:
+            reasons.append(f"nonfinite_or_invalid_{source_column}")
+            continue
+        if share < 0:
+            reasons.append(f"negative_{source_column}")
+            continue
+        shares[source_column] = share
+
+    if not reasons:
+        share_total = sum(shares.values(), Decimal("0"))
+        if abs(share_total - Decimal("1")) > _COMPONENT_SHARE_SUM_TOLERANCE:
+            reasons.append("component_share_priors_do_not_sum_to_one")
+    if reasons:
+        reasons.append("invalid_component_share_priors")
+    return shares, reasons
+
+
 def _bool(value: object) -> bool:
     if isinstance(value, bool):
         return value
@@ -356,6 +740,282 @@ def _bool(value: object) -> bool:
             return False
         return bool(value)
     return (_text_or_none(value) or "").casefold() in {"1", "true", "yes", "y"}
+
+
+def _insurance_scope_mapping_by_family(
+    source: pd.DataFrame,
+    mapping: pd.DataFrame | None,
+) -> dict[str, Mapping[str, object]]:
+    """Validate and index the governed Insurance item-family scope bridge.
+
+    The bridge is optional for library callers so existing diagnostic adapters
+    remain usable.  When supplied, however, it must cover the exact source
+    snapshot: unseen or stale family keys fail closed instead of silently
+    falling back to a raw category label.
+    """
+
+    if mapping is None:
+        return {}
+    missing = sorted(_INSURANCE_SCOPE_MAPPING_COLUMNS - set(mapping.columns))
+    if missing:
+        raise CanonicalEvidenceError(
+            f"Insurance scope mapping missing columns: {missing}"
+        )
+    if mapping.empty:
+        raise CanonicalEvidenceError("Insurance scope mapping cannot be empty")
+    family_values = mapping["source_item_family_id"].map(_text_or_none)
+    if family_values.isna().any() or family_values.duplicated().any():
+        raise CanonicalEvidenceError(
+            "Insurance scope mapping family keys must be populated and unique"
+        )
+    source_families = {
+        _text_or_none(value) for value in source.get("duplicate_family_id", ())
+    } - {None}
+    mapping_families = set(family_values.astype(str))
+    if source_families != mapping_families:
+        raise CanonicalEvidenceError(
+            "Insurance scope mapping must cover the exact item-family snapshot; "
+            f"missing={len(source_families - mapping_families)}, "
+            f"extra={len(mapping_families - source_families)}"
+        )
+
+    indexed: dict[str, Mapping[str, object]] = {}
+    human_review_references: set[str] = set()
+    for row_number, row in enumerate(mapping.to_dict(orient="records"), start=2):
+        family = _text_or_none(row.get("source_item_family_id"))
+        assert family is not None
+        version = _text_or_none(row.get("crosswalk_version"))
+        if version != INSURANCE_SCOPE_MAPPING_VERSION:
+            raise CanonicalEvidenceError(
+                f"Insurance scope mapping row {row_number} has unsupported version "
+                f"{version!r}"
+            )
+        if _text_or_none(row.get("source_system")) != SOURCE_INSURANCE:
+            raise CanonicalEvidenceError(
+                f"Insurance scope mapping row {row_number} has the wrong source system"
+            )
+        status = (_text_or_none(row.get("mapping_status")) or "").casefold()
+        if status not in {"approved", "quarantined"}:
+            raise CanonicalEvidenceError(
+                f"Insurance scope mapping row {row_number} has invalid status {status!r}"
+            )
+        target_key = _scope_key(
+            row.get("target_scope_namespace"),
+            row.get("target_scope_catalog_version"),
+            row.get("target_scope_id"),
+        )
+        if target_key != _text_or_none(row.get("target_canonical_scope_key")):
+            raise CanonicalEvidenceError(
+                f"Insurance scope mapping row {row_number} has a stale target key"
+            )
+        candidate_version = _text_or_none(row.get("candidate_mapping_version"))
+        if candidate_version is not None:
+            missing_candidate = sorted(
+                _INSURANCE_SCOPE_CANDIDATE_COLUMNS - set(mapping.columns)
+            )
+            if missing_candidate:
+                raise CanonicalEvidenceError(
+                    "Insurance scope candidate mapping missing columns: "
+                    f"{missing_candidate}"
+                )
+            if candidate_version != INSURANCE_SCOPE_CANDIDATE_MAPPING_VERSION:
+                raise CanonicalEvidenceError(
+                    f"Insurance scope mapping row {row_number} has unsupported "
+                    f"candidate version {candidate_version!r}"
+                )
+            if _text_or_none(row.get("decision_compiler_version")) != (
+                INSURANCE_SCOPE_DECISION_COMPILER_VERSION
+            ):
+                raise CanonicalEvidenceError(
+                    f"Insurance scope mapping row {row_number} has unsupported "
+                    "decision compiler"
+                )
+            relationship_kind = _text_or_none(
+                row.get("compiled_relationship_kind")
+            )
+            if relationship_kind not in _INSURANCE_SCOPE_RELATIONSHIP_KINDS:
+                raise CanonicalEvidenceError(
+                    f"Insurance scope mapping row {row_number} has invalid "
+                    f"relationship kind {relationship_kind!r}"
+                )
+            compiled_status = _text_or_none(row.get("compiled_mapping_status"))
+            governance_status = _text_or_none(row.get("governance_status"))
+            candidate_pooling = _bool(row.get("cross_source_pooling_eligible"))
+            signoff_required = _bool(row.get("human_signoff_required"))
+            if relationship_kind == "exact_mapping":
+                if compiled_status != "approved" or not candidate_pooling:
+                    raise CanonicalEvidenceError(
+                        f"Insurance scope mapping row {row_number} has an "
+                        "unapproved exact relationship"
+                    )
+                if signoff_required or governance_status not in {
+                    "human_reviewed",
+                    "retained_existing_approval",
+                }:
+                    raise CanonicalEvidenceError(
+                        f"Insurance scope mapping row {row_number} exact relationship "
+                        "lacks completed governance"
+                    )
+            elif candidate_pooling:
+                raise CanonicalEvidenceError(
+                    f"Insurance scope mapping row {row_number} non-exact relationship "
+                    "cannot pool across sources"
+                )
+            if relationship_kind == "component_relationship" and (
+                compiled_status != "quarantined_component"
+            ):
+                raise CanonicalEvidenceError(
+                    f"Insurance scope mapping row {row_number} component relationship "
+                    "must remain quarantined"
+                )
+            if relationship_kind == "assembly_candidate" and (
+                compiled_status != "quarantined_assembly"
+            ):
+                raise CanonicalEvidenceError(
+                    f"Insurance scope mapping row {row_number} assembly relationship "
+                    "must remain quarantined"
+                )
+        approved = status == "approved"
+        method = _text_or_none(row.get("mapping_method"))
+        authorization = _text_or_none(row.get("authorization_reference"))
+        reviewer = _text_or_none(row.get("reviewed_by"))
+        reviewed_at = _text_or_none(row.get("reviewed_at"))
+        reasons = set(_reason_list(row.get("review_reason_codes_json")))
+        human_reviewed = bool(
+            authorization and authorization.startswith("review_decision:")
+        )
+        if human_reviewed:
+            assert authorization is not None
+            decision_id = authorization.removeprefix("review_decision:")
+            if not decision_id:
+                raise CanonicalEvidenceError(
+                    f"Insurance scope mapping row {row_number} lacks a review decision ID"
+                )
+            if authorization in human_review_references:
+                raise CanonicalEvidenceError(
+                    "Insurance scope mapping review decision references must be unique"
+                )
+            human_review_references.add(authorization)
+            if reviewer is None or re.match(
+                r"automation\s*:", reviewer, flags=re.IGNORECASE
+            ):
+                raise CanonicalEvidenceError(
+                    f"Insurance scope mapping row {row_number} requires a "
+                    "non-automation reviewer"
+                )
+            if method is None or re.match(
+                r"automation\s*:", method, flags=re.IGNORECASE
+            ):
+                raise CanonicalEvidenceError(
+                    f"Insurance scope mapping row {row_number} requires a human "
+                    "review method"
+                )
+            if re.search(r"name[\s_-]*only", method, flags=re.IGNORECASE):
+                raise CanonicalEvidenceError(
+                    f"Insurance scope mapping row {row_number} cannot use "
+                    "name-only identity evidence"
+                )
+            if reviewed_at is None:
+                raise CanonicalEvidenceError(
+                    f"Insurance scope mapping row {row_number} lacks reviewed_at"
+                )
+            try:
+                parsed_reviewed_at = datetime.fromisoformat(
+                    reviewed_at.replace("Z", "+00:00")
+                )
+            except ValueError as exc:
+                raise CanonicalEvidenceError(
+                    f"Insurance scope mapping row {row_number} has invalid reviewed_at"
+                ) from exc
+            if (
+                parsed_reviewed_at.tzinfo is None
+                or parsed_reviewed_at.utcoffset() is None
+            ):
+                raise CanonicalEvidenceError(
+                    f"Insurance scope mapping row {row_number} reviewed_at must be "
+                    "timezone-aware"
+                )
+        if approved:
+            invariants = {
+                "candidate_count": "1",
+                "bridge_kind": "direct_unit",
+                "unit_bridge_status": "exact",
+                "unit_conversion_factor": "1",
+                "action_bridge_status": "compatible",
+                "manual_review_required": "false",
+            }
+            for field, expected in invariants.items():
+                actual = (_text_or_none(row.get(field)) or "").casefold()
+                if actual != expected:
+                    raise CanonicalEvidenceError(
+                        f"approved Insurance scope mapping row {row_number} "
+                        f"violates {field}={expected!r}"
+                    )
+            confidence = _decimal_or_none(row.get("mapping_confidence"))
+            if confidence is None or confidence <= 0 or confidence > 1:
+                raise CanonicalEvidenceError(
+                    f"approved Insurance scope mapping row {row_number} has invalid "
+                    "mapping_confidence"
+                )
+            if reviewer is None or reviewed_at is None or authorization is None:
+                raise CanonicalEvidenceError(
+                    f"approved Insurance scope mapping row {row_number} lacks "
+                    "review provenance"
+                )
+            if not human_reviewed:
+                try:
+                    parsed_automation_reviewed_at = datetime.fromisoformat(
+                        reviewed_at.replace("Z", "+00:00")
+                    )
+                except ValueError as exc:
+                    raise CanonicalEvidenceError(
+                        f"approved Insurance scope mapping row {row_number} has "
+                        "invalid reviewed_at"
+                    ) from exc
+                if (
+                    parsed_automation_reviewed_at.tzinfo is None
+                    or parsed_automation_reviewed_at.utcoffset() is None
+                ):
+                    raise CanonicalEvidenceError(
+                        f"approved Insurance scope mapping row {row_number} "
+                        "reviewed_at must be timezone-aware"
+                    )
+            if human_reviewed:
+                if "human_review_approved" not in reasons:
+                    raise CanonicalEvidenceError(
+                        f"approved Insurance scope mapping row {row_number} lacks its "
+                        "human approval reason"
+                    )
+            elif (
+                not reviewer.casefold().startswith("automation:")
+                or method != "explicit_semantic_direct_rule.v1"
+            ):
+                raise CanonicalEvidenceError(
+                    f"approved Insurance scope mapping row {row_number} has invalid "
+                    "automation provenance"
+                )
+        elif human_reviewed:
+            rejected = "human_review_rejected" in reasons
+            deferred = "human_review_deferred" in reasons
+            if rejected == deferred:
+                raise CanonicalEvidenceError(
+                    f"quarantined Insurance scope mapping row {row_number} must have "
+                    "exactly one human reject/defer disposition"
+                )
+            if rejected and _bool(row.get("manual_review_required")):
+                raise CanonicalEvidenceError(
+                    f"rejected Insurance scope mapping row {row_number} must be terminal"
+                )
+            if deferred and not _bool(row.get("manual_review_required")):
+                raise CanonicalEvidenceError(
+                    f"deferred Insurance scope mapping row {row_number} must remain queued"
+                )
+        elif not _bool(row.get("manual_review_required")):
+            raise CanonicalEvidenceError(
+                f"quarantined Insurance scope mapping row {row_number} must require review"
+            )
+        indexed[family] = row
+    return indexed
 
 
 def _normalized_unit(value: object) -> str | None:
@@ -435,6 +1095,7 @@ def adapt_insurance_evidence(
     frame: pd.DataFrame,
     *,
     source_artifact_sha256: str | None = None,
+    scope_mapping: pd.DataFrame | None = None,
 ) -> pd.DataFrame:
     """Explode Insurance rows into governed unit/component evidence targets."""
 
@@ -452,6 +1113,9 @@ def adapt_insurance_evidence(
     if missing:
         raise CanonicalEvidenceError(f"Insurance evidence missing columns: {missing}")
 
+    scope_mapping_by_family = _insurance_scope_mapping_by_family(
+        frame, scope_mapping
+    )
     records: list[dict[str, object]] = []
     for row in frame.to_dict(orient="records"):
         source_record_id = _text_or_none(row.get("source_record_id"))
@@ -474,6 +1138,104 @@ def adapt_insurance_evidence(
         adjustment_semantic = _text_or_none(row.get("adjustment_semantic")) or "none"
         base_value = _decimal_or_none(
             row.get("normalized_unit_cost", row.get("lump_sum_cost"))
+        )
+        family = (
+            _text_or_none(row.get("duplicate_family_id"))
+            or _stable_id(
+                "family",
+                SOURCE_INSURANCE,
+                row.get("category_normalized"),
+                row.get("description_normalized"),
+            )
+        )
+        bridge = scope_mapping_by_family.get(family)
+        bridge_status = (
+            (_text_or_none(bridge.get("mapping_status")) or "").casefold()
+            if bridge is not None
+            else None
+        )
+        compiled_relationship_kind = (
+            _text_or_none(bridge.get("compiled_relationship_kind"))
+            if bridge is not None
+            else None
+        )
+        compiled_mapping_status = (
+            _text_or_none(bridge.get("compiled_mapping_status"))
+            if bridge is not None
+            else None
+        )
+        relationship_governance_status = (
+            _text_or_none(bridge.get("governance_status"))
+            if bridge is not None
+            else None
+        )
+        compiled_exact_approved = bool(
+            compiled_relationship_kind == "exact_mapping"
+            and compiled_mapping_status == "approved"
+            and _bool(bridge.get("cross_source_pooling_eligible"))
+            and not _bool(bridge.get("human_signoff_required"))
+            and relationship_governance_status
+            in {"human_reviewed", "retained_existing_approval"}
+        ) if bridge is not None else False
+        bridge_approved = bridge_status == "approved" or compiled_exact_approved
+        if bridge is not None:
+            comparisons = (
+                ("category_normalized", row.get("category_normalized")),
+                ("description_normalized", row.get("description_normalized")),
+                (
+                    "controlled_unit",
+                    row.get("controlled_unit", row.get("normalized_unit")),
+                ),
+                ("work_action", row.get("work_action")),
+            )
+            for mapping_field, source_value in comparisons:
+                if _text_or_none(bridge.get(mapping_field)) != _text_or_none(
+                    source_value
+                ):
+                    raise CanonicalEvidenceError(
+                        "Insurance scope mapping is stale for item family "
+                        f"{family}: {mapping_field} changed"
+                    )
+        if bridge_approved and _normalized_unit(
+            bridge.get("target_normalized_unit") if bridge is not None else None
+        ) != normalized_unit:
+            raise CanonicalEvidenceError(
+                f"approved Insurance scope mapping has a unit mismatch for {family}"
+            )
+        canonical_scope_key = (
+            _text_or_none(bridge.get("target_canonical_scope_key"))
+            if bridge_approved and bridge is not None
+            else None
+        )
+        if bridge is not None and _text_or_none(
+            bridge.get("candidate_mapping_version")
+        ):
+            relationship_kind = compiled_relationship_kind
+            relationship_status = compiled_mapping_status
+            relationship_version = _text_or_none(
+                bridge.get("candidate_mapping_version")
+            )
+            relationship_method = _text_or_none(
+                bridge.get("decision_compiler_version")
+            )
+        elif bridge_approved and bridge is not None:
+            relationship_kind = "exact_mapping"
+            relationship_status = "approved"
+            relationship_governance_status = "retained_existing_approval"
+            relationship_version = _text_or_none(bridge.get("crosswalk_version"))
+            relationship_method = _text_or_none(bridge.get("mapping_method"))
+        else:
+            relationship_kind = None
+            relationship_status = None
+            relationship_governance_status = None
+            relationship_version = None
+            relationship_method = None
+        relationship_target_key = (
+            _text_or_none(bridge.get("target_canonical_scope_key"))
+            if bridge is not None
+            and relationship_kind
+            in {"exact_mapping", "component_relationship", "assembly_candidate"}
+            else None
         )
 
         emitted = 0
@@ -521,20 +1283,34 @@ def adapt_insurance_evidence(
                 compatible = False
                 status = INCOMPATIBLE
                 reasons.append("unsupported_currency")
+            if relationship_kind == "component_relationship" and actual_kind in {
+                "unit_cost",
+                "adjustment_unit_cost",
+            }:
+                compatible = False
+                status = QUARANTINED
+                reasons.append(
+                    "component_relationship_excluded_from_all_in_base_head"
+                )
+            if relationship_kind == "assembly_candidate" and actual_kind in {
+                "unit_cost",
+                "adjustment_unit_cost",
+            }:
+                compatible = False
+                status = QUARANTINED
+                reasons.extend(
+                    [
+                        "assembly_recipe_required_for_scope_price",
+                        "assembly_bom_quantities_not_established",
+                    ]
+                )
+            if relationship_governance_status == "pending_human_signoff":
+                reasons.append("scope_relationship_pending_human_signoff")
             if compatible:
                 reasons = [f"compatible_insurance_{actual_kind}"]
             elif not reasons:
                 reasons = ["source_row_not_training_eligible"]
 
-            family = (
-                _text_or_none(row.get("duplicate_family_id"))
-                or _stable_id(
-                    "family",
-                    SOURCE_INSURANCE,
-                    row.get("category_normalized"),
-                    row.get("description_normalized"),
-                )
-            )
             conflict = _text_or_none(row.get("identity_conflict_group_id"))
             leakage = conflict or family
             locator = ":".join(
@@ -569,9 +1345,30 @@ def adapt_insurance_evidence(
                 price_adjustment_method="not_applicable",
                 rounding_policy="source_costbook_precision",
                 rounding_increment=None,
-                scope_bridge_status=_text_or_none(row.get("taxonomy_mapping_status")),
-                scope_bridge_version=_text_or_none(row.get("taxonomy_mapping_method")),
-                scope_bridge_method=_text_or_none(row.get("taxonomy_mapping_method")),
+                scope_bridge_status=(
+                    "governed_approved"
+                    if bridge_approved
+                    else bridge_status
+                    or _text_or_none(row.get("taxonomy_mapping_status"))
+                ),
+                scope_bridge_version=(
+                    _text_or_none(bridge.get("crosswalk_version"))
+                    if bridge is not None
+                    else _text_or_none(row.get("taxonomy_mapping_method"))
+                ),
+                scope_bridge_method=(
+                    _text_or_none(bridge.get("mapping_method"))
+                    if bridge is not None
+                    else _text_or_none(row.get("taxonomy_mapping_method"))
+                ),
+                scope_relationship_target_key=relationship_target_key,
+                scope_relationship_kind=relationship_kind,
+                scope_relationship_status=relationship_status,
+                scope_relationship_governance_status=(
+                    relationship_governance_status
+                ),
+                scope_relationship_version=relationship_version,
+                scope_relationship_method=relationship_method,
                 currency=(_text_or_none(row.get("currency")) or "USD").upper(),
                 scope_id=scope_id,
                 scope_namespace=scope_namespace,
@@ -579,7 +1376,7 @@ def adapt_insurance_evidence(
                 source_scope_key=_scope_key(
                     scope_namespace, scope_catalog_version, scope_id
                 ),
-                canonical_scope_key=None,
+                canonical_scope_key=canonical_scope_key,
                 native_scope_status=(
                     "approved"
                     if "approved"
@@ -588,7 +1385,7 @@ def adapt_insurance_evidence(
                 ),
                 native_scope_approval_semantic="insurance_namespace_only",
                 prior_eligibility_scope=None,
-                eligible_for_cross_source_scope_pooling=False,
+                eligible_for_cross_source_scope_pooling=bridge_approved,
                 category_normalized=_text_or_none(row.get("category_normalized")),
                 description_normalized=_text_or_none(row.get("description_normalized")),
                 work_action=_text_or_none(row.get("work_action")),
@@ -768,8 +1565,7 @@ def adapt_faster_freedom_evidence(
             and "native" not in (_text_or_none(row.get("scope_bridge_method")) or "").casefold()
             else None
         )
-        records.append(
-            _base_record(
+        base_record = _base_record(
                 evidence_record_id=_stable_id("evidence", source_record_id, "unit_cost"),
                 source_record_id=source_record_id,
                 source_system=SOURCE_FASTER_FREEDOM,
@@ -866,8 +1662,81 @@ def adapt_faster_freedom_evidence(
                 )
                 or None,
                 raw_disposition="active" if active else "inactive",
-            )
         )
+        records.append(base_record)
+
+        component_shares, component_share_reasons = (
+            _faster_freedom_component_shares(row)
+        )
+        component_shares_valid = not component_share_reasons
+        for (
+            target_kind,
+            share_column,
+            component_partition,
+        ) in _FASTER_FREEDOM_COMPONENT_PRIORS:
+            share = component_shares.get(share_column)
+            component_compatible = compatible and component_shares_valid
+            component_status = (
+                COMPATIBLE
+                if component_compatible
+                else QUARANTINED
+                if compatible
+                else status
+            )
+            component_reasons = list(reasons)
+            if component_share_reasons:
+                component_reasons = [
+                    reason
+                    for reason in component_reasons
+                    if reason != "compatible_governed_prior_anchor"
+                ]
+                component_reasons.extend(component_share_reasons)
+                component_reasons.append("component_share_prior_quarantined")
+            component_reasons.append(
+                "derived_from_engineering_planning_share_prior"
+            )
+
+            # The component shares are engineering/planning assumptions. They
+            # may anchor the estimator, but never become supervised or
+            # evaluation truth. An invalid pair fails closed for both targets.
+            component_record = dict(base_record)
+            component_record.update(
+                evidence_record_id=_stable_id(
+                    "evidence", source_record_id, target_kind
+                ),
+                target_kind=target_kind,
+                compatibility_partition=component_partition,
+                source_basis_value=(
+                    original_basis_value * share
+                    if component_shares_valid
+                    and original_basis_value is not None
+                    and share is not None
+                    else None
+                ),
+                raw_target_value=(
+                    raw_value * share
+                    if component_shares_valid
+                    and raw_value is not None
+                    and share is not None
+                    else None
+                ),
+                raw_target_value_unit=_target_value_unit(target_kind, unit),
+                target_value=(
+                    value * share
+                    if component_shares_valid
+                    and value is not None
+                    and share is not None
+                    else None
+                ),
+                target_value_unit=_target_value_unit(target_kind, unit),
+                estimator_use=PRIOR_ANCHOR if component_compatible else EXCLUDED,
+                training_eligible=False,
+                evaluation_eligible=False,
+                estimator_eligible=component_compatible,
+                compatibility_status=component_status,
+                reason_codes=_json_reasons(component_reasons),
+            )
+            records.append(component_record)
     return _records_frame(records)
 
 
@@ -1240,6 +2109,8 @@ def adapt_realbooks_evidence(
 def build_canonical_pricing_evidence(
     *,
     insurance: pd.DataFrame | None = None,
+    insurance_scope_mapping: pd.DataFrame | None = None,
+    insurance_scope_candidate_mapping: pd.DataFrame | None = None,
     faster_freedom: pd.DataFrame | None = None,
     k5: pd.DataFrame | None = None,
     realbooks_ingestion: RehabIngestionResult | None = None,
@@ -1257,6 +2128,11 @@ def build_canonical_pricing_evidence(
                 insurance,
                 source_artifact_sha256=hashes.get(SOURCE_INSURANCE)
                 or _dataframe_sha256(insurance),
+                scope_mapping=(
+                    insurance_scope_candidate_mapping
+                    if insurance_scope_candidate_mapping is not None
+                    else insurance_scope_mapping
+                ),
             )
         )
     if faster_freedom is not None:
@@ -1311,10 +2187,15 @@ def build_canonical_pricing_evidence(
 def build_canonical_pricing_evidence_from_paths(
     *,
     insurance_path: str | Path | None,
+    insurance_scope_mapping_path: str | Path | None = None,
+    insurance_scope_candidate_mapping_path: str | Path | None = None,
+    insurance_scope_decision_summary_path: str | Path | None = None,
     faster_freedom_path: str | Path | None,
     k5_path: str | Path | None,
     realbooks_export_path: str | Path | None,
     realbooks_crosswalk_path: str | Path | None,
+    realbooks_reviewed_item_sidecar_path: str | Path | None = None,
+    realbooks_scope_catalog_path: str | Path = DEFAULT_REALBOOKS_SCOPE_CATALOG_PATH,
     required_sources: Iterable[str] = (),
     source_input_manifest_path: str | Path | None = None,
     allow_partial_sources: bool = False,
@@ -1371,8 +2252,147 @@ def build_canonical_pricing_evidence_from_paths(
                 column_count=len(frame.columns),
             )
 
+    insurance_scope_mapping: pd.DataFrame | None = None
+    insurance_scope_mapping_hash: str | None = None
+    insurance_scope_candidate_mapping: pd.DataFrame | None = None
+    insurance_scope_candidate_mapping_hash: str | None = None
+    insurance_scope_decision_summary: Mapping[str, Any] | None = None
+    insurance_scope_decision_summary_hash: str | None = None
+    if SOURCE_INSURANCE in frames:
+        sources_contract = (
+            source_input_manifest.get("sources")
+            if isinstance(source_input_manifest, Mapping)
+            else None
+        )
+        insurance_contract = (
+            sources_contract.get(SOURCE_INSURANCE)
+            if isinstance(sources_contract, Mapping)
+            else None
+        )
+        mapping_contract = (
+            insurance_contract.get("governed_job_scope_crosswalk")
+            if isinstance(insurance_contract, Mapping)
+            else None
+        )
+        mapping_required = (
+            isinstance(mapping_contract, Mapping)
+            and mapping_contract.get("required") is True
+        )
+        if insurance_scope_mapping_path is None:
+            if mapping_required:
+                raise RequiredPricingSourceMissing(
+                    "Insurance evidence is present but its governed item-family "
+                    "job-scope mapping path was not supplied"
+                )
+        elif not Path(insurance_scope_mapping_path).is_file():
+            raise RequiredPricingSourceMissing(
+                "Insurance evidence is present but its governed item-family "
+                f"job-scope mapping is missing: {insurance_scope_mapping_path}"
+            )
+        else:
+            mapping_path = Path(insurance_scope_mapping_path)
+            insurance_scope_mapping = pd.read_csv(
+                mapping_path, dtype=str, keep_default_na=False
+            )
+            insurance_scope_mapping_hash = sha256_file(mapping_path)
+            adapter_hashes = set(
+                insurance_scope_mapping.get(
+                    "source_adapter_sha256", pd.Series(dtype=str)
+                ).astype(str)
+            )
+            if adapter_hashes != {hashes[SOURCE_INSURANCE]}:
+                raise CanonicalEvidenceError(
+                    "Insurance scope mapping is not bound to the loaded source adapter"
+                )
+            if source_input_manifest is not None:
+                _validate_insurance_scope_mapping_artifact(
+                    source_input_manifest,
+                    path=mapping_path,
+                    sha256=insurance_scope_mapping_hash,
+                    mapping=insurance_scope_mapping,
+                )
+
+        candidate_contract = (
+            insurance_contract.get("governed_job_scope_candidate_mapping")
+            if isinstance(insurance_contract, Mapping)
+            else None
+        )
+        candidate_required = (
+            isinstance(candidate_contract, Mapping)
+            and candidate_contract.get("required") is True
+        )
+        if insurance_scope_candidate_mapping_path is None:
+            if candidate_required:
+                raise RequiredPricingSourceMissing(
+                    "Insurance evidence is present but its governed compiled "
+                    "scope-candidate mapping path was not supplied"
+                )
+        elif not Path(insurance_scope_candidate_mapping_path).is_file():
+            raise RequiredPricingSourceMissing(
+                "Insurance evidence is present but its governed compiled "
+                "scope-candidate mapping is missing: "
+                f"{insurance_scope_candidate_mapping_path}"
+            )
+        else:
+            if insurance_scope_mapping is None or insurance_scope_mapping_hash is None:
+                raise CanonicalEvidenceError(
+                    "Insurance scope candidate mapping requires its immutable base mapping"
+                )
+            candidate_path = Path(insurance_scope_candidate_mapping_path)
+            insurance_scope_candidate_mapping = pd.read_csv(
+                candidate_path, dtype=str, keep_default_na=False
+            )
+            insurance_scope_candidate_mapping_hash = sha256_file(candidate_path)
+            if insurance_scope_decision_summary_path is None or not Path(
+                insurance_scope_decision_summary_path
+            ).is_file():
+                raise RequiredPricingSourceMissing(
+                    "Insurance scope candidate mapping requires its compilation "
+                    f"summary: {insurance_scope_decision_summary_path}"
+                )
+            decision_summary_path = Path(insurance_scope_decision_summary_path)
+            try:
+                insurance_scope_decision_summary = json.loads(
+                    decision_summary_path.read_text(encoding="utf-8")
+                )
+            except (OSError, json.JSONDecodeError) as exc:
+                raise CanonicalEvidenceError(
+                    "Insurance scope compilation summary is unreadable"
+                ) from exc
+            if not isinstance(insurance_scope_decision_summary, Mapping):
+                raise CanonicalEvidenceError(
+                    "Insurance scope compilation summary root must be an object"
+                )
+            insurance_scope_decision_summary_hash = sha256_file(
+                decision_summary_path
+            )
+            adapter_hashes = set(
+                insurance_scope_candidate_mapping.get(
+                    "source_adapter_sha256", pd.Series(dtype=str)
+                ).astype(str)
+            )
+            if adapter_hashes != {hashes[SOURCE_INSURANCE]}:
+                raise CanonicalEvidenceError(
+                    "Insurance scope candidate mapping is not bound to the loaded "
+                    "source adapter"
+                )
+            if source_input_manifest is not None:
+                _validate_insurance_scope_candidate_artifacts(
+                    source_input_manifest,
+                    candidate_path=candidate_path,
+                    candidate_sha256=insurance_scope_candidate_mapping_hash,
+                    candidate=insurance_scope_candidate_mapping,
+                    base_mapping=insurance_scope_mapping,
+                    base_mapping_sha256=insurance_scope_mapping_hash,
+                    summary_path=decision_summary_path,
+                    summary_sha256=insurance_scope_decision_summary_hash,
+                    summary=insurance_scope_decision_summary,
+                )
+
     realbooks_export: CanonicalRealBooksRehabExport | None = None
     realbooks_ingestion: RehabIngestionResult | None = None
+    realbooks_reviewed_sidecar_hash: str | None = None
+    realbooks_review_decision_counts: dict[str, int] | None = None
     if realbooks_export_path is None or not Path(realbooks_export_path).is_file():
         _record_missing_source(
             SOURCE_REALBOOKS,
@@ -1415,10 +2435,37 @@ def build_canonical_pricing_evidence_from_paths(
                     f"crosswalk is missing: {crosswalk_path}"
                 )
             crosswalk = load_scope_property_crosswalk(crosswalk_path)
+        if realbooks_reviewed_item_sidecar_path is not None:
+            sidecar_path = Path(realbooks_reviewed_item_sidecar_path)
+            if not sidecar_path.is_file():
+                raise RequiredPricingSourceMissing(
+                    "RealBooks export is present but its reviewed item sidecar "
+                    f"is missing: {sidecar_path}"
+                )
+            try:
+                sidecar_rows = load_reviewed_item_sidecar(sidecar_path)
+                realbooks_export = overlay_reviewed_item_sidecar(
+                    export=realbooks_export,
+                    sidecar_rows=sidecar_rows,
+                    crosswalk=crosswalk,
+                    catalog_path=realbooks_scope_catalog_path,
+                )
+            except ReviewedSidecarError as exc:
+                raise CanonicalEvidenceError(
+                    f"RealBooks reviewed item sidecar failed validation: {exc}"
+                ) from exc
+            realbooks_reviewed_sidecar_hash = sha256_file(sidecar_path)
+            decision_counts = Counter(row.review_decision for row in sidecar_rows)
+            realbooks_review_decision_counts = {
+                decision.value: int(decision_counts[decision])
+                for decision in SidecarDecision
+            }
         realbooks_ingestion = RealBooksRehabAdapter(crosswalk).ingest(realbooks_export)
 
     result = build_canonical_pricing_evidence(
         insurance=frames.get(SOURCE_INSURANCE),
+        insurance_scope_mapping=insurance_scope_mapping,
+        insurance_scope_candidate_mapping=insurance_scope_candidate_mapping,
         faster_freedom=frames.get(SOURCE_FASTER_FREEDOM),
         k5=frames.get(SOURCE_K5),
         realbooks_ingestion=realbooks_ingestion,
@@ -1454,17 +2501,282 @@ def build_canonical_pricing_evidence_from_paths(
                 evidence_record_count=int(
                     (result.evidence["source_system"] == SOURCE_REALBOOKS).sum()
                 ),
-                detail="authorized export validated by the RealBooks rehab adapter",
+                detail=(
+                    "authorized export and reviewed item sidecar validated by the "
+                    "RealBooks rehab adapter"
+                    if realbooks_reviewed_sidecar_hash is not None
+                    else "authorized export validated by the RealBooks rehab adapter"
+                ),
             )
         )
     final_statuses = tuple(
         sorted(statuses + loaded_statuses, key=lambda item: item.source_system)
     )
+    summary = summarize_canonical_pricing_evidence(result.evidence, final_statuses)
+    if realbooks_ingestion is not None:
+        realbooks_evidence = result.evidence.loc[
+            result.evidence["source_system"].eq(SOURCE_REALBOOKS)
+        ]
+        summary["realbooks_admission"] = {
+            "reviewed_item_sidecar_sha256": realbooks_reviewed_sidecar_hash,
+            "review_decision_counts": realbooks_review_decision_counts,
+            "source_record_count": int(realbooks_ingestion.counts.total),
+            "adapter_disposition_counts": realbooks_ingestion.counts.model_dump(
+                mode="json"
+            ),
+            "admitted_system_allowance_count": int(
+                (
+                    realbooks_evidence["compatibility_partition"].eq(
+                        "system_allowance_calibration"
+                    )
+                    & realbooks_evidence["estimator_eligible"]
+                ).sum()
+            ),
+            "evaluation_truth_count": int(
+                realbooks_evidence["evaluation_eligible"].sum()
+            ),
+            "unit_cost_training_count": int(
+                (
+                    realbooks_evidence["compatibility_partition"].isin(
+                        {"base_unit_cost", "scope_job_cost"}
+                    )
+                    & realbooks_evidence["training_eligible"]
+                ).sum()
+            ),
+            "permitted_analytical_use": (
+                "system_allowance_calibration_only_when_adapter_admitted; "
+                "never evaluation truth or unit-cost division"
+            ),
+        }
+    if insurance_scope_mapping is not None:
+        mapping_counts = insurance_scope_mapping["mapping_status"].value_counts()
+        summary["insurance_scope_mapping"] = {
+            "schema_version": INSURANCE_SCOPE_MAPPING_VERSION,
+            "sha256": insurance_scope_mapping_hash,
+            "item_family_count": int(len(insurance_scope_mapping)),
+            "source_row_count": int(
+                insurance_scope_mapping["source_row_count"].astype(int).sum()
+            ),
+            "approved_mapping_count": int(mapping_counts.get("approved", 0)),
+            "quarantined_mapping_count": int(
+                mapping_counts.get("quarantined", 0)
+            ),
+            "cross_source_pooling_evidence_count": int(
+                result.evidence["eligible_for_cross_source_scope_pooling"].sum()
+            ),
+        }
+    if insurance_scope_candidate_mapping is not None:
+        relationship_counts = insurance_scope_candidate_mapping[
+            "compiled_relationship_kind"
+        ].value_counts()
+        governance_counts = insurance_scope_candidate_mapping[
+            "governance_status"
+        ].value_counts()
+        insurance_evidence = result.evidence.loc[
+            result.evidence["source_system"].eq(SOURCE_INSURANCE)
+        ]
+        summary["insurance_scope_candidate_mapping"] = {
+            "schema_version": INSURANCE_SCOPE_CANDIDATE_MAPPING_VERSION,
+            "compiler_version": INSURANCE_SCOPE_DECISION_COMPILER_VERSION,
+            "sha256": insurance_scope_candidate_mapping_hash,
+            "compilation_summary_sha256": (
+                insurance_scope_decision_summary_hash
+            ),
+            "item_family_count": int(len(insurance_scope_candidate_mapping)),
+            "relationship_counts": {
+                str(key): int(value)
+                for key, value in sorted(relationship_counts.items())
+            },
+            "governance_counts": {
+                str(key): int(value)
+                for key, value in sorted(governance_counts.items())
+            },
+            "cross_source_pooling_evidence_count": int(
+                insurance_evidence[
+                    "eligible_for_cross_source_scope_pooling"
+                ].sum()
+            ),
+            "component_relationship_evidence_count": int(
+                insurance_evidence["scope_relationship_kind"]
+                .eq("component_relationship")
+                .sum()
+            ),
+            "assembly_candidate_evidence_count": int(
+                insurance_evidence["scope_relationship_kind"]
+                .eq("assembly_candidate")
+                .sum()
+            ),
+            "component_or_assembly_base_rows_quarantined": int(
+                (
+                    insurance_evidence["scope_relationship_kind"].isin(
+                        {"component_relationship", "assembly_candidate"}
+                    )
+                    & insurance_evidence["target_kind"].isin(
+                        {"unit_cost", "adjustment_unit_cost"}
+                    )
+                    & insurance_evidence["compatibility_status"].eq(QUARANTINED)
+                ).sum()
+            ),
+            "review_decision_effect": {
+                "new_exact_mapping_family_count": int(
+                    insurance_scope_decision_summary.get("counts", {}).get(
+                        "exact_mappings_approved", 0
+                    )
+                )
+                if insurance_scope_decision_summary is not None
+                else 0,
+                "component_family_count": int(
+                    relationship_counts.get("component_relationship", 0)
+                ),
+                "assembly_family_count": int(
+                    relationship_counts.get("assembly_candidate", 0)
+                ),
+                "base_rows_moved_from_all_in_admission_to_quarantine": int(
+                    (
+                        insurance_evidence["scope_relationship_kind"].isin(
+                            {"component_relationship", "assembly_candidate"}
+                        )
+                        & insurance_evidence["target_kind"].isin(
+                            {"unit_cost", "adjustment_unit_cost"}
+                        )
+                        & insurance_evidence["compatibility_status"].eq(
+                            QUARANTINED
+                        )
+                    ).sum()
+                ),
+                "other_admission_changes": 0,
+                "explanation": (
+                    "Only reviewed component and assembly semantics alter "
+                    "admission: their source-unit totals cannot represent all-in "
+                    "scope prices. Component financial rows remain in their native "
+                    "component partitions. Reject/defer decisions change no native "
+                    "evidence eligibility, and pending decisions create no canonical "
+                    "scope identity."
+                ),
+            },
+            "production_eligible": bool(
+                insurance_scope_decision_summary.get("production_eligible", False)
+            )
+            if insurance_scope_decision_summary is not None
+            else False,
+        }
     return CanonicalEvidenceBuildResult(
         evidence=result.evidence,
         source_statuses=final_statuses,
-        summary=summarize_canonical_pricing_evidence(result.evidence, final_statuses),
+        summary=summary,
     )
+
+
+def _component_reconciliation_audit(frame: pd.DataFrame) -> dict[str, object]:
+    """Reconcile financial component rows to their source-record base values."""
+
+    key = ["source_system", "source_record_id"]
+    financial_components = {
+        "material_unit_cost",
+        "labor_unit_cost",
+        "equipment_unit_cost",
+    }
+    base = frame.loc[
+        frame["target_kind"].isin({"unit_cost", "adjustment_unit_cost"}),
+        [*key, "target_value"],
+    ].copy()
+    components = frame.loc[
+        frame["target_kind"].isin(financial_components),
+        [*key, "target_value"],
+    ].copy()
+    if base.empty or components.empty:
+        applicable = 0
+        reconciled = 0
+        failures: list[str] = []
+        maximum_delta = 0.0
+    else:
+        base["base_count"] = 1
+        base["base_value"] = pd.to_numeric(base["target_value"], errors="coerce")
+        base_by_record = base.groupby(key, dropna=False, sort=False).agg(
+            base_count=("base_count", "sum"),
+            base_value=("base_value", "first"),
+        )
+        components["component_count"] = 1
+        components["component_value"] = pd.to_numeric(
+            components["target_value"], errors="coerce"
+        )
+        component_by_record = components.groupby(
+            key, dropna=False, sort=False
+        ).agg(
+            component_count=("component_count", "sum"),
+            populated_component_count=("component_value", "count"),
+            component_total=("component_value", lambda values: values.sum(min_count=1)),
+        )
+        audit = base_by_record.join(component_by_record, how="inner").reset_index()
+        applicable = len(audit)
+        audit["delta"] = (audit["base_value"] - audit["component_total"]).abs()
+        audit["failure_reason"] = ""
+        audit.loc[audit["base_count"].ne(1), "failure_reason"] = (
+            "base_count=" + audit["base_count"].astype(str)
+        )
+        missing_value = (
+            audit["base_value"].isna()
+            | audit["component_total"].isna()
+            | audit["populated_component_count"].ne(audit["component_count"])
+        )
+        audit.loc[missing_value, "failure_reason"] = "missing_value"
+        tolerance = float(_COMPONENT_RECONCILIATION_TOLERANCE) + 1e-9
+        mismatch = audit["delta"].gt(tolerance) & audit[
+            "failure_reason"
+        ].eq("")
+        if mismatch.any():
+            audit.loc[mismatch, "failure_reason"] = audit.loc[
+                mismatch, "delta"
+            ].map(lambda value: f"delta={value:.12g}")
+        failed = audit.loc[audit["failure_reason"].ne("")]
+        failures = [
+            f"{row.source_system}:{row.source_record_id}:{row.failure_reason}"
+            for row in failed.head(10).itertuples(index=False)
+        ]
+        reconciled = int(audit["failure_reason"].eq("").sum())
+        maximum_delta = (
+            float(audit["delta"].max()) if audit["delta"].notna().any() else 0.0
+        )
+    return {
+        "applicable_source_record_count": applicable,
+        "reconciled_source_record_count": reconciled,
+        "failure_count": applicable - reconciled,
+        "maximum_absolute_delta": f"{maximum_delta:.12g}",
+        "tolerance": format(_COMPONENT_RECONCILIATION_TOLERANCE, "f"),
+        "failure_examples": failures,
+    }
+
+
+def _evidence_family_integrity_audit(frame: pd.DataFrame) -> dict[str, int]:
+    """Audit the family key that prevents sibling rows gaining extra mass."""
+
+    if frame.empty:
+        return {
+            "source_record_count": 0,
+            "source_record_multi_family_count": 0,
+            "duplicate_source_partition_count": 0,
+            "source_record_without_final_disposition_count": 0,
+        }
+    by_record = frame.groupby(
+        ["source_system", "source_record_id"], dropna=False
+    )
+    multi_family = by_record["evidence_family_id"].nunique(dropna=False).gt(1)
+    duplicate_partition = frame.groupby(
+        ["source_system", "source_record_id", "compatibility_partition"],
+        dropna=False,
+    ).size().gt(1)
+    without_disposition = by_record["compatibility_status"].apply(
+        lambda values: values.isna().all()
+        or values.astype(str).str.strip().eq("").all()
+    )
+    return {
+        "source_record_count": int(len(multi_family)),
+        "source_record_multi_family_count": int(multi_family.sum()),
+        "duplicate_source_partition_count": int(duplicate_partition.sum()),
+        "source_record_without_final_disposition_count": int(
+            without_disposition.sum()
+        ),
+    }
 
 
 def validate_canonical_pricing_evidence(frame: pd.DataFrame) -> None:
@@ -1494,6 +2806,23 @@ def validate_canonical_pricing_evidence(frame: pd.DataFrame) -> None:
     for column in required_text:
         if frame[column].isna().any() or frame[column].astype(str).str.strip().eq("").any():
             raise CanonicalEvidenceError(f"{column} must be populated")
+    if frame["evidence_family_id"].isna().any() or frame[
+        "evidence_family_id"
+    ].astype(str).str.strip().eq("").any():
+        raise CanonicalEvidenceError("evidence_family_id must be populated")
+    family_audit = _evidence_family_integrity_audit(frame)
+    if family_audit["source_record_multi_family_count"]:
+        raise CanonicalEvidenceError(
+            "one source record cannot receive multiple evidence-family weights"
+        )
+    if family_audit["duplicate_source_partition_count"]:
+        raise CanonicalEvidenceError(
+            "sibling target rows cannot receive duplicate within-partition record mass"
+        )
+    if family_audit["source_record_without_final_disposition_count"]:
+        raise CanonicalEvidenceError(
+            "every source record requires a final compatibility disposition"
+        )
     hashes = frame["source_artifact_sha256"].fillna("").astype(str)
     invalid_hashes = ~hashes.str.fullmatch(r"[0-9a-f]{64}")
     if invalid_hashes.any():
@@ -1606,6 +2935,96 @@ def validate_canonical_pricing_evidence(frame: pd.DataFrame) -> None:
         raise CanonicalEvidenceError(
             "Faster Freedom native scopes cannot claim an Insurance scope bridge"
         )
+    relationship_kind = frame["scope_relationship_kind"]
+    unknown_relationships = sorted(
+        set(relationship_kind.dropna().astype(str))
+        - _INSURANCE_SCOPE_RELATIONSHIP_KINDS
+    )
+    if unknown_relationships:
+        raise CanonicalEvidenceError(
+            f"unknown scope relationship kinds: {unknown_relationships}"
+        )
+    has_relationship = relationship_kind.notna()
+    for field in (
+        "scope_relationship_status",
+        "scope_relationship_governance_status",
+        "scope_relationship_version",
+        "scope_relationship_method",
+    ):
+        if (has_relationship & frame[field].isna()).any():
+            raise CanonicalEvidenceError(
+                f"scope relationship rows require populated {field}"
+            )
+    non_insurance_relationship = ~insurance & has_relationship
+    if non_insurance_relationship.any():
+        raise CanonicalEvidenceError(
+            "compiled Insurance scope relationships cannot be attached to other sources"
+        )
+    related_key = frame["scope_relationship_target_key"]
+    identity_relationship = relationship_kind.isin(
+        {"exact_mapping", "component_relationship", "assembly_candidate"}
+    )
+    if (identity_relationship & related_key.isna()).any():
+        raise CanonicalEvidenceError(
+            "exact, component, and assembly relationships require a target scope key"
+        )
+    if (~identity_relationship & related_key.notna()).any():
+        raise CanonicalEvidenceError(
+            "rejected, deferred, and unreviewed candidates cannot claim a target relation"
+        )
+    exact_relationship = relationship_kind.eq("exact_mapping")
+    if (
+        exact_relationship
+        & (
+            frame["canonical_scope_key"].ne(related_key)
+            | ~cross_source_pooling
+        )
+    ).any():
+        raise CanonicalEvidenceError(
+            "exact scope relationships require matching canonical identity and pooling"
+        )
+    component_or_assembly = relationship_kind.isin(
+        {"component_relationship", "assembly_candidate"}
+    )
+    if (
+        component_or_assembly
+        & (frame["canonical_scope_key"].notna() | cross_source_pooling)
+    ).any():
+        raise CanonicalEvidenceError(
+            "component and assembly relationships cannot become canonical job identity"
+        )
+    if (
+        component_or_assembly
+        & frame["compatibility_partition"].eq("scope_job_cost")
+    ).any():
+        raise CanonicalEvidenceError(
+            "component and assembly relationships cannot enter the scope-job partition"
+        )
+    component_or_assembly_base = component_or_assembly & frame[
+        "target_kind"
+    ].isin({"unit_cost", "adjustment_unit_cost"})
+    if (
+        component_or_assembly_base
+        & (
+            frame["compatibility_status"].ne(QUARANTINED)
+            | frame["training_eligible"]
+            | frame["evaluation_eligible"]
+            | frame["estimator_eligible"]
+        )
+    ).any():
+        raise CanonicalEvidenceError(
+            "component and assembly base rows must remain quarantined from all-in pricing"
+        )
+    pending_relationship = frame["scope_relationship_governance_status"].eq(
+        "pending_human_signoff"
+    )
+    if (
+        pending_relationship
+        & (frame["canonical_scope_key"].notna() | cross_source_pooling)
+    ).any():
+        raise CanonicalEvidenceError(
+            "pending scope decisions cannot create cross-source identity"
+        )
     insurance_namespaces = set(frame.loc[insurance & has_scope, "scope_namespace"])
     faster_namespaces = set(frame.loc[faster & has_scope, "scope_namespace"])
     if insurance_namespaces & faster_namespaces:
@@ -1615,9 +3034,36 @@ def validate_canonical_pricing_evidence(frame: pd.DataFrame) -> None:
     realbooks = frame["source_system"].eq(SOURCE_REALBOOKS)
     if (realbooks & ~frame["financial_stage"].eq("system_allowance")).any():
         raise CanonicalEvidenceError("RealBooks typical_cost must remain system_allowance")
+    if (
+        realbooks
+        & (
+            ~frame["target_kind"].eq("system_allowance")
+            | ~frame["compatibility_partition"].eq(
+                "system_allowance_calibration"
+            )
+        )
+    ).any():
+        raise CanonicalEvidenceError(
+            "RealBooks typical_cost may enter only the system-allowance target "
+            "and calibration partition"
+        )
+    if (
+        realbooks
+        & frame["estimator_eligible"]
+        & ~frame["estimator_use"].eq(CALIBRATION_TARGET)
+    ).any():
+        raise CanonicalEvidenceError(
+            "eligible RealBooks allowances must remain calibration targets"
+        )
     synthetic = frame["source_role"].astype(str).str.contains("synthetic", case=False, na=False)
     if (synthetic & estimator).any():
         raise CanonicalEvidenceError("synthetic evidence cannot enter the governed estimator")
+    component_audit = _component_reconciliation_audit(frame)
+    if component_audit["failure_count"]:
+        raise CanonicalEvidenceError(
+            "financial components do not reconcile to their source-record base values: "
+            f"{component_audit['failure_examples']}"
+        )
 
 
 def validate_canonical_pricing_evidence_machine_contract(
@@ -1769,6 +3215,10 @@ def summarize_canonical_pricing_evidence(
         "estimator_eligible_count": int(frame["estimator_eligible"].sum())
         if not frame.empty
         else 0,
+        "scope_relationship_kind_counts": counts("scope_relationship_kind"),
+        "scope_relationship_status_counts": counts("scope_relationship_status"),
+        "evidence_family_integrity": _evidence_family_integrity_audit(frame),
+        "component_reconciliation": _component_reconciliation_audit(frame),
         "source_statuses": [status.__dict__ for status in source_statuses],
     }
 

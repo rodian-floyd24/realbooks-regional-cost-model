@@ -1,0 +1,110 @@
+{
+  "candidate_results": {
+    "accepted_contractor_bid": {
+      "metrics": null,
+      "reason": "no_reviewed_nonsynthetic_scope_aligned_outcome_truth",
+      "status": "NOT_EVALUATED"
+    },
+    "active_calculator": {
+      "metrics": null,
+      "reason": "no_reviewed_nonsynthetic_scope_aligned_outcome_truth",
+      "status": "NOT_EVALUATED"
+    },
+    "approved_contract": {
+      "metrics": null,
+      "reason": "no_reviewed_nonsynthetic_scope_aligned_outcome_truth",
+      "status": "NOT_EVALUATED"
+    },
+    "contractor_quote": {
+      "metrics": null,
+      "reason": "no_reviewed_nonsynthetic_scope_aligned_outcome_truth",
+      "status": "NOT_EVALUATED"
+    },
+    "controlled_scope_median": {
+      "metrics": null,
+      "reason": "no_reviewed_nonsynthetic_scope_aligned_outcome_truth",
+      "status": "NOT_EVALUATED"
+    },
+    "faster_freedom_allowance": {
+      "metrics": null,
+      "reason": "no_reviewed_nonsynthetic_scope_aligned_outcome_truth",
+      "status": "NOT_EVALUATED"
+    },
+    "final_paid_amount": {
+      "metrics": null,
+      "reason": "no_reviewed_nonsynthetic_scope_aligned_outcome_truth",
+      "status": "NOT_EVALUATED"
+    },
+    "global_robust_median": {
+      "metrics": null,
+      "reason": "no_reviewed_nonsynthetic_scope_aligned_outcome_truth",
+      "status": "NOT_EVALUATED"
+    },
+    "hierarchical_scope_median": {
+      "metrics": null,
+      "reason": "no_reviewed_nonsynthetic_scope_aligned_outcome_truth",
+      "status": "NOT_EVALUATED"
+    },
+    "insurance_assembly": {
+      "metrics": null,
+      "reason": "no_reviewed_nonsynthetic_scope_aligned_outcome_truth",
+      "status": "NOT_EVALUATED"
+    },
+    "partial_pooled_scope": {
+      "metrics": null,
+      "reason": "no_reviewed_nonsynthetic_scope_aligned_outcome_truth",
+      "status": "NOT_EVALUATED"
+    },
+    "public_benchmark": {
+      "metrics": null,
+      "reason": "no_reviewed_nonsynthetic_scope_aligned_outcome_truth",
+      "status": "NOT_EVALUATED"
+    },
+    "realbooks_typical_cost_allowance": {
+      "metrics": null,
+      "reason": "no_reviewed_nonsynthetic_scope_aligned_outcome_truth",
+      "status": "NOT_EVALUATED"
+    }
+  },
+  "insurance_assemblies": {
+    "blocked": 2,
+    "blockers": [
+      "no governed human-approved exact Insurance mappings",
+      "vinyl siding labor component is pending human signoff and remaining required components are absent",
+      "demolition candidates are pending human signoff and lack equipment, hauling, disposal, and reviewed conversion semantics"
+    ],
+    "complete": 0
+  },
+  "priority_scope_count": 12,
+  "priority_scopes_with_evaluation_support": 0,
+  "promotion_gate": {
+    "automatic_production_promotion": false,
+    "eligible_for_human_review": false,
+    "failure_reasons": [
+      "no_reviewed_outcome_truth",
+      "no_eligible_incumbent_comparison",
+      "interval_coverage_not_evaluated",
+      "tail_risk_not_evaluated",
+      "source_diversity_not_demonstrated"
+    ],
+    "policy_version": "competitive-rehab-promotion-gates.v1",
+    "status": "not_eligible"
+  },
+  "readiness": {
+    "benchmark_evaluation_harness": "READY_FOR_REVIEWED_DATA",
+    "competitor_superiority_claim": "NOT_AUTHORIZED",
+    "functional_calculator": "READY_FOR_RESEARCH_USE",
+    "geography": "NOT_READY_PROVISIONAL_POST_MODEL_BENCHMARK_ONLY",
+    "outcome_data": "NOT_READY_ZERO_REVIEWED_GOLD_SET_ROWS",
+    "production_pricing": "NOT_READY"
+  },
+  "report_version": "competitive-rehab-readiness-report.v1",
+  "reviewed_gold_set_observations": 0,
+  "reviewed_original_scope_final_paid_observations": 0,
+  "scope_expansion": {
+    "eligible_for_human_review": 0,
+    "nonpriority_scope_count": 44,
+    "not_ready": 44
+  },
+  "status": "NOT_READY"
+}
