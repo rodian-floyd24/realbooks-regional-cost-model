@@ -670,6 +670,66 @@ DECLARATIONS: Final[tuple[DatasetDeclaration, ...]] = (
         ),
     ),
     DatasetDeclaration(
+        dataset_id="insurance_2026_q2_job_scope_mapping_v1",
+        dataset_path=(
+            "data/processed/insurance_costbook/"
+            "insurance_2026_q2_job_scope_mapping.v1.csv"
+        ),
+        availability="local_only_artifact",
+        privacy_classification="authorized_private_row_level_derivative",
+        source_role="governed_item_family_scope_crosswalk",
+        authority="RealBooks_governed_multi_source_pipeline",
+        schema_version="insurance-job-scope-crosswalk.v1",
+        eligible_for_training=False,
+        eligible_for_evaluation=False,
+        eligible_for_reporting=False,
+        eligible_for_geographic_validation=False,
+        tracked_in_git=False,
+        reconstructable_from_clean_clone=False,
+        required_private_input=True,
+        generator_command="python scripts/build_insurance_scope_mapping.py",
+        notes=(
+            "One governed row per Insurance duplicate_family_id. All 11,649 "
+            "source rows reconcile through 11,518 families; only 3 exact "
+            "direct-unit soffit mappings are approved and all unseen keys fail "
+            "closed to review."
+        ),
+        expected_row_count=11_518,
+        expected_column_count=59,
+        expected_file_size=17_170_297,
+        expected_sha256=(
+            "295d6ae672db31ae99a0eb418deb2491e654879743c54eaa02d78e1ac8b48f67"
+        ),
+    ),
+    DatasetDeclaration(
+        dataset_id="insurance_2026_q2_job_scope_mapping_summary_v1",
+        dataset_path=(
+            "data/processed/insurance_costbook/"
+            "insurance_2026_q2_job_scope_mapping_summary.v1.json"
+        ),
+        availability="local_only_artifact",
+        privacy_classification="privacy_safe_aggregate_local_artifact",
+        source_role="governed_item_family_scope_crosswalk_summary",
+        authority="RealBooks_governed_multi_source_pipeline",
+        schema_version="insurance-job-scope-mapping-summary.v1",
+        eligible_for_training=False,
+        eligible_for_evaluation=False,
+        eligible_for_reporting=False,
+        eligible_for_geographic_validation=False,
+        tracked_in_git=False,
+        reconstructable_from_clean_clone=False,
+        required_private_input=True,
+        generator_command="python scripts/build_insurance_scope_mapping.py --check",
+        notes=(
+            "Aggregate mapping coverage, dispositions, target-scope coverage, and "
+            "artifact hashes; no row-level source labels."
+        ),
+        expected_file_size=17_655,
+        expected_sha256=(
+            "812380a96db36da054a1a7a15da6a229c93cdcc04e74fac16e305189f21383f8"
+        ),
+    ),
+    DatasetDeclaration(
         dataset_id="canonical_pricing_evidence_v1",
         dataset_path="data/processed/pricing/canonical_pricing_evidence.v1.csv",
         availability="local_only_artifact",
@@ -690,15 +750,17 @@ DECLARATIONS: Final[tuple[DatasetDeclaration, ...]] = (
             "--require-source k5 --require-source realbooks"
         ),
         notes=(
-            "All 53,079 target-aware evidence rows with mixed compatibility and "
-            "eligibility dispositions. The table is private; consumers must apply "
-            "the governed estimator firewall rather than treating every row as truth."
+            "All 53,191 target-aware evidence rows with mixed compatibility and "
+            "eligibility dispositions, including separately governed exact, "
+            "component, assembly, reject, and defer scope relationships. The table "
+            "is private; consumers must apply the governed estimator firewall rather "
+            "than treating every row as truth."
         ),
-        expected_row_count=53_079,
-        expected_column_count=70,
-        expected_file_size=65_563_893,
+        expected_row_count=53_191,
+        expected_column_count=76,
+        expected_file_size=74_568_404,
         expected_sha256=(
-            "042df06db44989c6bc8f39bdd94d956d51f5579ac72636c5b1bedc0231faf351"
+            "f7c16ea08be4f7270da49f8b10a652723f1b186b88d9724fb39ce5ae689979e7"
         ),
     ),
     DatasetDeclaration(
@@ -720,11 +782,13 @@ DECLARATIONS: Final[tuple[DatasetDeclaration, ...]] = (
         required_private_input=True,
         generator_command="python scripts/build_canonical_pricing_evidence.py",
         notes=(
-            "Privacy-safe local aggregate of the canonical table; no row values."
+            "Privacy-safe local aggregate of the canonical table with mapping-effect, "
+            "component-reconciliation, weighting-family, and disposition audits; no "
+            "row values."
         ),
-        expected_file_size=2_723,
+        expected_file_size=5_616,
         expected_sha256=(
-            "d364690a68f7b7013bb5c38fed899aa31188abe67aab6166b2b6e3a6578cd1e2"
+            "70fd9d3a51d901526c41258bad612e9290eda230fe9f232710e2017e278499a7"
         ),
     ),
     DatasetDeclaration(
@@ -751,16 +815,19 @@ DECLARATIONS: Final[tuple[DatasetDeclaration, ...]] = (
             "--evaluation-output "
             "data/processed/pricing/unified_pricing_evaluation.v1.json "
             "--dispositions-output "
-            "data/processed/pricing/unified_pricing_dispositions.v1.csv"
+            "data/processed/pricing/unified_pricing_dispositions.v1.csv "
+            "--head-summary-output "
+            "data/processed/pricing/unified_pricing_head_evaluation.v1.csv "
+            "--head-report-output reports/unified_pricing_head_evaluation.v1.md"
         ),
         notes=(
             "One target-aware estimator artifact. Singleton-support lookup cells "
             "may reproduce exact source values; the model is private-derived, "
             "ignored, and not safe to publish."
         ),
-        expected_file_size=10_216_254,
+        expected_file_size=10_509_679,
         expected_sha256=(
-            "685a5fe43285173d22b8e7b774e2b111e21473c3b2547f2b4b130db4f888c18e"
+            "3dfd0e1f21028f9f52ca616cd8599d1a4d266bb5e45cb51a3b687c55b4aa5771"
         ),
     ),
     DatasetDeclaration(
@@ -787,16 +854,19 @@ DECLARATIONS: Final[tuple[DatasetDeclaration, ...]] = (
             "--evaluation-output "
             "data/processed/pricing/unified_pricing_evaluation.v1.json "
             "--dispositions-output "
-            "data/processed/pricing/unified_pricing_dispositions.v1.csv"
+            "data/processed/pricing/unified_pricing_dispositions.v1.csv "
+            "--head-summary-output "
+            "data/processed/pricing/unified_pricing_head_evaluation.v1.csv "
+            "--head-report-output reports/unified_pricing_head_evaluation.v1.md"
         ),
         notes=(
             "Aggregate grouped-holdout diagnostics and source-specific overlap "
             "audit; not a contractor-bid, final-paid, geographic, or production-"
             "accuracy validation."
         ),
-        expected_file_size=135_136,
+        expected_file_size=445_622,
         expected_sha256=(
-            "d9bb3fcf3e3df9a1bf89ad58d2bb1e45d8d7171771656bfe1ad8d0ad1ccc1a68"
+            "24e2c6e87e3a393be3c2513ac99596721a3a9a9c363c7df37236103ffd49d807"
         ),
     ),
     DatasetDeclaration(
@@ -821,11 +891,88 @@ DECLARATIONS: Final[tuple[DatasetDeclaration, ...]] = (
             "Private row-level admitted/excluded ledger covering every canonical "
             "evidence row with deterministic reason codes."
         ),
-        expected_row_count=53_079,
+        expected_row_count=53_191,
         expected_column_count=9,
-        expected_file_size=13_218_625,
+        expected_file_size=13_250_853,
         expected_sha256=(
-            "34215810588f0959a0914c7fe753cba4ac78d4a5ee505c82ddd2a142a52954bf"
+            "1fa514457366e79174b807f48167403e57173914f1bdb7229b329558990410b1"
+        ),
+    ),
+    DatasetDeclaration(
+        dataset_id="unified_pricing_head_evaluation_v1",
+        dataset_path=(
+            "data/processed/pricing/unified_pricing_head_evaluation.v1.csv"
+        ),
+        availability="local_only_artifact",
+        privacy_classification="privacy_safe_aggregate_local_artifact",
+        source_role="unified_pricing_head_evaluation_summary",
+        authority="RealBooks_governed_multi_source_pipeline",
+        schema_version="unified-pricing-head-evaluation.v1",
+        eligible_for_training=False,
+        eligible_for_evaluation=False,
+        eligible_for_reporting=True,
+        eligible_for_geographic_validation=False,
+        tracked_in_git=False,
+        reconstructable_from_clean_clone=False,
+        required_private_input=True,
+        generator_command=(
+            "python scripts/train_unified_pricing_estimator.py --check --input "
+            "data/processed/pricing/canonical_pricing_evidence.v1.csv "
+            "--model-output artifacts/unified_pricing_estimator.v1.json "
+            "--evaluation-output "
+            "data/processed/pricing/unified_pricing_evaluation.v1.json "
+            "--dispositions-output "
+            "data/processed/pricing/unified_pricing_dispositions.v1.csv "
+            "--head-summary-output "
+            "data/processed/pricing/unified_pricing_head_evaluation.v1.csv "
+            "--head-report-output reports/unified_pricing_head_evaluation.v1.md"
+        ),
+        notes=(
+            "One privacy-safe aggregate row per financial head with support, "
+            "holdout, error, stability, dominance, derivative, and readiness fields."
+        ),
+        expected_row_count=11,
+        expected_column_count=49,
+        expected_file_size=10_387,
+        expected_sha256=(
+            "0af9080fe8ce6fec225788a78ccd008e29d83dec0f114cc93367ef23a91aa9b5"
+        ),
+    ),
+    DatasetDeclaration(
+        dataset_id="unified_pricing_head_evaluation_report_v1",
+        dataset_path="reports/unified_pricing_head_evaluation.v1.md",
+        availability="tracked_and_immediately_available",
+        privacy_classification="privacy_safe_aggregate_governance_report",
+        source_role="unified_pricing_head_evaluation_report",
+        authority="RealBooks_governed_multi_source_pipeline",
+        schema_version="unified-pricing-head-evaluation.v1",
+        eligible_for_training=False,
+        eligible_for_evaluation=False,
+        eligible_for_reporting=True,
+        eligible_for_geographic_validation=False,
+        tracked_in_git=True,
+        reconstructable_from_clean_clone=False,
+        required_private_input=True,
+        generator_command=(
+            "python scripts/train_unified_pricing_estimator.py --check --input "
+            "data/processed/pricing/canonical_pricing_evidence.v1.csv "
+            "--model-output artifacts/unified_pricing_estimator.v1.json "
+            "--evaluation-output "
+            "data/processed/pricing/unified_pricing_evaluation.v1.json "
+            "--dispositions-output "
+            "data/processed/pricing/unified_pricing_dispositions.v1.csv "
+            "--head-summary-output "
+            "data/processed/pricing/unified_pricing_head_evaluation.v1.csv "
+            "--head-report-output reports/unified_pricing_head_evaluation.v1.md"
+        ),
+        notes=(
+            "Human-readable aggregate report; classifications govern internal "
+            "candidate use only and cannot promote a production release."
+        ),
+        inspect_tracked=True,
+        expected_file_size=13_325,
+        expected_sha256=(
+            "25d04633b103b9c472f7a0d0474d4072e6ba24996bfde636badc0a889ee6604d"
         ),
     ),
     DatasetDeclaration(
@@ -849,6 +996,66 @@ DECLARATIONS: Final[tuple[DatasetDeclaration, ...]] = (
             "and hashes. It contains no canonical rows or model lookup cells."
         ),
         inspect_tracked=True,
+    ),
+    DatasetDeclaration(
+        dataset_id="public_pricing_calculator_bundle_v1",
+        dataset_path=(
+            "artifacts/public/unified_pricing_calculator_bundle.v1.json"
+        ),
+        availability="local_only_artifact",
+        privacy_classification="public_authorized_derived_model",
+        source_role="public_pricing_calculator_serving_bundle",
+        authority="RealBooks_governed_multi_source_pipeline",
+        schema_version="public-pricing-calculator-bundle.v1",
+        eligible_for_training=False,
+        eligible_for_evaluation=False,
+        eligible_for_reporting=False,
+        eligible_for_geographic_validation=False,
+        tracked_in_git=False,
+        reconstructable_from_clean_clone=False,
+        required_private_input=True,
+        generator_command=(
+            "python scripts/build_public_pricing_calculator_bundle.py --check"
+        ),
+        notes=(
+            "Explicitly authorized public derived lookup bundle with 4,005 "
+            "controlled choices, all 56 governed prototype scopes, component "
+            "heads, aggregate support, and no canonical row records."
+        ),
+        expected_file_size=9_109_038,
+        expected_sha256=(
+            "123af86641e435fc3df8aa59c8680f25ef016e3b1961358cebd25dda92e5fe55"
+        ),
+    ),
+    DatasetDeclaration(
+        dataset_id="public_pricing_calculator_bundle_manifest_v1",
+        dataset_path=(
+            "artifacts/public/"
+            "unified_pricing_calculator_bundle.v1.manifest.json"
+        ),
+        availability="local_only_artifact",
+        privacy_classification="privacy_safe_public_governance_manifest",
+        source_role="public_pricing_calculator_bundle_manifest",
+        authority="RealBooks_governed_multi_source_pipeline",
+        schema_version="public-pricing-calculator-bundle-manifest.v1",
+        eligible_for_training=False,
+        eligible_for_evaluation=False,
+        eligible_for_reporting=False,
+        eligible_for_geographic_validation=False,
+        tracked_in_git=False,
+        reconstructable_from_clean_clone=False,
+        required_private_input=True,
+        generator_command=(
+            "python scripts/build_public_pricing_calculator_bundle.py --check"
+        ),
+        notes=(
+            "Public-bundle hash, size, authorization, state-adjustment lineage, "
+            "and explicit private-artifact exclusions."
+        ),
+        expected_file_size=1_646,
+        expected_sha256=(
+            "bf6dabf1d0e32011915e12786f8e69776afaa38d27a5a160069efdb91f84633c"
+        ),
     ),
     DatasetDeclaration(
         dataset_id="legacy_modeling_dataset",

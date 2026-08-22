@@ -12,7 +12,7 @@ from typing import Any
 ROOT = Path(__file__).resolve().parents[1]
 OUTPUT = ROOT / "data/manifests/authoritative_costbook_version_lineage.v1.json"
 GENERATOR_VERSION = "authoritative-costbook-lineage-generator.v1"
-GENERATED_AT = "2026-08-18T00:00:00Z"
+GENERATED_AT = "2026-08-19T00:00:00Z"
 
 
 def sha256_file(path: Path) -> str:
@@ -33,6 +33,33 @@ def tracked_input(path: str, version: str) -> dict[str, Any]:
 def build_payload() -> dict[str, Any]:
     active_path = ROOT / "data/reference/property_pricing_contract.v1.json"
     active = json.loads(active_path.read_text(encoding="utf-8"))
+    release_path = ROOT / "data/manifests/unified_pricing_release.v1.json"
+    release = json.loads(release_path.read_text(encoding="utf-8"))
+    insurance_governance = release.get("source_governance", {}).get(
+        "insurance_2026_q2", {}
+    )
+    mapping_family_count = insurance_governance.get("scope_mapping_family_count")
+    mapping_approved_count = insurance_governance.get(
+        "scope_mapping_approved_family_count"
+    )
+    mapping_human_approved_count = insurance_governance.get(
+        "scope_mapping_human_reviewed_approved_family_count"
+    )
+    mapping_human_decision_count = insurance_governance.get(
+        "scope_mapping_human_reviewed_decision_family_count"
+    )
+    if any(
+        isinstance(value, bool) or not isinstance(value, int) or value < 0
+        for value in (
+            mapping_family_count,
+            mapping_approved_count,
+            mapping_human_approved_count,
+            mapping_human_decision_count,
+        )
+    ):
+        raise ValueError(
+            "unified release lacks valid Insurance mapping review counts"
+        )
     return {
         "schema_version": "authoritative-costbook-version-lineage.v1",
         "generator_version": GENERATOR_VERSION,
@@ -51,10 +78,10 @@ def build_payload() -> dict[str, Any]:
             "status": "frozen_reference_unchanged_by_unified_candidate",
         },
         "candidate_integration": {
-            "pricing_architecture_version": "one-source-aware-table-estimator.v1",
+            "pricing_architecture_version": "one-source-aware-table-estimator.v2",
             "canonical_source_count": 4,
             "canonical_source_record_count": 13_520,
-            "canonical_evidence_record_count": 53_079,
+            "canonical_evidence_record_count": 53_191,
             "insurance_costbook_version": "insurance-2026-q2.v1",
             "insurance_source_sha256": (
                 "6076ef5ac258d1cea816d93fc9f90a4b23cb6f441b5a507a7d0a6c19bde0f08b"
@@ -62,6 +89,23 @@ def build_payload() -> dict[str, Any]:
             "realbooks_schema_contract_version": "realbooks_rehab_schema_contract.v1",
             "realbooks_export_contract_version": "realbooks-rehab-export.v1",
             "crosswalk_version": "realbooks-scope-property-crosswalk.v1",
+            "insurance_job_scope_crosswalk_version": (
+                "insurance-job-scope-crosswalk.v1"
+            ),
+            "insurance_job_scope_mapping_family_count": mapping_family_count,
+            "insurance_job_scope_approved_family_count": mapping_approved_count,
+            "insurance_job_scope_human_reviewed_approved_family_count": (
+                mapping_human_approved_count
+            ),
+            "insurance_scope_review_ledger_version": (
+                "insurance-job-scope-review-decisions.v1"
+            ),
+            "realbooks_reviewed_item_sidecar_version": (
+                "realbooks-item-scope-reviewed-sidecar.v1"
+            ),
+            "geographic_production_readiness_policy_version": (
+                "geographic-production-readiness.v1"
+            ),
             "faster_freedom_source_catalog_version": (
                 "faster-freedom-scope-catalog.v2"
             ),
@@ -73,11 +117,11 @@ def build_payload() -> dict[str, Any]:
             "reporting_rounding_policy_version": "usd-cent-half-up.v1",
             "training_dataset_version": "canonical-pricing-evidence.v1",
             "training_target_version": "target-aware-compatibility-heads.v1",
-            "model_version": "unified-source-aware-pricing-hierarchy.v1",
+            "model_version": "unified-source-aware-pricing-hierarchy.v2",
             "evaluation_policy_version": "unified-pricing-evidence-holdout.v1",
             "weighting_policy_version": "source-family-credibility-weighting.v1",
             "split_policy_version": "cross-source-leakage-group-hash-split.v1",
-            "streamlit_application_version": "unified-pricing-calculator.v1",
+            "streamlit_application_version": "unified-pricing-calculator.v5",
             "promotion_status": "internal_candidate_only_not_production_promoted",
         },
         "input_fingerprint": [
@@ -182,6 +226,14 @@ def build_payload() -> dict[str, Any]:
                 "realbooks-production-uid-candidate-builder.v1",
             ),
             tracked_input(
+                "src/realbooks_cost_model/integration/realbooks_reviewed_sidecar.py",
+                "realbooks-item-scope-reviewed-sidecar.v1",
+            ),
+            tracked_input(
+                "scripts/compile_realbooks_reviewed_sidecar.py",
+                "realbooks-reviewed-item-sidecar-compiler.v1",
+            ),
+            tracked_input(
                 "scripts/reconcile_realbooks_rehab_export.py",
                 "realbooks-rehab-reconciliation-cli.v1",
             ),
@@ -194,6 +246,18 @@ def build_payload() -> dict[str, Any]:
                 "canonical-pricing-evidence-builder.v1",
             ),
             tracked_input(
+                "src/realbooks_cost_model/pricing/insurance_scope_mapping.py",
+                "insurance-job-scope-crosswalk.v1",
+            ),
+            tracked_input(
+                "src/realbooks_cost_model/pricing/insurance_scope_review.py",
+                "insurance-job-scope-review-decisions.v1",
+            ),
+            tracked_input(
+                "src/realbooks_cost_model/pricing/component_breakdown.py",
+                "pricing-component-breakdown.v1",
+            ),
+            tracked_input(
                 "src/realbooks_cost_model/training/unified_pricing.py",
                 "unified-source-aware-pricing-hierarchy.v1",
             ),
@@ -202,8 +266,20 @@ def build_payload() -> dict[str, Any]:
                 "unified-pricing-serving-adapter.v1",
             ),
             tracked_input(
+                "scripts/build_insurance_scope_mapping.py",
+                "insurance-job-scope-crosswalk-cli.v1",
+            ),
+            tracked_input(
+                "src/realbooks_cost_model/evaluation/geographic_production_readiness.py",
+                "geographic-production-readiness.v1",
+            ),
+            tracked_input(
+                "scripts/assess_geographic_production_readiness.py",
+                "geographic-production-readiness-cli.v1",
+            ),
+            tracked_input(
                 "app/unified_pricing_calculator.py",
-                "unified-pricing-calculator.v1",
+                "unified-pricing-calculator.v5",
             ),
         ],
         "governance": {
@@ -215,6 +291,18 @@ def build_payload() -> dict[str, Any]:
             "reporting_costbook_role": "authoritative_reporting_costbook",
             "costbook_observed_outcome": False,
             "costbook_geography_precision": "unknown",
+            "insurance_scope_mapping_family_count": mapping_family_count,
+            "insurance_scope_mapping_approved_family_count": mapping_approved_count,
+            "insurance_scope_mapping_human_reviewed_approved_family_count": (
+                mapping_human_approved_count
+            ),
+            "insurance_scope_mapping_human_reviewed_decision_family_count": (
+                mapping_human_decision_count
+            ),
+            "insurance_scope_mapping_unseen_key_policy": (
+                "fail_closed_to_manual_review"
+            ),
+            "component_breakdown_non_additive": True,
             "realbooks_typical_cost_role": "system_allowance",
             "realbooks_estimator_eligible_count": 0,
             "raw_source_metadata_unconstrained_prediction_allowed": False,

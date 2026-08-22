@@ -18,6 +18,8 @@ if str(SRC) not in sys.path:
 
 from realbooks_cost_model.training.unified_pricing import (  # noqa: E402
     artifact_json,
+    head_evaluation_summary_frame,
+    render_head_evaluation_markdown,
     train_and_evaluate_unified_estimator,
 )
 
@@ -50,6 +52,16 @@ def main() -> int:
     parser.add_argument("--model-output", type=Path, required=True)
     parser.add_argument("--evaluation-output", type=Path, required=True)
     parser.add_argument("--dispositions-output", type=Path, required=True)
+    parser.add_argument(
+        "--head-summary-output",
+        type=Path,
+        help="Optional aggregate one-row-per-head CSV evaluation summary.",
+    )
+    parser.add_argument(
+        "--head-report-output",
+        type=Path,
+        help="Optional versioned Markdown head evaluation report.",
+    )
     parser.add_argument("--evaluation-fraction", type=float, default=0.20)
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument(
@@ -63,6 +75,11 @@ def main() -> int:
         help="Rebuild in memory and verify that all existing outputs are byte-identical.",
     )
     args = parser.parse_args()
+
+    if bool(args.head_summary_output) != bool(args.head_report_output):
+        parser.error(
+            "--head-summary-output and --head-report-output must be supplied together"
+        )
 
     if not args.input.is_file():
         parser.error(
@@ -101,6 +118,13 @@ def main() -> int:
         args.evaluation_output: rendered_evaluation,
         args.dispositions_output: rendered_dispositions,
     }
+    if args.head_summary_output and args.head_report_output:
+        outputs[args.head_summary_output] = head_evaluation_summary_frame(
+            evaluation_artifact
+        ).to_csv(index=False, lineterminator="\n", na_rep="")
+        outputs[args.head_report_output] = render_head_evaluation_markdown(
+            evaluation_artifact
+        )
     if args.check:
         try:
             for path, content in outputs.items():

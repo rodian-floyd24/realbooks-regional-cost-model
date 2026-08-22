@@ -1,10 +1,11 @@
 """Governed calculator for the unified, source-aware pricing estimator.
 
-This calculator serves only the promoted canonical unit-cost head.  It
-requires both the versioned unified model artifact and the exact
-canonical evidence table fingerprinted by that artifact.  Missing, stale, or
-unsupported inputs cause an explicit abstention; there is no legacy or
-synthetic fallback.  A separately governed provisional state benchmark is
+This calculator serves the promoted canonical unit-cost head as the all-in
+price and uses compatible labor, material, and equipment heads only to explain
+that total.  It requires both the versioned unified model artifact and the
+exact canonical evidence table fingerprinted by that artifact.  Missing,
+stale, or unsupported inputs cause an explicit abstention; there is no legacy
+or synthetic fallback.  A separately governed provisional state benchmark is
 applied after the geography-neutral model lookup.
 
 Run: ``streamlit run app/unified_pricing_calculator.py``
@@ -12,7 +13,7 @@ Run: ``streamlit run app/unified_pricing_calculator.py``
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from decimal import Decimal, ROUND_HALF_UP
 import csv
 import hashlib
@@ -23,7 +24,7 @@ import os
 from pathlib import Path
 import re
 import sys
-from typing import Mapping
+from typing import Mapping, Sequence
 
 import pandas as pd
 import streamlit as st
@@ -38,6 +39,11 @@ from realbooks_cost_model.pricing.unified_serving import (  # noqa: E402
     UnifiedPricingRequest,
     UnifiedPricingResponse,
     UnifiedPricingServingAdapter,
+)
+from realbooks_cost_model.pricing.component_breakdown import (  # noqa: E402
+    ComponentBreakdown,
+    ReconciledComponent,
+    build_component_breakdown,
 )
 from realbooks_cost_model.pricing.regional_adjustment import (  # noqa: E402
     STATE_MULTIPLIER_VERSION,
@@ -84,11 +90,16 @@ DEFAULT_PUBLIC_BUNDLE_MANIFEST_PATH = (
 RELEASE_MANIFEST_VERSION = "unified-pricing-release-manifest.v1"
 PUBLIC_BUNDLE_VERSION = "public-pricing-calculator-bundle.v1"
 PUBLIC_BUNDLE_MANIFEST_VERSION = "public-pricing-calculator-bundle-manifest.v1"
-CALCULATOR_VERSION = "unified-pricing-calculator.v4"
-ALLOWANCE_CALCULATION_VERSION = "unified-pricing-allowance.v2"
+CALCULATOR_VERSION = "unified-pricing-calculator.v5"
+ALLOWANCE_CALCULATION_VERSION = "unified-pricing-allowance.v3"
 CONTINGENCY_RATE = Decimal("0.10")
 _CENT = Decimal("0.01")
-_RESULT_STATE_KEY = "unified_pricing_current_result_v1"
+_RESULT_STATE_KEY = "unified_pricing_current_result_v2"
+_PROJECT_RESULT_STATE_KEY = "unified_pricing_project_result_v1"
+PROJECT_CALCULATION_VERSION = "unified-pricing-project-calculation.v1"
+DEFAULT_PRIORITY_REGISTRY_PATH = (
+    PROJECT_ROOT / "data/reference/rehab_priority_scope_registry.v1.csv"
+)
 STATE_NAMES: Mapping[str, str] = {
     "AL": "Alabama",
     "AK": "Alaska",
@@ -143,10 +154,11 @@ STATE_NAMES: Mapping[str, str] = {
 }
 
 # Historical billing totals and system allowances remain in the one governed
-# artifact as separate compatibility heads, but they are not unit/job price
-# targets for this calculator.
+# artifact as separate compatibility heads. Faster Freedom job scopes are
+# explicit planning priors and stay partitioned from authoritative unit costs.
 SERVABLE_PARTITIONS: Mapping[str, str] = {
     "base_unit_cost": "Unit cost",
+    "scope_job_cost": "Job cost (planning prior)",
 }
 
 CATEGORY_ORDER = (
@@ -298,6 +310,23 @@ class CalculatorAssets:
 
 
 @dataclass(frozen=True)
+class ComponentAllowanceAmounts:
+    """One state-adjusted allocation inside the governed all-in price."""
+
+    name: str
+    availability: str
+    status: str
+    unit_price: Decimal
+    extended_price: Decimal
+    support_count: int
+    source_count: int
+    evidence_sources_used: tuple[str, ...]
+    fallback_level: str
+    abstention_reason: str | None
+    lineage: Mapping[str, object]
+
+
+@dataclass(frozen=True)
 class PublicCalculatorPaths:
     """Public-safe derived serving assets used by the deployed calculator."""
 
@@ -321,8 +350,244 @@ class AllowanceAmounts:
     state_multiplier: Decimal
     state_multiplier_version: str
     state_validation_status: str
+    breakdown_availability: str
+    component_reconciliation_method: str
+    component_state_adjustment_method: str
+    labor: ComponentAllowanceAmounts
+    material: ComponentAllowanceAmounts
+    equipment: ComponentAllowanceAmounts
+    other: ComponentAllowanceAmounts
     contingency_rate: Decimal = CONTINGENCY_RATE
     calculation_version: str = ALLOWANCE_CALCULATION_VERSION
+
+    @property
+    def components(self) -> tuple[ComponentAllowanceAmounts, ...]:
+        """Return allocations in their stable display and export order."""
+
+        return (self.labor, self.material, self.equipment, self.other)
+
+    @property
+    def component_unit_total(self) -> Decimal:
+        """Return the cent-exact state-adjusted component unit total."""
+
+        return sum(
+            (component.unit_price for component in self.components), Decimal("0.00")
+        ).quantize(_CENT, rounding=ROUND_HALF_UP)
+
+    @property
+    def component_extended_total(self) -> Decimal:
+        """Return the cent-exact state-adjusted component extended total."""
+
+        return sum(
+            (component.extended_price for component in self.components),
+            Decimal("0.00"),
+        ).quantize(_CENT, rounding=ROUND_HALF_UP)
+
+
+@dataclass(frozen=True)
+class ProjectEstimateLine:
+    """One reproducible scope line inside a multi-scope planning estimate."""
+
+    controlled_scope_key: str
+    scope_id: str
+    scope_name: str
+    action: str
+    quantity: Decimal
+    unit: str
+    response: UnifiedPricingResponse
+    amounts: AllowanceAmounts | None
+    evidence_status: str
+    assumptions: tuple[str, ...]
+    exclusions: tuple[str, ...]
+    warnings: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class ProjectEstimate:
+    """Cent-exact multi-line total whose allocations stay explanatory."""
+
+    calculation_version: str
+    fingerprint: str
+    state_code: str
+    postal_code: str
+    lines: tuple[ProjectEstimateLine, ...]
+    scope_subtotal: Decimal
+    contingency: Decimal
+    governed_fees_and_adjustments: Decimal
+    final_planning_total: Decimal
+
+
+def _project_line_status(response: UnifiedPricingResponse) -> str:
+    if response.status != "estimated":
+        return "abstained"
+    if set(response.evidence_sources_used) == {"faster_freedom"}:
+        return "prior_only"
+    if response.support_count > 0 and response.source_count > 0:
+        return "supported"
+    return "diagnostic"
+
+
+def calculate_project_estimate(
+    assets: CalculatorAssets,
+    requests: Sequence[tuple[pd.Series, float]],
+    *,
+    state_code: str,
+    postal_code: str,
+) -> ProjectEstimate:
+    """Calculate validated project lines with one post-model state adjustment."""
+
+    if not re.fullmatch(r"\d{5}", str(postal_code)):
+        raise ValueError("postal_code must be a five-digit string")
+    if state_code not in assets.state_multipliers:
+        raise ValueError("state_code is not governed by the loaded multiplier table")
+    if not requests:
+        raise ValueError("a project estimate requires at least one scope line")
+    seen: set[str] = set()
+    lines: list[ProjectEstimateLine] = []
+    multiplier = assets.state_multipliers[state_code]
+    for selected, raw_quantity in requests:
+        key = _text(selected.get("controlled_scope_key"))
+        if not key or key in seen:
+            raise ValueError("project scope selections must be populated and unique")
+        seen.add(key)
+        quantity = Decimal(str(raw_quantity))
+        if not quantity.is_finite() or quantity <= 0:
+            raise ValueError("project quantities must be finite and positive")
+        response = estimate_choice(assets, selected, quantity=float(quantity))
+        breakdown = estimate_component_breakdown(
+            assets,
+            selected,
+            quantity=float(quantity),
+            base_response=response,
+        )
+        amounts = (
+            calculate_allowance(response, multiplier, breakdown)
+            if response.status == "estimated"
+            else None
+        )
+        status = _project_line_status(response)
+        warnings = [
+            "Geographic adjustment is a provisional post-model state benchmark.",
+            "No prospectively calibrated planning interval is available.",
+        ]
+        if status == "prior_only":
+            warnings.append("Price is a Faster Freedom planning prior, not observed outcome truth.")
+        if status == "abstained":
+            warnings.append(f"Estimator abstained: {response.abstention_reason or 'unsupported request'}.")
+        lines.append(
+            ProjectEstimateLine(
+                controlled_scope_key=key,
+                scope_id=_text(selected.get("scope_id")) or _text(selected.get("source_scope_key")),
+                scope_name=_text(selected.get("controlled_scope_label")),
+                action=_text(selected.get("work_action")),
+                quantity=quantity,
+                unit=_text(selected.get("normalized_unit")),
+                response=response,
+                amounts=amounts,
+                evidence_status=status,
+                assumptions=(
+                    "Quantity and controlled unit are user supplied.",
+                    "All-in price is authoritative; allocations explain but do not add to it.",
+                ),
+                exclusions=(
+                    "Scope growth and quantity changes after this estimate.",
+                    "Permits, taxes, or fees unless explicitly governed as a separate line.",
+                ),
+                warnings=tuple(warnings),
+            )
+        )
+    subtotal = sum(
+        (line.amounts.extended_price for line in lines if line.amounts is not None),
+        Decimal("0.00"),
+    ).quantize(_CENT, rounding=ROUND_HALF_UP)
+    contingency = sum(
+        (line.amounts.contingency for line in lines if line.amounts is not None),
+        Decimal("0.00"),
+    ).quantize(_CENT, rounding=ROUND_HALF_UP)
+    fees = Decimal("0.00")
+    total = (subtotal + contingency + fees).quantize(_CENT, rounding=ROUND_HALF_UP)
+    signature_payload = {
+        "calculation_version": PROJECT_CALCULATION_VERSION,
+        "calculator_version": CALCULATOR_VERSION,
+        "allowance_version": ALLOWANCE_CALCULATION_VERSION,
+        "state": state_code,
+        "zip": str(postal_code),
+        "state_multiplier_version": multiplier.version,
+        "asset_hashes": {
+            "model": assets.model_sha256,
+            "evidence": assets.evidence_sha256,
+            "release": assets.release_manifest_sha256,
+            "state_multipliers": assets.state_multipliers_sha256,
+        },
+        "lines": [
+            {"controlled_scope_key": line.controlled_scope_key, "quantity": str(line.quantity)}
+            for line in lines
+        ],
+    }
+    fingerprint = hashlib.sha256(
+        json.dumps(signature_payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    ).hexdigest()
+    return ProjectEstimate(
+        calculation_version=PROJECT_CALCULATION_VERSION,
+        fingerprint=fingerprint,
+        state_code=state_code,
+        postal_code=str(postal_code),
+        lines=tuple(lines),
+        scope_subtotal=subtotal,
+        contingency=contingency,
+        governed_fees_and_adjustments=fees,
+        final_planning_total=total,
+    )
+
+
+def project_estimate_records(project: ProjectEstimate) -> list[dict[str, object]]:
+    """Return line-level export records with project lineage and reconciled totals."""
+
+    records: list[dict[str, object]] = []
+    for line_number, line in enumerate(project.lines, start=1):
+        amounts = line.amounts
+        component = {item.name: item for item in amounts.components} if amounts else {}
+        records.append(
+            {
+                "project_calculation_version": project.calculation_version,
+                "project_fingerprint": project.fingerprint,
+                "line_number": line_number,
+                "scope_id": line.scope_id,
+                "controlled_scope": line.scope_name,
+                "action": line.action,
+                "quantity": str(line.quantity),
+                "unit": line.unit,
+                "all_in_unit_price": f"{amounts.unit_price:.2f}" if amounts else None,
+                "line_total": f"{amounts.extended_price:.2f}" if amounts else None,
+                "labor_allocation": f"{component['labor'].extended_price:.2f}" if amounts else None,
+                "material_allocation": f"{component['material'].extended_price:.2f}" if amounts else None,
+                "equipment_allocation": f"{component['equipment'].extended_price:.2f}" if amounts else None,
+                "residual_allocation": f"{component['other'].extended_price:.2f}" if amounts else None,
+                "planning_interval": "unavailable_not_prospectively_calibrated",
+                "evidence_tier": line.evidence_status,
+                "evidence_support": line.response.support_count,
+                "pricing_method": line.response.fallback_level,
+                "assumptions": " | ".join(line.assumptions),
+                "exclusions": " | ".join(line.exclusions),
+                "warnings": " | ".join(line.warnings),
+                "scope_subtotal": f"{project.scope_subtotal:.2f}",
+                "contingency": f"{project.contingency:.2f}",
+                "governed_fees_and_adjustments": f"{project.governed_fees_and_adjustments:.2f}",
+                "final_planning_total": f"{project.final_planning_total:.2f}",
+                "state": project.state_code,
+                "zip_code": project.postal_code,
+            }
+        )
+    return records
+
+
+def _project_csv_bytes(project: ProjectEstimate) -> bytes:
+    records = project_estimate_records(project)
+    buffer = io.StringIO(newline="")
+    writer = csv.DictWriter(buffer, fieldnames=list(records[0]))
+    writer.writeheader()
+    writer.writerows(records)
+    return buffer.getvalue().encode("utf-8")
 
 
 def configured_paths(environ: Mapping[str, str] | None = None) -> CalculatorPaths:
@@ -472,10 +737,14 @@ def _validate_release_payload(
         "promotion_status": "internal_candidate_only_not_production_promoted",
         "streamlit_calculator_version": CALCULATOR_VERSION,
         "streamlit_allowance_calculation_version": ALLOWANCE_CALCULATION_VERSION,
+        "streamlit_project_calculation_version": PROJECT_CALCULATION_VERSION,
+        "streamlit_multi_scope_project_enabled": True,
         "streamlit_contingency_rate": str(CONTINGENCY_RATE),
         "streamlit_stale_result_blocking": True,
         "lookup_cell_source_lineage_required": True,
-        "streamlit_served_partitions": ["base_unit_cost"],
+        "streamlit_served_partitions": list(SERVABLE_PARTITIONS),
+        "component_breakdown_is_non_additive": True,
+        "component_breakdown_reconciles_to_all_in_base": True,
     }
     for field, expected in required_architecture.items():
         if architecture.get(field) != expected:
@@ -932,6 +1201,7 @@ def _validate_public_bundle_manifest(
         "schema_version": PUBLIC_BUNDLE_VERSION,
         "calculator_version": CALCULATOR_VERSION,
         "allowance_calculation_version": ALLOWANCE_CALCULATION_VERSION,
+        "project_calculation_version": PROJECT_CALCULATION_VERSION,
     }
     for field, expected in required_bundle.items():
         if bundle.get(field) != expected:
@@ -1199,6 +1469,49 @@ def estimate_choice(
     return assets.adapter.estimate(request_from_choice(row, quantity=quantity))
 
 
+_COMPONENT_TARGETS: Mapping[str, tuple[str, str]] = {
+    "labor": ("labor_unit_cost", "labor_unit_cost"),
+    "material": ("material_unit_cost", "material_unit_cost"),
+    "equipment": ("equipment_unit_cost", "equipment_unit_cost"),
+}
+
+
+def estimate_component_breakdown(
+    assets: CalculatorAssets,
+    row: pd.Series,
+    *,
+    quantity: float,
+    base_response: UnifiedPricingResponse | None = None,
+) -> ComponentBreakdown | None:
+    """Estimate explanatory components and reconcile them to the all-in base.
+
+    Component heads receive the exact selected-scope request features with only
+    the target partition and kind changed.  Adapter abstentions remain explicit
+    unavailable components; they never become zero-dollar observed estimates.
+    """
+
+    base = base_response or estimate_choice(assets, row, quantity=quantity)
+    if base.status != "estimated":
+        return None
+    request = request_from_choice(row, quantity=quantity)
+    responses = {
+        name: assets.adapter.estimate(
+            replace(
+                request,
+                compatibility_partition=partition,
+                target_kind=target_kind,
+            )
+        )
+        for name, (partition, target_kind) in _COMPONENT_TARGETS.items()
+    }
+    return build_component_breakdown(
+        base,
+        labor=responses["labor"],
+        material=responses["material"],
+        equipment=responses["equipment"],
+    )
+
+
 def _human(value: object) -> str:
     text = _text(value).replace("_", " ").strip()
     return text.title() if text else "Unspecified"
@@ -1400,11 +1713,50 @@ def _priced_unit_label(value_unit: str | None) -> str:
     return _human(unit)
 
 
+def _state_scaled_component_axis(
+    *,
+    target: Decimal,
+    components: Sequence[ReconciledComponent],
+    field: str,
+    multiplier: Decimal,
+) -> tuple[Decimal, ...]:
+    """Apply one state factor and reconcile only sub-cent rounding drift."""
+
+    raw = tuple(
+        Decimal(str(getattr(component, field))) * multiplier
+        for component in components
+    )
+    allocated = [value.quantize(_CENT, rounding=ROUND_HALF_UP) for value in raw]
+    delta = target - sum(allocated, Decimal("0.00"))
+    while delta != Decimal("0.00"):
+        if delta > 0:
+            index = max(
+                range(len(allocated)),
+                key=lambda item: (raw[item] - allocated[item], -item),
+            )
+            allocated[index] += _CENT
+            delta -= _CENT
+        else:
+            candidates = [
+                item for item, value in enumerate(allocated) if value >= _CENT
+            ]
+            if not candidates:  # pragma: no cover - non-negative inputs protect this
+                raise ValueError("state-adjusted components could not be reconciled")
+            index = max(
+                candidates,
+                key=lambda item: (allocated[item] - raw[item], -item),
+            )
+            allocated[index] -= _CENT
+            delta += _CENT
+    return tuple(allocated)
+
+
 def calculate_allowance(
     response: UnifiedPricingResponse,
     state_multiplier: StateMultiplierRecord,
+    breakdown: ComponentBreakdown | None = None,
 ) -> AllowanceAmounts:
-    """Apply the governed state benchmark, then the versioned contingency."""
+    """Apply one state benchmark to the all-in price and its allocations."""
 
     if (
         response.status != "estimated"
@@ -1419,13 +1771,49 @@ def calculate_allowance(
     base_extended_price = Decimal(str(response.extended_estimate)).quantize(
         _CENT, rounding=ROUND_HALF_UP
     )
+    reconciled = breakdown or build_component_breakdown(response)
+    if (
+        reconciled.all_in_unit_estimate != base_unit_price
+        or reconciled.all_in_extended_estimate != base_extended_price
+        or reconciled.quantity != Decimal(str(response.quantity))
+    ):
+        raise ValueError("component breakdown does not match the all-in response")
     multiplier = Decimal(str(state_multiplier.multiplier))
-    unit_price = (Decimal(str(response.unit_estimate)) * multiplier).quantize(
+    unit_price = (base_unit_price * multiplier).quantize(
         _CENT, rounding=ROUND_HALF_UP
     )
-    extended_price = (
-        Decimal(str(response.extended_estimate)) * multiplier
-    ).quantize(_CENT, rounding=ROUND_HALF_UP)
+    extended_price = (base_extended_price * multiplier).quantize(
+        _CENT, rounding=ROUND_HALF_UP
+    )
+    reconciled_components = reconciled.components
+    component_unit_prices = _state_scaled_component_axis(
+        target=unit_price,
+        components=reconciled_components,
+        field="unit_estimate",
+        multiplier=multiplier,
+    )
+    component_extended_prices = _state_scaled_component_axis(
+        target=extended_price,
+        components=reconciled_components,
+        field="extended_estimate",
+        multiplier=multiplier,
+    )
+    adjusted_components = tuple(
+        ComponentAllowanceAmounts(
+            name=component.name,
+            availability=component.availability,
+            status=component.status,
+            unit_price=component_unit_prices[index],
+            extended_price=component_extended_prices[index],
+            support_count=component.support_count,
+            source_count=component.source_count,
+            evidence_sources_used=component.evidence_sources_used,
+            fallback_level=component.fallback_level,
+            abstention_reason=component.abstention_reason,
+            lineage=component.lineage,
+        )
+        for index, component in enumerate(reconciled_components)
+    )
     contingency = (extended_price * CONTINGENCY_RATE).quantize(
         _CENT, rounding=ROUND_HALF_UP
     )
@@ -1442,6 +1830,15 @@ def calculate_allowance(
         state_multiplier=multiplier,
         state_multiplier_version=state_multiplier.version,
         state_validation_status=state_multiplier.validation_status,
+        breakdown_availability=reconciled.availability,
+        component_reconciliation_method=reconciled.reconciliation_method,
+        component_state_adjustment_method=(
+            "same_state_multiplier_with_cent_rounding_reconciliation"
+        ),
+        labor=adjusted_components[0],
+        material=adjusted_components[1],
+        equipment=adjusted_components[2],
+        other=adjusted_components[3],
     )
 
 
@@ -1496,6 +1893,54 @@ def _fallback_display(
     return f"Applied — {_human(response.fallback_level)}"
 
 
+def _component_money(
+    component: ComponentAllowanceAmounts,
+    *,
+    extended: bool,
+) -> str:
+    """Distinguish unavailable component evidence from a supported zero."""
+
+    if component.availability == "unavailable":
+        return "Unavailable"
+    value = component.extended_price if extended else component.unit_price
+    return _money(float(value), "USD")
+
+
+def _component_artifact_version(component: ComponentAllowanceAmounts) -> str:
+    version = _text(component.lineage.get("model_version"))
+    if version:
+        return version
+    base_lineage = component.lineage.get("all_in_base_lineage", {})
+    return (
+        _text(base_lineage.get("model_version"))
+        if isinstance(base_lineage, Mapping)
+        else ""
+    )
+
+
+def _component_record_fields(
+    component: ComponentAllowanceAmounts,
+) -> dict[str, str]:
+    prefix = component.name
+    available = component.availability != "unavailable"
+    return {
+        f"{prefix}_availability": component.availability,
+        f"{prefix}_unit_price": f"{component.unit_price:.2f}" if available else "",
+        f"{prefix}_cost": (
+            f"{component.extended_price:.2f}" if available else ""
+        ),
+        f"{prefix}_support_count": str(component.support_count),
+        f"{prefix}_source_count": str(component.source_count),
+        f"{prefix}_evidence_sources_used": "; ".join(
+            _source_display_name(source)
+            for source in component.evidence_sources_used
+        ),
+        f"{prefix}_matching_hierarchy": component.fallback_level,
+        f"{prefix}_artifact_version": _component_artifact_version(component),
+        f"{prefix}_abstention_reason": component.abstention_reason or "",
+    }
+
+
 def _result_record(
     *,
     work_label: str,
@@ -1507,9 +1952,9 @@ def _result_record(
     amounts: AllowanceAmounts,
     response: UnifiedPricingResponse,
 ) -> dict[str, str]:
-    """Return the single reconciled item shown in CSV and PDF exports."""
+    """Return one all-in allowance plus its non-additive cost allocations."""
 
-    return {
+    record = {
         "scope": work_label,
         "variant": "" if variant_label == "Standard" else variant_label,
         "quantity": str(Decimal(str(quantity)).normalize()),
@@ -1521,6 +1966,13 @@ def _result_record(
         "contingency": f"{amounts.contingency:.2f}",
         "final_allowance": f"{amounts.final_allowance:.2f}",
         "currency": "USD",
+        "component_breakdown_availability": amounts.breakdown_availability,
+        "component_reconciliation_method": (
+            amounts.component_reconciliation_method
+        ),
+        "component_state_adjustment_method": (
+            amounts.component_state_adjustment_method
+        ),
         "evidence_sources_used": "; ".join(
             _source_display_name(source)
             for source in response.evidence_sources_used
@@ -1528,6 +1980,9 @@ def _result_record(
         "matching_hierarchy": response.fallback_level,
         "artifact_version": _text(response.lineage.get("model_version")),
     }
+    for component in amounts.components:
+        record.update(_component_record_fields(component))
+    return record
 
 
 def _result_csv_bytes(record: Mapping[str, str]) -> bytes:
@@ -1557,11 +2012,41 @@ def _result_pdf_bytes(record: Mapping[str, str]) -> bytes:
         f"Location: {record['state']} {record['zip']}",
         f"Unit price: ${record['unit_price']}",
         f"Extended cost: ${record['extended_cost']}",
+        "Cost allocation (already included in extended cost):",
+        (
+            f"  Labor: ${record['labor_cost']}"
+            if record["labor_cost"]
+            else "  Labor: Unavailable"
+        ),
+        (
+            f"  Material: ${record['material_cost']}"
+            if record["material_cost"]
+            else "  Material: Unavailable"
+        ),
+        (
+            f"  Equipment: ${record['equipment_cost']}"
+            if record["equipment_cost"]
+            else "  Equipment: Unavailable"
+        ),
+        f"  Other/unallocated: ${record['other_cost']}",
         f"Contingency: ${record['contingency']}",
         f"Final allowance: ${record['final_allowance']}",
         "",
         f"Evidence used: {record['evidence_sources_used']}",
         f"Matching hierarchy: {record['matching_hierarchy']}",
+        (
+            f"Labor support: {record['labor_support_count']} "
+            f"({record['labor_evidence_sources_used'] or 'unavailable'})"
+        ),
+        (
+            f"Material support: {record['material_support_count']} "
+            f"({record['material_evidence_sources_used'] or 'unavailable'})"
+        ),
+        (
+            f"Equipment support: {record['equipment_support_count']} "
+            f"({record['equipment_evidence_sources_used'] or 'unavailable'})"
+        ),
+        f"Component reconciliation: {record['component_reconciliation_method']}",
         f"Artifact version: {record['artifact_version']}",
     ]
     content = "BT\n/F1 11 Tf\n48 750 Td\n15 TL\n"
@@ -1642,6 +2127,37 @@ def _render_result(
     )
     st.table(itemized)
 
+    st.markdown("#### Cost breakdown")
+    component_rows = []
+    for component in amounts.components:
+        availability = (
+            "Derived residual"
+            if component.availability == "derived"
+            else _human(component.availability)
+        )
+        component_rows.append(
+            {
+                "Component": (
+                    "Other / unallocated"
+                    if component.name == "other"
+                    else _human(component.name)
+                ),
+                "Availability": availability,
+                "Unit allocation": _component_money(component, extended=False),
+                "Extended allocation": _component_money(component, extended=True),
+                "Evidence count": (
+                    f"{component.support_count:,}"
+                    if component.availability != "derived"
+                    else "Derived"
+                ),
+            }
+        )
+    st.table(pd.DataFrame(component_rows))
+    st.caption(
+        "Labor, material, equipment, and other are reconciled allocations of the "
+        "governed all-in price. They are never added on top of it."
+    )
+
     source_names = [
         _source_display_name(source) for source in response.evidence_sources_used
     ]
@@ -1663,6 +2179,35 @@ def _render_result(
             "**Artifact version:** " + _text(response.lineage.get("model_version"))
         )
         st.markdown(f"**Fallback:** {_fallback_display(assets, response)}")
+        st.markdown(
+            "**Component reconciliation:** "
+            + _human(amounts.component_reconciliation_method)
+        )
+        for component in amounts.components:
+            label = (
+                "Other / unallocated"
+                if component.name == "other"
+                else _human(component.name)
+            )
+            if component.availability == "unavailable":
+                detail = "Unavailable"
+                if component.abstention_reason:
+                    detail += f" — {_human(component.abstention_reason)}"
+            elif component.availability == "derived":
+                detail = "Derived residual of the all-in base"
+            else:
+                sources = ", ".join(
+                    _source_display_name(source)
+                    for source in component.evidence_sources_used
+                ) or "Lineage unavailable"
+                detail = (
+                    f"{component.support_count:,} evidence record(s) · {sources} · "
+                    f"{_human(component.fallback_level)}"
+                )
+            artifact_version = _component_artifact_version(component)
+            if artifact_version:
+                detail += f" · {artifact_version}"
+            st.markdown(f"**{label}:** {detail}")
         prior_only = set(response.evidence_sources_used) == {"faster_freedom"}
         if prior_only:
             st.warning(
@@ -1748,6 +2293,185 @@ def _show_setup_abstention(error: CalculatorSetupError) -> None:
         )
 
 
+def _priority_scope_ids() -> set[str]:
+    """Load generated emphasis metadata without affecting serving eligibility."""
+
+    if not DEFAULT_PRIORITY_REGISTRY_PATH.is_file():
+        return set()
+    try:
+        registry = pd.read_csv(
+            DEFAULT_PRIORITY_REGISTRY_PATH,
+            dtype=str,
+            usecols=["scope_id", "priority_tier"],
+        )
+    except (OSError, ValueError):
+        return set()
+    return set(
+        registry.loc[registry["priority_tier"].eq("priority"), "scope_id"].astype(str)
+    )
+
+
+def _render_project_mode(assets: CalculatorAssets) -> None:
+    """Render the 56-scope, multi-line project workflow on the existing adapter."""
+
+    planning_choices = assets.choices.loc[
+        assets.choices["scope_namespace"].astype(str).str.casefold().eq("faster_freedom")
+    ].copy()
+    if planning_choices.empty:
+        st.warning("The governed 56-scope planning catalog is unavailable in this release.")
+        return
+    choices = build_presentation_choices(planning_choices)
+    priority_ids = _priority_scope_ids()
+    st.subheader("1. Enter project location")
+    state_column, zip_column = st.columns(2)
+    state_codes = sorted(assets.state_multipliers, key=lambda code: STATE_NAMES[code])
+    state_code = state_column.selectbox(
+        "Project state",
+        state_codes,
+        index=state_codes.index("FL"),
+        format_func=lambda code: f"{STATE_NAMES[code]} ({code})",
+    )
+    postal_code = zip_column.text_input(
+        "Project ZIP code", max_chars=5, placeholder="e.g. 33101"
+    ).strip()
+    st.caption(
+        "ZIP is preserved in the fingerprint. Geography remains a provisional "
+        "post-model state benchmark, not a validated ZIP-level effect."
+    )
+
+    labels: dict[str, str] = {}
+    by_key: dict[str, pd.Series] = {}
+    for _, row in choices.iterrows():
+        key = _text(row["controlled_scope_key"])
+        priority = "★ Priority · " if _text(row.get("scope_id")) in priority_ids else ""
+        variant = _text(row.get("variant_label"))
+        labels[key] = (
+            f"{priority}{row['work_label']}"
+            + (f" · {variant}" if variant and variant != "Standard" else "")
+            + f" — {_human(row['normalized_unit'])}"
+        )
+        by_key[key] = row
+    st.subheader("2. Select controlled scopes")
+    selected_keys = st.multiselect(
+        "Project scopes",
+        list(labels),
+        format_func=lambda key: labels[key],
+        help="Priority scopes are emphasized; all 56 governed planning scopes remain available.",
+    )
+    if not selected_keys:
+        st.info("Select one or more scopes to enter controlled quantities.")
+        st.session_state.pop(_PROJECT_RESULT_STATE_KEY, None)
+        return
+
+    st.subheader("3. Enter quantities")
+    requests: list[tuple[pd.Series, float]] = []
+    for key in selected_keys:
+        row = by_key[key]
+        quantity_column, unit_column = st.columns([2, 1])
+        quantity = quantity_column.number_input(
+            labels[key],
+            min_value=0.01,
+            value=1.0,
+            step=1.0,
+            key=f"project_quantity_{key}",
+        )
+        unit_column.text_input(
+            "Controlled unit",
+            value=_human(row["normalized_unit"]),
+            disabled=True,
+            key=f"project_unit_{key}",
+        )
+        requests.append((row, float(quantity)))
+
+    signature = hashlib.sha256(
+        json.dumps(
+            {
+                "state": state_code,
+                "zip": postal_code,
+                "lines": [(key, quantity) for key, (_, quantity) in zip(selected_keys, requests, strict=True)],
+                "model": assets.model_sha256,
+                "evidence": assets.evidence_sha256,
+            },
+            sort_keys=True,
+            separators=(",", ":"),
+        ).encode("utf-8")
+    ).hexdigest()
+    calculate = st.button("Calculate project estimate", type="primary", use_container_width=True)
+    stored = st.session_state.get(_PROJECT_RESULT_STATE_KEY)
+    if calculate:
+        try:
+            project = calculate_project_estimate(
+                assets,
+                requests,
+                state_code=state_code,
+                postal_code=postal_code,
+            )
+        except ValueError as exc:
+            st.session_state.pop(_PROJECT_RESULT_STATE_KEY, None)
+            st.error(str(exc))
+            return
+        stored = {"signature": signature, "project": project}
+        st.session_state[_PROJECT_RESULT_STATE_KEY] = stored
+    elif isinstance(stored, Mapping) and stored.get("signature") != signature:
+        st.session_state.pop(_PROJECT_RESULT_STATE_KEY, None)
+        st.warning("Inputs changed. The previous project result is stale and has been hidden.")
+        return
+    if not isinstance(stored, Mapping):
+        return
+    project = stored["project"]
+    assert isinstance(project, ProjectEstimate)
+    st.subheader("4. Review project estimate")
+    st.metric("Final planning total", _money(float(project.final_planning_total), "USD"))
+    display = pd.DataFrame(project_estimate_records(project))
+    st.dataframe(
+        display.loc[:, [
+            "controlled_scope", "action", "quantity", "unit", "all_in_unit_price",
+            "line_total", "labor_allocation", "material_allocation",
+            "equipment_allocation", "residual_allocation", "evidence_tier",
+            "evidence_support", "pricing_method", "planning_interval", "warnings",
+        ]],
+        use_container_width=True,
+        hide_index=True,
+    )
+    totals = pd.DataFrame(
+        [
+            {"Project amount": "Scope subtotal", "USD": f"{project.scope_subtotal:.2f}"},
+            {"Project amount": "Contingency", "USD": f"{project.contingency:.2f}"},
+            {"Project amount": "Governed fees / adjustments", "USD": f"{project.governed_fees_and_adjustments:.2f}"},
+            {"Project amount": "Final planning total", "USD": f"{project.final_planning_total:.2f}"},
+        ]
+    )
+    st.table(totals)
+    st.caption(
+        "Labor, material, equipment, and residual amounts reconcile inside each "
+        "authoritative all-in line total. They are not added a second time."
+    )
+    st.warning(
+        "Research prototype: pricing, intervals, and geography are not validated "
+        "for production use and no competitor-superiority claim is made."
+    )
+    st.download_button(
+        "Download reproducible project CSV",
+        data=_project_csv_bytes(project),
+        file_name="realbooks_rehab_project_estimate.csv",
+        mime="text/csv",
+        use_container_width=True,
+    )
+    with st.expander("Record downstream outcomes"):
+        st.caption(
+            "Use the reviewed gold-set intake template to retain quote, accepted bid, "
+            "approved contract, original-scope final paid, and scope-growth stages separately."
+        )
+        template_path = PROJECT_ROOT / "data/templates/reviewed_rehab_gold_set_intake.v1.csv"
+        if template_path.is_file():
+            st.download_button(
+                "Download reviewed outcome intake template",
+                data=template_path.read_bytes(),
+                file_name=template_path.name,
+                mime="text/csv",
+            )
+
+
 def main() -> None:
     st.set_page_config(
         page_title="RealBooks rehab allowance",
@@ -1777,6 +2501,15 @@ def main() -> None:
         choices = build_presentation_choices(assets.choices)
     except CalculatorSetupError as exc:
         _show_setup_abstention(exc)
+        return
+
+    mode = st.radio(
+        "Estimate type",
+        ("Single scope", "Project (multiple scopes)"),
+        horizontal=True,
+    )
+    if mode == "Project (multiple scopes)":
+        _render_project_mode(assets)
         return
 
     st.subheader("1. Choose a category")
@@ -1903,8 +2636,18 @@ def main() -> None:
             st.error("Enter a five-digit ZIP code before calculating.")
             return
         response = estimate_choice(assets, selected, quantity=float(quantity))
+        breakdown = estimate_component_breakdown(
+            assets,
+            selected,
+            quantity=float(quantity),
+            base_response=response,
+        )
         amounts = (
-            calculate_allowance(response, selected_state_multiplier)
+            calculate_allowance(
+                response,
+                selected_state_multiplier,
+                breakdown,
+            )
             if response.status == "estimated"
             else None
         )

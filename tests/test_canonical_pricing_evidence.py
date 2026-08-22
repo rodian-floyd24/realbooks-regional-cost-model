@@ -126,6 +126,8 @@ def _faster_rows(*, adjusted: bool = False) -> pd.DataFrame:
         "unit": "job",
         "basis_quantity": 1,
         "static_unit_cost": 1500,
+        "labor_share_prior": 0.4,
+        "material_share_prior": 0.6,
         "source_role": "static_catalog_prior",
         "source_snapshot_sha256": "b" * 64,
         "source_sheet": "Rehab",
@@ -305,7 +307,7 @@ def test_insurance_long_form_preserves_rows_targets_and_governance() -> None:
 
 def test_faster_freedom_is_retained_but_stale_catalog_is_not_admitted() -> None:
     evidence = adapt_faster_freedom_evidence(_faster_rows())
-    row = evidence.iloc[0]
+    row = evidence.loc[evidence.target_kind == "unit_cost"].iloc[0]
 
     assert row.raw_target_value == Decimal("1500")
     assert row.compatibility_status == "quarantined"
@@ -320,7 +322,7 @@ def test_faster_freedom_is_retained_but_stale_catalog_is_not_admitted() -> None:
 
 def test_explicit_adjusted_native_catalog_can_be_a_prior_anchor() -> None:
     evidence = adapt_faster_freedom_evidence(_faster_rows(adjusted=True))
-    row = evidence.iloc[0]
+    row = evidence.loc[evidence.target_kind == "unit_cost"].iloc[0]
 
     assert row.target_value == Decimal("1600")
     assert row.raw_target_value == Decimal("1500")
@@ -342,6 +344,140 @@ def test_explicit_adjusted_native_catalog_can_be_a_prior_anchor() -> None:
     assert row.cost_inclusion == "all_inclusive"
 
 
+def test_faster_freedom_emits_deterministic_component_planning_priors() -> None:
+    source = _faster_rows(adjusted=True)
+    evidence = adapt_faster_freedom_evidence(source)
+    repeated = adapt_faster_freedom_evidence(source)
+
+    pd.testing.assert_frame_equal(evidence, repeated)
+    validate_canonical_pricing_evidence(evidence)
+    validate_canonical_pricing_evidence_machine_contract(evidence)
+    assert len(evidence) == 3
+    assert evidence["source_record_id"].nunique() == 1
+    assert evidence["evidence_record_id"].is_unique
+    assert evidence["compatibility_partition"].is_unique
+
+    by_target = evidence.set_index("target_kind")
+    assert set(by_target.index) == {
+        "unit_cost",
+        "labor_unit_cost",
+        "material_unit_cost",
+    }
+    assert by_target.loc["unit_cost", "compatibility_partition"] == "scope_job_cost"
+    assert by_target.loc["labor_unit_cost", "compatibility_partition"] == (
+        "labor_unit_cost"
+    )
+    assert by_target.loc["material_unit_cost", "compatibility_partition"] == (
+        "material_unit_cost"
+    )
+    assert by_target.loc["labor_unit_cost", "source_basis_value"] == Decimal("600")
+    assert by_target.loc["labor_unit_cost", "raw_target_value"] == Decimal("600")
+    assert by_target.loc["labor_unit_cost", "target_value"] == Decimal("640")
+    assert by_target.loc["material_unit_cost", "source_basis_value"] == Decimal(
+        "900"
+    )
+    assert by_target.loc["material_unit_cost", "raw_target_value"] == Decimal("900")
+    assert by_target.loc["material_unit_cost", "target_value"] == Decimal("960")
+
+    assert set(evidence["source_role"]) == {"static_catalog_prior"}
+    assert set(evidence["financial_stage"]) == {"investor_planning_prior"}
+    assert set(evidence["estimator_use"]) == {"prior_anchor"}
+    assert set(evidence["compatibility_status"]) == {"compatible"}
+    assert evidence["estimator_eligible"].all()
+    assert not evidence["training_eligible"].any()
+    assert not evidence["evaluation_eligible"].any()
+    components = evidence.loc[evidence.target_kind != "unit_cost"]
+    assert components["reason_codes"].str.contains(
+        "derived_from_engineering_planning_share_prior", regex=False
+    ).all()
+
+
+def test_zero_component_share_is_a_valid_nonnegative_planning_prior() -> None:
+    source = _faster_rows(adjusted=True)
+    source.loc[0, "labor_share_prior"] = 0
+    source.loc[0, "material_share_prior"] = 1
+
+    evidence = adapt_faster_freedom_evidence(source)
+    by_target = evidence.set_index("target_kind")
+
+    assert by_target.loc["labor_unit_cost", "target_value"] == Decimal("0")
+    assert by_target.loc["material_unit_cost", "target_value"] == Decimal("1600")
+    assert set(evidence["compatibility_status"]) == {"compatible"}
+    assert set(evidence["estimator_use"]) == {"prior_anchor"}
+    assert not evidence["training_eligible"].any()
+    assert not evidence["evaluation_eligible"].any()
+
+
+@pytest.mark.parametrize(
+    ("labor_share", "material_share", "expected_reason"),
+    [
+        (None, 0.6, "missing_labor_share_prior"),
+        (0.6, 0.5, "component_share_priors_do_not_sum_to_one"),
+        (-0.1, 1.1, "negative_labor_share_prior"),
+        ("Infinity", 0, "nonfinite_or_invalid_labor_share_prior"),
+    ],
+)
+def test_invalid_component_shares_quarantine_only_component_targets(
+    labor_share: object,
+    material_share: object,
+    expected_reason: str,
+) -> None:
+    source = _faster_rows(adjusted=True)
+    source[["labor_share_prior", "material_share_prior"]] = source[
+        ["labor_share_prior", "material_share_prior"]
+    ].astype(object)
+    source.at[0, "labor_share_prior"] = labor_share
+    source.at[0, "material_share_prior"] = material_share
+
+    evidence = adapt_faster_freedom_evidence(source)
+    base = evidence.loc[evidence.target_kind == "unit_cost"].iloc[0]
+    components = evidence.loc[evidence.target_kind != "unit_cost"]
+
+    assert base.target_value == Decimal("1600")
+    assert base.estimator_use == "prior_anchor"
+    assert base.compatibility_status == "compatible"
+    assert base.estimator_eligible
+    assert "invalid_component_share_priors" not in base.reason_codes
+    assert len(components) == 2
+    assert set(components["compatibility_status"]) == {"quarantined"}
+    assert set(components["estimator_use"]) == {"excluded"}
+    assert not components["estimator_eligible"].any()
+    assert not components["training_eligible"].any()
+    assert not components["evaluation_eligible"].any()
+    assert components["target_value"].isna().all()
+    assert components["reason_codes"].str.contains(expected_reason, regex=False).all()
+    assert components["reason_codes"].str.contains(
+        "invalid_component_share_priors", regex=False
+    ).all()
+
+
+def test_faster_freedom_component_priors_preserve_56_source_records() -> None:
+    catalog_path = (
+        Path(__file__).resolve().parents[1]
+        / "data/reference/faster_freedom_scope_catalog_cpi_2026_06.v1.csv"
+    )
+    catalog = pd.read_csv(catalog_path)
+    result = build_canonical_pricing_evidence(
+        faster_freedom=catalog,
+        source_hashes={"faster_freedom": "b" * 64},
+    )
+    evidence = result.evidence
+
+    assert len(catalog) == 56
+    assert evidence["source_record_id"].nunique() == 56
+    assert len(evidence) == 168
+    assert result.summary["source_record_counts"] == {"faster_freedom": 56}
+    assert result.summary["evidence_record_counts_by_source"] == {
+        "faster_freedom": 168
+    }
+    assert evidence["evidence_record_id"].is_unique
+    assert evidence["target_kind"].value_counts().to_dict() == {
+        "unit_cost": 56,
+        "labor_unit_cost": 56,
+        "material_unit_cost": 56,
+    }
+
+
 def test_adjusted_catalog_normalizes_multi_quantity_source_basis() -> None:
     source = _faster_rows(adjusted=True)
     source.loc[0, "unit"] = "cubic_yard"
@@ -351,7 +487,7 @@ def test_adjusted_catalog_normalizes_multi_quantity_source_basis() -> None:
     source.loc[0, "cpi_adjusted_unit_cost"] = 30
     source.loc[0, "cpi_factor"] = 1.2
     evidence = adapt_faster_freedom_evidence(source)
-    row = evidence.iloc[0]
+    row = evidence.loc[evidence.target_kind == "unit_cost"].iloc[0]
 
     assert row.source_basis_value == Decimal("250")
     assert row.raw_target_value == Decimal("25")
@@ -400,6 +536,18 @@ def test_realbooks_typical_cost_remains_system_allowance_and_uses_disposition() 
     assert "project_inactive" in rejected.reason_codes
 
 
+def test_realbooks_allowance_cannot_be_relabelled_as_unit_cost() -> None:
+    evidence = adapt_realbooks_evidence(_realbooks_result())
+    admitted_index = evidence.loc[
+        evidence.source_record_id == "realbooks:item:1"
+    ].index[0]
+    evidence.loc[admitted_index, "target_kind"] = "unit_cost"
+    evidence.loc[admitted_index, "compatibility_partition"] = "base_unit_cost"
+
+    with pytest.raises(CanonicalEvidenceError, match="system-allowance target"):
+        validate_canonical_pricing_evidence(evidence)
+
+
 def test_combined_builder_keeps_target_partitions_separate() -> None:
     result = build_canonical_pricing_evidence(
         insurance=_insurance_rows(),
@@ -418,6 +566,8 @@ def test_combined_builder_keeps_target_partitions_separate() -> None:
     assert {
         "base_unit_cost",
         "scope_job_cost",
+        "labor_unit_cost",
+        "material_unit_cost",
         "historical_transaction_total",
         "historical_line_item_total",
         "system_allowance_calibration",
@@ -580,6 +730,12 @@ def test_machine_contract_has_no_private_rows_and_locks_native_grains() -> None:
     assert contract["source_semantics"]["insurance_2026_q2"][
         "crew_identity_columns"
     ] == ["crew_code", "crew_trade"]
+    assert contract["source_semantics"]["realbooks"][
+        "allowed_compatibility_partitions"
+    ] == ["system_allowance_calibration"]
+    assert contract["source_semantics"]["realbooks"][
+        "unit_cost_conversion_allowed"
+    ] is False
 
 
 def test_machine_contract_rejects_wrong_partition_target_pair() -> None:

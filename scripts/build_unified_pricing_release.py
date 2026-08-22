@@ -35,9 +35,10 @@ ROOT = Path(__file__).resolve().parents[1]
 MANIFEST_PATH = ROOT / "data/manifests/unified_pricing_release.v1.json"
 REPORT_PATH = ROOT / "reports/unified_pricing_release.md"
 GENERATOR_VERSION = "unified-pricing-release-builder.v1"
-EFFECTIVE_AT = "2026-08-18"
-CALCULATOR_VERSION = "unified-pricing-calculator.v4"
-ALLOWANCE_CALCULATION_VERSION = "unified-pricing-allowance.v2"
+EFFECTIVE_AT = "2026-08-19"
+CALCULATOR_VERSION = "unified-pricing-calculator.v5"
+ALLOWANCE_CALCULATION_VERSION = "unified-pricing-allowance.v3"
+PROJECT_CALCULATION_VERSION = "unified-pricing-project-calculation.v1"
 CONTINGENCY_RATE = "0.10"
 STATE_MULTIPLIER_VERSION = "florida-rebased-state-multipliers.v1"
 STATE_MULTIPLIER_PATH = (
@@ -53,6 +54,10 @@ EVALUATION_PATH = ROOT / "data/processed/pricing/unified_pricing_evaluation.v1.j
 DISPOSITIONS_PATH = (
     ROOT / "data/processed/pricing/unified_pricing_dispositions.v1.csv"
 )
+INSURANCE_SCOPE_MAPPING_PATH = (
+    ROOT
+    / "data/processed/insurance_costbook/insurance_2026_q2_job_scope_mapping.v1.csv"
+)
 
 EXPECTED_SOURCE_RECORD_COUNTS = {
     "faster_freedom": 56,
@@ -61,13 +66,13 @@ EXPECTED_SOURCE_RECORD_COUNTS = {
     "realbooks": 613,
 }
 EXPECTED_EVIDENCE_RECORD_COUNTS = {
-    "faster_freedom": 56,
+    "faster_freedom": 168,
     "insurance_2026_q2": 51_208,
     "k5": 1_202,
     "realbooks": 613,
 }
-EXPECTED_EVIDENCE_RECORD_COUNT = 53_079
-EXPECTED_ESTIMATOR_ADMITTED_COUNT = 19_449
+EXPECTED_EVIDENCE_RECORD_COUNT = 53_191
+EXPECTED_ESTIMATOR_ADMITTED_COUNT = 19_552
 EXPECTED_TRAINED_HEAD_COUNT = 9
 
 TRACKED_INPUTS: tuple[tuple[str, str], ...] = (
@@ -82,6 +87,10 @@ TRACKED_INPUTS: tuple[tuple[str, str], ...] = (
     (
         "data/contracts/training/unified_pricing_estimator.v1.json",
         "unified-pricing-estimator.v1",
+    ),
+    (
+        "data/contracts/serving/public_pricing_calculator_bundle.v1.json",
+        "public-pricing-calculator-bundle.v1",
     ),
     (
         "data/manifests/insurance_2026_q2_costbook_manifest.v1.json",
@@ -116,6 +125,18 @@ TRACKED_INPUTS: tuple[tuple[str, str], ...] = (
         "canonical-pricing-evidence-builder.v1",
     ),
     (
+        "src/realbooks_cost_model/pricing/insurance_scope_mapping.py",
+        "insurance-job-scope-crosswalk.v1",
+    ),
+    (
+        "src/realbooks_cost_model/pricing/insurance_scope_review.py",
+        "insurance-job-scope-review-decisions.v1",
+    ),
+    (
+        "src/realbooks_cost_model/pricing/component_breakdown.py",
+        "pricing-component-breakdown.v1",
+    ),
+    (
         "src/realbooks_cost_model/training/unified_pricing.py",
         "unified-source-aware-pricing-hierarchy.v2",
     ),
@@ -128,12 +149,20 @@ TRACKED_INPUTS: tuple[tuple[str, str], ...] = (
         "canonical-pricing-evidence-cli.v1",
     ),
     (
+        "scripts/build_insurance_scope_mapping.py",
+        "insurance-job-scope-crosswalk-cli.v1",
+    ),
+    (
         "scripts/train_unified_pricing_estimator.py",
         "unified-pricing-training-cli.v1",
     ),
     (
         "scripts/build_unified_pricing_release.py",
         GENERATOR_VERSION,
+    ),
+    (
+        "scripts/build_public_pricing_calculator_bundle.py",
+        "public-pricing-calculator-bundle-builder.v1",
     ),
     (
         "app/unified_pricing_calculator.py",
@@ -235,6 +264,84 @@ def _tracked_input_fingerprint() -> list[dict[str, str]]:
             {"path": raw_path, "sha256": sha256_file(path), "version": version}
         )
     return result
+
+
+def _insurance_scope_mapping_review_counts() -> dict[str, int | bool]:
+    """Return privacy-safe approval counts from the exact local mapping artifact.
+
+    Generic rule approvals and signed human decisions are deliberately counted
+    separately.  Production-readiness checks must never infer human review from
+    ``mapping_status=approved`` alone.
+    """
+
+    required = {
+        "authorization_reference",
+        "duplicate_family_id",
+        "mapping_status",
+        "reviewed_by",
+    }
+    with INSURANCE_SCOPE_MAPPING_PATH.open(
+        newline="", encoding="utf-8-sig"
+    ) as handle:
+        reader = csv.DictReader(handle)
+        missing = required.difference(reader.fieldnames or [])
+        if missing:
+            raise UnifiedPricingReleaseError(
+                "Insurance scope mapping lacks review-governance columns: "
+                f"{sorted(missing)}"
+            )
+        rows = list(reader)
+
+    family_ids = [str(row["duplicate_family_id"]).strip() for row in rows]
+    if any(not value for value in family_ids) or len(set(family_ids)) != len(rows):
+        raise UnifiedPricingReleaseError(
+            "Insurance scope mapping family identities are blank or duplicated"
+        )
+
+    statuses = Counter(str(row["mapping_status"]).strip().casefold() for row in rows)
+    unsupported = set(statuses).difference({"approved", "quarantined", "unmatched"})
+    if unsupported:
+        raise UnifiedPricingReleaseError(
+            f"Insurance scope mapping has unsupported statuses: {sorted(unsupported)}"
+        )
+
+    human_rows = []
+    decision_references: set[str] = set()
+    for row in rows:
+        authorization = str(row["authorization_reference"]).strip()
+        if not authorization.startswith("review_decision:"):
+            continue
+        if authorization == "review_decision:" or authorization in decision_references:
+            raise UnifiedPricingReleaseError(
+                "Insurance human-review decision references must be populated and unique"
+            )
+        decision_references.add(authorization)
+        reviewer = str(row["reviewed_by"]).strip()
+        if not reviewer or reviewer.casefold().startswith("automation:"):
+            raise UnifiedPricingReleaseError(
+                "Insurance human-review rows require a non-automation reviewer"
+            )
+        human_rows.append(row)
+
+    human_approved = sum(
+        str(row["mapping_status"]).strip().casefold() == "approved"
+        for row in human_rows
+    )
+    approved = int(statuses.get("approved", 0))
+    return {
+        "scope_mapping_family_count": len(rows),
+        "scope_mapping_approved_family_count": approved,
+        "scope_mapping_quarantined_family_count": int(
+            statuses.get("quarantined", 0)
+        ),
+        "scope_mapping_unmatched_family_count": int(statuses.get("unmatched", 0)),
+        "scope_mapping_human_reviewed_decision_family_count": len(human_rows),
+        "scope_mapping_human_reviewed_approved_family_count": human_approved,
+        "scope_mapping_rule_approved_family_count": approved - human_approved,
+        "scope_mapping_approvals_are_human_reviewed": (
+            approved > 0 and approved == human_approved
+        ),
+    }
 
 
 def _state_adjustment_record() -> dict[str, Any]:
@@ -492,7 +599,9 @@ def _assert_expected_counts(aggregates: Mapping[str, Any]) -> None:
             "canonical evidence-record counts do not match the governed target expansion"
         )
     if aggregates["evidence_record_count"] != EXPECTED_EVIDENCE_RECORD_COUNT:
-        raise UnifiedPricingReleaseError("canonical evidence row count is not 53,079")
+        raise UnifiedPricingReleaseError(
+            f"canonical evidence row count is not {EXPECTED_EVIDENCE_RECORD_COUNT:,}"
+        )
     if aggregates["estimator_eligible_counts"].get("realbooks") != 0:
         raise UnifiedPricingReleaseError(
             "RealBooks rows cannot be released as estimator eligible without governed mappings"
@@ -563,7 +672,36 @@ def _assert_cross_artifact_integrity(
     if summary.get("estimator_use_counts") != aggregates["estimator_use_counts"]:
         raise UnifiedPricingReleaseError("canonical summary estimator-use counts are stale")
     if summary.get("estimator_eligible_count") != EXPECTED_ESTIMATOR_ADMITTED_COUNT:
-        raise UnifiedPricingReleaseError("canonical estimator-eligible count is not 19,449")
+        raise UnifiedPricingReleaseError(
+            "canonical estimator-eligible count is not "
+            f"{EXPECTED_ESTIMATOR_ADMITTED_COUNT:,}"
+        )
+    mapping_summary = summary.get("insurance_scope_mapping")
+    if not isinstance(mapping_summary, Mapping):
+        raise UnifiedPricingReleaseError(
+            "canonical summary lacks governed Insurance scope-mapping lineage"
+        )
+    source_manifest = _json(
+        ROOT / "data/manifests/unified_pricing_source_inputs.v1.json"
+    )
+    mapping_contract = source_manifest["sources"]["insurance_2026_q2"][
+        "governed_job_scope_crosswalk"
+    ]
+    expected_mapping = {
+        "schema_version": mapping_contract["schema_version"],
+        "sha256": mapping_contract["sha256"],
+        "item_family_count": mapping_contract["row_count"],
+        "source_row_count": mapping_contract["source_row_count"],
+        "approved_mapping_count": mapping_contract["approved_mapping_count"],
+        "quarantined_mapping_count": mapping_contract[
+            "quarantined_mapping_count"
+        ],
+        "cross_source_pooling_evidence_count": 12,
+    }
+    if mapping_summary != expected_mapping:
+        raise UnifiedPricingReleaseError(
+            "canonical Insurance scope-mapping summary is stale"
+        )
 
     for artifact_name, artifact in (("model", model), ("evaluation", evaluation)):
         table = artifact.get("evidence_table")
@@ -586,7 +724,9 @@ def _assert_cross_artifact_integrity(
     if not isinstance(model_heads, Mapping) or len(model_heads) != EXPECTED_TRAINED_HEAD_COUNT:
         raise UnifiedPricingReleaseError("unified estimator must contain nine trained heads")
     if evaluation.get("admitted_row_count") != EXPECTED_ESTIMATOR_ADMITTED_COUNT:
-        raise UnifiedPricingReleaseError("evaluation admitted count is not 19,449")
+        raise UnifiedPricingReleaseError(
+            f"evaluation admitted count is not {EXPECTED_ESTIMATOR_ADMITTED_COUNT:,}"
+        )
     if evaluation.get("disposition_counts") != dispositions:
         raise UnifiedPricingReleaseError("disposition CSV and evaluation counts differ")
     evaluated_ledger = evaluation.get("disposition_ledger")
@@ -740,6 +880,7 @@ def build_payload() -> dict[str, Any]:
     disposition_ledger = _disposition_ledger(DISPOSITIONS_PATH)
     dispositions = disposition_ledger["counts"]
     canonical_sha256 = sha256_file(CANONICAL_PATH)
+    insurance_mapping_governance = _insurance_scope_mapping_review_counts()
     _assert_expected_counts(aggregates)
     _assert_cross_artifact_integrity(
         canonical_sha256=canonical_sha256,
@@ -822,6 +963,8 @@ def build_payload() -> dict[str, Any]:
             "streamlit_allowance_calculation_version": (
                 ALLOWANCE_CALCULATION_VERSION
             ),
+            "streamlit_project_calculation_version": PROJECT_CALCULATION_VERSION,
+            "streamlit_multi_scope_project_enabled": True,
             "streamlit_contingency_rate": CONTINGENCY_RATE,
             "streamlit_stale_result_blocking": True,
             "streamlit_flow": (
@@ -829,7 +972,17 @@ def build_payload() -> dict[str, Any]:
                 "and automatic unit; state and ZIP; calculate; final allowance and "
                 "itemized reconciliation with optional lineage"
             ),
-            "streamlit_served_partitions": ["base_unit_cost"],
+            "streamlit_served_partitions": [
+                "base_unit_cost",
+                "scope_job_cost",
+            ],
+            "component_breakdown_partitions": [
+                "labor_unit_cost",
+                "material_unit_cost",
+                "equipment_unit_cost",
+            ],
+            "component_breakdown_is_non_additive": True,
+            "component_breakdown_reconciles_to_all_in_base": True,
             "lookup_cell_source_lineage_required": True,
             "promotion_status": "internal_candidate_only_not_production_promoted",
             "accuracy_claim": False,
@@ -869,6 +1022,12 @@ def build_payload() -> dict[str, Any]:
                 "grain": "source unit and separate component/crew targets",
                 "geography_precision": "unknown",
                 "observed_outcome": False,
+                "scope_mapping_version": "insurance-job-scope-crosswalk.v1",
+                "scope_mapping_source_row_count": 11_649,
+                "cross_source_scope_bridge": "partially_established_direct_unit_only",
+                "assembly_component_job_cost_promotion": False,
+                "unseen_mapping_key_policy": "fail_closed_to_manual_review",
+                **insurance_mapping_governance,
             },
             "faster_freedom": {
                 "role": "static_catalog_prior",
@@ -878,8 +1037,12 @@ def build_payload() -> dict[str, Any]:
                 "cpi_reference_period": "2025-06",
                 "cpi_effective_period": "2026-06",
                 "cpi_factor": "1.029004019347367",
-                "scope_eligibility": "native_namespace_only",
-                "cross_source_scope_bridge": "not_established",
+                "scope_eligibility": (
+                    "native_scope_anchor_with_governed_insurance_direct_unit_bridge"
+                ),
+                "cross_source_scope_bridge": "partially_established",
+                "component_share_role": "engineering_planning_prior_only",
+                "component_share_truth_claim": False,
                 "geographic_evidence": False,
                 "evaluation_truth": False,
             },
@@ -932,6 +1095,12 @@ def build_payload() -> dict[str, Any]:
             "controls": evaluation.get("controls"),
         },
         "artifacts": {
+            "insurance_scope_mapping": _artifact_record(
+                INSURANCE_SCOPE_MAPPING_PATH,
+                schema_version="insurance-job-scope-crosswalk.v1",
+                privacy_classification="authorized_private_row_level_derivative",
+                contains_or_may_reproduce_private_row_values=True,
+            ),
             "canonical_evidence": _artifact_record(
                 CANONICAL_PATH,
                 schema_version="canonical-pricing-evidence.v1",
@@ -969,6 +1138,8 @@ def build_payload() -> dict[str, Any]:
         "limitations": [
             "The 613 RealBooks records are a development-database reconstruction, not a verified production point-in-time snapshot.",
             "Zero RealBooks rows pass current estimator admission; no RealBooks allowance calibration is claimed.",
+            "The Insurance scope bridge covers all 11,518 item families, but only 3 exact soffit-installation families have rule-generated approval for cross-source pooling; there are 0 signed human approvals and 11,515 families remain quarantined.",
+            "Labor, material, and equipment are explanatory allocations reconciled inside the governed all-in price. The labor and material heads are not promoted accuracy claims, and Faster Freedom component shares are engineering planning priors.",
             "Evidence-holdout diagnostics are not contractor-bid, final-paid, geographic, or production-accuracy validation.",
             "The unified Streamlit calculator is an internal candidate. Its geography-neutral base lookup has no legacy or synthetic fallback; the separately governed state factor is a provisional benchmark, not local observed truth.",
             "The serialized estimator is private-derived: singleton-support lookup cells can reproduce exact source values, so the model must remain ignored and must not be published as a privacy-safe aggregate.",
@@ -1178,6 +1349,8 @@ def validate_tracked_release(payload: Mapping[str, Any]) -> None:
     expected_calculator_controls = {
         "streamlit_calculator_version": CALCULATOR_VERSION,
         "streamlit_allowance_calculation_version": ALLOWANCE_CALCULATION_VERSION,
+        "streamlit_project_calculation_version": PROJECT_CALCULATION_VERSION,
+        "streamlit_multi_scope_project_enabled": True,
         "streamlit_contingency_rate": CONTINGENCY_RATE,
         "streamlit_stale_result_blocking": True,
         "lookup_cell_source_lineage_required": True,
@@ -1198,18 +1371,26 @@ def validate_tracked_release(payload: Mapping[str, Any]) -> None:
         raise UnifiedPricingReleaseError(
             "tracked state-adjustment lineage is stale"
         )
-    if population.get("source_record_count") != 13_520:
+    if population.get("source_record_count") != sum(
+        EXPECTED_SOURCE_RECORD_COUNTS.values()
+    ):
         raise UnifiedPricingReleaseError("tracked release source count is stale")
-    if population.get("evidence_record_count") != 53_079:
+    if population.get("evidence_record_count") != EXPECTED_EVIDENCE_RECORD_COUNT:
         raise UnifiedPricingReleaseError("tracked release evidence count is stale")
-    if population.get("estimator_eligible_count") != 19_449:
+    if (
+        population.get("estimator_eligible_count")
+        != EXPECTED_ESTIMATOR_ADMITTED_COUNT
+    ):
         raise UnifiedPricingReleaseError("tracked release admitted count is stale")
     disposition_ledger = population.get("disposition_ledger")
     if not isinstance(disposition_ledger, Mapping):
         raise UnifiedPricingReleaseError("tracked release lacks disposition identity")
-    if disposition_ledger.get("row_count") != 53_079:
+    if disposition_ledger.get("row_count") != EXPECTED_EVIDENCE_RECORD_COUNT:
         raise UnifiedPricingReleaseError("tracked disposition ledger count is stale")
-    if disposition_ledger.get("admitted_row_count") != 19_449:
+    if (
+        disposition_ledger.get("admitted_row_count")
+        != EXPECTED_ESTIMATOR_ADMITTED_COUNT
+    ):
         raise UnifiedPricingReleaseError("tracked disposition admission count is stale")
     ledger_digest = disposition_ledger.get("logical_sha256")
     if not isinstance(ledger_digest, str) or len(ledger_digest) != 64:
@@ -1217,6 +1398,52 @@ def validate_tracked_release(payload: Mapping[str, Any]) -> None:
     source_governance = payload.get("source_governance")
     if not isinstance(source_governance, Mapping):
         raise UnifiedPricingReleaseError("release lacks source governance")
+    insurance_governance = source_governance.get("insurance_2026_q2")
+    if not isinstance(insurance_governance, Mapping):
+        raise UnifiedPricingReleaseError("release lacks Insurance source governance")
+    mapping_total = insurance_governance.get("scope_mapping_family_count")
+    mapping_approved = insurance_governance.get(
+        "scope_mapping_approved_family_count"
+    )
+    mapping_human_approved = insurance_governance.get(
+        "scope_mapping_human_reviewed_approved_family_count"
+    )
+    mapping_rule_approved = insurance_governance.get(
+        "scope_mapping_rule_approved_family_count"
+    )
+    mapping_decisions = insurance_governance.get(
+        "scope_mapping_human_reviewed_decision_family_count"
+    )
+    if any(
+        isinstance(value, bool) or not isinstance(value, int) or value < 0
+        for value in (
+            mapping_total,
+            mapping_approved,
+            mapping_human_approved,
+            mapping_rule_approved,
+            mapping_decisions,
+        )
+    ):
+        raise UnifiedPricingReleaseError(
+            "release has invalid Insurance mapping review counts"
+        )
+    if mapping_approved != mapping_human_approved + mapping_rule_approved:
+        raise UnifiedPricingReleaseError(
+            "release Insurance rule/human approvals do not reconcile"
+        )
+    if mapping_human_approved > mapping_decisions or mapping_approved > mapping_total:
+        raise UnifiedPricingReleaseError(
+            "release Insurance mapping review counts exceed their populations"
+        )
+    all_approvals_human = insurance_governance.get(
+        "scope_mapping_approvals_are_human_reviewed"
+    )
+    if all_approvals_human is not (
+        mapping_approved > 0 and mapping_approved == mapping_human_approved
+    ):
+        raise UnifiedPricingReleaseError(
+            "release Insurance human-review attestation is inconsistent"
+        )
     if source_governance.get("realbooks", {}).get("estimator_eligible_count") != 0:
         raise UnifiedPricingReleaseError("tracked release overstates RealBooks eligibility")
     fingerprints = payload.get("input_fingerprint")

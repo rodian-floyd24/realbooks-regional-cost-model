@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from decimal import Decimal
 import importlib.util
 import json
 from pathlib import Path
@@ -174,12 +175,20 @@ def _assets(
                     "streamlit_allowance_calculation_version": (
                         CALCULATOR.ALLOWANCE_CALCULATION_VERSION
                     ),
+                    "streamlit_project_calculation_version": (
+                        CALCULATOR.PROJECT_CALCULATION_VERSION
+                    ),
+                    "streamlit_multi_scope_project_enabled": True,
                     "streamlit_contingency_rate": str(
                         CALCULATOR.CONTINGENCY_RATE
                     ),
                     "streamlit_stale_result_blocking": True,
                     "lookup_cell_source_lineage_required": True,
-                    "streamlit_served_partitions": ["base_unit_cost"],
+                    "streamlit_served_partitions": list(
+                        CALCULATOR.SERVABLE_PARTITIONS
+                    ),
+                    "component_breakdown_is_non_additive": True,
+                    "component_breakdown_reconciles_to_all_in_base": True,
                 },
                 "state_adjustment": {
                     "version": CALCULATOR.STATE_MULTIPLIER_VERSION,
@@ -267,6 +276,28 @@ def _presentation_rows() -> list[dict[str, object]]:
             target_value=6.5,
         ),
     ]
+
+
+def _component_rows() -> list[dict[str, object]]:
+    rows: list[dict[str, object]] = []
+    values = {
+        "labor_unit_cost": 4.0,
+        "material_unit_cost": 5.0,
+        "equipment_unit_cost": 1.0,
+    }
+    index = 20
+    for partition, value in values.items():
+        for _ in range(2):
+            rows.append(
+                _row(
+                    index,
+                    target_kind=partition,
+                    compatibility_partition=partition,
+                    target_value=value,
+                )
+            )
+            index += 1
+    return rows
 
 
 def _configure_app(
@@ -394,7 +425,7 @@ def test_public_bundle_rejects_unpromoted_serving_head(tmp_path: Path) -> None:
     private_paths, _, _ = _assets(tmp_path)
     private_assets = CALCULATOR.load_calculator_assets(private_paths)
     bundle, manifest = PUBLIC_BUILDER.build_payloads_from_assets(private_assets)
-    bundle["choices"][0]["compatibility_partition"] = "scope_job_cost"
+    bundle["choices"][0]["compatibility_partition"] = "labor_unit_cost"
     bundle_bytes = PUBLIC_BUILDER._stable_json_bytes(bundle)
     manifest["bundle"]["sha256"] = PUBLIC_BUILDER._sha256_bytes(bundle_bytes)
     manifest["bundle"]["file_size"] = len(bundle_bytes)
@@ -458,7 +489,61 @@ def test_choice_estimate_extends_quantity_and_returns_lineage(tmp_path: Path) ->
     assert amounts.final_allowance == 33
     assert amounts.state_code == "FL"
     assert amounts.state_multiplier == 1
+    assert amounts.breakdown_availability == "none"
+    assert amounts.labor.availability == "unavailable"
+    assert amounts.labor.extended_price == 0
+    assert amounts.other.extended_price == 30
+    assert amounts.component_extended_total == amounts.extended_price
     assert CALCULATOR._priced_unit_label("USD/square_foot") == "Square Foot"
+
+
+def test_component_heads_are_reconciled_inside_the_all_in_price(
+    tmp_path: Path,
+) -> None:
+    paths, _, _ = _assets(tmp_path, extra_rows=_component_rows())
+    assets = CALCULATOR.load_calculator_assets(paths)
+    selected = assets.choices.iloc[0]
+    response = CALCULATOR.estimate_choice(assets, selected, quantity=3)
+    breakdown = CALCULATOR.estimate_component_breakdown(
+        assets,
+        selected,
+        quantity=3,
+        base_response=response,
+    )
+
+    assert breakdown is not None
+    assert breakdown.availability == "complete"
+    assert breakdown.labor.extended_estimate == 12
+    assert breakdown.material.extended_estimate == 15
+    assert breakdown.equipment.extended_estimate == 3
+    assert breakdown.component_extended_total == response.extended_estimate
+
+    amounts = CALCULATOR.calculate_allowance(
+        response,
+        assets.state_multipliers["CA"],
+        breakdown,
+    )
+    assert amounts.labor.availability == "available"
+    assert amounts.labor.support_count == 2
+    assert amounts.labor.evidence_sources_used == ("insurance_2026_q2",)
+    assert amounts.component_unit_total == amounts.unit_price
+    assert amounts.component_extended_total == amounts.extended_price
+    assert amounts.final_allowance == amounts.extended_price + amounts.contingency
+    assert amounts.final_allowance == Decimal("46.63")
+    record = CALCULATOR._result_record(
+        work_label="Replace interior paint",
+        variant_label="Standard",
+        quantity=3,
+        unit="square_foot",
+        state_code="CA",
+        postal_code="90210",
+        amounts=amounts,
+        response=response,
+    )
+    assert record["labor_cost"] == "16.96"
+    assert record["labor_support_count"] == "2"
+    assert record["labor_evidence_sources_used"] == "Insurance Q2 costbook"
+    assert record["component_breakdown_availability"] == "complete"
 
 
 @pytest.mark.parametrize("quantity", [0, -1, float("nan"), float("inf")])
@@ -597,7 +682,15 @@ def test_streamlit_calculator_serves_fixture_with_default_florida_state(
     assert app.table[0].value.iloc[0]["Unit price"] == "$10.00"
     assert app.table[0].value.iloc[0]["Extended cost"] == "$10.00"
     assert app.table[0].value.iloc[0]["Contingency"] == "$1.00"
+    assert len(app.table) == 2
+    breakdown_table = app.table[1].value.set_index("Component")
+    assert breakdown_table.loc["Labor", "Availability"] == "Unavailable"
+    assert breakdown_table.loc["Labor", "Extended allocation"] == "Unavailable"
+    assert breakdown_table.loc[
+        "Other / unallocated", "Extended allocation"
+    ] == "$10.00"
     assert any("Includes a 10% contingency" in item.value for item in app.caption)
+    assert any("never added on top" in item.value for item in app.caption)
     assert len(app.expander) == 1
     assert app.expander[0].label == "How this price was determined"
     assert len(app.button) == 1
@@ -615,6 +708,37 @@ def test_streamlit_calculator_serves_fixture_with_default_florida_state(
     assert not app.metric
     assert not app.table
     assert any("previous result is stale" in item.value for item in app.warning)
+
+
+def test_streamlit_component_breakdown_keeps_recommended_allowance_all_in(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    paths, _, _ = _assets(tmp_path, extra_rows=_component_rows())
+    _configure_app(paths, monkeypatch)
+    app = AppTest.from_file(str(APP)).run(timeout=15)
+    app = app.text_input[2].set_value("33101").run(timeout=15)
+    app = app.button[0].click().run(timeout=15)
+
+    assert not app.exception
+    assert app.metric[0].value == "$11.00"
+    breakdown_table = app.table[1].value.set_index("Component")
+    assert breakdown_table.loc["Labor", "Extended allocation"] == "$4.00"
+    assert breakdown_table.loc["Material", "Extended allocation"] == "$5.00"
+    assert breakdown_table.loc["Equipment", "Extended allocation"] == "$1.00"
+    assert breakdown_table.loc[
+        "Other / unallocated", "Extended allocation"
+    ] == "$0.00"
+    assert sum(
+        Decimal(value.replace("$", "").replace(",", ""))
+        for value in breakdown_table["Extended allocation"]
+    ) == Decimal("10.00")
+    assert any(
+        "Labor:" in item.value
+        and "2 evidence record(s)" in item.value
+        and "Insurance Q2 costbook" in item.value
+        for item in app.markdown
+    )
 
 
 def test_state_multiplier_is_post_model_and_state_change_blocks_stale_result(
@@ -713,12 +837,59 @@ def test_result_exports_are_explicit_in_memory_and_reconcile(
     assert record["extended_cost"] == "30.00"
     assert record["contingency"] == "3.00"
     assert record["final_allowance"] == "33.00"
+    assert record["labor_availability"] == "unavailable"
+    assert record["labor_cost"] == ""
+    assert record["other_cost"] == "30.00"
     csv_bytes = CALCULATOR._result_csv_bytes(record)
     pdf_bytes = CALCULATOR._result_pdf_bytes(record)
     assert csv_bytes.startswith(b"scope,variant,quantity")
     assert b"Insurance Q2 costbook" in csv_bytes
+    assert b"labor_support_count" in csv_bytes
+    assert b"Labor: Unavailable" in pdf_bytes
+    assert b"Other/unallocated: $30.00" in pdf_bytes
     assert pdf_bytes.startswith(b"%PDF-1.4")
     assert pdf_bytes.endswith(b"%%EOF\n")
+
+
+def test_project_estimate_reconciles_lines_and_has_reproducible_fingerprint(
+    tmp_path: Path,
+) -> None:
+    paths, _, _ = _assets(tmp_path)
+    assets = CALCULATOR.load_calculator_assets(paths)
+    selected = assets.choices.iloc[0]
+    project = CALCULATOR.calculate_project_estimate(
+        assets,
+        [(selected, 2)],
+        state_code="FL",
+        postal_code="03101",
+    )
+    assert project.scope_subtotal == Decimal("20.00")
+    assert project.contingency == Decimal("2.00")
+    assert project.final_planning_total == Decimal("22.00")
+    assert project.postal_code == "03101"
+    records = CALCULATOR.project_estimate_records(project)
+    assert records[0]["line_total"] == "20.00"
+    assert sum(
+        Decimal(records[0][field])
+        for field in (
+            "labor_allocation", "material_allocation", "equipment_allocation", "residual_allocation"
+        )
+    ) == Decimal("20.00")
+    repeated = CALCULATOR.calculate_project_estimate(
+        assets,
+        [(selected, 2)],
+        state_code="FL",
+        postal_code="03101",
+    )
+    assert repeated.fingerprint == project.fingerprint
+
+    with pytest.raises(ValueError, match="unique"):
+        CALCULATOR.calculate_project_estimate(
+            assets,
+            [(selected, 1), (selected, 2)],
+            state_code="FL",
+            postal_code="03101",
+        )
 
 
 def test_demo_calculation_does_not_modify_training_or_dispositions(

@@ -19,6 +19,9 @@ DEFAULT_CROSSWALK = (
     REPOSITORY_ROOT
     / "data/crosswalks/realbooks_scope_to_rehab_property_crosswalk.v1.csv"
 )
+DEFAULT_CATALOG = (
+    REPOSITORY_ROOT / "data/reference/faster_freedom_scope_catalog.csv"
+)
 
 
 def sha256_file(path: Path) -> str:
@@ -42,6 +45,20 @@ def build_parser() -> argparse.ArgumentParser:
         type=Path,
         default=DEFAULT_CROSSWALK,
         help="Reviewed scope-to-production-UID crosswalk.",
+    )
+    parser.add_argument(
+        "--reviewed-item-sidecar",
+        type=Path,
+        help=(
+            "Optional governed reviewed-item sidecar. It is validated and overlaid "
+            "in memory; the immutable source export is never rewritten."
+        ),
+    )
+    parser.add_argument(
+        "--catalog",
+        type=Path,
+        default=DEFAULT_CATALOG,
+        help="Active governed scope catalog used to validate a reviewed sidecar.",
     )
     parser.add_argument(
         "--output",
@@ -76,6 +93,11 @@ def main(argv: list[str] | None = None) -> int:
         PrivateOutputError,
         validate_private_output_path,
     )
+    from realbooks_cost_model.integration.realbooks_reviewed_sidecar import (
+        ReviewedSidecarError,
+        load_reviewed_item_sidecar,
+        overlay_reviewed_item_sidecar,
+    )
 
     try:
         output = validate_private_output_path(
@@ -97,6 +119,22 @@ def main(argv: list[str] | None = None) -> int:
 
     export = load_rehab_export(args.input)
     crosswalk = load_scope_property_crosswalk(args.crosswalk)
+    if args.reviewed_item_sidecar is not None:
+        if not args.reviewed_item_sidecar.is_file():
+            parser.error(
+                "governed reviewed RealBooks item sidecar is missing: "
+                f"{args.reviewed_item_sidecar}"
+            )
+        try:
+            sidecar_rows = load_reviewed_item_sidecar(args.reviewed_item_sidecar)
+            export = overlay_reviewed_item_sidecar(
+                export=export,
+                sidecar_rows=sidecar_rows,
+                crosswalk=crosswalk,
+                catalog_path=args.catalog,
+            )
+        except ReviewedSidecarError as exc:
+            parser.error(str(exc))
     result = RealBooksRehabAdapter(crosswalk).ingest(export)
     payload = {
         "schema_version": "realbooks-rehab-reconciliation.v1",

@@ -29,6 +29,12 @@
     "scope_bridge_status",
     "scope_bridge_version",
     "scope_bridge_method",
+    "scope_relationship_target_key",
+    "scope_relationship_kind",
+    "scope_relationship_status",
+    "scope_relationship_governance_status",
+    "scope_relationship_version",
+    "scope_relationship_method",
     "currency",
     "scope_id",
     "scope_namespace",
@@ -205,9 +211,11 @@
       "financial_stages": ["system_allowance"],
       "native_grains": ["system_allowance"],
       "allowed_estimator_uses": ["calibration_target", "excluded"],
+      "allowed_compatibility_partitions": ["system_allowance_calibration"],
       "may_supply_evaluation_truth": false,
       "may_train_geographic_effect": false,
-      "typical_cost_semantic": "system_allowance"
+      "typical_cost_semantic": "system_allowance",
+      "unit_cost_conversion_allowed": false
     }
   },
   "scope_identity_rules": {
@@ -217,17 +225,36 @@
     "namespaces_are_distinct": true,
     "canonical_scope_key_requires_approved_cross_source_bridge": true,
     "cross_source_pooling_requires_explicit_boolean_and_approved_bridge": true,
-    "faster_freedom_native_scope_is_not_an_insurance_scope_bridge": true
+    "faster_freedom_native_scope_is_not_an_insurance_scope_bridge": true,
+    "insurance_cross_source_bridge_grain": "duplicate_family_id",
+    "insurance_cross_source_bridge_version": "insurance-job-scope-crosswalk.v1",
+    "insurance_unseen_family_policy": "fail_closed_to_manual_review",
+    "insurance_candidate_mapping_version": "insurance-job-scope-candidate-mapping.v1",
+    "insurance_candidate_mapping_role": "non-destructive reviewed-decision overlay; immutable base crosswalk columns are retained",
+    "component_and_assembly_target_key_role": "association only; never canonical identity",
+    "pending_human_signoff_cross_source_pooling_allowed": false,
+    "insurance_approved_bridge_requires": [
+      "explicit semantic candidate",
+      "exact normalized unit",
+      "compatible action",
+      "direct unit grain"
+    ],
+    "assembly_components_may_not_be_relabelled_as_scope_job_cost": true,
+    "component_and_assembly_base_rows_are_quarantined_from_all_in_pricing": true
   },
   "eligibility_invariants": [
     "Every input source record is retained by at least one evidence record.",
     "Training and evaluation rows must be compatible and estimator eligible.",
     "Prior anchors may influence their target-aware head but are never supervised or evaluation truth.",
     "Compatibility partitions are separate estimator heads and cannot be pooled as one label.",
+    "Multiple target-kind rows from one source record retain one evidence_family_id and cannot duplicate within a compatibility partition.",
+    "Component and assembly scope relationships remain non-pooling associations; their base rows are excluded from all-in pricing.",
+    "Financial component rows reconcile to their source-record base value within one cent.",
     "Identity-conflict rows cannot train or evaluate.",
     "Synthetic evidence is excluded from the governed estimator.",
     "Insurance and Faster Freedom cannot train geographic effects.",
-    "RealBooks typical_cost is never promoted beyond system_allowance without separate evidence."
+    "RealBooks typical_cost is never promoted beyond system_allowance without separate evidence.",
+    "RealBooks system allowances may enter only system_allowance_calibration and are never divided by quantity to manufacture unit-cost or final-job-cost truth."
   ],
   "privacy": {
     "contains_private_row_values": false,

@@ -33,6 +33,16 @@ SPLIT_POLICY_VERSION = "cross-source-leakage-group-hash-split.v1"
 EVALUATION_POLICY_VERSION = "unified-pricing-evidence-holdout.v1"
 MODEL_ARTIFACT_VERSION = "unified-pricing-estimator-artifact.v1"
 EVALUATION_ARTIFACT_VERSION = "unified-pricing-evaluation-artifact.v1"
+HEAD_EVALUATION_REPORT_VERSION = "unified-pricing-head-evaluation.v1"
+HEAD_READINESS_POLICY_VERSION = "unified-pricing-head-readiness.v1"
+
+MIN_ELIGIBLE_TRAINING_FAMILIES = 100
+MIN_ELIGIBLE_HOLDOUT_FAMILIES = 30
+MIN_ELIGIBLE_HOLDOUT_LEAKAGE_GROUPS = 30
+MIN_IDENTICAL_HOLDOUT_COVERAGE = 0.80
+MAX_ELIGIBLE_UNDERESTIMATION_RATE = 0.60
+IMPORTANT_SEGMENT_MIN_ROWS = 20
+MAX_IMPORTANT_SCOPE_RELATIVE_MAE_REGRESSION = 0.25
 
 
 class UnifiedPricingSafetyError(ValueError):
@@ -113,6 +123,20 @@ PARTITION_TARGET_KINDS: Mapping[str, frozenset[str]] = {
     "historical_transaction_total": frozenset({"transaction_total"}),
     "historical_line_item_total": frozenset({"line_item_total"}),
     "system_allowance_calibration": frozenset({"system_allowance"}),
+}
+
+HEAD_ROLES: Mapping[str, str] = {
+    "base_unit_cost": "all_in_unit_cost_predictive",
+    "scope_job_cost": "job_scope_planning_prior",
+    "adjustment_unit_cost": "adjustment_diagnostic",
+    "material_unit_cost": "explanatory_component",
+    "labor_unit_cost": "explanatory_component",
+    "equipment_unit_cost": "explanatory_component",
+    "crew_manhours_per_unit": "labor_productivity_diagnostic",
+    "crew_hourly_rate": "labor_rate_diagnostic",
+    "historical_transaction_total": "historical_billing_total",
+    "historical_line_item_total": "historical_billing_line_item",
+    "system_allowance_calibration": "system_allowance_calibration",
 }
 
 MONETARY_PARTITIONS = frozenset(
@@ -1245,15 +1269,24 @@ def regression_metrics(
         raise ValueError("metrics require finite actual and predicted values")
     if not np.isfinite(w).all() or np.any(w <= 0) or w.sum() <= 0:
         raise ValueError("metric weights must be finite and positive")
-    error = np.abs(y - p)
+    signed_error = p - y
+    error = np.abs(signed_error)
     return {
         "n": int(len(y)),
         "mae": float(error.mean()),
         "median_absolute_error": float(np.median(error)),
         "weighted_mae": float(np.average(error, weights=w)),
+        "rmse": float(np.sqrt(np.mean(np.square(signed_error)))),
+        "weighted_rmse": float(
+            np.sqrt(np.average(np.square(signed_error), weights=w))
+        ),
+        "mean_error": float(signed_error.mean()),
+        "weighted_mean_error": float(np.average(signed_error, weights=w)),
         "underestimation_rate": float(np.mean(p < y)),
         "p90_absolute_error": float(np.quantile(error, 0.90)),
         "p95_absolute_error": float(np.quantile(error, 0.95)),
+        "p99_absolute_error": float(np.quantile(error, 0.99)),
+        "max_absolute_error": float(error.max()),
     }
 
 
@@ -1280,6 +1313,8 @@ def _segmented_metrics(
         "financial_stage",
         "target_kind",
         "scope_id",
+        "governed_scope_key",
+        "governed_namespace_key",
         "work_action",
         "normalized_unit",
         "cost_range",
@@ -1298,6 +1333,309 @@ def _segmented_metrics(
     return result
 
 
+def _relative_improvement(candidate: float, baseline: float) -> float | None:
+    if baseline <= 0:
+        return None
+    return (baseline - candidate) / baseline
+
+
+def _segment_comparison_summary(
+    frame: pd.DataFrame,
+    *,
+    actual: pd.Series,
+    predicted: pd.Series,
+    baseline_predicted: pd.Series,
+    weights: pd.Series,
+) -> dict[str, dict[str, object]]:
+    """Compare hierarchy and baseline stability on materially supported segments."""
+
+    working = frame.copy()
+    working["__actual"] = np.asarray(actual, dtype=float)
+    working["__predicted"] = np.asarray(predicted, dtype=float)
+    working["__baseline_predicted"] = np.asarray(baseline_predicted, dtype=float)
+    working["__weight"] = np.asarray(weights, dtype=float)
+    working["cost_range"] = pd.cut(
+        working["__actual"],
+        bins=[-np.inf, 50, 250, 1000, 5000, np.inf],
+        labels=["<=50", "50-250", "250-1000", "1000-5000", ">5000"],
+        right=True,
+    ).astype("string")
+    dimensions = (
+        "source_system",
+        "governed_namespace_key",
+        "governed_scope_key",
+        "work_action",
+        "normalized_unit",
+        "cost_range",
+    )
+    result: dict[str, dict[str, object]] = {}
+    for dimension in dimensions:
+        labels = working[dimension].astype("string").fillna("<missing>")
+        segments: list[dict[str, object]] = []
+        for label in sorted(labels.unique().tolist()):
+            mask = labels.eq(label).to_numpy()
+            count = int(mask.sum())
+            metrics = regression_metrics(
+                working.loc[mask, "__actual"],
+                working.loc[mask, "__predicted"],
+                weights=working.loc[mask, "__weight"],
+            )
+            baseline_metrics = regression_metrics(
+                working.loc[mask, "__actual"],
+                working.loc[mask, "__baseline_predicted"],
+                weights=working.loc[mask, "__weight"],
+            )
+            improvement = _relative_improvement(
+                float(metrics["mae"]), float(baseline_metrics["mae"])
+            )
+            segments.append(
+                {
+                    "segment": str(label),
+                    "n": count,
+                    "mae": float(metrics["mae"]),
+                    "baseline_mae": float(baseline_metrics["mae"]),
+                    "mae_relative_improvement": improvement,
+                    "underestimation_rate": float(metrics["underestimation_rate"]),
+                }
+            )
+        supported = [
+            segment
+            for segment in segments
+            if int(segment["n"]) >= IMPORTANT_SEGMENT_MIN_ROWS
+        ]
+        improvements = [
+            float(segment["mae_relative_improvement"])
+            for segment in supported
+            if segment["mae_relative_improvement"] is not None
+        ]
+        worst = sorted(
+            supported,
+            key=lambda segment: (
+                float(segment["mae_relative_improvement"])
+                if segment["mae_relative_improvement"] is not None
+                else math.inf,
+                str(segment["segment"]),
+            ),
+        )[:5]
+        result[dimension] = {
+            "segment_count": int(len(segments)),
+            "important_segment_min_rows": IMPORTANT_SEGMENT_MIN_ROWS,
+            "important_segment_count": int(len(supported)),
+            "important_segments_improved": int(sum(value > 0 for value in improvements)),
+            "important_segments_worsened": int(sum(value < 0 for value in improvements)),
+            "important_segments_tied": int(sum(value == 0 for value in improvements)),
+            "important_segment_improvement_rate": (
+                float(sum(value > 0 for value in improvements) / len(improvements))
+                if improvements
+                else None
+            ),
+            "worst_important_segments": worst,
+        }
+    return result
+
+
+def _head_support_audit(
+    head_rows: pd.DataFrame,
+    *,
+    all_admitted: pd.DataFrame,
+) -> dict[str, object]:
+    """Summarize independent support, grain, provenance, and repeated derivatives."""
+
+    if head_rows.empty:
+        return {
+            "admitted_rows": 0,
+            "independent_evidence_families": 0,
+            "independent_leakage_groups": 0,
+            "unique_source_records": 0,
+            "source_count": 0,
+            "sources": {},
+            "dominant_source_by_rows": None,
+            "dominant_source_row_share": None,
+            "dominant_source_by_families": None,
+            "dominant_source_family_share": None,
+            "scope_count": 0,
+            "canonical_scope_count": 0,
+            "category_count": 0,
+            "action_count": 0,
+            "unit_count": 0,
+            "namespace_count": 0,
+            "units": [],
+            "actions": [],
+            "financial_stages": [],
+            "source_roles": [],
+            "within_head_repeated_source_record_groups": 0,
+            "within_head_repeated_source_record_extra_rows": 0,
+            "max_rows_per_source_record": 0,
+            "weighting_families_with_repeated_rows": 0,
+            "source_records_also_represented_in_other_heads": 0,
+            "cross_head_derivative_source_record_share": None,
+            "other_partitions_sharing_source_records": [],
+        }
+
+    row_count = int(len(head_rows))
+    family_count = int(head_rows["evidence_family_id"].nunique())
+    source_support: dict[str, dict[str, float | int]] = {}
+    for source, group in head_rows.groupby("source_system", sort=True):
+        source_family_count = int(group["evidence_family_id"].nunique())
+        source_support[str(source)] = {
+            "rows": int(len(group)),
+            "row_share": float(len(group) / row_count),
+            "evidence_families": source_family_count,
+            "family_share": float(source_family_count / family_count),
+            "leakage_groups": int(group["leakage_group_id"].nunique()),
+            "source_records": int(group["source_record_id"].nunique()),
+        }
+    dominant_rows = max(
+        source_support,
+        key=lambda source: (float(source_support[source]["row_share"]), source),
+    )
+    dominant_families = max(
+        source_support,
+        key=lambda source: (float(source_support[source]["family_share"]), source),
+    )
+    record_sizes = head_rows.groupby("source_record_id", dropna=False).size()
+    family_sizes = head_rows.groupby("evidence_family_id", dropna=False).size()
+    all_identities = all_admitted.assign(
+        __source_identity=(
+            all_admitted["source_system"].astype(str)
+            + "\x1f"
+            + all_admitted["source_record_id"].astype(str)
+        )
+    )
+    head_identities = set(
+        head_rows["source_system"].astype(str)
+        + "\x1f"
+        + head_rows["source_record_id"].astype(str)
+    )
+    cross_head_counts = all_identities.groupby("__source_identity")[
+        "compatibility_partition"
+    ].nunique()
+    cross_head_identities = set(cross_head_counts.loc[cross_head_counts.gt(1)].index)
+    shared_identities = head_identities.intersection(cross_head_identities)
+    other_partitions = sorted(
+        {
+            str(partition)
+            for partition in all_identities.loc[
+                all_identities["__source_identity"].isin(shared_identities),
+                "compatibility_partition",
+            ]
+            if str(partition) != str(head_rows["compatibility_partition"].iloc[0])
+        }
+    )
+
+    def populated_count(column: str) -> int:
+        values = head_rows[column].map(_text)
+        return int(values.loc[values.ne("")].nunique())
+
+    def populated_values(column: str) -> list[str]:
+        return sorted({_text(value) for value in head_rows[column] if _text(value)})
+
+    return {
+        "admitted_rows": row_count,
+        "independent_evidence_families": family_count,
+        "independent_leakage_groups": int(head_rows["leakage_group_id"].nunique()),
+        "unique_source_records": int(head_rows["source_record_id"].nunique()),
+        "source_count": int(len(source_support)),
+        "sources": source_support,
+        "dominant_source_by_rows": dominant_rows,
+        "dominant_source_row_share": float(source_support[dominant_rows]["row_share"]),
+        "dominant_source_by_families": dominant_families,
+        "dominant_source_family_share": float(
+            source_support[dominant_families]["family_share"]
+        ),
+        "scope_count": populated_count("governed_scope_key"),
+        "canonical_scope_count": populated_count("canonical_scope_key"),
+        "category_count": populated_count("governed_category_key"),
+        "action_count": populated_count("work_action"),
+        "unit_count": populated_count("normalized_unit"),
+        "namespace_count": populated_count("governed_namespace_key"),
+        "units": populated_values("normalized_unit"),
+        "actions": populated_values("work_action"),
+        "financial_stages": populated_values("financial_stage"),
+        "source_roles": populated_values("source_role"),
+        "within_head_repeated_source_record_groups": int(record_sizes.gt(1).sum()),
+        "within_head_repeated_source_record_extra_rows": int(
+            (record_sizes.loc[record_sizes.gt(1)] - 1).sum()
+        ),
+        "max_rows_per_source_record": int(record_sizes.max()),
+        "weighting_families_with_repeated_rows": int(family_sizes.gt(1).sum()),
+        "source_records_also_represented_in_other_heads": int(
+            len(shared_identities)
+        ),
+        "cross_head_derivative_source_record_share": float(
+            len(shared_identities) / len(head_identities)
+        ),
+        "other_partitions_sharing_source_records": other_partitions,
+    }
+
+
+def _head_split_audit(head_rows: pd.DataFrame) -> dict[str, object]:
+    if head_rows.empty:
+        return {
+            "leakage_group_partition_overlap_count": 0,
+            "source_record_partition_overlap_count": 0,
+            "evidence_record_partition_overlap_count": 0,
+            "status": "not_applicable_no_admitted_rows",
+        }
+    leakage_overlap = int(
+        head_rows.groupby("leakage_group_id")["model_partition"].nunique().gt(1).sum()
+    )
+    source_record_overlap = int(
+        head_rows.groupby("source_record_id")["model_partition"].nunique().gt(1).sum()
+    )
+    evidence_record_overlap = int(
+        head_rows.groupby("evidence_record_id")["model_partition"].nunique().gt(1).sum()
+    )
+    if leakage_overlap or source_record_overlap or evidence_record_overlap:
+        raise UnifiedPricingSafetyError(
+            "head-level leakage audit found an identity crossing train/evaluation"
+        )
+    return {
+        "leakage_group_partition_overlap_count": leakage_overlap,
+        "source_record_partition_overlap_count": source_record_overlap,
+        "evidence_record_partition_overlap_count": evidence_record_overlap,
+        "status": "passed",
+    }
+
+
+def _fitted_cell_dominance(head: PricingPartitionHead | None) -> dict[str, object]:
+    if head is None:
+        return {
+            "total_lookup_cells": 0,
+            "single_source_lookup_cells": 0,
+            "single_source_lookup_cell_rate": None,
+            "multi_source_lookup_cells": 0,
+            "most_specific_level": None,
+        }
+    level_summaries: list[dict[str, object]] = []
+    total = 0
+    single = 0
+    for name, _, table in head.tables:
+        cells = list(table.values())
+        level_single = int(sum(cell.source_count == 1 for cell in cells))
+        total += len(cells)
+        single += level_single
+        level_summaries.append(
+            {
+                "level": name,
+                "cell_count": int(len(cells)),
+                "single_source_cell_count": level_single,
+                "multi_source_cell_count": int(len(cells) - level_single),
+                "single_source_cell_rate": (
+                    float(level_single / len(cells)) if cells else None
+                ),
+            }
+        )
+    return {
+        "total_lookup_cells": int(total),
+        "single_source_lookup_cells": int(single),
+        "single_source_lookup_cell_rate": float(single / total) if total else None,
+        "multi_source_lookup_cells": int(total - single),
+        "most_specific_level": level_summaries[0] if level_summaries else None,
+        "levels": level_summaries,
+    }
+
+
 def _reason_counts(dispositions: pd.DataFrame) -> dict[str, int]:
     counts: dict[str, int] = {}
     excluded = dispositions.loc[dispositions["governed_disposition"].eq("excluded")]
@@ -1308,79 +1646,198 @@ def _reason_counts(dispositions: pd.DataFrame) -> dict[str, int]:
     return {key: counts[key] for key in sorted(counts)}
 
 
-def _head_promotion_decision(
+def _head_readiness_classification(
     partition: str,
     evaluation: Mapping[str, object],
 ) -> dict[str, object]:
-    """Make an explicit, conservative decision for one compatibility head."""
+    """Classify one head without conflating internal evidence with production proof."""
 
     status = str(evaluation.get("status", "unknown"))
-    basis = "identical_leakage_group_holdout_vs_train_only_baseline"
-    if status == "evaluated":
-        comparison = dict(evaluation.get("comparison", {}))
-        mae_gain = comparison.get("mae_relative_improvement")
-        weighted_gain = comparison.get("weighted_mae_relative_improvement")
-        improves_both = (
-            isinstance(mae_gain, (int, float))
-            and isinstance(weighted_gain, (int, float))
-            and float(mae_gain) > 0
-            and float(weighted_gain) > 0
-        )
-        if improves_both:
-            return {
-                "compatibility_partition": partition,
-                "decision": "internal_candidate",
-                "basis": basis,
-                "reason_codes": [
-                    "beats_train_only_baseline_on_mae_and_weighted_mae",
-                    "not_a_production_or_accuracy_claim",
-                ],
-                "mae_relative_improvement": float(mae_gain),
-                "weighted_mae_relative_improvement": float(weighted_gain),
-            }
-        return {
-            "compatibility_partition": partition,
-            "decision": "not_promoted",
-            "basis": basis,
-            "reason_codes": [
-                "does_not_beat_train_only_baseline_on_both_mae_metrics",
-                "not_a_production_or_accuracy_claim",
-            ],
-            "mae_relative_improvement": mae_gain,
-            "weighted_mae_relative_improvement": weighted_gain,
-        }
-
+    support = dict(evaluation.get("support", {}))
+    split_audit = dict(evaluation.get("split_integrity", {}))
     use_counts = dict(evaluation.get("training_estimator_use_counts", {}))
-    if status == "no_supervised_evaluation_truth" and set(use_counts) == {"prior_anchor"}:
+    base: dict[str, object] = {
+        "compatibility_partition": partition,
+        "policy_version": HEAD_READINESS_POLICY_VERSION,
+        "head_role": HEAD_ROLES[partition],
+        "production_promotion_eligible": False,
+        "production_blockers": [
+            "no_geographic_validation_in_this_evaluation",
+            "no_prospective_parity_or_rollback_evidence",
+            "no_recorded_human_production_promotion_decision",
+        ],
+    }
+    source_roles = set(str(value) for value in support.get("source_roles", []))
+    contains_final_paid_truth = any("final_paid" in role.casefold() for role in source_roles)
+    base["contains_final_paid_rehab_outcome_truth"] = contains_final_paid_truth
+    if not contains_final_paid_truth:
+        cast_blockers = list(base["production_blockers"])
+        cast_blockers.append("no_final_paid_rehab_outcome_truth")
+        base["production_blockers"] = cast_blockers
+
+    if status == "no_admitted_evidence":
         return {
-            "compatibility_partition": partition,
-            "decision": "not_promoted",
-            "basis": "no_supervised_evaluation_truth",
+            **base,
+            "classification": "diagnostic",
+            "internal_candidate_eligible": False,
+            "reason_codes": ["no_admitted_evidence"],
+        }
+    if status == "no_supervised_evaluation_truth" and set(use_counts) == {
+        "prior_anchor"
+    }:
+        return {
+            **base,
+            "classification": "prior_only",
+            "internal_candidate_eligible": False,
             "reason_codes": ["prior_only_head", "prior_anchor_not_outcome_truth"],
         }
     if status == "no_supervised_evaluation_truth" and set(use_counts) == {
         "calibration_target"
     }:
         return {
-            "compatibility_partition": partition,
-            "decision": "not_promoted",
-            "basis": "no_supervised_evaluation_truth",
+            **base,
+            "classification": "diagnostic",
+            "internal_candidate_eligible": False,
             "reason_codes": [
                 "calibration_only_head",
                 "system_allowance_not_observed_outcome_truth",
             ],
         }
+    if status != "evaluated":
+        return {
+            **base,
+            "classification": "diagnostic",
+            "internal_candidate_eligible": False,
+            "reason_codes": [
+                (
+                    "insufficient_independent_leakage_group_support"
+                    if status == "insufficient_training_support"
+                    else "no_valid_supervised_holdout"
+                )
+            ],
+        }
+
+    comparison = dict(evaluation.get("comparison", {}))
+    metrics = dict(evaluation.get("metrics", {}))
+    baseline_metrics = dict(evaluation.get("baseline_metrics", {}))
+    hard_failures: list[str] = []
+    support_failures: list[str] = []
+
+    mae_gain = comparison.get("mae_relative_improvement")
+    weighted_gain = comparison.get("weighted_mae_relative_improvement")
+    if not isinstance(mae_gain, (int, float)) or float(mae_gain) <= 0:
+        hard_failures.append("mae_does_not_beat_train_only_baseline")
+    if not isinstance(weighted_gain, (int, float)) or float(weighted_gain) <= 0:
+        hard_failures.append("weighted_mae_does_not_beat_train_only_baseline")
+    for metric_name in ("p90_absolute_error", "p95_absolute_error"):
+        candidate = metrics.get(metric_name)
+        baseline = baseline_metrics.get(metric_name)
+        if (
+            not isinstance(candidate, (int, float))
+            or not isinstance(baseline, (int, float))
+            or float(candidate) > float(baseline)
+        ):
+            hard_failures.append(f"{metric_name}_worse_than_train_only_baseline")
+    underestimation = metrics.get("underestimation_rate")
+    if (
+        not isinstance(underestimation, (int, float))
+        or float(underestimation) > MAX_ELIGIBLE_UNDERESTIMATION_RATE
+    ):
+        hard_failures.append("underestimation_rate_exceeds_internal_candidate_limit")
+
+    if int(evaluation.get("training_families", 0)) < MIN_ELIGIBLE_TRAINING_FAMILIES:
+        support_failures.append("insufficient_training_families_for_eligibility")
+    if int(evaluation.get("evaluation_truth_families", 0)) < MIN_ELIGIBLE_HOLDOUT_FAMILIES:
+        support_failures.append("insufficient_holdout_families_for_eligibility")
+    if (
+        int(evaluation.get("evaluation_truth_leakage_groups", 0))
+        < MIN_ELIGIBLE_HOLDOUT_LEAKAGE_GROUPS
+    ):
+        support_failures.append("insufficient_holdout_leakage_groups_for_eligibility")
+    coverage = evaluation.get("identical_holdout_comparison_coverage")
+    if not isinstance(coverage, (int, float)) or float(coverage) < MIN_IDENTICAL_HOLDOUT_COVERAGE:
+        support_failures.append("insufficient_identical_holdout_comparison_coverage")
+    if int(split_audit.get("leakage_group_partition_overlap_count", 0)):
+        hard_failures.append("leakage_group_partition_overlap")
+
+    scope_stability = dict(
+        dict(evaluation.get("segment_comparison_summary", {})).get(
+            "governed_scope_key", {}
+        )
+    )
+    severely_worse_scopes = [
+        item
+        for item in scope_stability.get("worst_important_segments", [])
+        if isinstance(item.get("mae_relative_improvement"), (int, float))
+        and float(item["mae_relative_improvement"])
+        < -MAX_IMPORTANT_SCOPE_RELATIVE_MAE_REGRESSION
+    ]
+    if severely_worse_scopes:
+        hard_failures.append("severe_mae_regression_on_important_scope")
+
+    diagnostics = []
+    if int(support.get("source_count", 0)) <= 1:
+        diagnostics.append("single_source_head")
+    if float(support.get("dominant_source_family_share") or 0.0) >= 0.95:
+        diagnostics.append("dominant_source_supplies_at_least_95_percent_of_families")
+    if int(support.get("within_head_repeated_source_record_extra_rows", 0)):
+        diagnostics.append("repeated_source_record_derivatives_present")
+
+    if hard_failures:
+        classification = "rejected"
+        eligible = False
+        reasons = hard_failures + support_failures + diagnostics
+    elif support_failures:
+        classification = "diagnostic"
+        eligible = False
+        reasons = support_failures + diagnostics
+    else:
+        classification = "eligible"
+        eligible = True
+        reasons = [
+            "beats_train_only_baseline_on_mae_weighted_mae_and_tail_metrics",
+            "adequate_internal_grouped_holdout_support",
+            *diagnostics,
+            "internal_candidate_only_not_a_production_or_accuracy_claim",
+        ]
+    return {
+        **base,
+        "classification": classification,
+        "internal_candidate_eligible": eligible,
+        "reason_codes": list(dict.fromkeys(reasons)),
+        "mae_relative_improvement": mae_gain,
+        "weighted_mae_relative_improvement": weighted_gain,
+    }
+
+
+def _head_promotion_decision(
+    partition: str,
+    evaluation: Mapping[str, object],
+) -> dict[str, object]:
+    """Preserve the serving-facing decision while binding it to readiness."""
+
+    readiness = dict(evaluation["readiness"])
+    classification = str(readiness["classification"])
+    status = str(evaluation.get("status", "unknown"))
+    decision = "internal_candidate" if classification == "eligible" else "not_promoted"
+    if status == "evaluated":
+        return {
+            "compatibility_partition": partition,
+            "decision": decision,
+            "basis": "head_readiness_policy_and_identical_grouped_holdout",
+            "classification": classification,
+            "reason_codes": list(readiness["reason_codes"]),
+            "mae_relative_improvement": readiness.get("mae_relative_improvement"),
+            "weighted_mae_relative_improvement": readiness.get(
+                "weighted_mae_relative_improvement"
+            ),
+        }
     return {
         "compatibility_partition": partition,
         "decision": "not_promoted",
         "basis": status,
-        "reason_codes": [
-            (
-                "insufficient_independent_leakage_group_support"
-                if status == "insufficient_training_support"
-                else "no_scientifically_comparable_promotion_evidence"
-            )
-        ],
+        "classification": classification,
+        "reason_codes": list(readiness["reason_codes"]),
     }
 
 
@@ -1418,8 +1875,10 @@ def train_and_evaluate_unified_estimator(
     model_artifact = final_estimator.to_artifact(evidence_frame_sha256=fingerprint)
 
     evaluations: dict[str, dict[str, object]] = {}
-    for partition, head_rows in admitted.groupby("compatibility_partition", sort=True):
-        partition_name = str(partition)
+    for partition_name in sorted(PARTITION_TARGET_KINDS):
+        head_rows = admitted.loc[
+            admitted["compatibility_partition"].astype(str).eq(partition_name)
+        ].copy()
         training = head_rows.loc[head_rows["model_partition"].eq("training")].copy()
         truth = head_rows.loc[
             head_rows["model_partition"].eq("evaluation")
@@ -1444,8 +1903,19 @@ def train_and_evaluate_unified_estimator(
                 .sort_index()
                 .items()
             },
+            "support": _head_support_audit(
+                head_rows,
+                all_admitted=admitted,
+            ),
+            "split_integrity": _head_split_audit(head_rows),
+            "fitted_cell_source_dominance": _fitted_cell_dominance(
+                final_estimator.heads.get(partition_name)
+            ),
+            "valid_supervised_holdout": False,
         }
-        if (
+        if head_rows.empty:
+            entry["status"] = "no_admitted_evidence"
+        elif (
             len(training) < min_fit_rows
             or training["leakage_group_id"].nunique() < min_fit_leakage_groups
         ):
@@ -1528,6 +1998,14 @@ def train_and_evaluate_unified_estimator(
                     predicted=scored_predictions,
                     weights=evaluation_weights,
                 )
+                entry["segment_comparison_summary"] = _segment_comparison_summary(
+                    scored,
+                    actual=actual,
+                    predicted=scored_predictions,
+                    baseline_predicted=scored_baseline,
+                    weights=evaluation_weights,
+                )
+                entry["valid_supervised_holdout"] = True
                 entry["fallback_level_counts"] = {
                     str(key): int(value)
                     for key, value in predictions.loc[comparable, "fallback_level"]
@@ -1566,6 +2044,9 @@ def train_and_evaluate_unified_estimator(
                             "identical leakage-group split and target-head evaluation"
                         ),
                     }
+        entry["readiness"] = _head_readiness_classification(
+            partition_name, entry
+        )
         entry["promotion_decision"] = _head_promotion_decision(
             partition_name, entry
         )
@@ -1597,6 +2078,29 @@ def train_and_evaluate_unified_estimator(
         "evaluation_policy_version": EVALUATION_POLICY_VERSION,
         "split_policy_version": SPLIT_POLICY_VERSION,
         "weighting_policy_version": WEIGHTING_POLICY_VERSION,
+        "head_evaluation_report_version": HEAD_EVALUATION_REPORT_VERSION,
+        "head_readiness_policy": {
+            "version": HEAD_READINESS_POLICY_VERSION,
+            "classifications": ["eligible", "diagnostic", "prior_only", "rejected"],
+            "eligible_semantic": (
+                "eligible only as an internal candidate after an identical grouped "
+                "holdout; never an automatic production promotion"
+            ),
+            "minimum_training_families": MIN_ELIGIBLE_TRAINING_FAMILIES,
+            "minimum_holdout_families": MIN_ELIGIBLE_HOLDOUT_FAMILIES,
+            "minimum_holdout_leakage_groups": MIN_ELIGIBLE_HOLDOUT_LEAKAGE_GROUPS,
+            "minimum_identical_holdout_coverage": MIN_IDENTICAL_HOLDOUT_COVERAGE,
+            "maximum_underestimation_rate": MAX_ELIGIBLE_UNDERESTIMATION_RATE,
+            "important_segment_min_rows": IMPORTANT_SEGMENT_MIN_ROWS,
+            "maximum_important_scope_relative_mae_regression": (
+                MAX_IMPORTANT_SCOPE_RELATIVE_MAE_REGRESSION
+            ),
+            "required_metric_direction": (
+                "positive MAE and weighted-MAE improvement; p90 and p95 no worse "
+                "than the train-only baseline"
+            ),
+            "production_promotion_is_automatic": False,
+        },
         "evidence_frame_sha256": fingerprint,
         "input_row_count": int(len(frame)),
         "admitted_row_count": int(len(admitted)),
@@ -1648,6 +2152,15 @@ def train_and_evaluate_unified_estimator(
             "source_overlap_audit": source_overlap_audit,
         },
         "heads": evaluations,
+        "head_classification_counts": {
+            classification: int(
+                sum(
+                    entry["readiness"]["classification"] == classification
+                    for entry in evaluations.values()
+                )
+            )
+            for classification in ("diagnostic", "eligible", "prior_only", "rejected")
+        },
         "head_promotion_decisions": {
             partition: entry["promotion_decision"]
             for partition, entry in sorted(evaluations.items())
@@ -1687,3 +2200,348 @@ def artifact_json(payload: Mapping[str, object]) -> str:
     """Render a deterministic, strict JSON artifact."""
 
     return json.dumps(payload, indent=2, sort_keys=True, allow_nan=False) + "\n"
+
+
+HEAD_EVALUATION_SUMMARY_COLUMNS: tuple[str, ...] = (
+    "report_version",
+    "evidence_frame_sha256",
+    "compatibility_partition",
+    "target_kinds",
+    "head_role",
+    "status",
+    "classification",
+    "internal_candidate_eligible",
+    "production_promotion_eligible",
+    "admitted_rows",
+    "independent_evidence_families",
+    "independent_leakage_groups",
+    "unique_source_records",
+    "scope_count",
+    "canonical_scope_count",
+    "category_count",
+    "action_count",
+    "unit_count",
+    "sources",
+    "dominant_source_by_families",
+    "dominant_source_family_share",
+    "within_head_repeated_source_record_extra_rows",
+    "source_records_also_represented_in_other_heads",
+    "cross_head_derivative_source_record_share",
+    "other_partitions_sharing_source_records",
+    "single_source_lookup_cell_rate",
+    "training_rows",
+    "training_families",
+    "evaluation_truth_rows",
+    "evaluation_truth_families",
+    "evaluation_truth_leakage_groups",
+    "valid_supervised_holdout",
+    "identical_holdout_comparison_coverage",
+    "mae",
+    "baseline_mae",
+    "mae_relative_improvement",
+    "weighted_mae",
+    "baseline_weighted_mae",
+    "weighted_mae_relative_improvement",
+    "rmse",
+    "underestimation_rate",
+    "p90_absolute_error",
+    "baseline_p90_absolute_error",
+    "p95_absolute_error",
+    "baseline_p95_absolute_error",
+    "important_scope_count",
+    "important_scopes_worsened",
+    "reason_codes",
+    "production_blockers",
+)
+
+
+def head_evaluation_summary_frame(
+    evaluation_artifact: Mapping[str, object],
+) -> pd.DataFrame:
+    """Return one deterministic, aggregate row per governed target head."""
+
+    rows: list[dict[str, object]] = []
+    for partition, raw_entry in sorted(
+        dict(evaluation_artifact["heads"]).items()
+    ):
+        entry = dict(raw_entry)
+        support = dict(entry.get("support", {}))
+        readiness = dict(entry.get("readiness", {}))
+        metrics = dict(entry.get("metrics", {}))
+        baseline = dict(entry.get("baseline_metrics", {}))
+        comparison = dict(entry.get("comparison", {}))
+        dominance = dict(entry.get("fitted_cell_source_dominance", {}))
+        scope_stability = dict(
+            dict(entry.get("segment_comparison_summary", {})).get(
+                "governed_scope_key", {}
+            )
+        )
+        rows.append(
+            {
+                "report_version": evaluation_artifact.get(
+                    "head_evaluation_report_version", HEAD_EVALUATION_REPORT_VERSION
+                ),
+                "evidence_frame_sha256": evaluation_artifact.get(
+                    "evidence_frame_sha256"
+                ),
+                "compatibility_partition": partition,
+                "target_kinds": ";".join(sorted(PARTITION_TARGET_KINDS[partition])),
+                "head_role": readiness.get("head_role", HEAD_ROLES[partition]),
+                "status": entry.get("status"),
+                "classification": readiness.get("classification"),
+                "internal_candidate_eligible": readiness.get(
+                    "internal_candidate_eligible", False
+                ),
+                "production_promotion_eligible": readiness.get(
+                    "production_promotion_eligible", False
+                ),
+                "admitted_rows": support.get("admitted_rows", 0),
+                "independent_evidence_families": support.get(
+                    "independent_evidence_families", 0
+                ),
+                "independent_leakage_groups": support.get(
+                    "independent_leakage_groups", 0
+                ),
+                "unique_source_records": support.get("unique_source_records", 0),
+                "scope_count": support.get("scope_count", 0),
+                "canonical_scope_count": support.get("canonical_scope_count", 0),
+                "category_count": support.get("category_count", 0),
+                "action_count": support.get("action_count", 0),
+                "unit_count": support.get("unit_count", 0),
+                "sources": ";".join(sorted(dict(support.get("sources", {})))),
+                "dominant_source_by_families": support.get(
+                    "dominant_source_by_families"
+                ),
+                "dominant_source_family_share": support.get(
+                    "dominant_source_family_share"
+                ),
+                "within_head_repeated_source_record_extra_rows": support.get(
+                    "within_head_repeated_source_record_extra_rows", 0
+                ),
+                "source_records_also_represented_in_other_heads": support.get(
+                    "source_records_also_represented_in_other_heads", 0
+                ),
+                "cross_head_derivative_source_record_share": support.get(
+                    "cross_head_derivative_source_record_share"
+                ),
+                "other_partitions_sharing_source_records": ";".join(
+                    support.get("other_partitions_sharing_source_records", [])
+                ),
+                "single_source_lookup_cell_rate": dominance.get(
+                    "single_source_lookup_cell_rate"
+                ),
+                "training_rows": entry.get("training_rows", 0),
+                "training_families": entry.get("training_families", 0),
+                "evaluation_truth_rows": entry.get("evaluation_truth_rows", 0),
+                "evaluation_truth_families": entry.get(
+                    "evaluation_truth_families", 0
+                ),
+                "evaluation_truth_leakage_groups": entry.get(
+                    "evaluation_truth_leakage_groups", 0
+                ),
+                "valid_supervised_holdout": entry.get(
+                    "valid_supervised_holdout", False
+                ),
+                "identical_holdout_comparison_coverage": entry.get(
+                    "identical_holdout_comparison_coverage"
+                ),
+                "mae": metrics.get("mae"),
+                "baseline_mae": baseline.get("mae"),
+                "mae_relative_improvement": comparison.get(
+                    "mae_relative_improvement"
+                ),
+                "weighted_mae": metrics.get("weighted_mae"),
+                "baseline_weighted_mae": baseline.get("weighted_mae"),
+                "weighted_mae_relative_improvement": comparison.get(
+                    "weighted_mae_relative_improvement"
+                ),
+                "rmse": metrics.get("rmse"),
+                "underestimation_rate": metrics.get("underestimation_rate"),
+                "p90_absolute_error": metrics.get("p90_absolute_error"),
+                "baseline_p90_absolute_error": baseline.get(
+                    "p90_absolute_error"
+                ),
+                "p95_absolute_error": metrics.get("p95_absolute_error"),
+                "baseline_p95_absolute_error": baseline.get(
+                    "p95_absolute_error"
+                ),
+                "important_scope_count": scope_stability.get(
+                    "important_segment_count", 0
+                ),
+                "important_scopes_worsened": scope_stability.get(
+                    "important_segments_worsened", 0
+                ),
+                "reason_codes": ";".join(readiness.get("reason_codes", [])),
+                "production_blockers": ";".join(
+                    readiness.get("production_blockers", [])
+                ),
+            }
+        )
+    return pd.DataFrame(rows, columns=HEAD_EVALUATION_SUMMARY_COLUMNS)
+
+
+def _report_number(value: object, *, percent: bool = False) -> str:
+    if not isinstance(value, (int, float)) or isinstance(value, bool):
+        return "—"
+    if not math.isfinite(float(value)):
+        return "—"
+    if percent:
+        return f"{float(value) * 100:.1f}%"
+    return f"{float(value):,.2f}"
+
+
+def render_head_evaluation_markdown(
+    evaluation_artifact: Mapping[str, object],
+) -> str:
+    """Render the aggregate governed head evaluation as reviewable Markdown."""
+
+    summary = head_evaluation_summary_frame(evaluation_artifact)
+    lines = [
+        "# Unified Pricing Head Evaluation",
+        "",
+        f"Report version: `{evaluation_artifact.get('head_evaluation_report_version')}`  ",
+        f"Evidence SHA-256: `{evaluation_artifact.get('evidence_frame_sha256')}`  ",
+        f"Input rows: {int(evaluation_artifact.get('input_row_count', 0)):,}  ",
+        f"Admitted rows: {int(evaluation_artifact.get('admitted_row_count', 0)):,}",
+        "",
+        (
+            "This is an internal, leakage-group holdout evaluation. `eligible` means "
+            "eligible only for internal-candidate use under this policy; it does not "
+            "mean geographically validated, final-paid validated, or production promoted."
+        ),
+        "",
+        "## Head summary",
+        "",
+        "| Head | Class | Families | Holdout families | MAE | Baseline MAE | MAE gain | Under | Production |",
+        "|---|---:|---:|---:|---:|---:|---:|---:|---:|",
+    ]
+    for row in summary.to_dict(orient="records"):
+        lines.append(
+            "| "
+            + " | ".join(
+                [
+                    f"`{row['compatibility_partition']}`",
+                    str(row["classification"]),
+                    f"{int(row['independent_evidence_families']):,}",
+                    f"{int(row['evaluation_truth_families']):,}",
+                    _report_number(row["mae"]),
+                    _report_number(row["baseline_mae"]),
+                    _report_number(row["mae_relative_improvement"], percent=True),
+                    _report_number(row["underestimation_rate"], percent=True),
+                    "yes" if row["production_promotion_eligible"] else "no",
+                ]
+            )
+            + " |"
+        )
+
+    lines.extend(["", "## Per-head findings", ""])
+    for partition, raw_entry in sorted(dict(evaluation_artifact["heads"]).items()):
+        entry = dict(raw_entry)
+        support = dict(entry["support"])
+        readiness = dict(entry["readiness"])
+        metrics = dict(entry.get("metrics", {}))
+        baseline = dict(entry.get("baseline_metrics", {}))
+        comparison = dict(entry.get("comparison", {}))
+        dominance = dict(entry.get("fitted_cell_source_dominance", {}))
+        scope_stability = dict(
+            dict(entry.get("segment_comparison_summary", {})).get(
+                "governed_scope_key", {}
+            )
+        )
+        lines.extend(
+            [
+                f"### `{partition}` — {readiness['classification']}",
+                "",
+                (
+                    f"Support: {int(support['admitted_rows']):,} rows, "
+                    f"{int(support['independent_evidence_families']):,} evidence "
+                    f"families, {int(support['independent_leakage_groups']):,} "
+                    f"leakage groups, {int(support['scope_count']):,} scopes, "
+                    f"{int(support['category_count']):,} categories, "
+                    f"{int(support['action_count']):,} actions, and "
+                    f"{int(support['unit_count']):,} units."
+                ),
+                (
+                    "Sources: "
+                    + (", ".join(sorted(dict(support["sources"]))) or "none")
+                    + f". Dominant family source: "
+                    f"{support.get('dominant_source_by_families') or 'none'} "
+                    f"({_report_number(support.get('dominant_source_family_share'), percent=True)}); "
+                    f"single-source fitted cells "
+                    f"{_report_number(dominance.get('single_source_lookup_cell_rate'), percent=True)}"
+                    + f". Repeated source-record derivative rows within this head: "
+                    f"{int(support['within_head_repeated_source_record_extra_rows']):,}."
+                ),
+                (
+                    "Cross-head derivatives: "
+                    f"{int(support['source_records_also_represented_in_other_heads']):,} "
+                    "source records also contribute a separately partitioned target "
+                    f"({_report_number(support.get('cross_head_derivative_source_record_share'), percent=True)})."
+                ),
+                (
+                    "Holdout: "
+                    f"{int(entry['evaluation_truth_families']):,} supervised families / "
+                    f"{int(entry['evaluation_truth_leakage_groups']):,} leakage groups; "
+                    f"valid={str(bool(entry['valid_supervised_holdout'])).lower()}."
+                ),
+            ]
+        )
+        if entry.get("status") == "evaluated":
+            lines.append(
+                "Performance: "
+                f"MAE {_report_number(metrics.get('mae'))} vs "
+                f"{_report_number(baseline.get('mae'))} baseline "
+                f"({_report_number(comparison.get('mae_relative_improvement'), percent=True)}); "
+                f"p95 {_report_number(metrics.get('p95_absolute_error'))} vs "
+                f"{_report_number(baseline.get('p95_absolute_error'))}; "
+                f"underestimation {_report_number(metrics.get('underestimation_rate'), percent=True)}."
+            )
+            lines.append(
+                "Scope stability: "
+                f"{int(scope_stability.get('important_segment_count', 0)):,} important "
+                f"scope segments, {int(scope_stability.get('important_segments_worsened', 0)):,} "
+                "worse than baseline."
+            )
+            namespace_stability = dict(
+                dict(entry.get("segment_comparison_summary", {})).get(
+                    "governed_namespace_key", {}
+                )
+            )
+            lines.append(
+                "Namespace stability: "
+                f"{int(namespace_stability.get('important_segment_count', 0)):,} important "
+                f"namespace segments, {int(namespace_stability.get('important_segments_worsened', 0)):,} "
+                "worse than baseline."
+            )
+        lines.extend(
+            [
+                "Decision reasons: " + ", ".join(readiness["reason_codes"]) + ".",
+                "Production blockers: "
+                + ", ".join(readiness["production_blockers"])
+                + ".",
+                "",
+            ]
+        )
+
+    policy = dict(evaluation_artifact["head_readiness_policy"])
+    lines.extend(
+        [
+            "## Policy boundary",
+            "",
+            (
+                f"Eligibility requires at least {policy['minimum_training_families']} "
+                f"training families, {policy['minimum_holdout_families']} holdout "
+                f"families, {policy['minimum_holdout_leakage_groups']} holdout leakage "
+                f"groups, {_report_number(policy['minimum_identical_holdout_coverage'], percent=True)} "
+                "identical comparison coverage, improvement on MAE and weighted MAE, "
+                "and no regression at p90 or p95."
+            ),
+            (
+                "Component heads may support explanatory allocations even when their "
+                "predictive classification is diagnostic or rejected. Job-scope priors "
+                "remain priors until genuine observed outcomes support the same grain."
+            ),
+            "",
+        ]
+    )
+    return "\n".join(lines)

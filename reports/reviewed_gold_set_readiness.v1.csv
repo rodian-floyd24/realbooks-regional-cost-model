@@ -1,0 +1,13 @@
+readiness_version,scope_id,reviewed_final_paid_jobs,independent_contractors,independent_properties,florida_markets,economic_date_min,economic_date_max,future_time_holdout_available,recommended_job_collection_goal,status
+reviewed-rehab-gold-set-readiness.v1,exterior__windows,0,0,0,0,,,False,20,NOT_READY
+reviewed-rehab-gold-set-readiness.v1,exterior__roof_tear_off,0,0,0,0,,,False,20,NOT_READY
+reviewed-rehab-gold-set-readiness.v1,flooring__luxury_vinyl_plank,0,0,0,0,,,False,20,NOT_READY
+reviewed-rehab-gold-set-readiness.v1,paint__ceilings_walls,0,0,0,0,,,False,20,NOT_READY
+reviewed-rehab-gold-set-readiness.v1,kitchen__full_replacement,0,0,0,0,,,False,20,NOT_READY
+reviewed-rehab-gold-set-readiness.v1,mechanical__furnace_and_ac,0,0,0,0,,,False,20,NOT_READY
+reviewed-rehab-gold-set-readiness.v1,bathroom__full_replacement,0,0,0,0,,,False,20,NOT_READY
+reviewed-rehab-gold-set-readiness.v1,mechanical__water_heater,0,0,0,0,,,False,20,NOT_READY
+reviewed-rehab-gold-set-readiness.v1,electrical__panel,0,0,0,0,,,False,20,NOT_READY
+reviewed-rehab-gold-set-readiness.v1,miscellaneous__junk_removal_demo,0,0,0,0,,,False,20,NOT_READY
+reviewed-rehab-gold-set-readiness.v1,plumbing__stack_replacement,0,0,0,0,,,False,20,NOT_READY
+reviewed-rehab-gold-set-readiness.v1,electrical__outlets_and_switches,0,0,0,0,,,False,20,NOT_READY

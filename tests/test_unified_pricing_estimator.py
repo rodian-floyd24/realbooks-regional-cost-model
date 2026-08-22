@@ -14,6 +14,8 @@ from realbooks_cost_model.pricing.unified_serving import (
     UnifiedPricingServingAdapter,
 )
 from realbooks_cost_model.training.unified_pricing import (
+    HEAD_EVALUATION_REPORT_VERSION,
+    PARTITION_TARGET_KINDS,
     UnifiedPricingEstimator,
     UnifiedPricingSafetyError,
     artifact_json,
@@ -22,6 +24,8 @@ from realbooks_cost_model.training.unified_pricing import (
     assign_leakage_safe_partitions,
     audit_source_split_overlap,
     govern_canonical_evidence,
+    head_evaluation_summary_frame,
+    render_head_evaluation_markdown,
     source_family_credibility_weights,
     train_and_evaluate_unified_estimator,
 )
@@ -623,6 +627,8 @@ def test_evaluation_uses_only_supervised_truth_and_is_deterministic() -> None:
     assert base["evaluation_sources"] == ["insurance_2026_q2"]
     assert base["metrics"]["n"] > 0
     assert base["baseline_metrics"]["n"] == base["metrics"]["n"]
+    assert base["metrics"]["rmse"] >= base["metrics"]["mae"]
+    assert "p99_absolute_error" in base["metrics"]
     assert base["comparison"]["identical_grouped_holdout"] is True
     assert "mae_relative_improvement" in base["comparison"]
     assert base["promotion_decision"]["decision"] in {
@@ -639,6 +645,31 @@ def test_evaluation_uses_only_supervised_truth_and_is_deterministic() -> None:
     assert set(first.evaluation_artifact["head_promotion_decisions"]) == set(
         first.evaluation_artifact["heads"]
     )
+    assert set(first.evaluation_artifact["heads"]) == set(PARTITION_TARGET_KINDS)
+    assert first.evaluation_artifact["heads"]["system_allowance_calibration"][
+        "status"
+    ] == "no_admitted_evidence"
+    assert first.evaluation_artifact["head_evaluation_report_version"] == (
+        HEAD_EVALUATION_REPORT_VERSION
+    )
+    for head in first.evaluation_artifact["heads"].values():
+        assert head["readiness"]["classification"] in {
+            "eligible",
+            "diagnostic",
+            "prior_only",
+            "rejected",
+        }
+        assert head["readiness"]["production_promotion_eligible"] is False
+        assert head["split_integrity"][
+            "leakage_group_partition_overlap_count"
+        ] == 0
+        assert "source_records_also_represented_in_other_heads" in head["support"]
+    summary = head_evaluation_summary_frame(first.evaluation_artifact)
+    assert len(summary) == len(PARTITION_TARGET_KINDS)
+    assert summary["compatibility_partition"].is_monotonic_increasing
+    report = render_head_evaluation_markdown(first.evaluation_artifact)
+    assert "# Unified Pricing Head Evaluation" in report
+    assert "internal-candidate use" in report
     split_audit = first.evaluation_artifact["split"]["source_overlap_audit"]
     assert split_audit["insurance_2026_q2"][
         "weighting_family_partition_overlap_count"
@@ -796,6 +827,8 @@ def test_training_cli_emits_reproducible_model_evaluation_and_dispositions(
     model_path = tmp_path / "model.json"
     evaluation_path = tmp_path / "evaluation.json"
     disposition_path = tmp_path / "dispositions.csv"
+    head_summary_path = tmp_path / "head-summary.csv"
+    head_report_path = tmp_path / "head-report.md"
     _multi_source_frame().to_csv(input_path, index=False, lineterminator="\n")
     command = [
         sys.executable,
@@ -808,6 +841,10 @@ def test_training_cli_emits_reproducible_model_evaluation_and_dispositions(
         str(evaluation_path),
         "--dispositions-output",
         str(disposition_path),
+        "--head-summary-output",
+        str(head_summary_path),
+        "--head-report-output",
+        str(head_report_path),
     ]
     completed = subprocess.run(
         command,
@@ -819,6 +856,8 @@ def test_training_cli_emits_reproducible_model_evaluation_and_dispositions(
     assert "one governed estimator" in completed.stdout
     first_model = model_path.read_bytes()
     first_evaluation = evaluation_path.read_bytes()
+    first_summary = head_summary_path.read_bytes()
+    first_report = head_report_path.read_bytes()
 
     refused = subprocess.run(command, cwd=REPOSITORY_ROOT, capture_output=True, text=True)
     assert refused.returncode != 0
@@ -831,6 +870,8 @@ def test_training_cli_emits_reproducible_model_evaluation_and_dispositions(
     )
     assert model_path.read_bytes() == first_model
     assert evaluation_path.read_bytes() == first_evaluation
+    assert head_summary_path.read_bytes() == first_summary
+    assert head_report_path.read_bytes() == first_report
     model = json.loads(first_model)
     evaluation = json.loads(first_evaluation)
     assert set(model["heads"]) == {
@@ -840,3 +881,5 @@ def test_training_cli_emits_reproducible_model_evaluation_and_dispositions(
     }
     assert evaluation["disposition_counts"] == {"admitted": 360}
     assert len(pd.read_csv(disposition_path)) == 360
+    assert len(pd.read_csv(head_summary_path)) == len(PARTITION_TARGET_KINDS)
+    assert "Unified Pricing Head Evaluation" in head_report_path.read_text()
