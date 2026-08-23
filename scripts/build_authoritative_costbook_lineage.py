@@ -33,7 +33,7 @@ def tracked_input(path: str, version: str) -> dict[str, Any]:
 def build_payload() -> dict[str, Any]:
     active_path = ROOT / "data/reference/property_pricing_contract.v1.json"
     active = json.loads(active_path.read_text(encoding="utf-8"))
-    release_path = ROOT / "data/manifests/unified_pricing_release.v1.json"
+    release_path = ROOT / "data/manifests/unified_pricing_release.v2.json"
     release = json.loads(release_path.read_text(encoding="utf-8"))
     insurance_governance = release.get("source_governance", {}).get(
         "insurance_2026_q2", {}
@@ -121,8 +121,11 @@ def build_payload() -> dict[str, Any]:
             "evaluation_policy_version": "unified-pricing-evidence-holdout.v1",
             "weighting_policy_version": "source-family-credibility-weighting.v1",
             "split_policy_version": "cross-source-leakage-group-hash-split.v1",
-            "streamlit_application_version": "unified-pricing-calculator.v5",
-            "promotion_status": "internal_candidate_only_not_production_promoted",
+            "streamlit_application_version": "unified-pricing-calculator.v7",
+            "production_promotion_summary": {
+                "status": "no_production_heads_promoted",
+                "production_promoted_heads": [],
+            },
         },
         "input_fingerprint": [
             tracked_input(
@@ -138,8 +141,8 @@ def build_payload() -> dict[str, Any]:
                 "unified-pricing-estimator.v1",
             ),
             tracked_input(
-                "data/manifests/unified_pricing_release.v1.json",
-                "unified-pricing-release-manifest.v1",
+                "data/manifests/unified_pricing_release.v2.json",
+                "unified-pricing-release-manifest.v2",
             ),
             tracked_input(
                 "data/reference/faster_freedom_scope_catalog_cpi_2026_06.v1.csv",
@@ -255,7 +258,7 @@ def build_payload() -> dict[str, Any]:
             ),
             tracked_input(
                 "src/realbooks_cost_model/pricing/component_breakdown.py",
-                "pricing-component-breakdown.v1",
+                "pricing-component-breakdown.v2",
             ),
             tracked_input(
                 "src/realbooks_cost_model/training/unified_pricing.py",
@@ -263,7 +266,7 @@ def build_payload() -> dict[str, Any]:
             ),
             tracked_input(
                 "src/realbooks_cost_model/pricing/unified_serving.py",
-                "unified-pricing-serving-adapter.v1",
+                "unified-pricing-serving-adapter.v2",
             ),
             tracked_input(
                 "scripts/build_insurance_scope_mapping.py",
@@ -279,7 +282,7 @@ def build_payload() -> dict[str, Any]:
             ),
             tracked_input(
                 "app/unified_pricing_calculator.py",
-                "unified-pricing-calculator.v5",
+                "unified-pricing-calculator.v7",
             ),
         ],
         "governance": {

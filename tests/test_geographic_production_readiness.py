@@ -58,7 +58,7 @@ def _valid_release() -> dict:
         "equipment_unit_cost",
     ]
     return {
-        "schema_version": "unified-pricing-release-manifest.v1",
+        "schema_version": "unified-pricing-release-manifest.v2",
         "effective_at": "2026-08-19",
         "architecture": {
             "geography_is_prediction_feature": False,
@@ -311,10 +311,19 @@ def test_current_tracked_aggregate_is_not_ready_with_concrete_blockers() -> None
     )
     gates = _gates(assessment)
     insurance = release["source_governance"]["insurance_2026_q2"]
+    product_roles = {
+        "all_in_unit_cost_predictive",
+        "job_scope_planning_prior",
+    }
+    product_partitions = [
+        partition
+        for partition, policy in release["head_serving_policies"].items()
+        if policy["head_role"] in product_roles
+    ]
     expected_non_ready = sorted(
         partition
         for partition in (
-            release["architecture"]["streamlit_served_partitions"]
+            product_partitions
             + release["architecture"]["component_breakdown_partitions"]
         )
         if (
@@ -585,7 +594,9 @@ def test_cli_is_read_only_and_returns_not_ready() -> None:
     not (ROOT / "artifacts/public/unified_pricing_calculator_bundle.v1.manifest.json").is_file(),
     reason="authorized local public bundle manifest is absent",
 )
-def test_actual_local_public_bundle_privacy_manifest_is_understood(tmp_path: Path) -> None:
+def test_stale_v1_public_bundle_does_not_satisfy_v2_publication_gate(
+    tmp_path: Path,
+) -> None:
     defaults = ReadinessPaths.from_root(ROOT)
     paths = ReadinessPaths(
         root=ROOT,
@@ -603,6 +614,7 @@ def test_actual_local_public_bundle_privacy_manifest_is_understood(tmp_path: Pat
         assess_geographic_production_readiness(paths, include_local=True)
     )["privacy_and_public_bundle_boundary"]
 
-    assert privacy_gate["status"] == PASS
+    assert privacy_gate["status"] == NOT_EVALUABLE
+    assert privacy_gate["current"]["public_bundle_manifest_status"] == "missing"
     assert all(privacy_gate["current"]["private_boundary_checks"].values())
-    assert all(privacy_gate["current"]["public_bundle_checks"].values())
+    assert privacy_gate["blocker_code"] == "public_bundle_manifest_unavailable"

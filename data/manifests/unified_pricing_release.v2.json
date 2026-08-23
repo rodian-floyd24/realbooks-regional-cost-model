@@ -1,0 +1,1683 @@
+{
+  "architecture": {
+    "accuracy_claim": false,
+    "application_count": 1,
+    "architecture_semantic": "one canonical source-aware evidence table and one governed estimator with target-aware compatibility heads",
+    "component_breakdown_is_non_additive": true,
+    "component_breakdown_partitions": [
+      "labor_unit_cost",
+      "material_unit_cost",
+      "equipment_unit_cost"
+    ],
+    "component_breakdown_reconciles_to_all_in_base": true,
+    "cross_partition_pooling": false,
+    "estimator_artifact_count": 1,
+    "geography_is_prediction_feature": false,
+    "governed_namespace_key_role": "scope_identity_compatibility_firewall_and_fallback",
+    "head_serving_policy_version": "unified-pricing-head-serving-policy.v2",
+    "lookup_cell_source_lineage_required": true,
+    "production_database_writes_authorized": false,
+    "production_promotion_summary": {
+      "production_promoted_heads": [],
+      "status": "no_production_heads_promoted"
+    },
+    "raw_source_metadata_unconstrained_prediction_allowed": false,
+    "source_systems": [
+      "faster_freedom",
+      "insurance_2026_q2",
+      "k5",
+      "realbooks"
+    ],
+    "state_adjustment_accuracy_claim": false,
+    "state_adjustment_applied_after_model_lookup": true,
+    "state_adjustment_validation_status": "provisional_benchmark_adjustment",
+    "state_adjustment_version": "florida-rebased-state-multipliers.v1",
+    "streamlit_allowance_calculation_version": "unified-pricing-allowance.v5",
+    "streamlit_available_serving_modes": [
+      "governed_recommendation",
+      "internal_research"
+    ],
+    "streamlit_calculator_version": "unified-pricing-calculator.v7",
+    "streamlit_contingency_rate": "0.10",
+    "streamlit_default_dispositions_path": "data/processed/pricing/unified_pricing_dispositions.v1.csv",
+    "streamlit_default_evidence_path": "data/processed/pricing/canonical_pricing_evidence.v1.csv",
+    "streamlit_default_model_path": "artifacts/unified_pricing_estimator.v1.json",
+    "streamlit_default_release_path": "data/manifests/unified_pricing_release.v2.json",
+    "streamlit_default_serving_mode": "governed_recommendation",
+    "streamlit_default_state_multipliers_path": "data/reference/florida_rebased_state_multipliers.v1.csv",
+    "streamlit_dispositions_path_environment_variable": "REALBOOKS_UNIFIED_PRICING_DISPOSITIONS",
+    "streamlit_entrypoint": "app/unified_pricing_calculator.py",
+    "streamlit_evidence_path_environment_variable": "REALBOOKS_CANONICAL_PRICING_EVIDENCE",
+    "streamlit_flow": "plain category; searchable human work and optional variant; quantity and automatic unit; state and ZIP; calculate; policy-labeled result or explicit abstention with itemized arithmetic reconciliation",
+    "streamlit_model_path_environment_variable": "REALBOOKS_UNIFIED_PRICING_MODEL",
+    "streamlit_multi_scope_project_enabled": true,
+    "streamlit_product_head_roles": [
+      "all_in_unit_cost_predictive",
+      "job_scope_planning_prior"
+    ],
+    "streamlit_project_calculation_version": "unified-pricing-project-calculation.v2",
+    "streamlit_release_hash_binding": "artifacts.model.sha256, artifacts.evaluation.sha256, artifacts.canonical_evidence.sha256, artifacts.dispositions.sha256, and state_adjustment.sha256",
+    "streamlit_release_override_policy": "an overridden release path requires an independently supplied matching SHA-256",
+    "streamlit_release_path_environment_variable": "REALBOOKS_UNIFIED_PRICING_RELEASE",
+    "streamlit_release_sha256_environment_variable": "REALBOOKS_UNIFIED_PRICING_RELEASE_SHA256",
+    "streamlit_stale_result_blocking": true,
+    "streamlit_state_multipliers_path_environment_variable": "REALBOOKS_STATE_MULTIPLIERS"
+  },
+  "artifacts": {
+    "canonical_evidence": {
+      "column_count": 76,
+      "contains_or_may_reproduce_private_row_values": true,
+      "file_size": 74568404,
+      "path": "data/processed/pricing/canonical_pricing_evidence.v1.csv",
+      "privacy_classification": "authorized_private_row_level_derivative",
+      "required_private_input": true,
+      "row_count": 53191,
+      "schema_version": "canonical-pricing-evidence.v1",
+      "sha256": "f7c16ea08be4f7270da49f8b10a652723f1b186b88d9724fb39ce5ae689979e7",
+      "tracked_in_git": false
+    },
+    "canonical_summary": {
+      "column_count": null,
+      "contains_or_may_reproduce_private_row_values": false,
+      "file_size": 5616,
+      "path": "data/processed/pricing/canonical_pricing_evidence_summary.v1.json",
+      "privacy_classification": "privacy_safe_aggregate_local_artifact",
+      "required_private_input": true,
+      "row_count": null,
+      "schema_version": "canonical-pricing-evidence-summary.v1",
+      "sha256": "70fd9d3a51d901526c41258bad612e9290eda230fe9f232710e2017e278499a7",
+      "tracked_in_git": false
+    },
+    "dispositions": {
+      "column_count": 9,
+      "contains_or_may_reproduce_private_row_values": true,
+      "file_size": 13250853,
+      "path": "data/processed/pricing/unified_pricing_dispositions.v1.csv",
+      "privacy_classification": "authorized_private_row_level_derivative",
+      "required_private_input": true,
+      "row_count": 53191,
+      "schema_version": "unified-pricing-dispositions.v1",
+      "sha256": "1fa514457366e79174b807f48167403e57173914f1bdb7229b329558990410b1",
+      "tracked_in_git": false
+    },
+    "evaluation": {
+      "column_count": null,
+      "contains_or_may_reproduce_private_row_values": false,
+      "file_size": 445622,
+      "path": "data/processed/pricing/unified_pricing_evaluation.v1.json",
+      "privacy_classification": "privacy_safe_aggregate_local_artifact",
+      "required_private_input": true,
+      "row_count": null,
+      "schema_version": "unified-pricing-evaluation-artifact.v1",
+      "sha256": "24e2c6e87e3a393be3c2513ac99596721a3a9a9c363c7df37236103ffd49d807",
+      "tracked_in_git": false
+    },
+    "insurance_scope_mapping": {
+      "column_count": 59,
+      "contains_or_may_reproduce_private_row_values": true,
+      "file_size": 17170297,
+      "path": "data/processed/insurance_costbook/insurance_2026_q2_job_scope_mapping.v1.csv",
+      "privacy_classification": "authorized_private_row_level_derivative",
+      "required_private_input": true,
+      "row_count": 11518,
+      "schema_version": "insurance-job-scope-crosswalk.v1",
+      "sha256": "295d6ae672db31ae99a0eb418deb2491e654879743c54eaa02d78e1ac8b48f67",
+      "tracked_in_git": false
+    },
+    "model": {
+      "column_count": null,
+      "contains_or_may_reproduce_private_row_values": true,
+      "file_size": 10509679,
+      "path": "artifacts/unified_pricing_estimator.v1.json",
+      "privacy_classification": "authorized_private_derived_model_may_reproduce_source_values",
+      "required_private_input": true,
+      "row_count": null,
+      "schema_version": "unified-pricing-estimator-artifact.v1",
+      "sha256": "3dfd0e1f21028f9f52ca616cd8599d1a4d266bb5e45cb51a3b687c55b4aa5771",
+      "tracked_in_git": false
+    }
+  },
+  "effective_at": "2026-08-19",
+  "effective_at_semantic": "release_candidate_business_effective_date_not_generation_timestamp",
+  "evaluation_version": "unified-pricing-head-evaluation.v1",
+  "generator_version": "unified-pricing-release-builder.v2",
+  "head_serving_policies": {
+    "adjustment_unit_cost": {
+      "artifact_hash_bindings": {
+        "canonical_evidence": {
+          "requirement": "optional",
+          "sha256": "f7c16ea08be4f7270da49f8b10a652723f1b186b88d9724fb39ce5ae689979e7"
+        },
+        "dispositions": {
+          "requirement": "optional",
+          "sha256": "1fa514457366e79174b807f48167403e57173914f1bdb7229b329558990410b1"
+        },
+        "evaluation": {
+          "requirement": "required",
+          "sha256": "24e2c6e87e3a393be3c2513ac99596721a3a9a9c363c7df37236103ffd49d807"
+        },
+        "model": {
+          "requirement": "required",
+          "sha256": "3dfd0e1f21028f9f52ca616cd8599d1a4d266bb5e45cb51a3b687c55b4aa5771"
+        },
+        "state_adjustment": {
+          "requirement": "not_applicable",
+          "sha256": null
+        }
+      },
+      "classification": "diagnostic",
+      "compatibility_partition": "adjustment_unit_cost",
+      "decision_reason_codes": [
+        "insufficient_independent_leakage_group_support"
+      ],
+      "evaluation_decision": "not_promoted",
+      "evaluation_version": "unified-pricing-head-evaluation.v1",
+      "head_role": "adjustment_diagnostic",
+      "production_blockers": [
+        "no_geographic_validation_in_this_evaluation",
+        "no_prospective_parity_or_rollback_evidence",
+        "no_recorded_human_production_promotion_decision",
+        "no_final_paid_rehab_outcome_truth"
+      ],
+      "production_promotion": null,
+      "release_version": "unified-pricing-release.2026-08-19.v2",
+      "schema_version": "unified-pricing-head-serving-policy.v2"
+    },
+    "base_unit_cost": {
+      "artifact_hash_bindings": {
+        "canonical_evidence": {
+          "requirement": "required",
+          "sha256": "f7c16ea08be4f7270da49f8b10a652723f1b186b88d9724fb39ce5ae689979e7"
+        },
+        "dispositions": {
+          "requirement": "required",
+          "sha256": "1fa514457366e79174b807f48167403e57173914f1bdb7229b329558990410b1"
+        },
+        "evaluation": {
+          "requirement": "required",
+          "sha256": "24e2c6e87e3a393be3c2513ac99596721a3a9a9c363c7df37236103ffd49d807"
+        },
+        "model": {
+          "requirement": "required",
+          "sha256": "3dfd0e1f21028f9f52ca616cd8599d1a4d266bb5e45cb51a3b687c55b4aa5771"
+        },
+        "state_adjustment": {
+          "requirement": "required",
+          "sha256": "4fde521ab5d5839ef24a4d8d211da4d293d5880651ae5c7275b9959a52b33ad2"
+        }
+      },
+      "classification": "rejected",
+      "compatibility_partition": "base_unit_cost",
+      "decision_reason_codes": [
+        "severe_mae_regression_on_important_scope",
+        "dominant_source_supplies_at_least_95_percent_of_families"
+      ],
+      "evaluation_decision": "not_promoted",
+      "evaluation_version": "unified-pricing-head-evaluation.v1",
+      "head_role": "all_in_unit_cost_predictive",
+      "production_blockers": [
+        "no_geographic_validation_in_this_evaluation",
+        "no_prospective_parity_or_rollback_evidence",
+        "no_recorded_human_production_promotion_decision",
+        "no_final_paid_rehab_outcome_truth"
+      ],
+      "production_promotion": null,
+      "release_version": "unified-pricing-release.2026-08-19.v2",
+      "schema_version": "unified-pricing-head-serving-policy.v2"
+    },
+    "crew_hourly_rate": {
+      "artifact_hash_bindings": {
+        "canonical_evidence": {
+          "requirement": "optional",
+          "sha256": "f7c16ea08be4f7270da49f8b10a652723f1b186b88d9724fb39ce5ae689979e7"
+        },
+        "dispositions": {
+          "requirement": "optional",
+          "sha256": "1fa514457366e79174b807f48167403e57173914f1bdb7229b329558990410b1"
+        },
+        "evaluation": {
+          "requirement": "required",
+          "sha256": "24e2c6e87e3a393be3c2513ac99596721a3a9a9c363c7df37236103ffd49d807"
+        },
+        "model": {
+          "requirement": "required",
+          "sha256": "3dfd0e1f21028f9f52ca616cd8599d1a4d266bb5e45cb51a3b687c55b4aa5771"
+        },
+        "state_adjustment": {
+          "requirement": "not_applicable",
+          "sha256": null
+        }
+      },
+      "classification": "eligible",
+      "compatibility_partition": "crew_hourly_rate",
+      "decision_reason_codes": [
+        "beats_train_only_baseline_on_mae_weighted_mae_and_tail_metrics",
+        "adequate_internal_grouped_holdout_support",
+        "single_source_head",
+        "dominant_source_supplies_at_least_95_percent_of_families",
+        "internal_candidate_only_not_a_production_or_accuracy_claim"
+      ],
+      "evaluation_decision": "internal_candidate",
+      "evaluation_version": "unified-pricing-head-evaluation.v1",
+      "head_role": "labor_rate_diagnostic",
+      "production_blockers": [
+        "no_geographic_validation_in_this_evaluation",
+        "no_prospective_parity_or_rollback_evidence",
+        "no_recorded_human_production_promotion_decision",
+        "no_final_paid_rehab_outcome_truth"
+      ],
+      "production_promotion": null,
+      "release_version": "unified-pricing-release.2026-08-19.v2",
+      "schema_version": "unified-pricing-head-serving-policy.v2"
+    },
+    "crew_manhours_per_unit": {
+      "artifact_hash_bindings": {
+        "canonical_evidence": {
+          "requirement": "optional",
+          "sha256": "f7c16ea08be4f7270da49f8b10a652723f1b186b88d9724fb39ce5ae689979e7"
+        },
+        "dispositions": {
+          "requirement": "optional",
+          "sha256": "1fa514457366e79174b807f48167403e57173914f1bdb7229b329558990410b1"
+        },
+        "evaluation": {
+          "requirement": "required",
+          "sha256": "24e2c6e87e3a393be3c2513ac99596721a3a9a9c363c7df37236103ffd49d807"
+        },
+        "model": {
+          "requirement": "required",
+          "sha256": "3dfd0e1f21028f9f52ca616cd8599d1a4d266bb5e45cb51a3b687c55b4aa5771"
+        },
+        "state_adjustment": {
+          "requirement": "not_applicable",
+          "sha256": null
+        }
+      },
+      "classification": "rejected",
+      "compatibility_partition": "crew_manhours_per_unit",
+      "decision_reason_codes": [
+        "mae_does_not_beat_train_only_baseline",
+        "weighted_mae_does_not_beat_train_only_baseline",
+        "p90_absolute_error_worse_than_train_only_baseline",
+        "p95_absolute_error_worse_than_train_only_baseline",
+        "severe_mae_regression_on_important_scope",
+        "single_source_head",
+        "dominant_source_supplies_at_least_95_percent_of_families"
+      ],
+      "evaluation_decision": "not_promoted",
+      "evaluation_version": "unified-pricing-head-evaluation.v1",
+      "head_role": "labor_productivity_diagnostic",
+      "production_blockers": [
+        "no_geographic_validation_in_this_evaluation",
+        "no_prospective_parity_or_rollback_evidence",
+        "no_recorded_human_production_promotion_decision",
+        "no_final_paid_rehab_outcome_truth"
+      ],
+      "production_promotion": null,
+      "release_version": "unified-pricing-release.2026-08-19.v2",
+      "schema_version": "unified-pricing-head-serving-policy.v2"
+    },
+    "equipment_unit_cost": {
+      "artifact_hash_bindings": {
+        "canonical_evidence": {
+          "requirement": "required",
+          "sha256": "f7c16ea08be4f7270da49f8b10a652723f1b186b88d9724fb39ce5ae689979e7"
+        },
+        "dispositions": {
+          "requirement": "required",
+          "sha256": "1fa514457366e79174b807f48167403e57173914f1bdb7229b329558990410b1"
+        },
+        "evaluation": {
+          "requirement": "required",
+          "sha256": "24e2c6e87e3a393be3c2513ac99596721a3a9a9c363c7df37236103ffd49d807"
+        },
+        "model": {
+          "requirement": "required",
+          "sha256": "3dfd0e1f21028f9f52ca616cd8599d1a4d266bb5e45cb51a3b687c55b4aa5771"
+        },
+        "state_adjustment": {
+          "requirement": "required",
+          "sha256": "4fde521ab5d5839ef24a4d8d211da4d293d5880651ae5c7275b9959a52b33ad2"
+        }
+      },
+      "classification": "rejected",
+      "compatibility_partition": "equipment_unit_cost",
+      "decision_reason_codes": [
+        "p90_absolute_error_worse_than_train_only_baseline",
+        "single_source_head",
+        "dominant_source_supplies_at_least_95_percent_of_families"
+      ],
+      "evaluation_decision": "not_promoted",
+      "evaluation_version": "unified-pricing-head-evaluation.v1",
+      "head_role": "explanatory_component",
+      "production_blockers": [
+        "no_geographic_validation_in_this_evaluation",
+        "no_prospective_parity_or_rollback_evidence",
+        "no_recorded_human_production_promotion_decision",
+        "no_final_paid_rehab_outcome_truth"
+      ],
+      "production_promotion": null,
+      "release_version": "unified-pricing-release.2026-08-19.v2",
+      "schema_version": "unified-pricing-head-serving-policy.v2"
+    },
+    "historical_line_item_total": {
+      "artifact_hash_bindings": {
+        "canonical_evidence": {
+          "requirement": "optional",
+          "sha256": "f7c16ea08be4f7270da49f8b10a652723f1b186b88d9724fb39ce5ae689979e7"
+        },
+        "dispositions": {
+          "requirement": "optional",
+          "sha256": "1fa514457366e79174b807f48167403e57173914f1bdb7229b329558990410b1"
+        },
+        "evaluation": {
+          "requirement": "required",
+          "sha256": "24e2c6e87e3a393be3c2513ac99596721a3a9a9c363c7df37236103ffd49d807"
+        },
+        "model": {
+          "requirement": "required",
+          "sha256": "3dfd0e1f21028f9f52ca616cd8599d1a4d266bb5e45cb51a3b687c55b4aa5771"
+        },
+        "state_adjustment": {
+          "requirement": "not_applicable",
+          "sha256": null
+        }
+      },
+      "classification": "diagnostic",
+      "compatibility_partition": "historical_line_item_total",
+      "decision_reason_codes": [
+        "no_valid_supervised_holdout"
+      ],
+      "evaluation_decision": "not_promoted",
+      "evaluation_version": "unified-pricing-head-evaluation.v1",
+      "head_role": "historical_billing_line_item",
+      "production_blockers": [
+        "no_geographic_validation_in_this_evaluation",
+        "no_prospective_parity_or_rollback_evidence",
+        "no_recorded_human_production_promotion_decision",
+        "no_final_paid_rehab_outcome_truth"
+      ],
+      "production_promotion": null,
+      "release_version": "unified-pricing-release.2026-08-19.v2",
+      "schema_version": "unified-pricing-head-serving-policy.v2"
+    },
+    "historical_transaction_total": {
+      "artifact_hash_bindings": {
+        "canonical_evidence": {
+          "requirement": "optional",
+          "sha256": "f7c16ea08be4f7270da49f8b10a652723f1b186b88d9724fb39ce5ae689979e7"
+        },
+        "dispositions": {
+          "requirement": "optional",
+          "sha256": "1fa514457366e79174b807f48167403e57173914f1bdb7229b329558990410b1"
+        },
+        "evaluation": {
+          "requirement": "required",
+          "sha256": "24e2c6e87e3a393be3c2513ac99596721a3a9a9c363c7df37236103ffd49d807"
+        },
+        "model": {
+          "requirement": "required",
+          "sha256": "3dfd0e1f21028f9f52ca616cd8599d1a4d266bb5e45cb51a3b687c55b4aa5771"
+        },
+        "state_adjustment": {
+          "requirement": "not_applicable",
+          "sha256": null
+        }
+      },
+      "classification": "rejected",
+      "compatibility_partition": "historical_transaction_total",
+      "decision_reason_codes": [
+        "mae_does_not_beat_train_only_baseline",
+        "weighted_mae_does_not_beat_train_only_baseline",
+        "p95_absolute_error_worse_than_train_only_baseline",
+        "severe_mae_regression_on_important_scope",
+        "insufficient_training_families_for_eligibility",
+        "insufficient_holdout_families_for_eligibility",
+        "insufficient_holdout_leakage_groups_for_eligibility",
+        "single_source_head",
+        "dominant_source_supplies_at_least_95_percent_of_families"
+      ],
+      "evaluation_decision": "not_promoted",
+      "evaluation_version": "unified-pricing-head-evaluation.v1",
+      "head_role": "historical_billing_total",
+      "production_blockers": [
+        "no_geographic_validation_in_this_evaluation",
+        "no_prospective_parity_or_rollback_evidence",
+        "no_recorded_human_production_promotion_decision",
+        "no_final_paid_rehab_outcome_truth"
+      ],
+      "production_promotion": null,
+      "release_version": "unified-pricing-release.2026-08-19.v2",
+      "schema_version": "unified-pricing-head-serving-policy.v2"
+    },
+    "labor_unit_cost": {
+      "artifact_hash_bindings": {
+        "canonical_evidence": {
+          "requirement": "required",
+          "sha256": "f7c16ea08be4f7270da49f8b10a652723f1b186b88d9724fb39ce5ae689979e7"
+        },
+        "dispositions": {
+          "requirement": "required",
+          "sha256": "1fa514457366e79174b807f48167403e57173914f1bdb7229b329558990410b1"
+        },
+        "evaluation": {
+          "requirement": "required",
+          "sha256": "24e2c6e87e3a393be3c2513ac99596721a3a9a9c363c7df37236103ffd49d807"
+        },
+        "model": {
+          "requirement": "required",
+          "sha256": "3dfd0e1f21028f9f52ca616cd8599d1a4d266bb5e45cb51a3b687c55b4aa5771"
+        },
+        "state_adjustment": {
+          "requirement": "required",
+          "sha256": "4fde521ab5d5839ef24a4d8d211da4d293d5880651ae5c7275b9959a52b33ad2"
+        }
+      },
+      "classification": "rejected",
+      "compatibility_partition": "labor_unit_cost",
+      "decision_reason_codes": [
+        "mae_does_not_beat_train_only_baseline",
+        "weighted_mae_does_not_beat_train_only_baseline",
+        "p90_absolute_error_worse_than_train_only_baseline",
+        "p95_absolute_error_worse_than_train_only_baseline",
+        "severe_mae_regression_on_important_scope",
+        "dominant_source_supplies_at_least_95_percent_of_families"
+      ],
+      "evaluation_decision": "not_promoted",
+      "evaluation_version": "unified-pricing-head-evaluation.v1",
+      "head_role": "explanatory_component",
+      "production_blockers": [
+        "no_geographic_validation_in_this_evaluation",
+        "no_prospective_parity_or_rollback_evidence",
+        "no_recorded_human_production_promotion_decision",
+        "no_final_paid_rehab_outcome_truth"
+      ],
+      "production_promotion": null,
+      "release_version": "unified-pricing-release.2026-08-19.v2",
+      "schema_version": "unified-pricing-head-serving-policy.v2"
+    },
+    "material_unit_cost": {
+      "artifact_hash_bindings": {
+        "canonical_evidence": {
+          "requirement": "required",
+          "sha256": "f7c16ea08be4f7270da49f8b10a652723f1b186b88d9724fb39ce5ae689979e7"
+        },
+        "dispositions": {
+          "requirement": "required",
+          "sha256": "1fa514457366e79174b807f48167403e57173914f1bdb7229b329558990410b1"
+        },
+        "evaluation": {
+          "requirement": "required",
+          "sha256": "24e2c6e87e3a393be3c2513ac99596721a3a9a9c363c7df37236103ffd49d807"
+        },
+        "model": {
+          "requirement": "required",
+          "sha256": "3dfd0e1f21028f9f52ca616cd8599d1a4d266bb5e45cb51a3b687c55b4aa5771"
+        },
+        "state_adjustment": {
+          "requirement": "required",
+          "sha256": "4fde521ab5d5839ef24a4d8d211da4d293d5880651ae5c7275b9959a52b33ad2"
+        }
+      },
+      "classification": "rejected",
+      "compatibility_partition": "material_unit_cost",
+      "decision_reason_codes": [
+        "mae_does_not_beat_train_only_baseline",
+        "weighted_mae_does_not_beat_train_only_baseline",
+        "p90_absolute_error_worse_than_train_only_baseline",
+        "p95_absolute_error_worse_than_train_only_baseline",
+        "severe_mae_regression_on_important_scope",
+        "dominant_source_supplies_at_least_95_percent_of_families"
+      ],
+      "evaluation_decision": "not_promoted",
+      "evaluation_version": "unified-pricing-head-evaluation.v1",
+      "head_role": "explanatory_component",
+      "production_blockers": [
+        "no_geographic_validation_in_this_evaluation",
+        "no_prospective_parity_or_rollback_evidence",
+        "no_recorded_human_production_promotion_decision",
+        "no_final_paid_rehab_outcome_truth"
+      ],
+      "production_promotion": null,
+      "release_version": "unified-pricing-release.2026-08-19.v2",
+      "schema_version": "unified-pricing-head-serving-policy.v2"
+    },
+    "scope_job_cost": {
+      "artifact_hash_bindings": {
+        "canonical_evidence": {
+          "requirement": "required",
+          "sha256": "f7c16ea08be4f7270da49f8b10a652723f1b186b88d9724fb39ce5ae689979e7"
+        },
+        "dispositions": {
+          "requirement": "required",
+          "sha256": "1fa514457366e79174b807f48167403e57173914f1bdb7229b329558990410b1"
+        },
+        "evaluation": {
+          "requirement": "required",
+          "sha256": "24e2c6e87e3a393be3c2513ac99596721a3a9a9c363c7df37236103ffd49d807"
+        },
+        "model": {
+          "requirement": "required",
+          "sha256": "3dfd0e1f21028f9f52ca616cd8599d1a4d266bb5e45cb51a3b687c55b4aa5771"
+        },
+        "state_adjustment": {
+          "requirement": "required",
+          "sha256": "4fde521ab5d5839ef24a4d8d211da4d293d5880651ae5c7275b9959a52b33ad2"
+        }
+      },
+      "classification": "prior_only",
+      "compatibility_partition": "scope_job_cost",
+      "decision_reason_codes": [
+        "prior_only_head",
+        "prior_anchor_not_outcome_truth"
+      ],
+      "evaluation_decision": "not_promoted",
+      "evaluation_version": "unified-pricing-head-evaluation.v1",
+      "head_role": "job_scope_planning_prior",
+      "production_blockers": [
+        "no_geographic_validation_in_this_evaluation",
+        "no_prospective_parity_or_rollback_evidence",
+        "no_recorded_human_production_promotion_decision",
+        "no_final_paid_rehab_outcome_truth"
+      ],
+      "production_promotion": null,
+      "release_version": "unified-pricing-release.2026-08-19.v2",
+      "schema_version": "unified-pricing-head-serving-policy.v2"
+    },
+    "system_allowance_calibration": {
+      "artifact_hash_bindings": {
+        "canonical_evidence": {
+          "requirement": "optional",
+          "sha256": "f7c16ea08be4f7270da49f8b10a652723f1b186b88d9724fb39ce5ae689979e7"
+        },
+        "dispositions": {
+          "requirement": "optional",
+          "sha256": "1fa514457366e79174b807f48167403e57173914f1bdb7229b329558990410b1"
+        },
+        "evaluation": {
+          "requirement": "required",
+          "sha256": "24e2c6e87e3a393be3c2513ac99596721a3a9a9c363c7df37236103ffd49d807"
+        },
+        "model": {
+          "requirement": "required",
+          "sha256": "3dfd0e1f21028f9f52ca616cd8599d1a4d266bb5e45cb51a3b687c55b4aa5771"
+        },
+        "state_adjustment": {
+          "requirement": "not_applicable",
+          "sha256": null
+        }
+      },
+      "classification": "diagnostic",
+      "compatibility_partition": "system_allowance_calibration",
+      "decision_reason_codes": [
+        "no_admitted_evidence"
+      ],
+      "evaluation_decision": "not_promoted",
+      "evaluation_version": "unified-pricing-head-evaluation.v1",
+      "head_role": "system_allowance_calibration",
+      "production_blockers": [
+        "no_geographic_validation_in_this_evaluation",
+        "no_prospective_parity_or_rollback_evidence",
+        "no_recorded_human_production_promotion_decision",
+        "no_final_paid_rehab_outcome_truth"
+      ],
+      "production_promotion": null,
+      "release_version": "unified-pricing-release.2026-08-19.v2",
+      "schema_version": "unified-pricing-head-serving-policy.v2"
+    }
+  },
+  "input_fingerprint": [
+    {
+      "path": "data/manifests/unified_pricing_source_inputs.v1.json",
+      "sha256": "ce07fee90d5f535a480ecc9dee50ad07edd6d5d9fddb8c582c45d8bafbe551da",
+      "version": "unified-pricing-source-inputs.v1"
+    },
+    {
+      "path": "data/contracts/training/canonical_pricing_evidence.v1.json",
+      "sha256": "f3959e2b7507ecd2378e79fadbd897d5f54aafd7177bcf7e4f18b576c3eda99d",
+      "version": "canonical-pricing-evidence.v1"
+    },
+    {
+      "path": "data/contracts/training/unified_pricing_estimator.v1.json",
+      "sha256": "e70fda40f55c594413c1c4684ad702e7033df77cadacf057f7827f7e6f87dcac",
+      "version": "unified-pricing-estimator.v1"
+    },
+    {
+      "path": "data/contracts/serving/public_pricing_calculator_bundle.v2.json",
+      "sha256": "b8b5924ccb2299b308be71d2815f91e3c0d97b2ce49fc9ae247047ce52db46d0",
+      "version": "public-pricing-calculator-bundle.v2"
+    },
+    {
+      "path": "data/manifests/insurance_2026_q2_costbook_manifest.v1.json",
+      "sha256": "0a207194fb87ff9dc08b7cbbc82e3bb1349817c75ccb2aa8ef5ddc8da41869fe",
+      "version": "insurance-costbook-manifest.v1"
+    },
+    {
+      "path": "data/reference/faster_freedom_scope_catalog_cpi_2026_06.v1.manifest.json",
+      "sha256": "9072920d0999b40f49caf925b5d2aa75069267709f08b0cecb16b53f03b1b172",
+      "version": "faster-freedom-cpi-catalog-manifest.v1"
+    },
+    {
+      "path": "data/manifests/realbooks_rehab_ingestion_manifest.v1.json",
+      "sha256": "6a7613d2f14dd702e18ba49a300be7ea24d74ce47845fec91598791909025cb9",
+      "version": "realbooks_rehab_ingestion_manifest.v1"
+    },
+    {
+      "path": "data/reference/realbooks_data_role_registry.v1.csv",
+      "sha256": "c12c8d7d4b56c00635527bcd2cc78cb517f33b53d9b00a19a73ba107699ad7d1",
+      "version": "realbooks-data-role-registry.v1"
+    },
+    {
+      "path": "data/crosswalks/realbooks_scope_to_rehab_property_crosswalk.v1.csv",
+      "sha256": "604e7eecc94deb2c381ffa2faf0bd0c2c994796371ce551fb0dc9dd8d96b09a3",
+      "version": "realbooks-scope-property-crosswalk.v1"
+    },
+    {
+      "path": "data/reference/florida_rebased_state_multipliers.v1.csv",
+      "sha256": "4fde521ab5d5839ef24a4d8d211da4d293d5880651ae5c7275b9959a52b33ad2",
+      "version": "florida-rebased-state-multipliers.v1"
+    },
+    {
+      "path": "src/realbooks_cost_model/pricing/regional_adjustment.py",
+      "sha256": "e472103b19ae8af12c558e2555f817ec307e9ca45dd4de3d58e6f8d3b3b4f680",
+      "version": "state-multiplier-governance.v1"
+    },
+    {
+      "path": "src/realbooks_cost_model/pricing/canonical_evidence.py",
+      "sha256": "6fa775bc1688af0b47710c4cf7ecbf0b0ae6028851c3f1d9840a98b2ddf14ad7",
+      "version": "canonical-pricing-evidence-builder.v1"
+    },
+    {
+      "path": "src/realbooks_cost_model/pricing/insurance_scope_mapping.py",
+      "sha256": "50b1b5e572ee06b1812a33a39b374c7fbc483f83628c3b583da2bee9254eeead",
+      "version": "insurance-job-scope-crosswalk.v1"
+    },
+    {
+      "path": "src/realbooks_cost_model/pricing/insurance_scope_review.py",
+      "sha256": "35ee4ce39111e00cc4720f5e304c9e3615168dffb63ccb34b11b900aef7b6ab9",
+      "version": "insurance-job-scope-review-decisions.v1"
+    },
+    {
+      "path": "src/realbooks_cost_model/pricing/component_breakdown.py",
+      "sha256": "4ee2f06c184cc0dd7c18ed7f894cd0597146a5f521ca6b795738f4ac48623a4d",
+      "version": "pricing-component-breakdown.v2"
+    },
+    {
+      "path": "src/realbooks_cost_model/training/unified_pricing.py",
+      "sha256": "2b1dcb9cd484301fc5e2789f6ad5eb464761df6e6aa76d84866bf2bfd101d246",
+      "version": "unified-source-aware-pricing-hierarchy.v2"
+    },
+    {
+      "path": "src/realbooks_cost_model/pricing/unified_serving.py",
+      "sha256": "0b1bb5c11caebe07d7e2bffced7f1d9ac78ceacb4adbfe567ea5474ebb7c14e2",
+      "version": "unified-pricing-serving-adapter.v2"
+    },
+    {
+      "path": "scripts/build_canonical_pricing_evidence.py",
+      "sha256": "84b208074560778d31a91b32d12c1c6112dcf506f79a1448d49a5b4f0748753c",
+      "version": "canonical-pricing-evidence-cli.v1"
+    },
+    {
+      "path": "scripts/build_insurance_scope_mapping.py",
+      "sha256": "86b6a74fbb307a5951a422dbe642c9c330f1585db113c72e58d3106ca8a8e7b0",
+      "version": "insurance-job-scope-crosswalk-cli.v1"
+    },
+    {
+      "path": "scripts/train_unified_pricing_estimator.py",
+      "sha256": "9fe62eb0a1f6c04fabf96306c981230a70c67235aa35b39ededff957dd7dae5e",
+      "version": "unified-pricing-training-cli.v1"
+    },
+    {
+      "path": "scripts/build_unified_pricing_release.py",
+      "sha256": "c3ead21d3e6357f89642b48f83cc779311e523a0bb8cd807cc55188c3a256862",
+      "version": "unified-pricing-release-builder.v2"
+    },
+    {
+      "path": "scripts/build_public_pricing_calculator_bundle.py",
+      "sha256": "7e5d1057b25bd8238b6ba374c441df683cb01a10f69b223939faf4d60bac3e04",
+      "version": "public-pricing-calculator-bundle-builder.v2"
+    },
+    {
+      "path": "app/unified_pricing_calculator.py",
+      "sha256": "9d7f3858dccc97ee9fcc64998cdb27766114d9cf38eb0fb802870e9240a76b87",
+      "version": "unified-pricing-calculator.v7"
+    }
+  ],
+  "limitations": [
+    "The 613 RealBooks records are a development-database reconstruction, not a verified production point-in-time snapshot.",
+    "Zero RealBooks rows pass current estimator admission; no RealBooks allowance calibration is claimed.",
+    "The Insurance scope bridge covers all 11,518 item families, but only 3 exact soffit-installation families have rule-generated approval for cross-source pooling; there are 0 signed human approvals and 11,515 families remain quarantined.",
+    "Labor, material, and equipment are explanatory allocations reconciled inside the governed all-in price. The labor and material heads are not promoted accuracy claims, and Faster Freedom component shares are engineering planning priors.",
+    "Evidence-holdout diagnostics are not contractor-bid, final-paid, geographic, or production-accuracy validation.",
+    "The unified Streamlit calculator is an internal candidate. Its geography-neutral base lookup has no legacy or synthetic fallback; the separately governed state factor is a provisional benchmark, not local observed truth.",
+    "The serialized estimator is private-derived: singleton-support lookup cells can reproduce exact source values, so the model must remain ignored and must not be published as a privacy-safe aggregate.",
+    "No production database write is implemented or authorized by this release."
+  ],
+  "model": {
+    "canonical_evidence_contract_version": "canonical-pricing-evidence.v1",
+    "controls": {
+      "calibration_targets_evaluated_as_outcomes": false,
+      "cross_partition_pooling": false,
+      "evaluation_rows_used_in_holdout_fit": false,
+      "final_fit_uses_all_admitted_after_evaluation": true,
+      "geographic_features": [],
+      "governed_namespace_key_role": "scope_identity_compatibility_firewall_and_fallback",
+      "one_estimator_artifact": true,
+      "prior_anchors_evaluated_as_truth": false,
+      "raw_source_metadata_unconstrained_prediction_features": [],
+      "source_volume_balancing": true,
+      "synthetic_rows_admitted": 0,
+      "target_aware_heads": true,
+      "unit_preserving_fallbacks_only": true
+    },
+    "crew_rate_highest_hierarchy_level": "crew_scope_action_unit_tier_material",
+    "evaluation_policy_version": "unified-pricing-evidence-holdout.v1",
+    "head_prediction_features": {
+      "adjustment_unit_cost": [
+        "finish_tier",
+        "governed_category_key",
+        "governed_namespace_key",
+        "governed_scope_key",
+        "material_class",
+        "normalized_unit",
+        "work_action"
+      ],
+      "base_unit_cost": [
+        "finish_tier",
+        "governed_category_key",
+        "governed_namespace_key",
+        "governed_scope_key",
+        "material_class",
+        "normalized_unit",
+        "work_action"
+      ],
+      "crew_hourly_rate": [
+        "crew_code",
+        "crew_trade",
+        "finish_tier",
+        "governed_category_key",
+        "governed_namespace_key",
+        "governed_scope_key",
+        "material_class",
+        "normalized_unit",
+        "work_action"
+      ],
+      "crew_manhours_per_unit": [
+        "finish_tier",
+        "governed_category_key",
+        "governed_namespace_key",
+        "governed_scope_key",
+        "material_class",
+        "normalized_unit",
+        "work_action"
+      ],
+      "equipment_unit_cost": [
+        "finish_tier",
+        "governed_category_key",
+        "governed_namespace_key",
+        "governed_scope_key",
+        "material_class",
+        "normalized_unit",
+        "work_action"
+      ],
+      "historical_line_item_total": [
+        "finish_tier",
+        "governed_category_key",
+        "governed_namespace_key",
+        "governed_scope_key",
+        "material_class",
+        "normalized_unit",
+        "work_action"
+      ],
+      "historical_transaction_total": [
+        "finish_tier",
+        "governed_category_key",
+        "governed_namespace_key",
+        "governed_scope_key",
+        "material_class",
+        "normalized_unit",
+        "work_action"
+      ],
+      "labor_unit_cost": [
+        "finish_tier",
+        "governed_category_key",
+        "governed_namespace_key",
+        "governed_scope_key",
+        "material_class",
+        "normalized_unit",
+        "work_action"
+      ],
+      "material_unit_cost": [
+        "finish_tier",
+        "governed_category_key",
+        "governed_namespace_key",
+        "governed_scope_key",
+        "material_class",
+        "normalized_unit",
+        "work_action"
+      ],
+      "scope_job_cost": [
+        "finish_tier",
+        "governed_category_key",
+        "governed_namespace_key",
+        "governed_scope_key",
+        "material_class",
+        "normalized_unit",
+        "work_action"
+      ],
+      "system_allowance_calibration": [
+        "finish_tier",
+        "governed_category_key",
+        "governed_namespace_key",
+        "governed_scope_key",
+        "material_class",
+        "normalized_unit",
+        "work_action"
+      ]
+    },
+    "head_results": {
+      "adjustment_unit_cost": {
+        "baseline_metrics": null,
+        "baseline_prediction_coverage": null,
+        "calibration_row_count": 0,
+        "comparison": null,
+        "evaluation_status": "insufficient_training_support",
+        "evaluation_truth_rows": 1,
+        "external_historical_comparison": null,
+        "fit_row_count": 1,
+        "mae_relative_improvement": null,
+        "metrics": null,
+        "prediction_coverage": null,
+        "prior_anchor_row_count": 0,
+        "promotion_decision": {
+          "basis": "insufficient_training_support",
+          "classification": "diagnostic",
+          "compatibility_partition": "adjustment_unit_cost",
+          "decision": "not_promoted",
+          "reason_codes": [
+            "insufficient_independent_leakage_group_support"
+          ]
+        },
+        "source_count": 1,
+        "source_mass": {},
+        "supervised_row_count": 1,
+        "training_status": "insufficient_support"
+      },
+      "base_unit_cost": {
+        "baseline_metrics": {
+          "mae": 319.17717528373265,
+          "max_absolute_error": 27225.0,
+          "mean_error": 26.557755359394704,
+          "median_absolute_error": 26.86,
+          "n": 793,
+          "p90_absolute_error": 669.4000000000002,
+          "p95_absolute_error": 1297.9999999999995,
+          "p99_absolute_error": 5066.480000000003,
+          "rmse": 1390.9011450212547,
+          "underestimation_rate": 0.510718789407314,
+          "weighted_mae": 319.17717528373265,
+          "weighted_mean_error": 26.55775535939471,
+          "weighted_rmse": 1390.9011450212545
+        },
+        "baseline_prediction_coverage": 1.0,
+        "calibration_row_count": 0,
+        "comparison": {
+          "holdout_rows": 793,
+          "identical_grouped_holdout": true,
+          "mae_relative_improvement": 0.30246179982813626,
+          "weighted_mae_relative_improvement": 0.3024617998281364
+        },
+        "evaluation_status": "evaluated",
+        "evaluation_truth_rows": 793,
+        "external_historical_comparison": null,
+        "fit_row_count": 3958,
+        "mae_relative_improvement": 0.30246179982813626,
+        "metrics": {
+          "mae": 222.63827238335435,
+          "max_absolute_error": 11780.0,
+          "mean_error": -75.79282471626735,
+          "median_absolute_error": 16.0,
+          "n": 793,
+          "p90_absolute_error": 459.3600000000008,
+          "p95_absolute_error": 964.0399999999997,
+          "p99_absolute_error": 4113.760000000004,
+          "rmse": 844.5896542374995,
+          "underestimation_rate": 0.5182849936948297,
+          "weighted_mae": 222.6382723833543,
+          "weighted_mean_error": -75.79282471626733,
+          "weighted_rmse": 844.5896542374994
+        },
+        "prediction_coverage": 1.0,
+        "prior_anchor_row_count": 18,
+        "promotion_decision": {
+          "basis": "head_readiness_policy_and_identical_grouped_holdout",
+          "classification": "rejected",
+          "compatibility_partition": "base_unit_cost",
+          "decision": "not_promoted",
+          "mae_relative_improvement": 0.30246179982813626,
+          "reason_codes": [
+            "severe_mae_regression_on_important_scope",
+            "dominant_source_supplies_at_least_95_percent_of_families"
+          ],
+          "weighted_mae_relative_improvement": 0.3024617998281364
+        },
+        "source_count": 2,
+        "source_mass": {
+          "faster_freedom": 0.2,
+          "insurance_2026_q2": 0.8
+        },
+        "supervised_row_count": 3940,
+        "training_status": "trained"
+      },
+      "crew_hourly_rate": {
+        "baseline_metrics": {
+          "mae": 4.8319284802043425,
+          "max_absolute_error": 37.4,
+          "mean_error": 0.8367816091954025,
+          "median_absolute_error": 0.0,
+          "n": 783,
+          "p90_absolute_error": 19.9,
+          "p95_absolute_error": 25.6,
+          "p99_absolute_error": 37.4,
+          "rmse": 10.19547642160981,
+          "underestimation_rate": 0.13409961685823754,
+          "weighted_mae": 4.831928480204344,
+          "weighted_mean_error": 0.8367816091954028,
+          "weighted_rmse": 10.19547642160981
+        },
+        "baseline_prediction_coverage": 1.0,
+        "calibration_row_count": 0,
+        "comparison": {
+          "holdout_rows": 783,
+          "identical_grouped_holdout": true,
+          "mae_relative_improvement": 0.8668129195961305,
+          "weighted_mae_relative_improvement": 0.8668129195961305
+        },
+        "evaluation_status": "evaluated",
+        "evaluation_truth_rows": 783,
+        "external_historical_comparison": null,
+        "fit_row_count": 3900,
+        "mae_relative_improvement": 0.8668129195961305,
+        "metrics": {
+          "mae": 0.6435504469987229,
+          "max_absolute_error": 31.499999999999993,
+          "mean_error": -0.07854406130268196,
+          "median_absolute_error": 0.0,
+          "n": 783,
+          "p90_absolute_error": 0.0,
+          "p95_absolute_error": 1.4899999999999969,
+          "p99_absolute_error": 18.53599999999999,
+          "rmse": 3.1865918810057794,
+          "underestimation_rate": 0.0280970625798212,
+          "weighted_mae": 0.643550446998723,
+          "weighted_mean_error": -0.07854406130268198,
+          "weighted_rmse": 3.18659188100578
+        },
+        "prediction_coverage": 1.0,
+        "prior_anchor_row_count": 0,
+        "promotion_decision": {
+          "basis": "head_readiness_policy_and_identical_grouped_holdout",
+          "classification": "eligible",
+          "compatibility_partition": "crew_hourly_rate",
+          "decision": "internal_candidate",
+          "mae_relative_improvement": 0.8668129195961305,
+          "reason_codes": [
+            "beats_train_only_baseline_on_mae_weighted_mae_and_tail_metrics",
+            "adequate_internal_grouped_holdout_support",
+            "single_source_head",
+            "dominant_source_supplies_at_least_95_percent_of_families",
+            "internal_candidate_only_not_a_production_or_accuracy_claim"
+          ],
+          "weighted_mae_relative_improvement": 0.8668129195961305
+        },
+        "source_count": 1,
+        "source_mass": {
+          "insurance_2026_q2": 1.0
+        },
+        "supervised_row_count": 3900,
+        "training_status": "trained"
+      },
+      "crew_manhours_per_unit": {
+        "baseline_metrics": {
+          "mae": 0.6536730523627076,
+          "max_absolute_error": 34.5,
+          "mean_error": -0.1476934865900383,
+          "median_absolute_error": 0.028,
+          "n": 783,
+          "p90_absolute_error": 1.0398000000000007,
+          "p95_absolute_error": 2.275699999999999,
+          "p99_absolute_error": 12.068599999999961,
+          "rmse": 3.186875162707506,
+          "underestimation_rate": 0.3793103448275862,
+          "weighted_mae": 0.6536730523627077,
+          "weighted_mean_error": -0.14769348659003834,
+          "weighted_rmse": 3.1868751627075063
+        },
+        "baseline_prediction_coverage": 1.0,
+        "calibration_row_count": 0,
+        "comparison": {
+          "holdout_rows": 783,
+          "identical_grouped_holdout": true,
+          "mae_relative_improvement": -0.09374279540312509,
+          "weighted_mae_relative_improvement": -0.09374279540312525
+        },
+        "evaluation_status": "evaluated",
+        "evaluation_truth_rows": 783,
+        "external_historical_comparison": null,
+        "fit_row_count": 3900,
+        "mae_relative_improvement": -0.09374279540312509,
+        "metrics": {
+          "mae": 0.7149501915708811,
+          "max_absolute_error": 34.5,
+          "mean_error": -0.21450063856960405,
+          "median_absolute_error": 0.06699999999999995,
+          "n": 783,
+          "p90_absolute_error": 1.3040000000000003,
+          "p95_absolute_error": 2.9179999999999953,
+          "p99_absolute_error": 11.29889999999991,
+          "rmse": 2.91152404737044,
+          "underestimation_rate": 0.44189016602809705,
+          "weighted_mae": 0.7149501915708814,
+          "weighted_mean_error": -0.21450063856960416,
+          "weighted_rmse": 2.91152404737044
+        },
+        "prediction_coverage": 1.0,
+        "prior_anchor_row_count": 0,
+        "promotion_decision": {
+          "basis": "head_readiness_policy_and_identical_grouped_holdout",
+          "classification": "rejected",
+          "compatibility_partition": "crew_manhours_per_unit",
+          "decision": "not_promoted",
+          "mae_relative_improvement": -0.09374279540312509,
+          "reason_codes": [
+            "mae_does_not_beat_train_only_baseline",
+            "weighted_mae_does_not_beat_train_only_baseline",
+            "p90_absolute_error_worse_than_train_only_baseline",
+            "p95_absolute_error_worse_than_train_only_baseline",
+            "severe_mae_regression_on_important_scope",
+            "single_source_head",
+            "dominant_source_supplies_at_least_95_percent_of_families"
+          ],
+          "weighted_mae_relative_improvement": -0.09374279540312525
+        },
+        "source_count": 1,
+        "source_mass": {
+          "insurance_2026_q2": 1.0
+        },
+        "supervised_row_count": 3900,
+        "training_status": "trained"
+      },
+      "equipment_unit_cost": {
+        "baseline_metrics": {
+          "mae": 8.41125,
+          "max_absolute_error": 158.1,
+          "mean_error": -8.34975,
+          "median_absolute_error": 0.0,
+          "n": 40,
+          "p90_absolute_error": 2.5360000000000027,
+          "p95_absolute_error": 53.87999999999981,
+          "p99_absolute_error": 142.49999999999997,
+          "rmse": 32.21752531620019,
+          "underestimation_rate": 0.2,
+          "weighted_mae": 8.41125,
+          "weighted_mean_error": -8.34975,
+          "weighted_rmse": 32.21752531620019
+        },
+        "baseline_prediction_coverage": 1.0,
+        "calibration_row_count": 0,
+        "comparison": {
+          "holdout_rows": 40,
+          "identical_grouped_holdout": true,
+          "mae_relative_improvement": 0.7274186357556844,
+          "weighted_mae_relative_improvement": 0.7274186357556844
+        },
+        "evaluation_status": "evaluated",
+        "evaluation_truth_rows": 40,
+        "external_historical_comparison": null,
+        "fit_row_count": 208,
+        "mae_relative_improvement": 0.7274186357556844,
+        "metrics": {
+          "mae": 2.29275,
+          "max_absolute_error": 42.0,
+          "mean_error": -1.7522499999999996,
+          "median_absolute_error": 0.0,
+          "n": 40,
+          "p90_absolute_error": 4.17,
+          "p95_absolute_error": 8.999999999999943,
+          "p99_absolute_error": 36.53999999999999,
+          "rmse": 8.143100300254197,
+          "underestimation_rate": 0.3,
+          "weighted_mae": 2.2927500000000003,
+          "weighted_mean_error": -1.75225,
+          "weighted_rmse": 8.143100300254197
+        },
+        "prediction_coverage": 1.0,
+        "prior_anchor_row_count": 0,
+        "promotion_decision": {
+          "basis": "head_readiness_policy_and_identical_grouped_holdout",
+          "classification": "rejected",
+          "compatibility_partition": "equipment_unit_cost",
+          "decision": "not_promoted",
+          "mae_relative_improvement": 0.7274186357556844,
+          "reason_codes": [
+            "p90_absolute_error_worse_than_train_only_baseline",
+            "single_source_head",
+            "dominant_source_supplies_at_least_95_percent_of_families"
+          ],
+          "weighted_mae_relative_improvement": 0.7274186357556844
+        },
+        "source_count": 1,
+        "source_mass": {
+          "insurance_2026_q2": 1.0
+        },
+        "supervised_row_count": 208,
+        "training_status": "trained"
+      },
+      "historical_line_item_total": {
+        "baseline_metrics": null,
+        "baseline_prediction_coverage": null,
+        "calibration_row_count": 0,
+        "comparison": null,
+        "evaluation_status": "no_supervised_evaluation_truth",
+        "evaluation_truth_rows": 0,
+        "external_historical_comparison": null,
+        "fit_row_count": 33,
+        "mae_relative_improvement": null,
+        "metrics": null,
+        "prediction_coverage": null,
+        "prior_anchor_row_count": 0,
+        "promotion_decision": {
+          "basis": "no_supervised_evaluation_truth",
+          "classification": "diagnostic",
+          "compatibility_partition": "historical_line_item_total",
+          "decision": "not_promoted",
+          "reason_codes": [
+            "no_valid_supervised_holdout"
+          ]
+        },
+        "source_count": 1,
+        "source_mass": {
+          "k5": 1.0
+        },
+        "supervised_row_count": 33,
+        "training_status": "trained"
+      },
+      "historical_transaction_total": {
+        "baseline_metrics": {
+          "mae": 405.5083783783784,
+          "max_absolute_error": 6682.08,
+          "mean_error": 88.2510810810811,
+          "median_absolute_error": 60.0,
+          "n": 185,
+          "p90_absolute_error": 859.6479999999999,
+          "p95_absolute_error": 1357.7999999999993,
+          "p99_absolute_error": 3893.7599999999916,
+          "rmse": 931.9897666428677,
+          "underestimation_rate": 0.24324324324324326,
+          "weighted_mae": 1309.559591924255,
+          "weighted_mean_error": -229.07440061264276,
+          "weighted_rmse": 2195.901783136583
+        },
+        "baseline_prediction_coverage": 1.0,
+        "calibration_row_count": 0,
+        "comparison": {
+          "holdout_rows": 185,
+          "identical_grouped_holdout": true,
+          "mae_relative_improvement": -0.34972570300477035,
+          "weighted_mae_relative_improvement": -0.133716195170864
+        },
+        "evaluation_status": "evaluated",
+        "evaluation_truth_rows": 185,
+        "external_historical_comparison": {
+          "name": "frozen_positive_billing_estimator",
+          "reason": "external historical reference only; it does not use this identical leakage-group split and target-head evaluation",
+          "status": "not_directly_compared"
+        },
+        "fit_row_count": 1169,
+        "mae_relative_improvement": -0.34972570300477035,
+        "metrics": {
+          "mae": 547.3250810810812,
+          "max_absolute_error": 8275.0,
+          "mean_error": 86.05243243243244,
+          "median_absolute_error": 390.15,
+          "n": 185,
+          "p90_absolute_error": 572.1379999999994,
+          "p95_absolute_error": 1442.901999999995,
+          "p99_absolute_error": 3975.53279999999,
+          "rmse": 1010.908822049396,
+          "underestimation_rate": 0.13513513513513514,
+          "weighted_mae": 1484.6689179058758,
+          "weighted_mean_error": -1201.4830672793094,
+          "weighted_rmse": 2625.0709078137065
+        },
+        "prediction_coverage": 1.0,
+        "prior_anchor_row_count": 0,
+        "promotion_decision": {
+          "basis": "head_readiness_policy_and_identical_grouped_holdout",
+          "classification": "rejected",
+          "compatibility_partition": "historical_transaction_total",
+          "decision": "not_promoted",
+          "mae_relative_improvement": -0.34972570300477035,
+          "reason_codes": [
+            "mae_does_not_beat_train_only_baseline",
+            "weighted_mae_does_not_beat_train_only_baseline",
+            "p95_absolute_error_worse_than_train_only_baseline",
+            "severe_mae_regression_on_important_scope",
+            "insufficient_training_families_for_eligibility",
+            "insufficient_holdout_families_for_eligibility",
+            "insufficient_holdout_leakage_groups_for_eligibility",
+            "single_source_head",
+            "dominant_source_supplies_at_least_95_percent_of_families"
+          ],
+          "weighted_mae_relative_improvement": -0.133716195170864
+        },
+        "source_count": 1,
+        "source_mass": {
+          "k5": 0.9999999999999999
+        },
+        "supervised_row_count": 1169,
+        "training_status": "trained"
+      },
+      "labor_unit_cost": {
+        "baseline_metrics": {
+          "mae": 55.46266922094509,
+          "max_absolute_error": 3220.0,
+          "mean_error": -11.917611749680715,
+          "median_absolute_error": 2.0900000000000003,
+          "n": 783,
+          "p90_absolute_error": 86.7200000000001,
+          "p95_absolute_error": 194.97999999999993,
+          "p99_absolute_error": 787.3939999999808,
+          "rmse": 284.7059102251193,
+          "underestimation_rate": 0.37420178799489145,
+          "weighted_mae": 55.4626692209451,
+          "weighted_mean_error": -11.91761174968072,
+          "weighted_rmse": 284.7059102251193
+        },
+        "baseline_prediction_coverage": 1.0,
+        "calibration_row_count": 0,
+        "comparison": {
+          "holdout_rows": 783,
+          "identical_grouped_holdout": true,
+          "mae_relative_improvement": -0.07178438801241692,
+          "weighted_mae_relative_improvement": -0.07178438801241703
+        },
+        "evaluation_status": "evaluated",
+        "evaluation_truth_rows": 783,
+        "external_historical_comparison": null,
+        "fit_row_count": 3956,
+        "mae_relative_improvement": -0.07178438801241692,
+        "metrics": {
+          "mae": 59.44402298850574,
+          "max_absolute_error": 3220.0,
+          "mean_error": -16.477535121328224,
+          "median_absolute_error": 4.42,
+          "n": 783,
+          "p90_absolute_error": 107.94000000000003,
+          "p95_absolute_error": 203.9599999999999,
+          "p99_absolute_error": 923.2679999999986,
+          "rmse": 259.6753902136876,
+          "underestimation_rate": 0.4444444444444444,
+          "weighted_mae": 59.444022988505765,
+          "weighted_mean_error": -16.477535121328227,
+          "weighted_rmse": 259.6753902136876
+        },
+        "prediction_coverage": 1.0,
+        "prior_anchor_row_count": 56,
+        "promotion_decision": {
+          "basis": "head_readiness_policy_and_identical_grouped_holdout",
+          "classification": "rejected",
+          "compatibility_partition": "labor_unit_cost",
+          "decision": "not_promoted",
+          "mae_relative_improvement": -0.07178438801241692,
+          "reason_codes": [
+            "mae_does_not_beat_train_only_baseline",
+            "weighted_mae_does_not_beat_train_only_baseline",
+            "p90_absolute_error_worse_than_train_only_baseline",
+            "p95_absolute_error_worse_than_train_only_baseline",
+            "severe_mae_regression_on_important_scope",
+            "dominant_source_supplies_at_least_95_percent_of_families"
+          ],
+          "weighted_mae_relative_improvement": -0.07178438801241703
+        },
+        "source_count": 2,
+        "source_mass": {
+          "faster_freedom": 0.2,
+          "insurance_2026_q2": 0.8
+        },
+        "supervised_row_count": 3900,
+        "training_status": "trained"
+      },
+      "material_unit_cost": {
+        "baseline_metrics": {
+          "mae": 259.22646551724137,
+          "max_absolute_error": 11990.0,
+          "mean_error": -21.914396551724135,
+          "median_absolute_error": 27.900000000000002,
+          "n": 464,
+          "p90_absolute_error": 587.1999999999999,
+          "p95_absolute_error": 1015.499999999999,
+          "p99_absolute_error": 3040.5000000000027,
+          "rmse": 980.745147685044,
+          "underestimation_rate": 0.4827586206896552,
+          "weighted_mae": 259.2264655172413,
+          "weighted_mean_error": -21.914396551724145,
+          "weighted_rmse": 980.7451476850438
+        },
+        "baseline_prediction_coverage": 1.0,
+        "calibration_row_count": 0,
+        "comparison": {
+          "holdout_rows": 464,
+          "identical_grouped_holdout": true,
+          "mae_relative_improvement": -0.12919829120257323,
+          "weighted_mae_relative_improvement": -0.12919829120257303
+        },
+        "evaluation_status": "evaluated",
+        "evaluation_truth_rows": 464,
+        "external_historical_comparison": null,
+        "fit_row_count": 2389,
+        "mae_relative_improvement": -0.12919829120257323,
+        "metrics": {
+          "mae": 292.7180818965517,
+          "max_absolute_error": 9820.0,
+          "mean_error": -104.42519396551724,
+          "median_absolute_error": 32.25,
+          "n": 464,
+          "p90_absolute_error": 683.8,
+          "p95_absolute_error": 1176.099999999999,
+          "p99_absolute_error": 4100.220000000002,
+          "rmse": 935.9109425563778,
+          "underestimation_rate": 0.5086206896551724,
+          "weighted_mae": 292.7180818965516,
+          "weighted_mean_error": -104.4251939655172,
+          "weighted_rmse": 935.9109425563774
+        },
+        "prediction_coverage": 1.0,
+        "prior_anchor_row_count": 56,
+        "promotion_decision": {
+          "basis": "head_readiness_policy_and_identical_grouped_holdout",
+          "classification": "rejected",
+          "compatibility_partition": "material_unit_cost",
+          "decision": "not_promoted",
+          "mae_relative_improvement": -0.12919829120257323,
+          "reason_codes": [
+            "mae_does_not_beat_train_only_baseline",
+            "weighted_mae_does_not_beat_train_only_baseline",
+            "p90_absolute_error_worse_than_train_only_baseline",
+            "p95_absolute_error_worse_than_train_only_baseline",
+            "severe_mae_regression_on_important_scope",
+            "dominant_source_supplies_at_least_95_percent_of_families"
+          ],
+          "weighted_mae_relative_improvement": -0.12919829120257303
+        },
+        "source_count": 2,
+        "source_mass": {
+          "faster_freedom": 0.2,
+          "insurance_2026_q2": 0.8
+        },
+        "supervised_row_count": 2333,
+        "training_status": "trained"
+      },
+      "scope_job_cost": {
+        "baseline_metrics": null,
+        "baseline_prediction_coverage": null,
+        "calibration_row_count": 0,
+        "comparison": null,
+        "evaluation_status": "no_supervised_evaluation_truth",
+        "evaluation_truth_rows": 0,
+        "external_historical_comparison": null,
+        "fit_row_count": 38,
+        "mae_relative_improvement": null,
+        "metrics": null,
+        "prediction_coverage": null,
+        "prior_anchor_row_count": 38,
+        "promotion_decision": {
+          "basis": "no_supervised_evaluation_truth",
+          "classification": "prior_only",
+          "compatibility_partition": "scope_job_cost",
+          "decision": "not_promoted",
+          "reason_codes": [
+            "prior_only_head",
+            "prior_anchor_not_outcome_truth"
+          ]
+        },
+        "source_count": 1,
+        "source_mass": {
+          "faster_freedom": 1.0
+        },
+        "supervised_row_count": 0,
+        "training_status": "trained_prior_only"
+      },
+      "system_allowance_calibration": {
+        "baseline_metrics": null,
+        "baseline_prediction_coverage": null,
+        "calibration_row_count": 0,
+        "comparison": null,
+        "evaluation_status": "no_admitted_evidence",
+        "evaluation_truth_rows": 0,
+        "external_historical_comparison": null,
+        "fit_row_count": 0,
+        "mae_relative_improvement": null,
+        "metrics": null,
+        "prediction_coverage": null,
+        "prior_anchor_row_count": 0,
+        "promotion_decision": {
+          "basis": "no_admitted_evidence",
+          "classification": "diagnostic",
+          "compatibility_partition": "system_allowance_calibration",
+          "decision": "not_promoted",
+          "reason_codes": [
+            "no_admitted_evidence"
+          ]
+        },
+        "source_count": 0,
+        "source_mass": {},
+        "supervised_row_count": 0,
+        "training_status": "not_trained"
+      }
+    },
+    "model_version": "unified-source-aware-pricing-hierarchy.v2",
+    "prediction_features": [
+      "crew_code",
+      "crew_trade",
+      "finish_tier",
+      "governed_category_key",
+      "governed_namespace_key",
+      "governed_scope_key",
+      "material_class",
+      "normalized_unit",
+      "work_action"
+    ],
+    "promotion_decision": "internal_candidate_only; evidence-holdout diagnostics are not contractor-bid, final-paid, geographic, or production-accuracy claims",
+    "schema_version": "unified-pricing-estimator-artifact.v1",
+    "split": {
+      "evaluation_fraction": 0.2,
+      "leakage_group_counts": {
+        "evaluation": 813,
+        "training": 3221
+      },
+      "leakage_group_overlap_count": 0,
+      "row_counts": {
+        "evaluation": 3859,
+        "training": 15693
+      },
+      "source_overlap_audit": {
+        "faster_freedom": {
+          "admitted_row_count": 168,
+          "explanation": "Faster Freedom evidence_family_id is the governed native-scope family and must remain wholly in one train/evaluation partition.",
+          "leakage_group_count": 56,
+          "leakage_group_partition_overlap_count": 0,
+          "split_key_semantic": "native_scope_family",
+          "status": "passed",
+          "weighting_family_count": 56,
+          "weighting_family_partition_overlap_allowed": false,
+          "weighting_family_partition_overlap_count": 0
+        },
+        "insurance_2026_q2": {
+          "admitted_row_count": 18182,
+          "explanation": "Insurance evidence_family_id is the governed duplicate/assembly family and must remain wholly in one train/evaluation partition.",
+          "leakage_group_count": 3950,
+          "leakage_group_partition_overlap_count": 0,
+          "split_key_semantic": "duplicate_or_assembly_family",
+          "status": "passed",
+          "weighting_family_count": 3950,
+          "weighting_family_partition_overlap_allowed": false,
+          "weighting_family_partition_overlap_count": 0
+        },
+        "k5": {
+          "admitted_row_count": 1202,
+          "explanation": "K5 evidence_family_id is a category/subcategory weighting family that may recur across held-out properties; the property_id-derived leakage_group_id is the governed split firewall.",
+          "leakage_group_count": 28,
+          "leakage_group_partition_overlap_count": 0,
+          "split_key_semantic": "property_id",
+          "status": "passed",
+          "weighting_family_count": 37,
+          "weighting_family_partition_overlap_allowed": true,
+          "weighting_family_partition_overlap_count": 13
+        },
+        "realbooks": {
+          "admitted_row_count": 0,
+          "explanation": "A RealBooks scope family may recur across independent projects; the project UID (or governed property identity supplied by the canonical export) in leakage_group_id is the split firewall.",
+          "leakage_group_count": 0,
+          "leakage_group_partition_overlap_count": 0,
+          "split_key_semantic": "project_uid_or_governed_property_identity",
+          "status": "not_applicable_no_admitted_rows",
+          "weighting_family_count": 0,
+          "weighting_family_partition_overlap_allowed": true,
+          "weighting_family_partition_overlap_count": 0
+        }
+      },
+      "weighting_family_is_split_key": false,
+      "weighting_family_partition_overlap_count": 13
+    },
+    "split_policy_version": "cross-source-leakage-group-hash-split.v1",
+    "trained_head_count": 9,
+    "weighting_policy_version": "source-family-credibility-weighting.v1"
+  },
+  "population": {
+    "compatibility_status_counts": {
+      "compatible": 19552,
+      "incompatible": 607,
+      "quarantined": 33032
+    },
+    "disposition_counts": {
+      "admitted": 19552,
+      "excluded": 33639
+    },
+    "disposition_ledger": {
+      "admitted_row_count": 19552,
+      "logical_sha256": "62f2bbd57f68929f0ef7e06ec45b6f3051820dd669ef8fe46425db3b1e94b88b",
+      "row_count": 53191,
+      "schema_version": "unified-pricing-disposition-ledger.v1"
+    },
+    "eligible_for_geographic_effect_counts_by_source": {
+      "faster_freedom": 0,
+      "insurance_2026_q2": 0,
+      "k5": 1166,
+      "realbooks": 0
+    },
+    "estimator_eligible_count": 19552,
+    "estimator_eligible_counts_by_source": {
+      "faster_freedom": 168,
+      "insurance_2026_q2": 18182,
+      "k5": 1202,
+      "realbooks": 0
+    },
+    "estimator_use_counts": {
+      "excluded": 33639,
+      "prior_anchor": 168,
+      "supervised_target": 19384
+    },
+    "evidence_record_count": 53191,
+    "evidence_record_counts": {
+      "faster_freedom": 168,
+      "insurance_2026_q2": 51208,
+      "k5": 1202,
+      "realbooks": 613
+    },
+    "source_record_count": 13520,
+    "source_record_counts": {
+      "faster_freedom": 56,
+      "insurance_2026_q2": 11649,
+      "k5": 1202,
+      "realbooks": 613
+    }
+  },
+  "release_version": "unified-pricing-release.2026-08-19.v2",
+  "schema_version": "unified-pricing-release-manifest.v2",
+  "source_governance": {
+    "faster_freedom": {
+      "component_share_role": "engineering_planning_prior_only",
+      "component_share_truth_claim": false,
+      "cpi_effective_period": "2026-06",
+      "cpi_factor": "1.029004019347367",
+      "cpi_reference_period": "2025-06",
+      "cpi_series": "CUURS24BSA0",
+      "cross_source_scope_bridge": "partially_established",
+      "evaluation_truth": false,
+      "geographic_evidence": false,
+      "grain": "controlled source unit or source-basis job",
+      "price_adjustment_version": "faster-freedom-stl-cpi-adjustment.v1",
+      "role": "static_catalog_prior",
+      "scope_eligibility": "native_scope_anchor_with_governed_insurance_direct_unit_bridge"
+    },
+    "insurance_2026_q2": {
+      "assembly_component_job_cost_promotion": false,
+      "cross_source_scope_bridge": "partially_established_direct_unit_only",
+      "geography_precision": "unknown",
+      "grain": "source unit and separate component/crew targets",
+      "observed_outcome": false,
+      "role": "authoritative_costbook_training_truth",
+      "scope_mapping_approvals_are_human_reviewed": false,
+      "scope_mapping_approved_family_count": 3,
+      "scope_mapping_family_count": 11518,
+      "scope_mapping_human_reviewed_approved_family_count": 0,
+      "scope_mapping_human_reviewed_decision_family_count": 0,
+      "scope_mapping_quarantined_family_count": 11515,
+      "scope_mapping_rule_approved_family_count": 3,
+      "scope_mapping_source_row_count": 11649,
+      "scope_mapping_unmatched_family_count": 0,
+      "scope_mapping_version": "insurance-job-scope-crosswalk.v1",
+      "unseen_mapping_key_policy": "fail_closed_to_manual_review"
+    },
+    "k5": {
+      "direct_unit_cost_labels": 0,
+      "final_paid_claim": false,
+      "grain": "historical transaction total or line-item total",
+      "role": "first_party_historical_billing_record"
+    },
+    "realbooks": {
+      "blocker": "source-graph gates, missing reviewed granular scope mapping, and missing quantity/unit evidence",
+      "calculation_count": 116,
+      "estimator_eligible_count": 0,
+      "historical_membership_verified": false,
+      "production_point_in_time_verified": false,
+      "reconstructed_source_record_count": 613,
+      "role": "system_allowance",
+      "source_environment": "authorized_development_database"
+    },
+    "synthetic": {
+      "admitted_count": 0,
+      "default_evaluation_eligible": false,
+      "default_reporting_eligible": false,
+      "default_training_eligible": false
+    }
+  },
+  "state_adjustment": {
+    "accuracy_claim": false,
+    "applied_after_model_lookup": true,
+    "baseline_geography": "Sarasota County, Florida",
+    "baseline_multiplier": "1.00000000",
+    "baseline_state": "FL",
+    "cost_role": "benchmark_prior",
+    "county_or_zip_precision_claimed": false,
+    "eligible_for_training_truth": false,
+    "geography_level": "state",
+    "model_prediction_feature": false,
+    "path": "data/reference/florida_rebased_state_multipliers.v1.csv",
+    "row_count": 50,
+    "sha256": "4fde521ab5d5839ef24a4d8d211da4d293d5880651ae5c7275b9959a52b33ad2",
+    "validation_status": "provisional_benchmark_adjustment",
+    "version": "florida-rebased-state-multipliers.v1"
+  }
+}

@@ -31,9 +31,10 @@ def test_authoritative_costbook_lineage_has_one_target_aware_candidate() -> None
     assert payload["serving_effect"] == (
         "internal_unified_candidate_not_production_promoted"
     )
-    assert candidate["promotion_status"] == (
-        "internal_candidate_only_not_production_promoted"
-    )
+    assert candidate["production_promotion_summary"] == {
+        "status": "no_production_heads_promoted",
+        "production_promoted_heads": [],
+    }
     assert candidate["pricing_architecture_version"] == (
         "one-source-aware-table-estimator.v2"
     )

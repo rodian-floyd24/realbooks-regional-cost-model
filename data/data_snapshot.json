@@ -2,8 +2,8 @@
   "schema_version": "data-snapshot-compat.v2",
   "manifest_path": "data/manifests/data_snapshot.v2.json",
   "generator_version": "data-snapshot-builder.v2",
-  "generated": "2026-08-21",
-  "commit": "dfbdda9",
+  "generated": "2026-08-23",
+  "commit": "01c0c99",
   "datasets": {
     "data/reference/realbooks_data_role_registry.v1.csv": 12,
     "data/reference/faster_freedom_scope_catalog.csv": 56,
@@ -35,8 +35,11 @@
     "data/processed/pricing/unified_pricing_head_evaluation.v1.csv": 11,
     "reports/unified_pricing_head_evaluation.v1.md": 150,
     "data/manifests/unified_pricing_release.v1.json": null,
+    "data/manifests/unified_pricing_release.v2.json": null,
     "artifacts/public/unified_pricing_calculator_bundle.v1.json": null,
     "artifacts/public/unified_pricing_calculator_bundle.v1.manifest.json": null,
+    "artifacts/public/unified_pricing_calculator_bundle.v2.json": null,
+    "artifacts/public/unified_pricing_calculator_bundle.v2.manifest.json": null,
     "data/processed/modeling_dataset.csv": 1400
   }
 }

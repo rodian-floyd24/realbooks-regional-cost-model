@@ -104,14 +104,14 @@ class ReadinessPaths:
         return cls(
             root=root,
             release_manifest=root
-            / "data/manifests/unified_pricing_release.v1.json",
+            / "data/manifests/unified_pricing_release.v2.json",
             prospective_report=root / "reports/prospective_performance.json",
             canonical_evidence=root
             / "data/processed/pricing/canonical_pricing_evidence.v1.csv",
             candidate_evaluation=root
             / "reports/geographic_candidate_evaluation.v1.json",
             public_bundle_manifest=root
-            / "artifacts/public/unified_pricing_calculator_bundle.v1.manifest.json",
+            / "artifacts/public/unified_pricing_calculator_bundle.v2.manifest.json",
             serving_parity=root
             / "reports/geographic_serving_parity.v1.json",
             rollback_plan=root
@@ -221,8 +221,8 @@ def _release_integrity_gate(release_input: JsonInput) -> dict[str, Any]:
     population = release.get("population")
     architecture = release.get("architecture")
     checks: dict[str, bool] = {
-        "schema_is_v1": release.get("schema_version")
-        == "unified-pricing-release-manifest.v1",
+        "schema_is_v2": release.get("schema_version")
+        == "unified-pricing-release-manifest.v2",
         "population_present": isinstance(population, Mapping),
         "architecture_present": isinstance(architecture, Mapping),
     }
@@ -532,7 +532,25 @@ def _required_partitions(release: Mapping[str, Any] | None) -> list[str]:
     architecture = release.get("architecture") if release else None
     if not isinstance(architecture, Mapping):
         return []
-    values = list(architecture.get("streamlit_served_partitions", [])) + list(
+    policies = release.get("head_serving_policies") if release else None
+    if isinstance(policies, Mapping):
+        product_roles = {
+            "all_in_unit_cost_predictive",
+            "job_scope_planning_prior",
+        }
+        product_partitions = [
+            str(partition)
+            for partition, policy in policies.items()
+            if isinstance(policy, Mapping)
+            and str(policy.get("head_role")) in product_roles
+        ]
+    else:
+        # Older assessment fixtures/releases remain readable, but this legacy
+        # field is not used by the current serving boundary.
+        product_partitions = list(
+            architecture.get("streamlit_served_partitions", [])
+        )
+    values = product_partitions + list(
         architecture.get("component_breakdown_partitions", [])
     )
     return sorted(dict.fromkeys(str(value) for value in values if str(value)))

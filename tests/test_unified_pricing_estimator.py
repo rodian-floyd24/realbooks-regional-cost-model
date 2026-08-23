@@ -482,7 +482,7 @@ def test_crew_rate_head_conditions_on_preserved_crew_identity_only_at_top_level(
     restored = UnifiedPricingEstimator.from_artifact(artifact)
     assert restored.predict(crew_rows)["prediction"].tolist() == [45.0, 85.0]
 
-    served = UnifiedPricingServingAdapter(artifact).estimate(
+    served = UnifiedPricingServingAdapter.for_internal_research(artifact).estimate(
         UnifiedPricingRequest(
             compatibility_partition="crew_hourly_rate",
             target_kind="embedded_crew_rate",
@@ -687,7 +687,9 @@ def test_evaluation_uses_only_supervised_truth_and_is_deterministic() -> None:
 
 def test_serving_adapter_extends_quantity_and_returns_support_and_lineage() -> None:
     result = train_and_evaluate_unified_estimator(_multi_source_frame())
-    serving = UnifiedPricingServingAdapter(result.model_artifact)
+    serving = UnifiedPricingServingAdapter.for_internal_research(
+        result.model_artifact
+    )
     response = serving.estimate(
         UnifiedPricingRequest(
             compatibility_partition="base_unit_cost",
@@ -710,16 +712,18 @@ def test_serving_adapter_extends_quantity_and_returns_support_and_lineage() -> N
     assert response.value_unit == "USD/sf"
     assert response.support_count > 0
     assert response.source_count > 0
-    assert response.evidence_sources_used == ("insurance_2026_q2",)
-    assert response.lineage["evidence_sources_used"] == ["insurance_2026_q2"]
+    assert response.evidence_sources_used == ("Insurance Q2 costbook",)
+    assert response.lineage["evidence_sources_used"] == ["Insurance Q2 costbook"]
     assert response.lineage["matching_hierarchy"] == response.fallback_level
     assert response.lineage["model_version"] == result.model_artifact["model_version"]
-    assert "insurance_2026_q2" in response.lineage["source_lineage"]
+    assert "Insurance Q2 costbook" in response.lineage["source_lineage"]
 
     hash_only_artifact = json.loads(json.dumps(result.model_artifact))
     for head in hash_only_artifact["heads"].values():
         head.pop("source_lineage", None)
-    hash_only = UnifiedPricingServingAdapter(hash_only_artifact).estimate(
+    hash_only = UnifiedPricingServingAdapter.for_internal_research(
+        hash_only_artifact
+    ).estimate(
         UnifiedPricingRequest(
             compatibility_partition="base_unit_cost",
             target_kind="unit_cost",
@@ -729,9 +733,7 @@ def test_serving_adapter_extends_quantity_and_returns_support_and_lineage() -> N
             scope_namespace="insurance_2026_q2",
         )
     )
-    assert hash_only.lineage["source_lineage"]["insurance_2026_q2"][
-        "source_artifact_sha256s"
-    ]
+    assert hash_only.lineage["source_lineage"] == {}
 
 
 def test_lookup_cell_source_lineage_is_serialized_and_validated() -> None:
@@ -759,7 +761,7 @@ def test_serving_rounds_currency_after_raw_quantity_extension() -> None:
     artifact = UnifiedPricingEstimator().fit_admitted(admitted).to_artifact(
         evidence_frame_sha256="f" * 64
     )
-    response = UnifiedPricingServingAdapter(artifact).estimate(
+    response = UnifiedPricingServingAdapter.for_internal_research(artifact).estimate(
         UnifiedPricingRequest(
             compatibility_partition="base_unit_cost",
             target_kind="unit_cost",
@@ -780,7 +782,7 @@ def test_serving_rounds_currency_after_raw_quantity_extension() -> None:
 
 
 def test_serving_adapter_abstains_on_unsafe_quantity_unit_and_scope_requests() -> None:
-    serving = UnifiedPricingServingAdapter(
+    serving = UnifiedPricingServingAdapter.for_internal_research(
         train_and_evaluate_unified_estimator(_multi_source_frame()).model_artifact
     )
     base = dict(

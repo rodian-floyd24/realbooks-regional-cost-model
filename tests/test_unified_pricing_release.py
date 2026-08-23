@@ -5,9 +5,13 @@ from pathlib import Path
 import subprocess
 import sys
 
+from realbooks_cost_model.pricing.unified_serving import (
+    HEAD_ARTIFACT_DEPENDENCIES,
+)
+
 
 ROOT = Path(__file__).resolve().parents[1]
-MANIFEST = ROOT / "data/manifests/unified_pricing_release.v1.json"
+MANIFEST = ROOT / "data/manifests/unified_pricing_release.v2.json"
 
 
 def _payload() -> dict:
@@ -45,18 +49,21 @@ def test_unified_release_is_one_estimator_with_source_firewalls() -> None:
     assert architecture["state_adjustment_applied_after_model_lookup"] is True
     assert architecture["state_adjustment_accuracy_claim"] is False
     assert architecture["streamlit_calculator_version"] == (
-        "unified-pricing-calculator.v5"
+        "unified-pricing-calculator.v7"
     )
-    assert architecture["streamlit_served_partitions"] == [
-        "base_unit_cost",
-        "scope_job_cost",
+    assert architecture["streamlit_product_head_roles"] == [
+        "all_in_unit_cost_predictive",
+        "job_scope_planning_prior",
     ]
+    assert architecture["streamlit_default_serving_mode"] == (
+        "governed_recommendation"
+    )
     assert architecture["component_breakdown_is_non_additive"] is True
     assert architecture["component_breakdown_reconciles_to_all_in_base"] is True
     assert architecture["accuracy_claim"] is False
     assert architecture["production_database_writes_authorized"] is False
     assert architecture["streamlit_default_release_path"] == (
-        "data/manifests/unified_pricing_release.v1.json"
+        "data/manifests/unified_pricing_release.v2.json"
     )
     assert architecture["streamlit_release_sha256_environment_variable"] == (
         "REALBOOKS_UNIFIED_PRICING_RELEASE_SHA256"
@@ -65,6 +72,9 @@ def test_unified_release_is_one_estimator_with_source_firewalls() -> None:
         "REALBOOKS_UNIFIED_PRICING_DISPOSITIONS"
     )
     assert "artifacts.dispositions.sha256" in architecture[
+        "streamlit_release_hash_binding"
+    ]
+    assert "artifacts.evaluation.sha256" in architecture[
         "streamlit_release_hash_binding"
     ]
     assert "state_adjustment.sha256" in architecture[
@@ -128,6 +138,8 @@ def test_unified_release_is_one_estimator_with_source_firewalls() -> None:
 
 def test_unified_release_pins_private_artifacts_without_row_values() -> None:
     payload = _payload()
+    assert payload["release_version"] == "unified-pricing-release.2026-08-19.v2"
+    assert payload["evaluation_version"] == "unified-pricing-head-evaluation.v1"
     assert payload["effective_at"] == "2026-08-19"
     assert "generated_at" not in payload
     assert payload["model"]["trained_head_count"] == 9
@@ -165,3 +177,41 @@ def test_unified_release_pins_private_artifacts_without_row_values() -> None:
     assert payload["artifacts"]["model"]["privacy_classification"] == (
         "authorized_private_derived_model_may_reproduce_source_values"
     )
+    policies = payload["head_serving_policies"]
+    assert policies["base_unit_cost"]["classification"] == "rejected"
+    assert policies["scope_job_cost"]["classification"] == "prior_only"
+    assert policies["base_unit_cost"]["production_promotion"] is None
+    assert policies["scope_job_cost"]["production_promotion"] is None
+    assert policies["labor_unit_cost"]["classification"] == "rejected"
+    assert policies["material_unit_cost"]["classification"] == "rejected"
+    assert policies["equipment_unit_cost"]["classification"] == "rejected"
+    assert payload["architecture"]["production_promotion_summary"] == {
+        "status": "no_production_heads_promoted",
+        "production_promoted_heads": [],
+    }
+    for policy in policies.values():
+        assert policy["evaluation_version"] == (
+            "unified-pricing-head-evaluation.v1"
+        )
+        assert set(policy["artifact_hash_bindings"]) == {
+            "model",
+            "evaluation",
+            "canonical_evidence",
+            "dispositions",
+            "state_adjustment",
+        }
+    assert policies["base_unit_cost"]["artifact_hash_bindings"][
+        "state_adjustment"
+    ]["requirement"] == "required"
+    assert policies["historical_transaction_total"]["artifact_hash_bindings"][
+        "state_adjustment"
+    ] == {"requirement": "not_applicable", "sha256": None}
+    assert set(policies) == set(HEAD_ARTIFACT_DEPENDENCIES)
+    for head, expected_dependencies in HEAD_ARTIFACT_DEPENDENCIES.items():
+        actual_dependencies = {
+            artifact: binding["requirement"]
+            for artifact, binding in policies[head][
+                "artifact_hash_bindings"
+            ].items()
+        }
+        assert actual_dependencies == expected_dependencies

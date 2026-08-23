@@ -1,8 +1,8 @@
 """Governed calculator for the unified, source-aware pricing estimator.
 
-This calculator serves the promoted canonical unit-cost head as the all-in
-price and uses compatible labor, material, and equipment heads only to explain
-that total.  It requires both the versioned unified model artifact and the
+This calculator evaluates each selected all-in and component head against its
+versioned, hash-bound promotion record before returning money. It requires the
+versioned unified model artifact and the
 exact canonical evidence table fingerprinted by that artifact.  Missing,
 stale, or unsupported inputs cause an explicit abstention; there is no legacy
 or synthetic fallback.  A separately governed provisional state benchmark is
@@ -36,11 +36,21 @@ if str(SRC_ROOT) not in sys.path:
     sys.path.insert(0, str(SRC_ROOT))
 
 from realbooks_cost_model.pricing.unified_serving import (  # noqa: E402
+    GOVERNED_RECOMMENDATION,
+    HEAD_SERVING_POLICY_VERSION,
+    INTERNAL_RESEARCH,
+    PUBLIC_SOURCE_DISPLAY_NAMES,
+    SERVING_RESPONSE_VERSION,
+    SERVING_MODES,
     UnifiedPricingRequest,
     UnifiedPricingResponse,
     UnifiedPricingServingAdapter,
+    ValidatedPolicyEligibility,
+    validate_head_serving_policies,
+    validate_release_promotion_summary,
 )
 from realbooks_cost_model.pricing.component_breakdown import (  # noqa: E402
+    COMPONENT_BREAKDOWN_VERSION,
     ComponentBreakdown,
     ReconciledComponent,
     build_component_breakdown,
@@ -75,28 +85,32 @@ DEFAULT_DISPOSITIONS_PATH = (
     PROJECT_ROOT / "data/processed/pricing/unified_pricing_dispositions.v1.csv"
 )
 DEFAULT_RELEASE_PATH = (
-    PROJECT_ROOT / "data/manifests/unified_pricing_release.v1.json"
+    PROJECT_ROOT / "data/manifests/unified_pricing_release.v2.json"
 )
 DEFAULT_STATE_MULTIPLIERS_PATH = (
     PROJECT_ROOT / "data/reference/florida_rebased_state_multipliers.v1.csv"
 )
 DEFAULT_PUBLIC_BUNDLE_PATH = (
-    PROJECT_ROOT / "artifacts/public/unified_pricing_calculator_bundle.v1.json"
+    PROJECT_ROOT / "artifacts/public/unified_pricing_calculator_bundle.v2.json"
 )
 DEFAULT_PUBLIC_BUNDLE_MANIFEST_PATH = (
     PROJECT_ROOT
-    / "artifacts/public/unified_pricing_calculator_bundle.v1.manifest.json"
+    / "artifacts/public/unified_pricing_calculator_bundle.v2.manifest.json"
 )
-RELEASE_MANIFEST_VERSION = "unified-pricing-release-manifest.v1"
-PUBLIC_BUNDLE_VERSION = "public-pricing-calculator-bundle.v1"
-PUBLIC_BUNDLE_MANIFEST_VERSION = "public-pricing-calculator-bundle-manifest.v1"
-CALCULATOR_VERSION = "unified-pricing-calculator.v5"
-ALLOWANCE_CALCULATION_VERSION = "unified-pricing-allowance.v3"
+RELEASE_MANIFEST_VERSION = "unified-pricing-release-manifest.v2"
+RELEASE_VERSION = "unified-pricing-release.2026-08-19.v2"
+PUBLIC_BUNDLE_VERSION = "public-pricing-calculator-bundle.v2"
+PUBLIC_BUNDLE_MANIFEST_VERSION = "public-pricing-calculator-bundle-manifest.v2"
+CALCULATOR_VERSION = "unified-pricing-calculator.v7"
+ALLOWANCE_CALCULATION_VERSION = "unified-pricing-allowance.v5"
 CONTINGENCY_RATE = Decimal("0.10")
 _CENT = Decimal("0.01")
-_RESULT_STATE_KEY = "unified_pricing_current_result_v2"
-_PROJECT_RESULT_STATE_KEY = "unified_pricing_project_result_v1"
-PROJECT_CALCULATION_VERSION = "unified-pricing-project-calculation.v1"
+_RESULT_STATE_KEY = "unified_pricing_current_result_v3"
+_PROJECT_RESULT_STATE_KEY = "unified_pricing_project_result_v2"
+PROJECT_CALCULATION_VERSION = "unified-pricing-project-calculation.v2"
+CALCULATOR_OUTPUT_VERSION = "unified-pricing-calculator-output.v2"
+CALCULATOR_CSV_EXPORT_VERSION = "unified-pricing-calculator-csv.v2"
+PROJECT_EXPORT_VERSION = "unified-pricing-project-export.v2"
 DEFAULT_PRIORITY_REGISTRY_PATH = (
     PROJECT_ROOT / "data/reference/rehab_priority_scope_registry.v1.csv"
 )
@@ -153,10 +167,12 @@ STATE_NAMES: Mapping[str, str] = {
     "WY": "Wyoming",
 }
 
-# Historical billing totals and system allowances remain in the one governed
-# artifact as separate compatibility heads. Faster Freedom job scopes are
-# explicit planning priors and stay partitioned from authoritative unit costs.
-SERVABLE_PARTITIONS: Mapping[str, str] = {
+# Product roles define which head semantics belong in this calculator. They do
+# not confer serving eligibility; the head-specific release policy does that.
+PRODUCT_HEAD_ROLES = frozenset(
+    {"all_in_unit_cost_predictive", "job_scope_planning_prior"}
+)
+HEAD_DISPLAY_LABELS: Mapping[str, str] = {
     "base_unit_cost": "Unit cost",
     "scope_job_cost": "Job cost (planning prior)",
 }
@@ -267,7 +283,31 @@ FORBIDDEN_PUBLIC_CHOICE_COLUMNS = frozenset(
         "zip_code",
     }
 )
+PUBLIC_BUNDLE_LINEAGE_FIELDS = frozenset(
+    {
+        "choice_count",
+        "model_sha256",
+        "evaluation_sha256",
+        "canonical_evidence_sha256",
+        "dispositions_sha256",
+        "release_manifest_sha256",
+        "state_multipliers_sha256",
+        "source_release_schema_version",
+        "source_release_version",
+        "model_version",
+        "model_schema_version",
+        "evaluation_version",
+    }
+)
 _FORBIDDEN_SOURCE_PATTERN = re.compile(r"synthetic", flags=re.IGNORECASE)
+PUBLIC_SOURCE_ROLE_DISPLAY_NAMES = frozenset(
+    {
+        "Costbook benchmark",
+        "Planning benchmark",
+        "Historical transaction record",
+        "System allowance reference",
+    }
+)
 _GEOGRAPHIC_FIELDS = frozenset(
     {
         "country",
@@ -285,6 +325,76 @@ class CalculatorSetupError(ValueError):
     """Raised when the calculator cannot prove its serving inputs are current."""
 
 
+def _validate_public_bundle_privacy(
+    value: object,
+    *,
+    key: str = "root",
+    hash_context: bool = False,
+) -> None:
+    forbidden = {
+        "account_id",
+        "address_1",
+        "address_2",
+        "asset_id",
+        "evidence_record_id",
+        "evidence_table",
+        "filename",
+        "path",
+        "private_artifact_name",
+        "project_id",
+        "property_id",
+        "reviewer_email",
+        "reviewer_phone",
+        "source_excel_row",
+        "source_locator",
+        "source_record_id",
+        "tenant_id",
+        "vendor_id",
+    }
+    normalized_key = key.casefold()
+    if normalized_key in forbidden or normalized_key.endswith("_path"):
+        raise CalculatorSetupError(
+            f"the public pricing bundle exposes forbidden field {key!r}"
+        )
+    next_hash = (
+        hash_context
+        or "sha256" in normalized_key
+        or normalized_key.endswith("_hashes")
+    )
+    if isinstance(value, Mapping):
+        for child_key, child in value.items():
+            _validate_public_bundle_privacy(
+                child, key=str(child_key), hash_context=next_hash
+            )
+        return
+    if isinstance(value, list):
+        for child in value:
+            _validate_public_bundle_privacy(
+                child, key=key, hash_context=next_hash
+            )
+        return
+    if value is None or isinstance(value, (bool, int, float)):
+        return
+    text = str(value).strip()
+    if next_hash and text and not re.fullmatch(r"[0-9a-f]{64}", text):
+        raise CalculatorSetupError(
+            f"the public pricing bundle has malformed hash in {key!r}"
+        )
+    path_like = (
+        "\\" in text
+        or text.startswith(("/", "./", "../", "~/"))
+        or bool(re.search(r"(?:^|/)(?:private|users|var|tmp|home)/", text, re.I))
+    )
+    if "@" in text or path_like:
+        raise CalculatorSetupError(
+            f"the public pricing bundle exposes path/contact-like value in {key!r}"
+        )
+    if re.search(r"\.(?:csv|json|xlsx?|parquet|pdf)$", text, flags=re.IGNORECASE):
+        raise CalculatorSetupError(
+            f"the public pricing bundle exposes artifact-like value in {key!r}"
+        )
+
+
 @dataclass(frozen=True)
 class CalculatorPaths:
     model: Path
@@ -299,6 +409,7 @@ class CalculatorPaths:
 class CalculatorAssets:
     adapter: UnifiedPricingServingAdapter
     model_payload: Mapping[str, object]
+    head_policies: Mapping[str, Mapping[str, object]]
     choices: pd.DataFrame
     paths: CalculatorPaths
     evidence_sha256: str
@@ -324,6 +435,9 @@ class ComponentAllowanceAmounts:
     fallback_level: str
     abstention_reason: str | None
     lineage: Mapping[str, object]
+    evidence_class: str
+    trust_label: str
+    production_blockers: tuple[str, ...]
 
 
 @dataclass(frozen=True)
@@ -400,6 +514,7 @@ class ProjectEstimateLine:
     assumptions: tuple[str, ...]
     exclusions: tuple[str, ...]
     warnings: tuple[str, ...]
+    warning_codes: tuple[str, ...]
 
 
 @dataclass(frozen=True)
@@ -420,11 +535,87 @@ class ProjectEstimate:
 def _project_line_status(response: UnifiedPricingResponse) -> str:
     if response.status != "estimated":
         return "abstained"
-    if set(response.evidence_sources_used) == {"faster_freedom"}:
-        return "prior_only"
-    if response.support_count > 0 and response.source_count > 0:
-        return "supported"
-    return "diagnostic"
+    policy = response.policy_eligibility
+    if policy is None:
+        return "invalid_policy"
+    if policy.production_promoted:
+        return "recommended_allowance"
+    if policy.head_class == "prior_only":
+        return "planning_prior"
+    if policy.head_class == "diagnostic":
+        return "descriptive_benchmark"
+    return "candidate_estimate"
+
+
+def _project_line_warnings(
+    response: UnifiedPricingResponse,
+) -> tuple[tuple[str, ...], tuple[str, ...]]:
+    """Return structured, policy-derived warnings for one project line."""
+
+    warnings = [
+        "Geographic adjustment is a provisional post-model state benchmark.",
+        "No prospectively calibrated planning interval is available.",
+    ]
+    warning_codes = [
+        "provisional_state_benchmark",
+        "planning_interval_unavailable",
+    ]
+    policy = response.policy_eligibility
+    if policy is not None and policy.head_class == "prior_only":
+        warnings.append(
+            "Price is a planning prior, not observed outcome truth."
+        )
+        warning_codes.append("prior_not_observed_outcome_truth")
+    if response.status == "abstained":
+        warnings.append(
+            f"Estimator abstained: "
+            f"{response.abstention_reason or 'unsupported request'}."
+        )
+        warning_codes.append("estimator_abstained")
+    return tuple(warnings), tuple(warning_codes)
+
+
+def project_calculation_fingerprint(
+    assets: CalculatorAssets,
+    requests: Sequence[tuple[pd.Series, float]],
+    *,
+    state_code: str,
+    postal_code: str,
+    serving_mode: str,
+) -> str:
+    """Bind an ordered basket, geography, policies, and all artifact identities."""
+
+    multiplier = assets.state_multipliers[state_code]
+    return _stable_sha256(
+        {
+            "fingerprint_contract": "unified-pricing-project-fingerprint.v2",
+            "project_calculation_version": PROJECT_CALCULATION_VERSION,
+            "calculator_version": CALCULATOR_VERSION,
+            "serving_response_version": SERVING_RESPONSE_VERSION,
+            "component_breakdown_version": COMPONENT_BREAKDOWN_VERSION,
+            "calculator_output_version": CALCULATOR_OUTPUT_VERSION,
+            "calculator_csv_export_version": CALCULATOR_CSV_EXPORT_VERSION,
+            "project_export_version": PROJECT_EXPORT_VERSION,
+            "allowance_version": ALLOWANCE_CALCULATION_VERSION,
+            "serving_mode": serving_mode,
+            "state_adjustment": multiplier.model_dump(mode="json"),
+            "postal_code": str(postal_code),
+            "contingency_rate": str(CONTINGENCY_RATE),
+            "fees_and_adjustments": "0.00",
+            "ordered_basket": [
+                {
+                    "request_fingerprint": pricing_request_fingerprint(
+                        assets,
+                        selected,
+                        quantity=float(quantity),
+                        serving_mode=serving_mode,
+                    ),
+                    "quantity": str(Decimal(str(quantity)).normalize()),
+                }
+                for selected, quantity in requests
+            ],
+        }
+    )
 
 
 def calculate_project_estimate(
@@ -433,6 +624,7 @@ def calculate_project_estimate(
     *,
     state_code: str,
     postal_code: str,
+    serving_mode: str = GOVERNED_RECOMMENDATION,
 ) -> ProjectEstimate:
     """Calculate validated project lines with one post-model state adjustment."""
 
@@ -445,6 +637,13 @@ def calculate_project_estimate(
     seen: set[str] = set()
     lines: list[ProjectEstimateLine] = []
     multiplier = assets.state_multipliers[state_code]
+    fingerprint = project_calculation_fingerprint(
+        assets,
+        requests,
+        state_code=state_code,
+        postal_code=postal_code,
+        serving_mode=serving_mode,
+    )
     for selected, raw_quantity in requests:
         key = _text(selected.get("controlled_scope_key"))
         if not key or key in seen:
@@ -453,12 +652,23 @@ def calculate_project_estimate(
         quantity = Decimal(str(raw_quantity))
         if not quantity.is_finite() or quantity <= 0:
             raise ValueError("project quantities must be finite and positive")
-        response = estimate_choice(assets, selected, quantity=float(quantity))
+        response = estimate_choice(
+            assets,
+            selected,
+            quantity=float(quantity),
+            serving_mode=serving_mode,
+            calculation_fingerprint=fingerprint,
+            calculation_fingerprint_contract=(
+                "unified-pricing-project-fingerprint.v2"
+            ),
+        )
         breakdown = estimate_component_breakdown(
             assets,
             selected,
             quantity=float(quantity),
             base_response=response,
+            serving_mode=serving_mode,
+            calculation_fingerprint=fingerprint,
         )
         amounts = (
             calculate_allowance(response, multiplier, breakdown)
@@ -466,14 +676,7 @@ def calculate_project_estimate(
             else None
         )
         status = _project_line_status(response)
-        warnings = [
-            "Geographic adjustment is a provisional post-model state benchmark.",
-            "No prospectively calibrated planning interval is available.",
-        ]
-        if status == "prior_only":
-            warnings.append("Price is a Faster Freedom planning prior, not observed outcome truth.")
-        if status == "abstained":
-            warnings.append(f"Estimator abstained: {response.abstention_reason or 'unsupported request'}.")
+        warnings, warning_codes = _project_line_warnings(response)
         lines.append(
             ProjectEstimateLine(
                 controlled_scope_key=key,
@@ -487,13 +690,14 @@ def calculate_project_estimate(
                 evidence_status=status,
                 assumptions=(
                     "Quantity and controlled unit are user supplied.",
-                    "All-in price is authoritative; allocations explain but do not add to it.",
+                    "Named allocations are arithmetic explanations and do not add to the all-in amount.",
                 ),
                 exclusions=(
                     "Scope growth and quantity changes after this estimate.",
                     "Permits, taxes, or fees unless explicitly governed as a separate line.",
                 ),
-                warnings=tuple(warnings),
+                warnings=warnings,
+                warning_codes=warning_codes,
             )
         )
     subtotal = sum(
@@ -506,27 +710,6 @@ def calculate_project_estimate(
     ).quantize(_CENT, rounding=ROUND_HALF_UP)
     fees = Decimal("0.00")
     total = (subtotal + contingency + fees).quantize(_CENT, rounding=ROUND_HALF_UP)
-    signature_payload = {
-        "calculation_version": PROJECT_CALCULATION_VERSION,
-        "calculator_version": CALCULATOR_VERSION,
-        "allowance_version": ALLOWANCE_CALCULATION_VERSION,
-        "state": state_code,
-        "zip": str(postal_code),
-        "state_multiplier_version": multiplier.version,
-        "asset_hashes": {
-            "model": assets.model_sha256,
-            "evidence": assets.evidence_sha256,
-            "release": assets.release_manifest_sha256,
-            "state_multipliers": assets.state_multipliers_sha256,
-        },
-        "lines": [
-            {"controlled_scope_key": line.controlled_scope_key, "quantity": str(line.quantity)}
-            for line in lines
-        ],
-    }
-    fingerprint = hashlib.sha256(
-        json.dumps(signature_payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
-    ).hexdigest()
     return ProjectEstimate(
         calculation_version=PROJECT_CALCULATION_VERSION,
         fingerprint=fingerprint,
@@ -550,6 +733,7 @@ def project_estimate_records(project: ProjectEstimate) -> list[dict[str, object]
         records.append(
             {
                 "project_calculation_version": project.calculation_version,
+                "project_export_version": PROJECT_EXPORT_VERSION,
                 "project_fingerprint": project.fingerprint,
                 "line_number": line_number,
                 "scope_id": line.scope_id,
@@ -570,10 +754,11 @@ def project_estimate_records(project: ProjectEstimate) -> list[dict[str, object]
                 "assumptions": " | ".join(line.assumptions),
                 "exclusions": " | ".join(line.exclusions),
                 "warnings": " | ".join(line.warnings),
+                "warning_codes": " | ".join(line.warning_codes),
                 "scope_subtotal": f"{project.scope_subtotal:.2f}",
                 "contingency": f"{project.contingency:.2f}",
                 "governed_fees_and_adjustments": f"{project.governed_fees_and_adjustments:.2f}",
-                "final_planning_total": f"{project.final_planning_total:.2f}",
+                "total_with_contingency": f"{project.final_planning_total:.2f}",
                 "state": project.state_code,
                 "zip_code": project.postal_code,
             }
@@ -677,11 +862,8 @@ def _validate_model_payload(payload: Mapping[str, object]) -> None:
     heads = payload.get("heads")
     if not isinstance(heads, Mapping):
         raise CalculatorSetupError("the unified model artifact has no governed heads")
-    servable = sorted(set(heads).intersection(SERVABLE_PARTITIONS))
-    if not servable:
-        raise CalculatorSetupError(
-            "the unified model has no supported unit-cost or job-cost head"
-        )
+    if not heads:
+        raise CalculatorSetupError("the unified model artifact has no estimator heads")
     prediction_features = {
         _text(value) for value in payload.get("prediction_features", [])  # type: ignore[arg-type]
     }
@@ -716,13 +898,18 @@ def _validate_release_payload(
     evidence_sha256: str,
     dispositions_sha256: str,
     state_multipliers_sha256: str,
-) -> None:
+) -> dict[str, Mapping[str, object]]:
     """Bind both local serving artifacts to the tracked release decision."""
 
     if payload.get("schema_version") != RELEASE_MANIFEST_VERSION:
         raise CalculatorSetupError(
             "the unified pricing release manifest has an unsupported schema"
         )
+    if payload.get("release_version") != RELEASE_VERSION:
+        raise CalculatorSetupError("the unified pricing release version is unsupported")
+    evaluation_version = _text(payload.get("evaluation_version"))
+    if not evaluation_version:
+        raise CalculatorSetupError("the unified pricing release lacks evaluation version")
     architecture = payload.get("architecture")
     if not isinstance(architecture, Mapping):
         raise CalculatorSetupError("the unified pricing release lacks architecture")
@@ -734,7 +921,6 @@ def _validate_release_payload(
         "raw_source_metadata_unconstrained_prediction_allowed": False,
         "accuracy_claim": False,
         "production_database_writes_authorized": False,
-        "promotion_status": "internal_candidate_only_not_production_promoted",
         "streamlit_calculator_version": CALCULATOR_VERSION,
         "streamlit_allowance_calculation_version": ALLOWANCE_CALCULATION_VERSION,
         "streamlit_project_calculation_version": PROJECT_CALCULATION_VERSION,
@@ -742,7 +928,18 @@ def _validate_release_payload(
         "streamlit_contingency_rate": str(CONTINGENCY_RATE),
         "streamlit_stale_result_blocking": True,
         "lookup_cell_source_lineage_required": True,
-        "streamlit_served_partitions": list(SERVABLE_PARTITIONS),
+        "streamlit_default_serving_mode": GOVERNED_RECOMMENDATION,
+        "streamlit_available_serving_modes": [
+            GOVERNED_RECOMMENDATION,
+            INTERNAL_RESEARCH,
+        ],
+        "head_serving_policy_version": HEAD_SERVING_POLICY_VERSION,
+        "streamlit_product_head_roles": sorted(PRODUCT_HEAD_ROLES),
+        "streamlit_release_hash_binding": (
+            "artifacts.model.sha256, artifacts.evaluation.sha256, "
+            "artifacts.canonical_evidence.sha256, artifacts.dispositions.sha256, "
+            "and state_adjustment.sha256"
+        ),
         "component_breakdown_is_non_additive": True,
         "component_breakdown_reconciles_to_all_in_base": True,
     }
@@ -751,7 +948,7 @@ def _validate_release_payload(
             raise CalculatorSetupError(
                 f"the unified pricing release has an invalid {field} control"
             )
-    if payload.get("generator_version") != "unified-pricing-release-builder.v1":
+    if payload.get("generator_version") != "unified-pricing-release-builder.v2":
         raise CalculatorSetupError("the unified pricing release generator is unsupported")
     artifacts = payload.get("artifacts")
     if not isinstance(artifacts, Mapping):
@@ -799,17 +996,96 @@ def _validate_release_payload(
             raise CalculatorSetupError(
                 f"the unified pricing release has an invalid state-adjustment {field}"
             )
+    raw_policies = payload.get("head_serving_policies")
+    if not isinstance(raw_policies, Mapping):
+        raise CalculatorSetupError(
+            "the unified pricing release lacks head-specific serving policy"
+        )
+    policies = {
+        _text(partition).casefold(): dict(policy)
+        for partition, policy in raw_policies.items()
+        if isinstance(policy, Mapping)
+    }
+    if len(policies) != len(raw_policies):
+        raise CalculatorSetupError("the unified pricing release has malformed head policy")
+    try:
+        validate_head_serving_policies(policies)
+        validate_release_promotion_summary(architecture, policies)
+    except ValueError as exc:
+        raise CalculatorSetupError(f"invalid head serving policy: {exc}") from exc
+    current_hashes = {
+        "model": model_sha256,
+        "evaluation": _text(artifacts.get("evaluation", {}).get("sha256")),
+        "canonical_evidence": evidence_sha256,
+        "dispositions": dispositions_sha256,
+        "state_adjustment": state_multipliers_sha256,
+    }
+    release_model = payload.get("model")
+    head_results = (
+        release_model.get("head_results")
+        if isinstance(release_model, Mapping)
+        else None
+    )
+    if not isinstance(head_results, Mapping):
+        raise CalculatorSetupError("the unified pricing release lacks head results")
+    for partition, policy in policies.items():
+        if policy.get("release_version") != RELEASE_VERSION:
+            raise CalculatorSetupError(
+                f"head policy {partition!r} is stale for the trusted release"
+            )
+        if policy.get("evaluation_version") != evaluation_version:
+            raise CalculatorSetupError(
+                f"head policy {partition!r} is stale for the trusted evaluation"
+            )
+        head_result = head_results.get(partition)
+        evaluated_decision = (
+            head_result.get("promotion_decision")
+            if isinstance(head_result, Mapping)
+            else None
+        )
+        if not isinstance(evaluated_decision, Mapping):
+            raise CalculatorSetupError(
+                f"head policy {partition!r} lacks matching evaluation decision"
+            )
+        expected_decision = {
+            "classification": policy.get("classification"),
+            "decision": policy.get("evaluation_decision"),
+            "reason_codes": policy.get("decision_reason_codes"),
+        }
+        if any(
+            evaluated_decision.get(field) != expected
+            for field, expected in expected_decision.items()
+        ):
+            raise CalculatorSetupError(
+                f"head policy {partition!r} conflicts with its evaluation decision"
+            )
+        bindings = policy.get("artifact_hash_bindings")
+        assert isinstance(bindings, Mapping)
+        for name, current_hash in current_hashes.items():
+            binding = bindings.get(name)
+            assert isinstance(binding, Mapping)
+            requirement = _text(binding.get("requirement"))
+            bound_hash = _text(binding.get("sha256")).casefold()
+            if requirement == "required" and bound_hash != current_hash:
+                raise CalculatorSetupError(
+                    f"head policy {partition!r} has stale {name} hash evidence"
+                )
+            if requirement == "optional" and bound_hash and bound_hash != current_hash:
+                raise CalculatorSetupError(
+                    f"head policy {partition!r} has inconsistent optional {name} hash"
+                )
+    return policies
 
 
 def _source_display_name(value: object) -> str:
-    labels = {
-        "insurance_2026_q2": "Insurance Q2 costbook",
-        "faster_freedom": "Faster Freedom CPI prior",
-        "k5": "K5 historical billing",
-        "realbooks": "RealBooks system allowance",
-    }
     text = _text(value).casefold()
-    return labels.get(text, _human(text))
+    approved_display_names = {
+        display.casefold(): display
+        for display in PUBLIC_SOURCE_DISPLAY_NAMES.values()
+    }
+    return PUBLIC_SOURCE_DISPLAY_NAMES.get(
+        text, approved_display_names.get(text, _human(text))
+    )
 
 
 def _controlled_scope_label(row: pd.Series) -> str:
@@ -824,7 +1100,7 @@ def _controlled_scope_label(row: pd.Series) -> str:
         qualifiers.append(_human(tier))
     if material and material.casefold() not in {"unknown", "unspecified"}:
         qualifiers.append(_human(material))
-    target = SERVABLE_PARTITIONS.get(
+    target = HEAD_DISPLAY_LABELS.get(
         _text(row.get("compatibility_partition")),
         _human(row.get("compatibility_partition")),
     )
@@ -862,6 +1138,7 @@ def build_governed_choices(
     model_payload: Mapping[str, object],
     *,
     admitted_evidence_ids: frozenset[str],
+    head_policies: Mapping[str, Mapping[str, object]],
 ) -> pd.DataFrame:
     """Build requests from the exact precomputed estimator dispositions."""
 
@@ -885,7 +1162,11 @@ def build_governed_choices(
 
     heads = model_payload.get("heads", {})
     assert isinstance(heads, Mapping)
-    allowed_partitions = set(heads).intersection(SERVABLE_PARTITIONS)
+    allowed_partitions = {
+        partition
+        for partition, policy in head_policies.items()
+        if partition in heads and _text(policy.get("head_role")) in PRODUCT_HEAD_ROLES
+    }
     partition = governed["compatibility_partition"].astype("string").str.casefold()
     target_kind = governed["target_kind"].astype("string").str.casefold()
     unit = governed["normalized_unit"].astype("string").str.strip()
@@ -928,7 +1209,7 @@ def build_governed_choices(
     choices = choices.loc[~prior | approved_adjustment].copy()
     if choices.empty:
         raise CalculatorSetupError(
-            "the governed model and canonical table share no supported unit/job choices"
+            "the governed model and canonical table share no product-head choices"
         )
 
     choices["controlled_scope_key"] = choices.apply(_controlled_scope_key, axis=1)
@@ -988,6 +1269,7 @@ def _load_calculator_assets_cached(
     state_multipliers_sha256: str,
     release_manifest_sha256: str,
     expected_admitted_count: int,
+    head_policies_json: str,
 ) -> CalculatorAssets:
     """Load expensive table state once for an exact content-hash tuple."""
 
@@ -1006,6 +1288,17 @@ def _load_calculator_assets_cached(
     if not isinstance(payload, Mapping):
         raise CalculatorSetupError("unified model artifact root must be an object")
     _validate_model_payload(payload)
+    try:
+        raw_head_policies = json.loads(head_policies_json)
+    except json.JSONDecodeError as exc:  # pragma: no cover - caller serializes this
+        raise CalculatorSetupError("cached head serving policy is unreadable") from exc
+    if not isinstance(raw_head_policies, Mapping):
+        raise CalculatorSetupError("cached head serving policy is malformed")
+    head_policies = {
+        _text(partition).casefold(): dict(policy)
+        for partition, policy in raw_head_policies.items()
+        if isinstance(policy, Mapping)
+    }
 
     evidence_lineage = payload.get("evidence_table")
     if not isinstance(evidence_lineage, Mapping):
@@ -1071,9 +1364,13 @@ def _load_calculator_assets_cached(
         evidence,
         payload,
         admitted_evidence_ids=admitted_evidence_ids,
+        head_policies=head_policies,
     )
     try:
-        adapter = UnifiedPricingServingAdapter.from_artifact_path(resolved.model)
+        adapter = UnifiedPricingServingAdapter.from_artifact_path(
+            resolved.model,
+            head_policies=head_policies,
+        )
     except (OSError, ValueError) as exc:
         raise CalculatorSetupError(f"unified serving adapter rejected the model: {exc}") from exc
     try:
@@ -1089,6 +1386,7 @@ def _load_calculator_assets_cached(
     return CalculatorAssets(
         adapter=adapter,
         model_payload=payload,
+        head_policies=head_policies,
         choices=choices,
         paths=resolved,
         evidence_sha256=evidence_sha256,
@@ -1142,7 +1440,7 @@ def load_calculator_assets(paths: CalculatorPaths | None = None) -> CalculatorAs
         ) from exc
     if not isinstance(release_payload, Mapping):
         raise CalculatorSetupError("unified pricing release manifest root must be an object")
-    _validate_release_payload(
+    head_policies = _validate_release_payload(
         release_payload,
         model_sha256=model_sha256,
         evidence_sha256=evidence_sha256,
@@ -1173,6 +1471,11 @@ def load_calculator_assets(paths: CalculatorPaths | None = None) -> CalculatorAs
         state_multipliers_sha256=state_multipliers_sha256,
         release_manifest_sha256=release_manifest_sha256,
         expected_admitted_count=expected_admitted_count,
+        head_policies_json=json.dumps(
+            head_policies,
+            sort_keys=True,
+            separators=(",", ":"),
+        ),
     )
 
 
@@ -1200,8 +1503,14 @@ def _validate_public_bundle_manifest(
         "sha256": bundle_sha256,
         "schema_version": PUBLIC_BUNDLE_VERSION,
         "calculator_version": CALCULATOR_VERSION,
+        "serving_response_version": SERVING_RESPONSE_VERSION,
+        "head_serving_policy_version": HEAD_SERVING_POLICY_VERSION,
         "allowance_calculation_version": ALLOWANCE_CALCULATION_VERSION,
         "project_calculation_version": PROJECT_CALCULATION_VERSION,
+        "component_breakdown_version": COMPONENT_BREAKDOWN_VERSION,
+        "calculator_output_version": CALCULATOR_OUTPUT_VERSION,
+        "calculator_csv_export_version": CALCULATOR_CSV_EXPORT_VERSION,
+        "project_export_version": PROJECT_EXPORT_VERSION,
     }
     for field, expected in required_bundle.items():
         if bundle.get(field) != expected:
@@ -1262,6 +1571,25 @@ def _load_public_calculator_assets_cached(
         raise CalculatorSetupError(f"public pricing bundle is unreadable: {exc}") from exc
     if not isinstance(payload, Mapping) or payload.get("schema_version") != PUBLIC_BUNDLE_VERSION:
         raise CalculatorSetupError("the public pricing bundle is unsupported")
+    calculator_contract = payload.get("calculator_contract")
+    required_contract = {
+        "calculator_version": CALCULATOR_VERSION,
+        "serving_response_version": SERVING_RESPONSE_VERSION,
+        "head_serving_policy_version": HEAD_SERVING_POLICY_VERSION,
+        "allowance_calculation_version": ALLOWANCE_CALCULATION_VERSION,
+        "project_calculation_version": PROJECT_CALCULATION_VERSION,
+        "component_breakdown_version": COMPONENT_BREAKDOWN_VERSION,
+        "calculator_output_version": CALCULATOR_OUTPUT_VERSION,
+        "calculator_csv_export_version": CALCULATOR_CSV_EXPORT_VERSION,
+        "project_export_version": PROJECT_EXPORT_VERSION,
+    }
+    if not isinstance(calculator_contract, Mapping) or any(
+        calculator_contract.get(field) != expected
+        for field, expected in required_contract.items()
+    ):
+        raise CalculatorSetupError(
+            "the public pricing bundle calculator contract is unsupported"
+        )
     publication = payload.get("publication")
     if not isinstance(publication, Mapping) or publication.get(
         "public_distribution_authorized"
@@ -1273,6 +1601,30 @@ def _load_public_calculator_assets_cached(
     if not isinstance(model_payload, Mapping):
         raise CalculatorSetupError("the public pricing bundle lacks a governed model")
     _validate_model_payload(model_payload)
+    raw_head_policies = payload.get("head_serving_policies")
+    if not isinstance(raw_head_policies, Mapping):
+        raise CalculatorSetupError(
+            "the public pricing bundle lacks head-specific serving policy"
+        )
+    head_policies = {
+        _text(partition).casefold(): dict(policy)
+        for partition, policy in raw_head_policies.items()
+        if isinstance(policy, Mapping)
+    }
+    if len(head_policies) != len(raw_head_policies):
+        raise CalculatorSetupError("the public pricing bundle has malformed head policy")
+    try:
+        validate_head_serving_policies(head_policies)
+        validate_release_promotion_summary(
+            {
+                "production_promotion_summary": payload.get(
+                    "production_promotion_summary"
+                )
+            },
+            head_policies,
+        )
+    except ValueError as exc:
+        raise CalculatorSetupError(f"invalid public head serving policy: {exc}") from exc
     raw_choices = payload.get("choices")
     if not isinstance(raw_choices, list) or not raw_choices:
         raise CalculatorSetupError("the public pricing bundle has no serving choices")
@@ -1292,12 +1644,17 @@ def _load_public_calculator_assets_cached(
     choices = choices.loc[:, sorted(PUBLIC_CHOICE_COLUMNS)].copy()
     if choices.duplicated().any():
         raise CalculatorSetupError("the public pricing bundle contains duplicate choices")
+    product_partitions = {
+        partition
+        for partition, policy in head_policies.items()
+        if _text(policy.get("head_role")) in PRODUCT_HEAD_ROLES
+    }
     unsupported_partitions = sorted(
-        set(choices["compatibility_partition"]) - set(SERVABLE_PARTITIONS)
+        set(choices["compatibility_partition"]) - product_partitions
     )
     if unsupported_partitions:
         raise CalculatorSetupError(
-            "the public pricing bundle contains an unpromoted serving head: "
+            "the public pricing bundle contains a non-product pricing head: "
             + ", ".join(unsupported_partitions)
         )
     source_identity = (
@@ -1307,14 +1664,92 @@ def _load_public_calculator_assets_cached(
     )
     if source_identity.str.contains(_FORBIDDEN_SOURCE_PATTERN, na=False).any():
         raise CalculatorSetupError("synthetic choices are forbidden from the public bundle")
+    unapproved_source_names = sorted(
+        set(choices["source_system"].dropna().astype(str)).difference(
+            PUBLIC_SOURCE_DISPLAY_NAMES.values()
+        )
+    )
+    if unapproved_source_names:
+        raise CalculatorSetupError(
+            "the public pricing bundle exposes a non-allowlisted source name"
+        )
+    unapproved_source_roles = sorted(
+        set(choices["source_role"].dropna().astype(str)).difference(
+            PUBLIC_SOURCE_ROLE_DISPLAY_NAMES
+        )
+    )
+    if unapproved_source_roles:
+        raise CalculatorSetupError(
+            "the public pricing bundle exposes a non-allowlisted source role"
+        )
+    if not choices["canonical_scope_key"].fillna("").astype(str).str.fullmatch(
+        r"public_scope:[0-9a-f]{64}"
+    ).all():
+        raise CalculatorSetupError(
+            "the public pricing bundle contains a non-public scope key"
+        )
+    if choices["source_scope_key"].notna().any():
+        raise CalculatorSetupError(
+            "the public pricing bundle exposes internal source scope keys"
+        )
+    _validate_public_bundle_privacy(
+        {
+            "model": model_payload,
+            "head_serving_policies": head_policies,
+            "lineage": payload.get("lineage"),
+            "choices": raw_choices,
+        }
+    )
     lineage = payload.get("lineage")
     if not isinstance(lineage, Mapping):
         raise CalculatorSetupError("the public pricing bundle lacks source lineage")
+    private_lineage_fields = set(lineage).difference(PUBLIC_BUNDLE_LINEAGE_FIELDS)
+    if private_lineage_fields:
+        raise CalculatorSetupError(
+            "the public pricing bundle exposes non-allowlisted lineage fields: "
+            + ", ".join(sorted(str(field) for field in private_lineage_fields))
+        )
     expected_choice_count = lineage.get("choice_count")
     if isinstance(expected_choice_count, bool) or not isinstance(
         expected_choice_count, int
     ) or expected_choice_count != len(choices):
         raise CalculatorSetupError("the public pricing bundle choice count is invalid")
+    current_policy_hashes = {
+        "model": _text(lineage.get("model_sha256")).casefold(),
+        "evaluation": _text(lineage.get("evaluation_sha256")).casefold(),
+        "canonical_evidence": _text(
+            lineage.get("canonical_evidence_sha256")
+        ).casefold(),
+        "dispositions": _text(lineage.get("dispositions_sha256")).casefold(),
+        "state_adjustment": state_multipliers_sha256,
+    }
+    trusted_release_version = _text(lineage.get("source_release_version"))
+    trusted_evaluation_version = _text(lineage.get("evaluation_version"))
+    for partition, policy in head_policies.items():
+        if policy.get("release_version") != trusted_release_version:
+            raise CalculatorSetupError(
+                f"public head policy {partition!r} is stale for the trusted release"
+            )
+        if policy.get("evaluation_version") != trusted_evaluation_version:
+            raise CalculatorSetupError(
+                f"public head policy {partition!r} is stale for the trusted evaluation"
+            )
+        bindings = policy.get("artifact_hash_bindings")
+        assert isinstance(bindings, Mapping)
+        for name, current_hash in current_policy_hashes.items():
+            binding = bindings.get(name)
+            assert isinstance(binding, Mapping)
+            requirement = _text(binding.get("requirement"))
+            bound_hash = _text(binding.get("sha256")).casefold()
+            if requirement == "required" and bound_hash != current_hash:
+                raise CalculatorSetupError(
+                    f"public head policy {partition!r} has stale {name} hash evidence"
+                )
+            if requirement == "optional" and bound_hash and bound_hash != current_hash:
+                raise CalculatorSetupError(
+                    f"public head policy {partition!r} has inconsistent optional "
+                    f"{name} hash"
+                )
     try:
         state_multipliers = load_state_multipliers(Path(state_multipliers_path))
     except (OSError, ValueError) as exc:
@@ -1326,8 +1761,12 @@ def _load_public_calculator_assets_cached(
             "governed state multiplier table must contain exactly the 50 states"
         )
     return CalculatorAssets(
-        adapter=UnifiedPricingServingAdapter(model_payload),
+        adapter=UnifiedPricingServingAdapter(
+            model_payload,
+            head_policies=head_policies,
+        ),
         model_payload=model_payload,
+        head_policies=head_policies,
         choices=choices,
         paths=CalculatorPaths(
             model=Path(bundle_path),
@@ -1463,10 +1902,47 @@ def estimate_choice(
     row: pd.Series,
     *,
     quantity: float,
+    serving_mode: str = GOVERNED_RECOMMENDATION,
+    calculation_fingerprint: str | None = None,
+    calculation_fingerprint_contract: str | None = None,
 ) -> UnifiedPricingResponse:
     """Estimate one governed choice; adapter abstentions pass through unchanged."""
 
-    return assets.adapter.estimate(request_from_choice(row, quantity=quantity))
+    fingerprint = calculation_fingerprint or pricing_request_fingerprint(
+        assets,
+        row,
+        quantity=quantity,
+        serving_mode=serving_mode,
+    )
+    if not re.fullmatch(r"[0-9a-f]{64}", fingerprint):
+        raise ValueError("calculation fingerprint must be a lowercase SHA-256")
+    response = assets.adapter.estimate(
+        request_from_choice(row, quantity=quantity),
+        serving_mode=serving_mode,
+    )
+    lineage = dict(response.lineage)
+    lineage["calculation_fingerprint_contract"] = (
+        calculation_fingerprint_contract
+        or "unified-pricing-calculation-fingerprint.v2"
+        if calculation_fingerprint is not None
+        else "unified-pricing-request-fingerprint.v2"
+    )
+    artifact_hashes = dict(lineage.get("artifact_hashes", {}))
+    artifact_hashes["release_manifest"] = assets.release_manifest_sha256
+    lineage["artifact_hashes"] = artifact_hashes
+    policy = response.policy_eligibility
+    if policy is None:
+        raise CalculatorSetupError("serving response lacks typed policy eligibility")
+    policy = replace(
+        policy,
+        release_manifest_sha256=assets.release_manifest_sha256,
+    )
+    return replace(
+        response,
+        lineage=lineage,
+        policy_eligibility=policy,
+        calculation_fingerprint=fingerprint,
+    )
 
 
 _COMPONENT_TARGETS: Mapping[str, tuple[str, str]] = {
@@ -1482,25 +1958,58 @@ def estimate_component_breakdown(
     *,
     quantity: float,
     base_response: UnifiedPricingResponse | None = None,
+    serving_mode: str | None = None,
+    calculation_fingerprint: str | None = None,
 ) -> ComponentBreakdown | None:
-    """Estimate explanatory components and reconcile them to the all-in base.
+    """Estimate policy-eligible components and reconcile them to the all-in base.
 
     Component heads receive the exact selected-scope request features with only
-    the target partition and kind changed.  Adapter abstentions remain explicit
-    unavailable components; they never become zero-dollar observed estimates.
+    the target partition and kind changed. In governed mode an unpromoted head
+    abstains before prediction and cannot participate in the arithmetic. In
+    research mode a rejected prediction remains a candidate allocation.
     """
 
-    base = base_response or estimate_choice(assets, row, quantity=quantity)
+    mode = (
+        serving_mode
+        if serving_mode is not None
+        else (
+            base_response.serving_mode
+            if base_response is not None
+            else GOVERNED_RECOMMENDATION
+        )
+    )
+    fingerprint = calculation_fingerprint or (
+        base_response.calculation_fingerprint if base_response is not None else None
+    )
+    base = base_response or estimate_choice(
+        assets,
+        row,
+        quantity=quantity,
+        serving_mode=mode,
+        calculation_fingerprint=fingerprint,
+    )
+    if base.serving_mode != mode:
+        raise ValueError("base response serving mode does not match component request")
+    if fingerprint and base.calculation_fingerprint != fingerprint:
+        raise ValueError("base response calculation fingerprint is stale")
     if base.status != "estimated":
         return None
     request = request_from_choice(row, quantity=quantity)
     responses = {
-        name: assets.adapter.estimate(
-            replace(
-                request,
-                compatibility_partition=partition,
-                target_kind=target_kind,
-            )
+        name: _bind_pricing_response(
+            assets.adapter.estimate(
+                replace(
+                    request,
+                    compatibility_partition=partition,
+                    target_kind=target_kind,
+                ),
+                serving_mode=mode,
+            ),
+            assets=assets,
+            calculation_fingerprint=base.calculation_fingerprint,
+            calculation_fingerprint_contract=_text(
+                base.lineage.get("calculation_fingerprint_contract")
+            ),
         )
         for name, (partition, target_kind) in _COMPONENT_TARGETS.items()
     }
@@ -1509,6 +2018,36 @@ def estimate_component_breakdown(
         labor=responses["labor"],
         material=responses["material"],
         equipment=responses["equipment"],
+    )
+
+
+def _bind_pricing_response(
+    response: UnifiedPricingResponse,
+    *,
+    assets: CalculatorAssets,
+    calculation_fingerprint: str,
+    calculation_fingerprint_contract: str,
+) -> UnifiedPricingResponse:
+    """Bind a raw adapter response to trusted release and calculation identity."""
+
+    if not re.fullmatch(r"[0-9a-f]{64}", calculation_fingerprint):
+        raise ValueError("calculation fingerprint must be a lowercase SHA-256")
+    policy = response.policy_eligibility
+    if policy is None:
+        raise CalculatorSetupError("serving response lacks typed policy eligibility")
+    lineage = dict(response.lineage)
+    lineage["calculation_fingerprint_contract"] = calculation_fingerprint_contract
+    artifact_hashes = dict(lineage.get("artifact_hashes", {}))
+    artifact_hashes["release_manifest"] = assets.release_manifest_sha256
+    lineage["artifact_hashes"] = artifact_hashes
+    return replace(
+        response,
+        lineage=lineage,
+        policy_eligibility=replace(
+            policy,
+            release_manifest_sha256=assets.release_manifest_sha256,
+        ),
+        calculation_fingerprint=calculation_fingerprint,
     )
 
 
@@ -1637,14 +2176,10 @@ def build_presentation_choices(choices: pd.DataFrame) -> pd.DataFrame:
     """Create searchable work groups without changing governed request rows."""
 
     if choices.empty:
-        raise CalculatorSetupError("the calculator has no promoted serving choices")
-    presented = choices.loc[
-        choices["compatibility_partition"].isin(SERVABLE_PARTITIONS)
-    ].copy()
+        raise CalculatorSetupError("the calculator has no product-head choices")
+    presented = choices.copy()
     if presented.empty:
-        raise CalculatorSetupError(
-            "the calculator has no promoted compatible estimator head"
-        )
+        raise CalculatorSetupError("the calculator has no compatible product head")
     presented["presentation_category"] = presented.apply(
         _presentation_category, axis=1
     )
@@ -1765,6 +2300,28 @@ def calculate_allowance(
         or response.currency != "USD"
     ):
         raise ValueError("allowance amounts require an estimated USD response")
+    policy = response.policy_eligibility
+    if policy is None:
+        raise ValueError("allowance response lacks typed policy eligibility")
+    if policy.serving_mode != response.serving_mode:
+        raise ValueError("allowance response serving mode conflicts with policy")
+    if response.serving_mode == GOVERNED_RECOMMENDATION and not policy.governed_eligible:
+        raise ValueError("unpromoted response cannot produce a governed allowance")
+    if response.serving_mode == INTERNAL_RESEARCH and not (
+        policy.production_promoted or policy.research_only
+    ):
+        raise ValueError("response is not eligible for internal research output")
+    if not re.fullmatch(r"[0-9a-f]{64}", response.calculation_fingerprint):
+        raise ValueError("allowance response lacks a calculation fingerprint")
+    if response.lineage.get("calculation_fingerprint_contract") not in {
+        "unified-pricing-calculation-fingerprint.v2",
+        "unified-pricing-project-fingerprint.v2",
+    }:
+        raise ValueError(
+            "allowance response lacks a complete calculation fingerprint"
+        )
+    if not re.fullmatch(r"[0-9a-f]{64}", policy.release_manifest_sha256 or ""):
+        raise ValueError("allowance response lacks a release-manifest binding")
     base_unit_price = Decimal(str(response.unit_estimate)).quantize(
         _CENT, rounding=ROUND_HALF_UP
     )
@@ -1778,6 +2335,48 @@ def calculate_allowance(
         or reconciled.quantity != Decimal(str(response.quantity))
     ):
         raise ValueError("component breakdown does not match the all-in response")
+    context_checks = (
+        (reconciled.serving_mode, response.serving_mode, "serving mode"),
+        (reconciled.release_version, policy.release_version, "release version"),
+        (
+            reconciled.release_manifest_sha256,
+            policy.release_manifest_sha256,
+            "release manifest",
+        ),
+        (
+            reconciled.head_policy_version,
+            policy.head_policy_version,
+            "policy version",
+        ),
+        (
+            reconciled.evaluation_version,
+            policy.evaluation_version,
+            "evaluation version",
+        ),
+        (reconciled.all_in_head, policy.selected_head, "all-in head"),
+        (
+            reconciled.calculation_fingerprint,
+            response.calculation_fingerprint,
+            "calculation fingerprint",
+        ),
+        (
+            reconciled.base_policy_fingerprint,
+            policy.policy_fingerprint,
+            "base policy fingerprint",
+        ),
+    )
+    for actual, expected, label in context_checks:
+        if actual != expected:
+            raise ValueError(f"component breakdown {label} does not match response")
+    if response.serving_mode == GOVERNED_RECOMMENDATION:
+        for component in reconciled.components[:3]:
+            component_policy = component.policy_eligibility
+            if component.extended_estimate and (
+                component_policy is None or not component_policy.governed_eligible
+            ):
+                raise ValueError(
+                    "policy-ineligible component cannot contribute to governed allowance"
+                )
     multiplier = Decimal(str(state_multiplier.multiplier))
     unit_price = (base_unit_price * multiplier).quantize(
         _CENT, rounding=ROUND_HALF_UP
@@ -1811,6 +2410,9 @@ def calculate_allowance(
             fallback_level=component.fallback_level,
             abstention_reason=component.abstention_reason,
             lineage=component.lineage,
+            evidence_class=component.evidence_class,
+            trust_label=component.trust_label,
+            production_blockers=component.production_blockers,
         )
         for index, component in enumerate(reconciled_components)
     )
@@ -1842,6 +2444,71 @@ def calculate_allowance(
     )
 
 
+def _stable_sha256(payload: Mapping[str, object]) -> str:
+    serialized = json.dumps(
+        payload,
+        sort_keys=True,
+        separators=(",", ":"),
+        default=str,
+    )
+    return hashlib.sha256(serialized.encode("utf-8")).hexdigest()
+
+
+def _policy_registry_identity(assets: CalculatorAssets) -> Mapping[str, object]:
+    return {
+        partition: {
+            "schema_version": policy.get("schema_version"),
+            "classification": policy.get("classification"),
+            "evaluation_decision": policy.get("evaluation_decision"),
+            "evaluation_version": policy.get("evaluation_version"),
+            "release_version": policy.get("release_version"),
+            "artifact_hash_bindings": policy.get("artifact_hash_bindings"),
+            "production_promotion": policy.get("production_promotion"),
+        }
+        for partition, policy in sorted(assets.head_policies.items())
+    }
+
+
+def pricing_request_fingerprint(
+    assets: CalculatorAssets,
+    row: pd.Series,
+    *,
+    quantity: float,
+    serving_mode: str,
+) -> str:
+    """Bind a pricing response to every model input and trusted policy artifact."""
+
+    request = request_from_choice(row, quantity=quantity)
+    request_fields = {
+        field: getattr(request, field)
+        for field in UnifiedPricingRequest.__dataclass_fields__
+    }
+    return _stable_sha256(
+        {
+            "fingerprint_contract": "unified-pricing-request-fingerprint.v2",
+            "calculator_version": CALCULATOR_VERSION,
+            "serving_response_version": SERVING_RESPONSE_VERSION,
+            "component_breakdown_version": COMPONENT_BREAKDOWN_VERSION,
+            "calculator_output_version": CALCULATOR_OUTPUT_VERSION,
+            "calculator_csv_export_version": CALCULATOR_CSV_EXPORT_VERSION,
+            "project_calculation_version": PROJECT_CALCULATION_VERSION,
+            "project_export_version": PROJECT_EXPORT_VERSION,
+            "allowance_calculation_version": ALLOWANCE_CALCULATION_VERSION,
+            "serving_mode": serving_mode,
+            "request": request_fields,
+            "controlled_scope_key": _text(row.get("controlled_scope_key")),
+            "asset_hashes": {
+                "model": assets.model_sha256,
+                "canonical_evidence": assets.evidence_sha256,
+                "dispositions": assets.dispositions_sha256,
+                "release_manifest": assets.release_manifest_sha256,
+                "state_multipliers": assets.state_multipliers_sha256,
+            },
+            "head_policies": _policy_registry_identity(assets),
+        }
+    )
+
+
 def calculation_signature(
     assets: CalculatorAssets,
     row: pd.Series,
@@ -1849,26 +2516,26 @@ def calculation_signature(
     quantity: float,
     state_multiplier: StateMultiplierRecord,
     postal_code: str = "",
+    serving_mode: str = GOVERNED_RECOMMENDATION,
 ) -> str:
     """Bind a visible result to all inputs and governed artifact identities."""
 
-    payload = {
-        "controlled_scope_key": _text(row.get("controlled_scope_key")),
-        "normalized_unit": _text(row.get("normalized_unit")),
-        "quantity": str(Decimal(str(quantity)).normalize()),
-        "state_code": state_multiplier.state,
-        "state_multiplier": str(state_multiplier.multiplier),
-        "state_multiplier_version": state_multiplier.version,
-        "postal_code": postal_code,
-        "state_multipliers_sha256": assets.state_multipliers_sha256,
-        "model_sha256": assets.model_sha256,
-        "evidence_sha256": assets.evidence_sha256,
-        "release_manifest_sha256": assets.release_manifest_sha256,
+    payload: Mapping[str, object] = {
+        "fingerprint_contract": "unified-pricing-calculation-fingerprint.v2",
+        "pricing_request_fingerprint": pricing_request_fingerprint(
+            assets,
+            row,
+            quantity=quantity,
+            serving_mode=serving_mode,
+        ),
+        "state_adjustment": state_multiplier.model_dump(mode="json"),
+        "postal_code": str(postal_code),
+        "serving_mode": serving_mode,
+        "calculator_version": CALCULATOR_VERSION,
         "allowance_calculation_version": ALLOWANCE_CALCULATION_VERSION,
         "contingency_rate": str(CONTINGENCY_RATE),
     }
-    serialized = json.dumps(payload, sort_keys=True, separators=(",", ":"))
-    return hashlib.sha256(serialized.encode("utf-8")).hexdigest()
+    return _stable_sha256(payload)
 
 
 def _primary_hierarchy_level(
@@ -1938,6 +2605,13 @@ def _component_record_fields(
         f"{prefix}_matching_hierarchy": component.fallback_level,
         f"{prefix}_artifact_version": _component_artifact_version(component),
         f"{prefix}_abstention_reason": component.abstention_reason or "",
+        f"{prefix}_evidence_class": component.evidence_class,
+        f"{prefix}_trust_label": component.trust_label,
+        f"{prefix}_production_blockers": "; ".join(
+            _text(blocker)
+            for blocker in component.production_blockers
+            if _text(blocker)
+        ),
     }
 
 
@@ -1952,9 +2626,14 @@ def _result_record(
     amounts: AllowanceAmounts,
     response: UnifiedPricingResponse,
 ) -> dict[str, str]:
-    """Return one all-in allowance plus its non-additive cost allocations."""
+    """Return one policy-labeled result plus its non-additive allocations."""
 
     record = {
+        "record_contract_version": CALCULATOR_OUTPUT_VERSION,
+        "csv_contract_version": CALCULATOR_CSV_EXPORT_VERSION,
+        "serving_response_contract_version": response.contract_version,
+        "allowance_calculation_version": amounts.calculation_version,
+        "calculation_fingerprint": response.calculation_fingerprint,
         "scope": work_label,
         "variant": "" if variant_label == "Standard" else variant_label,
         "quantity": str(Decimal(str(quantity)).normalize()),
@@ -1964,8 +2643,29 @@ def _result_record(
         "unit_price": f"{amounts.unit_price:.2f}",
         "extended_cost": f"{amounts.extended_price:.2f}",
         "contingency": f"{amounts.contingency:.2f}",
-        "final_allowance": f"{amounts.final_allowance:.2f}",
+        "total_with_contingency": f"{amounts.final_allowance:.2f}",
         "currency": "USD",
+        "serving_mode": response.serving_mode,
+        "trust_label": response.trust_label,
+        "selected_head": _text(response.lineage.get("selected_head")),
+        "head_class": _text(response.lineage.get("head_class")),
+        "promotion_decision": _text(response.lineage.get("promotion_decision")),
+        "decision_reason_codes": "; ".join(
+            _text(code)
+            for code in response.lineage.get("decision_reason_codes", [])
+            if _text(code)
+        ),
+        "evaluation_version": _text(response.lineage.get("evaluation_version")),
+        "production_blockers": "; ".join(
+            _text(blocker)
+            for blocker in response.lineage.get("production_blockers", [])
+            if _text(blocker)
+        ),
+        "artifact_hashes": json.dumps(
+            response.lineage.get("artifact_hashes", {}),
+            sort_keys=True,
+            separators=(",", ":"),
+        ),
         "component_breakdown_availability": amounts.breakdown_availability,
         "component_reconciliation_method": (
             amounts.component_reconciliation_method
@@ -2004,7 +2704,7 @@ def _result_pdf_bytes(record: Mapping[str, str]) -> bytes:
     """Generate a compact, explicit one-page PDF entirely in memory."""
 
     lines = [
-        "RealBooks Rehab Allowance",
+        "RealBooks Rehab Pricing Result",
         "",
         f"Scope: {record['scope']}",
         f"Variant: {record['variant'] or 'Standard'}",
@@ -2030,7 +2730,7 @@ def _result_pdf_bytes(record: Mapping[str, str]) -> bytes:
         ),
         f"  Other/unallocated: ${record['other_cost']}",
         f"Contingency: ${record['contingency']}",
-        f"Final allowance: ${record['final_allowance']}",
+        f"{record['trust_label']}: ${record['total_with_contingency']}",
         "",
         f"Evidence used: {record['evidence_sources_used']}",
         f"Matching hierarchy: {record['matching_hierarchy']}",
@@ -2048,6 +2748,11 @@ def _result_pdf_bytes(record: Mapping[str, str]) -> bytes:
         ),
         f"Component reconciliation: {record['component_reconciliation_method']}",
         f"Artifact version: {record['artifact_version']}",
+        f"Selected head: {record['selected_head']}",
+        f"Head class: {record['head_class']}",
+        f"Promotion decision: {record['promotion_decision']}",
+        f"Evaluation version: {record['evaluation_version']}",
+        f"Production blockers: {record['production_blockers'] or 'None'}",
     ]
     content = "BT\n/F1 11 Tf\n48 750 Td\n15 TL\n"
     content += "\n".join(f"({_pdf_escape(line)}) Tj\nT*" for line in lines)
@@ -2108,11 +2813,23 @@ def _render_result(
                 else "Unsupported request"
             )
         )
+        st.markdown(
+            f"**Selected head:** {_text(response.lineage.get('selected_head')) or 'Unavailable'}"
+        )
+        st.markdown(
+            f"**Head class:** {_human(response.lineage.get('head_class'))}"
+        )
+        blockers = response.lineage.get("production_blockers", [])
+        if isinstance(blockers, list) and blockers:
+            st.markdown(
+                "**Production blockers:** "
+                + ", ".join(_human(blocker) for blocker in blockers)
+            )
         return
 
     unit_label = _priced_unit_label(response.value_unit)
-    st.markdown("### Final allowance")
-    st.metric("Recommended allowance", _money(float(amounts.final_allowance), "USD"))
+    st.markdown("### Pricing result")
+    st.metric(response.trust_label, _money(float(amounts.final_allowance), "USD"))
     itemized = pd.DataFrame(
         [
             {
@@ -2150,12 +2867,20 @@ def _render_result(
                     if component.availability != "derived"
                     else "Derived"
                 ),
+                "Evidence class": (
+                    _human(component.evidence_class)
+                ),
+                "Trust label": component.trust_label,
+                "Production blockers": ", ".join(
+                    _human(blocker)
+                    for blocker in component.production_blockers
+                ),
             }
         )
     st.table(pd.DataFrame(component_rows))
     st.caption(
-        "Labor, material, equipment, and other are reconciled allocations of the "
-        "governed all-in price. They are never added on top of it."
+        "Labor, material, equipment, and unallocated residual are arithmetic "
+        "allocations. Reconciliation does not validate component accuracy."
     )
 
     source_names = [
@@ -2177,6 +2902,29 @@ def _render_result(
         st.markdown(f"**Evidence count:** {response.support_count:,}")
         st.markdown(
             "**Artifact version:** " + _text(response.lineage.get("model_version"))
+        )
+        st.markdown(
+            "**Selected head / class:** "
+            + _text(response.lineage.get("selected_head"))
+            + " / "
+            + _human(response.lineage.get("head_class"))
+        )
+        st.markdown(
+            "**Promotion decision:** "
+            + _human(response.lineage.get("promotion_decision"))
+        )
+        st.markdown(
+            "**Evaluation version:** "
+            + _text(response.lineage.get("evaluation_version"))
+        )
+        blockers = response.lineage.get("production_blockers", [])
+        st.markdown(
+            "**Production blockers:** "
+            + (
+                ", ".join(_human(blocker) for blocker in blockers)
+                if isinstance(blockers, list) and blockers
+                else "None"
+            )
         )
         st.markdown(f"**Fallback:** {_fallback_display(assets, response)}")
         st.markdown(
@@ -2311,9 +3059,16 @@ def _priority_scope_ids() -> set[str]:
     )
 
 
-def _render_project_mode(assets: CalculatorAssets) -> None:
+def _render_project_mode(
+    assets: CalculatorAssets,
+    *,
+    serving_mode: str,
+) -> None:
     """Render the 56-scope, multi-line project workflow on the existing adapter."""
 
+    if serving_mode != INTERNAL_RESEARCH:
+        st.warning("Planning-prior projects are available only in internal research mode.")
+        return
     planning_choices = assets.choices.loc[
         assets.choices["scope_namespace"].astype(str).str.casefold().eq("faster_freedom")
     ].copy()
@@ -2383,19 +3138,13 @@ def _render_project_mode(assets: CalculatorAssets) -> None:
         )
         requests.append((row, float(quantity)))
 
-    signature = hashlib.sha256(
-        json.dumps(
-            {
-                "state": state_code,
-                "zip": postal_code,
-                "lines": [(key, quantity) for key, (_, quantity) in zip(selected_keys, requests, strict=True)],
-                "model": assets.model_sha256,
-                "evidence": assets.evidence_sha256,
-            },
-            sort_keys=True,
-            separators=(",", ":"),
-        ).encode("utf-8")
-    ).hexdigest()
+    signature = project_calculation_fingerprint(
+        assets,
+        requests,
+        state_code=state_code,
+        postal_code=postal_code,
+        serving_mode=serving_mode,
+    )
     calculate = st.button("Calculate project estimate", type="primary", use_container_width=True)
     stored = st.session_state.get(_PROJECT_RESULT_STATE_KEY)
     if calculate:
@@ -2405,6 +3154,7 @@ def _render_project_mode(assets: CalculatorAssets) -> None:
                 requests,
                 state_code=state_code,
                 postal_code=postal_code,
+                serving_mode=serving_mode,
             )
         except ValueError as exc:
             st.session_state.pop(_PROJECT_RESULT_STATE_KEY, None)
@@ -2420,8 +3170,8 @@ def _render_project_mode(assets: CalculatorAssets) -> None:
         return
     project = stored["project"]
     assert isinstance(project, ProjectEstimate)
-    st.subheader("4. Review project estimate")
-    st.metric("Final planning total", _money(float(project.final_planning_total), "USD"))
+    st.subheader("4. Review project planning prior")
+    st.metric("Planning prior", _money(float(project.final_planning_total), "USD"))
     display = pd.DataFrame(project_estimate_records(project))
     st.dataframe(
         display.loc[:, [
@@ -2438,13 +3188,13 @@ def _render_project_mode(assets: CalculatorAssets) -> None:
             {"Project amount": "Scope subtotal", "USD": f"{project.scope_subtotal:.2f}"},
             {"Project amount": "Contingency", "USD": f"{project.contingency:.2f}"},
             {"Project amount": "Governed fees / adjustments", "USD": f"{project.governed_fees_and_adjustments:.2f}"},
-            {"Project amount": "Final planning total", "USD": f"{project.final_planning_total:.2f}"},
+            {"Project amount": "Total with contingency", "USD": f"{project.final_planning_total:.2f}"},
         ]
     )
     st.table(totals)
     st.caption(
-        "Labor, material, equipment, and residual amounts reconcile inside each "
-        "authoritative all-in line total. They are not added a second time."
+        "Labor, material, equipment, and residual amounts reconcile arithmetically "
+        "inside each planning-prior line. Reconciliation is not accuracy evidence."
     )
     st.warning(
         "Research prototype: pricing, intervals, and geography are not validated "
@@ -2503,13 +3253,36 @@ def main() -> None:
         _show_setup_abstention(exc)
         return
 
+    pricing_mode_label = st.radio(
+        "Pricing trust mode",
+        ("Governed recommendation", "Internal research"),
+        horizontal=True,
+        help=(
+            "Governed recommendation fails closed unless the selected head has a "
+            "reviewer-approved, versioned, hash-bound production decision."
+        ),
+    )
+    serving_mode = (
+        GOVERNED_RECOMMENDATION
+        if pricing_mode_label == "Governed recommendation"
+        else INTERNAL_RESEARCH
+    )
+    if serving_mode == INTERNAL_RESEARCH:
+        st.warning(
+            "Internal research mode may show candidate estimates and planning priors. "
+            "They are not production recommendations."
+        )
     mode = st.radio(
         "Estimate type",
-        ("Single scope", "Project (multiple scopes)"),
+        (
+            ("Single scope", "Project (multiple scopes)")
+            if serving_mode == INTERNAL_RESEARCH
+            else ("Single scope",)
+        ),
         horizontal=True,
     )
     if mode == "Project (multiple scopes)":
-        _render_project_mode(assets)
+        _render_project_mode(assets, serving_mode=serving_mode)
         return
 
     st.subheader("1. Choose a category")
@@ -2621,6 +3394,7 @@ def main() -> None:
         quantity=float(quantity),
         state_multiplier=selected_state_multiplier,
         postal_code=postal_code,
+        serving_mode=serving_mode,
     )
     calculate = st.button(
         "Calculate estimate", type="primary", use_container_width=True
@@ -2635,12 +3409,20 @@ def main() -> None:
             st.session_state.pop(_RESULT_STATE_KEY, None)
             st.error("Enter a five-digit ZIP code before calculating.")
             return
-        response = estimate_choice(assets, selected, quantity=float(quantity))
+        response = estimate_choice(
+            assets,
+            selected,
+            quantity=float(quantity),
+            serving_mode=serving_mode,
+            calculation_fingerprint=signature,
+        )
         breakdown = estimate_component_breakdown(
             assets,
             selected,
             quantity=float(quantity),
             base_response=response,
+            serving_mode=serving_mode,
+            calculation_fingerprint=signature,
         )
         amounts = (
             calculate_allowance(

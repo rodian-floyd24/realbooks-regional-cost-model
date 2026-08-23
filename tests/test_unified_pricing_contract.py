@@ -16,12 +16,24 @@ from realbooks_cost_model.training.unified_pricing import (
     UNIFIED_MODEL_VERSION,
     WEIGHTING_POLICY_VERSION,
 )
+from realbooks_cost_model.pricing.unified_serving import (
+    HEAD_SERVING_POLICY_VERSION,
+    SERVING_RESPONSE_VERSION,
+)
 
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[1]
 CONTRACT_PATH = (
     REPOSITORY_ROOT
     / "data/contracts/training/unified_pricing_estimator.v1.json"
+)
+PUBLIC_V1_CONTRACT_PATH = (
+    REPOSITORY_ROOT
+    / "data/contracts/serving/public_pricing_calculator_bundle.v1.json"
+)
+PUBLIC_V2_CONTRACT_PATH = (
+    REPOSITORY_ROOT
+    / "data/contracts/serving/public_pricing_calculator_bundle.v2.json"
 )
 
 
@@ -101,3 +113,28 @@ def test_source_specific_financial_semantics_and_abstention_are_explicit() -> No
     assert contract["abstention"]["cross_partition_fallback_allowed"] is False
     assert contract["serving"]["request_optional"] == ["crew_code", "crew_trade"]
     assert "crew_conditioning" in contract["serving"]["lineage_requires"]
+
+
+def test_public_v1_contract_is_preserved_and_v2_is_explicit() -> None:
+    v1 = json.loads(PUBLIC_V1_CONTRACT_PATH.read_text(encoding="utf-8"))
+    v2 = json.loads(PUBLIC_V2_CONTRACT_PATH.read_text(encoding="utf-8"))
+
+    assert v1["properties"]["schema_version"]["const"] == (
+        "public-pricing-calculator-bundle.v1"
+    )
+    assert "head_serving_policies" not in v1["required"]
+    assert v2["properties"]["schema_version"]["const"] == (
+        "public-pricing-calculator-bundle.v2"
+    )
+    assert "head_serving_policies" in v2["required"]
+    assert "production_promotion_summary" in v2["required"]
+    required = set(v2["properties"]["calculator_contract"]["required"])
+    assert {
+        "serving_response_version",
+        "head_serving_policy_version",
+        "calculator_output_version",
+        "calculator_csv_export_version",
+        "project_export_version",
+    }.issubset(required)
+    assert SERVING_RESPONSE_VERSION.endswith(".v2")
+    assert HEAD_SERVING_POLICY_VERSION.endswith(".v2")

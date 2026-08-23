@@ -1,24 +1,30 @@
-"""Reconcile optional pricing components to a governed all-in estimate.
+"""Reconcile policy-eligible pricing components to an all-in estimate.
 
-The unified estimator serves an authoritative all-in base price.  Labor,
-material, and equipment responses are explanatory component estimates only:
-they never increase that base.  This module makes that constraint explicit by
-scaling oversubscribed components and assigning every unallocated cent to an
-``other`` residual.
+Labor, material, and equipment responses are arithmetic component allocations,
+not accuracy evidence. They never increase the all-in base. Unavailable or
+policy-ineligible components contribute nothing, and every unallocated cent is
+assigned to an explicit ``other`` residual.
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
+import re
 from typing import Any, Literal, Mapping, Sequence
 
-from realbooks_cost_model.pricing.unified_serving import UnifiedPricingResponse
+from realbooks_cost_model.pricing.unified_serving import (
+    GOVERNED_RECOMMENDATION,
+    INTERNAL_RESEARCH,
+    UnifiedPricingResponse,
+    ValidatedPolicyEligibility,
+)
 
 
 _CENT = Decimal("0.01")
 _ZERO = Decimal("0.00")
 _ONE = Decimal("1")
+COMPONENT_BREAKDOWN_VERSION = "pricing-component-breakdown.v2"
 
 ComponentName = Literal["labor", "material", "equipment", "other"]
 ComponentAvailability = Literal["available", "unavailable", "derived"]
@@ -54,6 +60,10 @@ class ReconciledComponent:
     fallback_level: str
     abstention_reason: str | None
     lineage: Mapping[str, Any]
+    evidence_class: str
+    trust_label: str
+    production_blockers: tuple[str, ...]
+    policy_eligibility: ValidatedPolicyEligibility | None
 
 
 @dataclass(frozen=True)
@@ -86,6 +96,15 @@ class ComponentBreakdown:
     base_evidence_sources_used: tuple[str, ...]
     base_fallback_level: str
     base_lineage: Mapping[str, Any]
+    contract_version: str
+    serving_mode: str
+    release_version: str
+    release_manifest_sha256: str
+    all_in_head: str
+    head_policy_version: str
+    evaluation_version: str
+    calculation_fingerprint: str
+    base_policy_fingerprint: str
 
     @property
     def components(self) -> tuple[ReconciledComponent, ...]:
@@ -123,6 +142,10 @@ class _ComponentInput:
     fallback_level: str
     abstention_reason: str | None
     lineage: Mapping[str, Any]
+    evidence_class: str
+    trust_label: str
+    production_blockers: tuple[str, ...]
+    policy_eligibility: ValidatedPolicyEligibility | None
 
 
 @dataclass(frozen=True)
@@ -184,6 +207,54 @@ def _counts(response: UnifiedPricingResponse, *, label: str) -> None:
             )
 
 
+def _validated_policy(
+    response: UnifiedPricingResponse,
+    *,
+    label: str,
+) -> ValidatedPolicyEligibility:
+    policy = response.policy_eligibility
+    if policy is None:
+        raise ComponentBreakdownError(f"{label} lacks typed policy eligibility")
+    if response.serving_mode != policy.serving_mode:
+        raise ComponentBreakdownError(f"{label} serving mode conflicts with policy")
+    if policy.serving_mode not in {GOVERNED_RECOMMENDATION, INTERNAL_RESEARCH}:
+        raise ComponentBreakdownError(f"{label} has unsupported serving mode")
+    if not re.fullmatch(r"[0-9a-f]{64}", policy.release_manifest_sha256 or ""):
+        raise ComponentBreakdownError(f"{label} lacks release-manifest binding")
+    if not re.fullmatch(r"[0-9a-f]{64}", response.calculation_fingerprint):
+        raise ComponentBreakdownError(f"{label} lacks calculation fingerprint")
+    return policy
+
+
+def _same_policy_context(
+    base: ValidatedPolicyEligibility,
+    component: ValidatedPolicyEligibility,
+    *,
+    base_response: UnifiedPricingResponse,
+    component_response: UnifiedPricingResponse,
+    label: str,
+) -> None:
+    checks = (
+        ("serving mode", base.serving_mode, component.serving_mode),
+        ("release version", base.release_version, component.release_version),
+        (
+            "release manifest",
+            base.release_manifest_sha256,
+            component.release_manifest_sha256,
+        ),
+        ("policy version", base.head_policy_version, component.head_policy_version),
+        ("evaluation version", base.evaluation_version, component.evaluation_version),
+        (
+            "calculation fingerprint",
+            base_response.calculation_fingerprint,
+            component_response.calculation_fingerprint,
+        ),
+    )
+    for field, expected, actual in checks:
+        if expected != actual:
+            raise ComponentBreakdownError(f"{label} {field} does not match all-in base")
+
+
 def _component_input(
     name: Literal["labor", "material", "equipment"],
     response: UnifiedPricingResponse | None,
@@ -191,6 +262,8 @@ def _component_input(
     base_quantity: Decimal,
     base_currency: str,
     base_value_unit: str | None,
+    base_response: UnifiedPricingResponse,
+    base_policy: ValidatedPolicyEligibility,
 ) -> _ComponentInput:
     if response is None:
         return _ComponentInput(
@@ -205,6 +278,10 @@ def _component_input(
             fallback_level="not_provided",
             abstention_reason="not_provided",
             lineage={},
+            evidence_class="unavailable",
+            trust_label="Unavailable",
+            production_blockers=("component_response_not_provided",),
+            policy_eligibility=None,
         )
 
     label = f"{name} response"
@@ -212,6 +289,10 @@ def _component_input(
     if quantity != base_quantity:
         raise ComponentBreakdownError(f"{label} quantity must match the all-in base")
     _counts(response, label=label)
+    policy = _validated_policy(response, label=label)
+    expected_head = f"{name}_unit_cost"
+    if policy.selected_head != expected_head:
+        raise ComponentBreakdownError(f"{label} selected head is invalid")
 
     status = str(response.status).strip().casefold()
     if status == "abstained":
@@ -235,10 +316,47 @@ def _component_input(
             fallback_level=response.fallback_level,
             abstention_reason=response.abstention_reason or "component_abstained",
             lineage=dict(response.lineage),
+            evidence_class=policy.head_class,
+            trust_label=response.trust_label,
+            production_blockers=tuple(
+                response.lineage.get("production_blockers", [])
+            ),
+            policy_eligibility=policy,
         )
     if status != "estimated":
         raise ComponentBreakdownError(f"{label} has unsupported status {response.status!r}")
-
+    _same_policy_context(
+        base_policy,
+        policy,
+        base_response=base_response,
+        component_response=response,
+        label=label,
+    )
+    policy_eligible = (
+        policy.governed_eligible
+        if base_policy.serving_mode == GOVERNED_RECOMMENDATION
+        else policy.production_promoted or policy.research_only
+    )
+    if not policy_eligible:
+        return _ComponentInput(
+            name=name,
+            availability="unavailable",
+            status="policy_ineligible",
+            source_unit_estimate=None,
+            source_extended_estimate=None,
+            support_count=response.support_count,
+            source_count=response.source_count,
+            evidence_sources_used=tuple(response.evidence_sources_used),
+            fallback_level=response.fallback_level,
+            abstention_reason="component_not_eligible_for_serving_mode",
+            lineage=dict(response.lineage),
+            evidence_class=policy.head_class,
+            trust_label=response.trust_label,
+            production_blockers=tuple(
+                response.lineage.get("production_blockers", [])
+            ),
+            policy_eligibility=policy,
+        )
     if _currency(response, label=label) != base_currency:
         raise ComponentBreakdownError(f"{label} currency must match the all-in base")
     if response.value_unit != base_value_unit:
@@ -259,6 +377,14 @@ def _component_input(
         fallback_level=response.fallback_level,
         abstention_reason=None,
         lineage=dict(response.lineage),
+        evidence_class=policy.head_class,
+        trust_label=(
+            "Candidate allocation"
+            if policy.research_only
+            else "Recommended allocation"
+        ),
+        production_blockers=tuple(response.lineage.get("production_blockers", [])),
+        policy_eligibility=policy,
     )
 
 
@@ -374,6 +500,23 @@ def build_component_breakdown(
     )
     if not base.value_unit:
         raise ComponentBreakdownError("all-in base value unit is required")
+    base_policy = _validated_policy(base, label="all-in base")
+    if base_policy.selected_head != str(
+        base.lineage.get("selected_head", base_policy.selected_head)
+    ):
+        raise ComponentBreakdownError("all-in base selected head conflicts with lineage")
+    if (
+        base_policy.serving_mode == GOVERNED_RECOMMENDATION
+        and not base_policy.governed_eligible
+    ):
+        raise ComponentBreakdownError(
+            "all-in base is not eligible for governed recommendation"
+        )
+    if (
+        base_policy.serving_mode == INTERNAL_RESEARCH
+        and not (base_policy.production_promoted or base_policy.research_only)
+    ):
+        raise ComponentBreakdownError("all-in base is not eligible for research mode")
 
     inputs = (
         _component_input(
@@ -382,6 +525,8 @@ def build_component_breakdown(
             base_quantity=quantity,
             base_currency=currency,
             base_value_unit=base.value_unit,
+            base_response=base,
+            base_policy=base_policy,
         ),
         _component_input(
             "material",
@@ -389,6 +534,8 @@ def build_component_breakdown(
             base_quantity=quantity,
             base_currency=currency,
             base_value_unit=base.value_unit,
+            base_response=base,
+            base_policy=base_policy,
         ),
         _component_input(
             "equipment",
@@ -396,6 +543,8 @@ def build_component_breakdown(
             base_quantity=quantity,
             base_currency=currency,
             base_value_unit=base.value_unit,
+            base_response=base,
+            base_policy=base_policy,
         ),
     )
     unit_sources = tuple(item.source_unit_estimate or _ZERO for item in inputs)
@@ -431,6 +580,10 @@ def build_component_breakdown(
                 fallback_level=item.fallback_level,
                 abstention_reason=item.abstention_reason,
                 lineage=item.lineage,
+                evidence_class=item.evidence_class,
+                trust_label=item.trust_label,
+                production_blockers=item.production_blockers,
+                policy_eligibility=item.policy_eligibility,
             )
         )
 
@@ -451,8 +604,15 @@ def build_component_breakdown(
         abstention_reason=None,
         lineage={
             "derivation": "all_in_base_minus_reconciled_named_components",
+            "evidence_class": "derived_residual_unallocated",
+            "trust_label": "Derived residual / unallocated",
+            "production_blockers": ["not_independently_estimated_component_head"],
             "all_in_base_lineage": dict(base.lineage),
         },
+        evidence_class="derived_residual_unallocated",
+        trust_label="Derived residual / unallocated",
+        production_blockers=("not_independently_estimated_component_head",),
+        policy_eligibility=None,
     )
 
     components = (*named_components, other_component)
@@ -502,12 +662,22 @@ def build_component_breakdown(
         base_evidence_sources_used=tuple(base.evidence_sources_used),
         base_fallback_level=base.fallback_level,
         base_lineage=dict(base.lineage),
+        contract_version=COMPONENT_BREAKDOWN_VERSION,
+        serving_mode=base_policy.serving_mode,
+        release_version=base_policy.release_version,
+        release_manifest_sha256=base_policy.release_manifest_sha256 or "",
+        all_in_head=base_policy.selected_head,
+        head_policy_version=base_policy.head_policy_version,
+        evaluation_version=base_policy.evaluation_version,
+        calculation_fingerprint=base.calculation_fingerprint,
+        base_policy_fingerprint=base_policy.policy_fingerprint,
     )
 
 
 __all__ = [
     "ComponentBreakdown",
     "ComponentBreakdownError",
+    "COMPONENT_BREAKDOWN_VERSION",
     "ReconciledComponent",
     "build_component_breakdown",
 ]

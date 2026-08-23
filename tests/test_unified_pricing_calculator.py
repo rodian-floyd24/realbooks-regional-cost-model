@@ -17,6 +17,10 @@ from realbooks_cost_model.training.unified_pricing import (
     artifact_json,
     govern_canonical_evidence,
 )
+from realbooks_cost_model.pricing.unified_serving import (
+    HEAD_ARTIFACT_DEPENDENCIES,
+    production_promotion_summary,
+)
 
 
 REPO = Path(__file__).resolve().parents[1]
@@ -106,6 +110,7 @@ def _assets(
     tmp_path: Path,
     *,
     extra_rows: list[dict[str, object]] | None = None,
+    promoted_heads: frozenset[str] | None = None,
 ) -> tuple[object, pd.DataFrame, dict[str, object]]:
     rows = [_row(0), _row(1)]
     rows.append(
@@ -156,12 +161,99 @@ def _assets(
     dispositions.to_csv(dispositions_path, index=False, lineterminator="\n")
     state_path = tmp_path / "florida_rebased_state_multipliers.v1.csv"
     state_path.write_bytes(CALCULATOR.DEFAULT_STATE_MULTIPLIERS_PATH.read_bytes())
-    release_path = tmp_path / "unified_pricing_release.v1.json"
+    current_hashes = {
+        "model": CALCULATOR.sha256_file(model_path),
+        "evaluation": "9" * 64,
+        "canonical_evidence": evidence_sha,
+        "dispositions": CALCULATOR.sha256_file(dispositions_path),
+        "state_adjustment": CALCULATOR.sha256_file(state_path),
+    }
+    promoted = (
+        frozenset(
+            partition
+            for partition in artifact["heads"]
+            if partition != "scope_job_cost"
+        )
+        if promoted_heads is None
+        else promoted_heads
+    )
+    head_roles = {
+        "base_unit_cost": "all_in_unit_cost_predictive",
+        "scope_job_cost": "job_scope_planning_prior",
+        "labor_unit_cost": "explanatory_component",
+        "material_unit_cost": "explanatory_component",
+        "equipment_unit_cost": "explanatory_component",
+        "crew_hourly_rate": "labor_rate_diagnostic",
+        "crew_manhours_per_unit": "labor_productivity_diagnostic",
+        "historical_line_item_total": "historical_billing_line_item",
+        "historical_transaction_total": "historical_billing_total",
+    }
+    head_policies: dict[str, object] = {}
+    for partition in artifact["heads"]:
+        is_promoted = partition in promoted
+        classification = (
+            "prior_only"
+            if partition == "scope_job_cost"
+            else "eligible" if is_promoted else "rejected"
+        )
+        decision = "internal_candidate" if is_promoted else "not_promoted"
+        promotion = (
+            {
+                "decision": "production_promoted",
+                "decision_id": f"fixture-{partition}-promotion",
+                "reviewer_id": "pricing_governance_reviewer",
+                "reviewed_at": "2026-08-23T00:00:00+00:00",
+                "compatibility_partition": partition,
+                "evaluation_version": "unified-pricing-head-evaluation.v1",
+                "release_version": CALCULATOR.RELEASE_VERSION,
+                "artifact_hashes": {
+                    name: digest
+                    for name, digest in current_hashes.items()
+                    if HEAD_ARTIFACT_DEPENDENCIES[partition][name]
+                    != "not_applicable"
+                },
+            }
+            if is_promoted
+            else None
+        )
+        head_policies[partition] = {
+            "schema_version": CALCULATOR.HEAD_SERVING_POLICY_VERSION,
+            "compatibility_partition": partition,
+            "head_role": head_roles[partition],
+            "classification": classification,
+            "evaluation_decision": decision,
+            "decision_reason_codes": [
+                "internal_candidate_only_not_a_production_or_accuracy_claim"
+            ],
+            "production_blockers": (
+                []
+                if is_promoted
+                else ["no_recorded_human_production_promotion_decision"]
+            ),
+            "evaluation_version": "unified-pricing-head-evaluation.v1",
+            "release_version": CALCULATOR.RELEASE_VERSION,
+            "artifact_hash_bindings": {
+                name: {
+                    "requirement": HEAD_ARTIFACT_DEPENDENCIES[partition][name],
+                    "sha256": (
+                        digest
+                        if HEAD_ARTIFACT_DEPENDENCIES[partition][name]
+                        != "not_applicable"
+                        else None
+                    ),
+                }
+                for name, digest in current_hashes.items()
+            },
+            "production_promotion": promotion,
+        }
+    release_path = tmp_path / "unified_pricing_release.v2.json"
     release_path.write_text(
         json.dumps(
             {
-                "schema_version": "unified-pricing-release-manifest.v1",
-                "generator_version": "unified-pricing-release-builder.v1",
+                "schema_version": CALCULATOR.RELEASE_MANIFEST_VERSION,
+                "release_version": CALCULATOR.RELEASE_VERSION,
+                "evaluation_version": "unified-pricing-head-evaluation.v1",
+                "generator_version": "unified-pricing-release-builder.v2",
                 "architecture": {
                     "application_count": 1,
                     "estimator_artifact_count": 1,
@@ -170,7 +262,9 @@ def _assets(
                     "raw_source_metadata_unconstrained_prediction_allowed": False,
                     "accuracy_claim": False,
                     "production_database_writes_authorized": False,
-                    "promotion_status": "internal_candidate_only_not_production_promoted",
+                    "production_promotion_summary": production_promotion_summary(
+                        head_policies
+                    ),
                     "streamlit_calculator_version": CALCULATOR.CALCULATOR_VERSION,
                     "streamlit_allowance_calculation_version": (
                         CALCULATOR.ALLOWANCE_CALCULATION_VERSION
@@ -184,8 +278,23 @@ def _assets(
                     ),
                     "streamlit_stale_result_blocking": True,
                     "lookup_cell_source_lineage_required": True,
-                    "streamlit_served_partitions": list(
-                        CALCULATOR.SERVABLE_PARTITIONS
+                    "streamlit_default_serving_mode": (
+                        CALCULATOR.GOVERNED_RECOMMENDATION
+                    ),
+                    "streamlit_available_serving_modes": [
+                        CALCULATOR.GOVERNED_RECOMMENDATION,
+                        CALCULATOR.INTERNAL_RESEARCH,
+                    ],
+                    "head_serving_policy_version": (
+                        CALCULATOR.HEAD_SERVING_POLICY_VERSION
+                    ),
+                    "streamlit_product_head_roles": sorted(
+                        CALCULATOR.PRODUCT_HEAD_ROLES
+                    ),
+                    "streamlit_release_hash_binding": (
+                        "artifacts.model.sha256, artifacts.evaluation.sha256, "
+                        "artifacts.canonical_evidence.sha256, "
+                        "artifacts.dispositions.sha256, and state_adjustment.sha256"
                     ),
                     "component_breakdown_is_non_additive": True,
                     "component_breakdown_reconciles_to_all_in_base": True,
@@ -206,8 +315,23 @@ def _assets(
                 "population": {
                     "estimator_eligible_count": len(admitted),
                 },
+                "head_serving_policies": head_policies,
+                "model": {
+                    "head_results": {
+                        partition: {
+                            "promotion_decision": {
+                                "compatibility_partition": partition,
+                                "classification": policy["classification"],
+                                "decision": policy["evaluation_decision"],
+                                "reason_codes": policy["decision_reason_codes"],
+                            }
+                        }
+                        for partition, policy in head_policies.items()
+                    }
+                },
                 "artifacts": {
-                    "model": {"sha256": CALCULATOR.sha256_file(model_path)},
+                    "model": {"sha256": current_hashes["model"]},
+                    "evaluation": {"sha256": current_hashes["evaluation"]},
                     "canonical_evidence": {"sha256": evidence_sha},
                     "dispositions": {
                         "sha256": CALCULATOR.sha256_file(dispositions_path)
@@ -323,7 +447,13 @@ def _configure_app(
 
 def _repin_model(paths: object) -> object:
     release = json.loads(paths.release.read_text(encoding="utf-8"))
-    release["artifacts"]["model"]["sha256"] = CALCULATOR.sha256_file(paths.model)
+    model_sha256 = CALCULATOR.sha256_file(paths.model)
+    release["artifacts"]["model"]["sha256"] = model_sha256
+    for policy in release["head_serving_policies"].values():
+        policy["artifact_hash_bindings"]["model"]["sha256"] = model_sha256
+        promotion = policy.get("production_promotion")
+        if promotion is not None:
+            promotion["artifact_hashes"]["model"] = model_sha256
     paths.release.write_text(json.dumps(release), encoding="utf-8")
     return CALCULATOR.CalculatorPaths(
         model=paths.model,
@@ -373,6 +503,27 @@ def test_public_bundle_serves_without_private_row_tables(tmp_path: Path) -> None
     private_paths, _, _ = _assets(tmp_path)
     private_assets = CALCULATOR.load_calculator_assets(private_paths)
     bundle, manifest = PUBLIC_BUILDER.build_payloads_from_assets(private_assets)
+    serialized_bundle = json.dumps(bundle, sort_keys=True)
+    serialized_manifest = json.dumps(manifest, sort_keys=True)
+    assert "evidence_table" not in bundle["model"]
+    assert "file_name" not in serialized_bundle
+    assert '"path"' not in serialized_bundle
+    assert '"path"' not in serialized_manifest
+    assert "insurance_2026_q2" not in serialized_bundle
+    assert "faster_freedom" not in serialized_bundle
+    assert all(
+        row["source_system"] in CALCULATOR.PUBLIC_SOURCE_DISPLAY_NAMES.values()
+        for row in bundle["choices"]
+    )
+    assert all(
+        row["source_role"] in CALCULATOR.PUBLIC_SOURCE_ROLE_DISPLAY_NAMES
+        for row in bundle["choices"]
+    )
+    assert all(
+        str(row["canonical_scope_key"]).startswith("public_scope:")
+        and row["source_scope_key"] is None
+        for row in bundle["choices"]
+    )
     bundle_path = tmp_path / "public-bundle.json"
     manifest_path = tmp_path / "public-bundle.manifest.json"
     bundle_path.write_bytes(PUBLIC_BUILDER._stable_json_bytes(bundle))
@@ -390,6 +541,7 @@ def test_public_bundle_serves_without_private_row_tables(tmp_path: Path) -> None
     assert not CALCULATOR.FORBIDDEN_PUBLIC_CHOICE_COLUMNS.intersection(
         assets.choices.columns
     )
+    assert set(assets.choices["source_system"]) == {"Insurance Q2 costbook"}
     response = CALCULATOR.estimate_choice(
         assets, assets.choices.iloc[0], quantity=3
     )
@@ -421,7 +573,127 @@ def test_public_bundle_rejects_private_identity_column(tmp_path: Path) -> None:
         )
 
 
-def test_public_bundle_rejects_unpromoted_serving_head(tmp_path: Path) -> None:
+def test_v1_public_manifest_is_rejected_under_v2_trust_semantics() -> None:
+    manifest_path = (
+        REPO
+        / "artifacts/public/unified_pricing_calculator_bundle.v1.manifest.json"
+    )
+    payload = json.loads(manifest_path.read_text(encoding="utf-8"))
+    with pytest.raises(CALCULATOR.CalculatorSetupError, match="unsupported"):
+        CALCULATOR._validate_public_bundle_manifest(
+            payload,
+            bundle_sha256=payload["bundle"]["sha256"],
+            state_multipliers_sha256=payload["state_adjustment"]["sha256"],
+        )
+
+
+def test_public_bundle_builder_rejects_private_path_like_lineage_values(
+    tmp_path: Path,
+) -> None:
+    private_paths, _, _ = _assets(tmp_path)
+    private_assets = CALCULATOR.load_calculator_assets(private_paths)
+    source_lineage = private_assets.model_payload["heads"]["base_unit_cost"][
+        "source_lineage"
+    ]
+    source_lineage["insurance_2026_q2"]["source_versions"].append(
+        "/private/customer/export.csv"
+    )
+
+    with pytest.raises(ValueError, match="non-public value"):
+        PUBLIC_BUILDER.build_payloads_from_assets(private_assets)
+
+
+def test_public_bundle_builder_rejects_private_lineage_key(tmp_path: Path) -> None:
+    private_paths, _, _ = _assets(tmp_path)
+    private_assets = CALCULATOR.load_calculator_assets(private_paths)
+    source_lineage = private_assets.model_payload["heads"]["base_unit_cost"][
+        "source_lineage"
+    ]
+    source_lineage["insurance_2026_q2"]["source_record_id"] = "private-row"
+
+    with pytest.raises(ValueError, match="private field"):
+        PUBLIC_BUILDER.build_payloads_from_assets(private_assets)
+
+
+def test_public_bundle_builder_rejects_invalid_raw_hash_fallback(
+    tmp_path: Path,
+) -> None:
+    private_paths, _, _ = _assets(tmp_path)
+    private_assets = CALCULATOR.load_calculator_assets(private_paths)
+    hashes = private_assets.model_payload["heads"]["base_unit_cost"][
+        "source_artifact_sha256s"
+    ]
+    hashes["insurance_2026_q2"] = ["not-a-sha256"]
+
+    with pytest.raises(ValueError, match="invalid source artifact hash"):
+        PUBLIC_BUILDER.build_payloads_from_assets(private_assets)
+
+
+def test_public_bundle_builder_rejects_noncanonical_uppercase_hash(
+    tmp_path: Path,
+) -> None:
+    private_paths, _, _ = _assets(tmp_path)
+    private_assets = CALCULATOR.load_calculator_assets(private_paths)
+    hashes = private_assets.model_payload["heads"]["base_unit_cost"][
+        "source_artifact_sha256s"
+    ]
+    hashes["insurance_2026_q2"] = ["A" * 64]
+
+    with pytest.raises(ValueError, match="invalid source artifact hash"):
+        PUBLIC_BUILDER.build_payloads_from_assets(private_assets)
+
+
+def test_public_bundle_rejects_non_allowlisted_lineage_field(tmp_path: Path) -> None:
+    private_paths, _, _ = _assets(tmp_path)
+    private_assets = CALCULATOR.load_calculator_assets(private_paths)
+    bundle, manifest = PUBLIC_BUILDER.build_payloads_from_assets(private_assets)
+    bundle["lineage"]["property_id"] = "private-property"
+    bundle_bytes = PUBLIC_BUILDER._stable_json_bytes(bundle)
+    manifest["bundle"]["sha256"] = PUBLIC_BUILDER._sha256_bytes(bundle_bytes)
+    manifest["bundle"]["file_size"] = len(bundle_bytes)
+    bundle_path = tmp_path / "public-bundle.json"
+    manifest_path = tmp_path / "public-bundle.manifest.json"
+    bundle_path.write_bytes(bundle_bytes)
+    manifest_path.write_bytes(PUBLIC_BUILDER._stable_json_bytes(manifest))
+
+    with pytest.raises(CALCULATOR.CalculatorSetupError, match="forbidden field"):
+        CALCULATOR.load_public_calculator_assets(
+            CALCULATOR.PublicCalculatorPaths(
+                bundle=bundle_path,
+                manifest=manifest_path,
+                state_multipliers=private_paths.state_multipliers,
+                expected_manifest_sha256=CALCULATOR.sha256_file(manifest_path),
+            )
+        )
+
+
+def test_public_bundle_rejects_policy_hash_inconsistent_with_lineage(
+    tmp_path: Path,
+) -> None:
+    private_paths, _, _ = _assets(tmp_path)
+    private_assets = CALCULATOR.load_calculator_assets(private_paths)
+    bundle, manifest = PUBLIC_BUILDER.build_payloads_from_assets(private_assets)
+    bundle["lineage"]["model_sha256"] = "0" * 64
+    bundle_bytes = PUBLIC_BUILDER._stable_json_bytes(bundle)
+    manifest["bundle"]["sha256"] = PUBLIC_BUILDER._sha256_bytes(bundle_bytes)
+    manifest["bundle"]["file_size"] = len(bundle_bytes)
+    bundle_path = tmp_path / "public-bundle.json"
+    manifest_path = tmp_path / "public-bundle.manifest.json"
+    bundle_path.write_bytes(bundle_bytes)
+    manifest_path.write_bytes(PUBLIC_BUILDER._stable_json_bytes(manifest))
+
+    with pytest.raises(CALCULATOR.CalculatorSetupError, match="stale model hash"):
+        CALCULATOR.load_public_calculator_assets(
+            CALCULATOR.PublicCalculatorPaths(
+                bundle=bundle_path,
+                manifest=manifest_path,
+                state_multipliers=private_paths.state_multipliers,
+                expected_manifest_sha256=CALCULATOR.sha256_file(manifest_path),
+            )
+        )
+
+
+def test_public_bundle_rejects_non_product_head_choice(tmp_path: Path) -> None:
     private_paths, _, _ = _assets(tmp_path)
     private_assets = CALCULATOR.load_calculator_assets(private_paths)
     bundle, manifest = PUBLIC_BUILDER.build_payloads_from_assets(private_assets)
@@ -434,7 +706,7 @@ def test_public_bundle_rejects_unpromoted_serving_head(tmp_path: Path) -> None:
     bundle_path.write_bytes(bundle_bytes)
     manifest_path.write_bytes(PUBLIC_BUILDER._stable_json_bytes(manifest))
 
-    with pytest.raises(CALCULATOR.CalculatorSetupError, match="unpromoted"):
+    with pytest.raises(CALCULATOR.CalculatorSetupError, match="non-product"):
         CALCULATOR.load_public_calculator_assets(
             CALCULATOR.PublicCalculatorPaths(
                 bundle=bundle_path,
@@ -461,10 +733,19 @@ def test_assets_require_exact_evidence_hash_and_governed_choices(tmp_path: Path)
 def test_choice_estimate_extends_quantity_and_returns_lineage(tmp_path: Path) -> None:
     paths, _, _ = _assets(tmp_path)
     assets = CALCULATOR.load_calculator_assets(paths)
+    selected = assets.choices.iloc[0]
+    signature = CALCULATOR.calculation_signature(
+        assets,
+        selected,
+        quantity=3,
+        state_multiplier=assets.state_multipliers["FL"],
+        postal_code="33101",
+    )
     response = CALCULATOR.estimate_choice(
         assets,
-        assets.choices.iloc[0],
+        selected,
         quantity=3,
+        calculation_fingerprint=signature,
     )
 
     assert response.status == "estimated"
@@ -474,8 +755,8 @@ def test_choice_estimate_extends_quantity_and_returns_lineage(tmp_path: Path) ->
     assert response.fallback_level == "scope_action_unit_tier_material"
     assert response.support_count == 2
     assert response.source_count == 1
-    assert response.evidence_sources_used == ("insurance_2026_q2",)
-    assert response.lineage["evidence_sources_used"] == ["insurance_2026_q2"]
+    assert response.evidence_sources_used == ("Insurance Q2 costbook",)
+    assert response.lineage["evidence_sources_used"] == ["Insurance Q2 costbook"]
     assert response.lineage["model_artifact_schema"] == (
         "unified-pricing-estimator-artifact.v1"
     )
@@ -503,7 +784,16 @@ def test_component_heads_are_reconciled_inside_the_all_in_price(
     paths, _, _ = _assets(tmp_path, extra_rows=_component_rows())
     assets = CALCULATOR.load_calculator_assets(paths)
     selected = assets.choices.iloc[0]
-    response = CALCULATOR.estimate_choice(assets, selected, quantity=3)
+    signature = CALCULATOR.calculation_signature(
+        assets,
+        selected,
+        quantity=3,
+        state_multiplier=assets.state_multipliers["CA"],
+        postal_code="90210",
+    )
+    response = CALCULATOR.estimate_choice(
+        assets, selected, quantity=3, calculation_fingerprint=signature
+    )
     breakdown = CALCULATOR.estimate_component_breakdown(
         assets,
         selected,
@@ -525,7 +815,7 @@ def test_component_heads_are_reconciled_inside_the_all_in_price(
     )
     assert amounts.labor.availability == "available"
     assert amounts.labor.support_count == 2
-    assert amounts.labor.evidence_sources_used == ("insurance_2026_q2",)
+    assert amounts.labor.evidence_sources_used == ("Insurance Q2 costbook",)
     assert amounts.component_unit_total == amounts.unit_price
     assert amounts.component_extended_total == amounts.extended_price
     assert amounts.final_allowance == amounts.extended_price + amounts.contingency
@@ -546,6 +836,127 @@ def test_component_heads_are_reconciled_inside_the_all_in_price(
     assert record["component_breakdown_availability"] == "complete"
 
 
+def test_governed_components_exclude_rejected_predictions_from_arithmetic(
+    tmp_path: Path,
+) -> None:
+    paths, _, _ = _assets(
+        tmp_path,
+        extra_rows=_component_rows(),
+        promoted_heads=frozenset({"base_unit_cost"}),
+    )
+    assets = CALCULATOR.load_calculator_assets(paths)
+    selected = assets.choices.iloc[0]
+    signature = CALCULATOR.calculation_signature(
+        assets,
+        selected,
+        quantity=3,
+        state_multiplier=assets.state_multipliers["FL"],
+        postal_code="33101",
+    )
+    response = CALCULATOR.estimate_choice(
+        assets, selected, quantity=3, calculation_fingerprint=signature
+    )
+    governed = CALCULATOR.estimate_component_breakdown(
+        assets,
+        selected,
+        quantity=3,
+        base_response=response,
+    )
+
+    assert governed is not None
+    assert governed.availability == "none"
+    assert all(
+        component.availability == "unavailable"
+        for component in (governed.labor, governed.material, governed.equipment)
+    )
+    assert governed.other.extended_estimate == response.extended_estimate
+    assert governed.other.lineage["evidence_class"] == (
+        "derived_residual_unallocated"
+    )
+
+    research_response = CALCULATOR.estimate_choice(
+        assets,
+        selected,
+        quantity=3,
+        serving_mode=CALCULATOR.INTERNAL_RESEARCH,
+    )
+    research = CALCULATOR.estimate_component_breakdown(
+        assets,
+        selected,
+        quantity=3,
+        base_response=research_response,
+    )
+    assert research is not None
+    assert research.availability == "complete"
+    assert research.labor.extended_estimate == 12
+    assert research.labor.trust_label == "Candidate allocation"
+
+    with pytest.raises(ValueError, match="serving mode"):
+        CALCULATOR.estimate_component_breakdown(
+            assets,
+            selected,
+            quantity=3,
+            base_response=response,
+            serving_mode=CALCULATOR.INTERNAL_RESEARCH,
+        )
+    with pytest.raises(ValueError, match="serving mode"):
+        CALCULATOR.estimate_component_breakdown(
+            assets,
+            selected,
+            quantity=3,
+            base_response=research_response,
+            serving_mode=CALCULATOR.GOVERNED_RECOMMENDATION,
+        )
+    with pytest.raises(ValueError, match="serving mode"):
+        CALCULATOR.calculate_allowance(
+            response,
+            assets.state_multipliers["FL"],
+            research,
+        )
+
+
+def test_allowance_rejects_cross_context_component_breakdown(tmp_path: Path) -> None:
+    paths, _, _ = _assets(tmp_path, extra_rows=_component_rows())
+    assets = CALCULATOR.load_calculator_assets(paths)
+    selected = assets.choices.iloc[0]
+    signature = CALCULATOR.calculation_signature(
+        assets,
+        selected,
+        quantity=3,
+        state_multiplier=assets.state_multipliers["FL"],
+        postal_code="33101",
+    )
+    response = CALCULATOR.estimate_choice(
+        assets, selected, quantity=3, calculation_fingerprint=signature
+    )
+    breakdown = CALCULATOR.estimate_component_breakdown(
+        assets, selected, quantity=3, base_response=response
+    )
+    assert breakdown is not None
+    from dataclasses import replace
+
+    stale = replace(breakdown, release_version="stale-release.v1")
+    with pytest.raises(ValueError, match="release version"):
+        CALCULATOR.calculate_allowance(
+            response,
+            assets.state_multipliers["FL"],
+            stale,
+        )
+
+
+def test_allowance_rejects_request_only_fingerprint(tmp_path: Path) -> None:
+    paths, _, _ = _assets(tmp_path)
+    assets = CALCULATOR.load_calculator_assets(paths)
+    response = CALCULATOR.estimate_choice(
+        assets, assets.choices.iloc[0], quantity=3
+    )
+    with pytest.raises(ValueError, match="complete calculation fingerprint"):
+        CALCULATOR.calculate_allowance(
+            response,
+            assets.state_multipliers["FL"],
+        )
+
+
 @pytest.mark.parametrize("quantity", [0, -1, float("nan"), float("inf")])
 def test_request_helper_rejects_invalid_quantity(
     tmp_path: Path, quantity: float
@@ -564,6 +975,42 @@ def test_hash_mismatch_fails_closed_without_fallback(tmp_path: Path) -> None:
         CALCULATOR.CalculatorSetupError,
         match="canonical_evidence artifact does not match the tracked release",
     ):
+        CALCULATOR.load_calculator_assets(paths)
+
+
+def test_head_policy_release_version_must_match_trusted_release(
+    tmp_path: Path,
+) -> None:
+    from dataclasses import replace
+
+    paths, _, _ = _assets(tmp_path)
+    payload = json.loads(paths.release.read_text(encoding="utf-8"))
+    policy = payload["head_serving_policies"]["base_unit_cost"]
+    policy["release_version"] = "stale-release.v1"
+    policy["production_promotion"]["release_version"] = "stale-release.v1"
+    paths.release.write_text(json.dumps(payload), encoding="utf-8")
+    paths = replace(
+        paths,
+        expected_release_sha256=CALCULATOR.sha256_file(paths.release),
+    )
+    with pytest.raises(CALCULATOR.CalculatorSetupError, match="stale for the trusted release"):
+        CALCULATOR.load_calculator_assets(paths)
+
+
+def test_head_policy_must_match_recorded_evaluation_decision(tmp_path: Path) -> None:
+    from dataclasses import replace
+
+    paths, _, _ = _assets(tmp_path, promoted_heads=frozenset())
+    payload = json.loads(paths.release.read_text(encoding="utf-8"))
+    payload["head_serving_policies"]["base_unit_cost"][
+        "evaluation_decision"
+    ] = "internal_candidate"
+    paths.release.write_text(json.dumps(payload), encoding="utf-8")
+    paths = replace(
+        paths,
+        expected_release_sha256=CALCULATOR.sha256_file(paths.release),
+    )
+    with pytest.raises(CALCULATOR.CalculatorSetupError, match="conflicts with its evaluation"):
         CALCULATOR.load_calculator_assets(paths)
 
 
@@ -652,6 +1099,60 @@ def test_missing_artifacts_render_explicit_streamlit_abstention(
     assert any("never falls back" in item.value for item in app.caption)
 
 
+def test_governed_ui_keeps_inputs_but_abstains_for_current_rejected_head(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    paths, _, _ = _assets(tmp_path, promoted_heads=frozenset())
+    _configure_app(paths, monkeypatch)
+    app = AppTest.from_file(str(APP)).run(timeout=15)
+
+    assert not app.exception
+    assert app.radio[0].label == "Pricing trust mode"
+    assert app.radio[0].value == "Governed recommendation"
+    assert app.selectbox[0].label == "Category"
+    assert app.number_input[0].label == "Quantity"
+    assert app.selectbox[-1].label == "State"
+    app = app.text_input[-1].set_value("33101").run(timeout=15)
+    app = app.button[0].click().run(timeout=15)
+
+    assert not app.exception
+    assert not app.metric
+    assert any("Head Not Production Promoted" in item.value for item in app.warning)
+    assert any("Production blockers:" in item.value for item in app.markdown)
+    rendered = "\n".join(
+        str(item.value)
+        for collection in (app.markdown, app.warning, app.caption)
+        for item in collection
+    ).casefold()
+    for banned in (
+        "final allowance",
+        "validated estimate",
+        "promoted estimate",
+        "authoritative all-in",
+        "recommended allowance",
+    ):
+        assert banned not in rendered
+
+
+def test_internal_research_ui_labels_rejected_head_candidate_estimate(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    paths, _, _ = _assets(tmp_path, promoted_heads=frozenset())
+    _configure_app(paths, monkeypatch)
+    app = AppTest.from_file(str(APP)).run(timeout=15)
+    app = app.radio[0].set_value("Internal research").run(timeout=15)
+    app = app.text_input[-1].set_value("33101").run(timeout=15)
+    app = app.button[0].click().run(timeout=15)
+
+    assert not app.exception
+    assert app.metric[0].label == "Candidate estimate"
+    assert not any(
+        "Recommended allowance" in item.value for item in app.markdown
+    )
+
+
 def test_streamlit_calculator_serves_fixture_with_default_florida_state(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -690,7 +1191,10 @@ def test_streamlit_calculator_serves_fixture_with_default_florida_state(
         "Other / unallocated", "Extended allocation"
     ] == "$10.00"
     assert any("Includes a 10% contingency" in item.value for item in app.caption)
-    assert any("never added on top" in item.value for item in app.caption)
+    assert any(
+        "does not validate component accuracy" in item.value
+        for item in app.caption
+    )
     assert len(app.expander) == 1
     assert app.expander[0].label == "How this price was determined"
     assert len(app.button) == 1
@@ -818,7 +1322,16 @@ def test_result_exports_are_explicit_in_memory_and_reconcile(
     paths, _, _ = _assets(tmp_path)
     assets = CALCULATOR.load_calculator_assets(paths)
     selected = assets.choices.iloc[0]
-    response = CALCULATOR.estimate_choice(assets, selected, quantity=3)
+    signature = CALCULATOR.calculation_signature(
+        assets,
+        selected,
+        quantity=3,
+        state_multiplier=assets.state_multipliers["FL"],
+        postal_code="33101",
+    )
+    response = CALCULATOR.estimate_choice(
+        assets, selected, quantity=3, calculation_fingerprint=signature
+    )
     amounts = CALCULATOR.calculate_allowance(
         response,
         assets.state_multipliers["FL"],
@@ -836,13 +1349,17 @@ def test_result_exports_are_explicit_in_memory_and_reconcile(
 
     assert record["extended_cost"] == "30.00"
     assert record["contingency"] == "3.00"
-    assert record["final_allowance"] == "33.00"
+    assert record["total_with_contingency"] == "33.00"
+    assert record["trust_label"] == "Recommended allowance"
     assert record["labor_availability"] == "unavailable"
     assert record["labor_cost"] == ""
     assert record["other_cost"] == "30.00"
     csv_bytes = CALCULATOR._result_csv_bytes(record)
     pdf_bytes = CALCULATOR._result_pdf_bytes(record)
-    assert csv_bytes.startswith(b"scope,variant,quantity")
+    assert csv_bytes.startswith(b"record_contract_version,csv_contract_version")
+    assert record["record_contract_version"] == (
+        "unified-pricing-calculator-output.v2"
+    )
     assert b"Insurance Q2 costbook" in csv_bytes
     assert b"labor_support_count" in csv_bytes
     assert b"Labor: Unavailable" in pdf_bytes
@@ -882,6 +1399,44 @@ def test_project_estimate_reconciles_lines_and_has_reproducible_fingerprint(
         postal_code="03101",
     )
     assert repeated.fingerprint == project.fingerprint
+    assert CALCULATOR.project_calculation_fingerprint(
+        assets,
+        [(selected, 2)],
+        state_code="FL",
+        postal_code="03102",
+        serving_mode=CALCULATOR.GOVERNED_RECOMMENDATION,
+    ) != project.fingerprint
+    assert CALCULATOR.project_calculation_fingerprint(
+        assets,
+        [(selected, 3)],
+        state_code="FL",
+        postal_code="03101",
+        serving_mode=CALCULATOR.GOVERNED_RECOMMENDATION,
+    ) != project.fingerprint
+    assert CALCULATOR.project_calculation_fingerprint(
+        assets,
+        [(selected, 2)],
+        state_code="CA",
+        postal_code="03101",
+        serving_mode=CALCULATOR.GOVERNED_RECOMMENDATION,
+    ) != project.fingerprint
+    assert CALCULATOR.project_calculation_fingerprint(
+        assets,
+        [(selected, 2)],
+        state_code="FL",
+        postal_code="03101",
+        serving_mode=CALCULATOR.INTERNAL_RESEARCH,
+    ) != project.fingerprint
+    from dataclasses import replace
+
+    repinned = replace(assets, release_manifest_sha256="0" * 64)
+    assert CALCULATOR.project_calculation_fingerprint(
+        repinned,
+        [(selected, 2)],
+        state_code="FL",
+        postal_code="03101",
+        serving_mode=CALCULATOR.GOVERNED_RECOMMENDATION,
+    ) != project.fingerprint
 
     with pytest.raises(ValueError, match="unique"):
         CALCULATOR.calculate_project_estimate(
@@ -890,6 +1445,115 @@ def test_project_estimate_reconciles_lines_and_has_reproducible_fingerprint(
             state_code="FL",
             postal_code="03101",
         )
+
+
+def test_project_fingerprint_binds_policy_artifacts_versions_and_adjustments(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from copy import deepcopy
+    from dataclasses import replace
+
+    paths, _, _ = _assets(tmp_path)
+    assets = CALCULATOR.load_calculator_assets(paths)
+    selected = assets.choices.iloc[0].copy()
+
+    def fingerprint(
+        current_assets: object = assets,
+        basket: object = None,
+    ) -> str:
+        requests = basket if basket is not None else [(selected, 2)]
+        return CALCULATOR.project_calculation_fingerprint(
+            current_assets,
+            requests,
+            state_code="FL",
+            postal_code="03101",
+            serving_mode=CALCULATOR.GOVERNED_RECOMMENDATION,
+        )
+
+    baseline = fingerprint()
+
+    policies = deepcopy(assets.head_policies)
+    policies["base_unit_cost"]["production_promotion"][
+        "decision_id"
+    ] = "future-promotion-decision-002"
+    assert fingerprint(replace(assets, head_policies=policies)) != baseline
+
+    assert fingerprint(
+        replace(assets, state_multipliers_sha256="0" * 64)
+    ) != baseline
+
+    multipliers = dict(assets.state_multipliers)
+    multipliers["FL"] = multipliers["FL"].model_copy(
+        update={"notes": f"{multipliers['FL'].notes} fingerprint change"}
+    )
+    assert fingerprint(replace(assets, state_multipliers=multipliers)) != baseline
+
+    other_head = selected.copy()
+    other_head["compatibility_partition"] = "scope_job_cost"
+    assert fingerprint(assets, [(other_head, 2)]) != baseline
+
+    second = selected.copy()
+    second["controlled_scope_key"] = "second-controlled-scope"
+    second["source_scope_key"] = "second-source-scope"
+    forward = fingerprint(assets, [(selected, 2), (second, 3)])
+    reverse = fingerprint(assets, [(second, 3), (selected, 2)])
+    assert forward != reverse
+
+    for version_name in (
+        "CALCULATOR_VERSION",
+        "SERVING_RESPONSE_VERSION",
+        "COMPONENT_BREAKDOWN_VERSION",
+        "CALCULATOR_OUTPUT_VERSION",
+        "CALCULATOR_CSV_EXPORT_VERSION",
+        "PROJECT_CALCULATION_VERSION",
+        "PROJECT_EXPORT_VERSION",
+        "ALLOWANCE_CALCULATION_VERSION",
+    ):
+        with monkeypatch.context() as version_patch:
+            version_patch.setattr(
+                CALCULATOR,
+                version_name,
+                f"{getattr(CALCULATOR, version_name)}-changed",
+            )
+            assert fingerprint() != baseline
+    with monkeypatch.context() as adjustment_patch:
+        adjustment_patch.setattr(
+            CALCULATOR, "CONTINGENCY_RATE", Decimal("0.11")
+        )
+        assert fingerprint() != baseline
+
+
+def test_planning_prior_warning_uses_structured_policy_after_display_conversion(
+    tmp_path: Path,
+) -> None:
+    from dataclasses import replace
+
+    paths, _, _ = _assets(tmp_path)
+    assets = CALCULATOR.load_calculator_assets(paths)
+    selected = assets.choices.iloc[0]
+    response = CALCULATOR.estimate_choice(
+        assets,
+        selected,
+        quantity=1,
+        serving_mode=CALCULATOR.INTERNAL_RESEARCH,
+    )
+    assert response.policy_eligibility is not None
+    prior = replace(
+        response,
+        evidence_sources_used=("Planning benchmark",),
+        policy_eligibility=replace(
+            response.policy_eligibility,
+            head_class="prior_only",
+            selected_head="scope_job_cost",
+        ),
+    )
+
+    warnings, warning_codes = CALCULATOR._project_line_warnings(prior)
+
+    assert "prior_not_observed_outcome_truth" in warning_codes
+    assert any("planning prior" in warning.casefold() for warning in warnings)
+    assert "faster_freedom" not in str((warnings, warning_codes))
 
 
 def test_demo_calculation_does_not_modify_training_or_dispositions(

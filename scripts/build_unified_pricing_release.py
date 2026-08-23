@@ -32,13 +32,28 @@ from typing import Any, Iterable, Mapping
 
 
 ROOT = Path(__file__).resolve().parents[1]
-MANIFEST_PATH = ROOT / "data/manifests/unified_pricing_release.v1.json"
+SRC = ROOT / "src"
+if str(SRC) not in sys.path:
+    sys.path.insert(0, str(SRC))
+
+from realbooks_cost_model.pricing.unified_serving import (  # noqa: E402
+    GOVERNED_RECOMMENDATION,
+    HEAD_SERVING_POLICY_VERSION,
+    INTERNAL_RESEARCH,
+    build_head_serving_policies,
+    production_promotion_summary,
+    validate_head_serving_policies,
+    validate_release_promotion_summary,
+)
+
+MANIFEST_PATH = ROOT / "data/manifests/unified_pricing_release.v2.json"
 REPORT_PATH = ROOT / "reports/unified_pricing_release.md"
-GENERATOR_VERSION = "unified-pricing-release-builder.v1"
+GENERATOR_VERSION = "unified-pricing-release-builder.v2"
 EFFECTIVE_AT = "2026-08-19"
-CALCULATOR_VERSION = "unified-pricing-calculator.v5"
-ALLOWANCE_CALCULATION_VERSION = "unified-pricing-allowance.v3"
-PROJECT_CALCULATION_VERSION = "unified-pricing-project-calculation.v1"
+RELEASE_VERSION = "unified-pricing-release.2026-08-19.v2"
+CALCULATOR_VERSION = "unified-pricing-calculator.v7"
+ALLOWANCE_CALCULATION_VERSION = "unified-pricing-allowance.v5"
+PROJECT_CALCULATION_VERSION = "unified-pricing-project-calculation.v2"
 CONTINGENCY_RATE = "0.10"
 STATE_MULTIPLIER_VERSION = "florida-rebased-state-multipliers.v1"
 STATE_MULTIPLIER_PATH = (
@@ -89,8 +104,8 @@ TRACKED_INPUTS: tuple[tuple[str, str], ...] = (
         "unified-pricing-estimator.v1",
     ),
     (
-        "data/contracts/serving/public_pricing_calculator_bundle.v1.json",
-        "public-pricing-calculator-bundle.v1",
+        "data/contracts/serving/public_pricing_calculator_bundle.v2.json",
+        "public-pricing-calculator-bundle.v2",
     ),
     (
         "data/manifests/insurance_2026_q2_costbook_manifest.v1.json",
@@ -134,7 +149,7 @@ TRACKED_INPUTS: tuple[tuple[str, str], ...] = (
     ),
     (
         "src/realbooks_cost_model/pricing/component_breakdown.py",
-        "pricing-component-breakdown.v1",
+        "pricing-component-breakdown.v2",
     ),
     (
         "src/realbooks_cost_model/training/unified_pricing.py",
@@ -142,7 +157,7 @@ TRACKED_INPUTS: tuple[tuple[str, str], ...] = (
     ),
     (
         "src/realbooks_cost_model/pricing/unified_serving.py",
-        "unified-pricing-serving-adapter.v1",
+        "unified-pricing-serving-adapter.v2",
     ),
     (
         "scripts/build_canonical_pricing_evidence.py",
@@ -162,7 +177,7 @@ TRACKED_INPUTS: tuple[tuple[str, str], ...] = (
     ),
     (
         "scripts/build_public_pricing_calculator_bundle.py",
-        "public-pricing-calculator-bundle-builder.v1",
+        "public-pricing-calculator-bundle-builder.v2",
     ),
     (
         "app/unified_pricing_calculator.py",
@@ -890,8 +905,62 @@ def build_payload() -> dict[str, Any]:
         aggregates=aggregates,
         disposition_ledger=disposition_ledger,
     )
+    artifact_records = {
+        "insurance_scope_mapping": _artifact_record(
+            INSURANCE_SCOPE_MAPPING_PATH,
+            schema_version="insurance-job-scope-crosswalk.v1",
+            privacy_classification="authorized_private_row_level_derivative",
+            contains_or_may_reproduce_private_row_values=True,
+        ),
+        "canonical_evidence": _artifact_record(
+            CANONICAL_PATH,
+            schema_version="canonical-pricing-evidence.v1",
+            privacy_classification="authorized_private_row_level_derivative",
+            contains_or_may_reproduce_private_row_values=True,
+        ),
+        "canonical_summary": _artifact_record(
+            SUMMARY_PATH,
+            schema_version="canonical-pricing-evidence-summary.v1",
+            privacy_classification="privacy_safe_aggregate_local_artifact",
+            contains_or_may_reproduce_private_row_values=False,
+        ),
+        "model": _artifact_record(
+            MODEL_PATH,
+            schema_version="unified-pricing-estimator-artifact.v1",
+            privacy_classification=(
+                "authorized_private_derived_model_may_reproduce_source_values"
+            ),
+            contains_or_may_reproduce_private_row_values=True,
+        ),
+        "evaluation": _artifact_record(
+            EVALUATION_PATH,
+            schema_version="unified-pricing-evaluation-artifact.v1",
+            privacy_classification="privacy_safe_aggregate_local_artifact",
+            contains_or_may_reproduce_private_row_values=False,
+        ),
+        "dispositions": _artifact_record(
+            DISPOSITIONS_PATH,
+            schema_version="unified-pricing-dispositions.v1",
+            privacy_classification="authorized_private_row_level_derivative",
+            contains_or_may_reproduce_private_row_values=True,
+        ),
+    }
+    state_adjustment = _state_adjustment_record()
+    head_serving_policies = build_head_serving_policies(
+        evaluation,
+        release_version=RELEASE_VERSION,
+        artifact_hashes={
+            "model": artifact_records["model"]["sha256"],
+            "evaluation": artifact_records["evaluation"]["sha256"],
+            "canonical_evidence": artifact_records["canonical_evidence"]["sha256"],
+            "dispositions": artifact_records["dispositions"]["sha256"],
+            "state_adjustment": state_adjustment["sha256"],
+        },
+    )
     return {
-        "schema_version": "unified-pricing-release-manifest.v1",
+        "schema_version": "unified-pricing-release-manifest.v2",
+        "release_version": RELEASE_VERSION,
+        "evaluation_version": evaluation.get("head_evaluation_report_version"),
         "generator_version": GENERATOR_VERSION,
         "effective_at": EFFECTIVE_AT,
         "effective_at_semantic": (
@@ -937,7 +1006,7 @@ def build_payload() -> dict[str, Any]:
                 "REALBOOKS_UNIFIED_PRICING_DISPOSITIONS"
             ),
             "streamlit_default_release_path": (
-                "data/manifests/unified_pricing_release.v1.json"
+                "data/manifests/unified_pricing_release.v2.json"
             ),
             "streamlit_default_state_multipliers_path": (
                 "data/reference/florida_rebased_state_multipliers.v1.csv"
@@ -956,8 +1025,9 @@ def build_payload() -> dict[str, Any]:
                 "matching SHA-256"
             ),
             "streamlit_release_hash_binding": (
-                "artifacts.model.sha256, artifacts.canonical_evidence.sha256, "
-                "artifacts.dispositions.sha256, and state_adjustment.sha256"
+                "artifacts.model.sha256, artifacts.evaluation.sha256, "
+                "artifacts.canonical_evidence.sha256, artifacts.dispositions.sha256, "
+                "and state_adjustment.sha256"
             ),
             "streamlit_calculator_version": CALCULATOR_VERSION,
             "streamlit_allowance_calculation_version": (
@@ -967,14 +1037,20 @@ def build_payload() -> dict[str, Any]:
             "streamlit_multi_scope_project_enabled": True,
             "streamlit_contingency_rate": CONTINGENCY_RATE,
             "streamlit_stale_result_blocking": True,
+            "streamlit_default_serving_mode": GOVERNED_RECOMMENDATION,
+            "streamlit_available_serving_modes": [
+                GOVERNED_RECOMMENDATION,
+                INTERNAL_RESEARCH,
+            ],
+            "head_serving_policy_version": HEAD_SERVING_POLICY_VERSION,
             "streamlit_flow": (
                 "plain category; searchable human work and optional variant; quantity "
-                "and automatic unit; state and ZIP; calculate; final allowance and "
-                "itemized reconciliation with optional lineage"
+                "and automatic unit; state and ZIP; calculate; policy-labeled result "
+                "or explicit abstention with itemized arithmetic reconciliation"
             ),
-            "streamlit_served_partitions": [
-                "base_unit_cost",
-                "scope_job_cost",
+            "streamlit_product_head_roles": [
+                "all_in_unit_cost_predictive",
+                "job_scope_planning_prior",
             ],
             "component_breakdown_partitions": [
                 "labor_unit_cost",
@@ -984,7 +1060,9 @@ def build_payload() -> dict[str, Any]:
             "component_breakdown_is_non_additive": True,
             "component_breakdown_reconciles_to_all_in_base": True,
             "lookup_cell_source_lineage_required": True,
-            "promotion_status": "internal_candidate_only_not_production_promoted",
+            "production_promotion_summary": production_promotion_summary(
+                head_serving_policies
+            ),
             "accuracy_claim": False,
             "production_database_writes_authorized": False,
         },
@@ -1015,7 +1093,8 @@ def build_payload() -> dict[str, Any]:
                 )
             },
         },
-        "state_adjustment": _state_adjustment_record(),
+        "state_adjustment": state_adjustment,
+        "head_serving_policies": head_serving_policies,
         "source_governance": {
             "insurance_2026_q2": {
                 "role": "authoritative_costbook_training_truth",
@@ -1094,46 +1173,7 @@ def build_payload() -> dict[str, Any]:
             "split": evaluation.get("split"),
             "controls": evaluation.get("controls"),
         },
-        "artifacts": {
-            "insurance_scope_mapping": _artifact_record(
-                INSURANCE_SCOPE_MAPPING_PATH,
-                schema_version="insurance-job-scope-crosswalk.v1",
-                privacy_classification="authorized_private_row_level_derivative",
-                contains_or_may_reproduce_private_row_values=True,
-            ),
-            "canonical_evidence": _artifact_record(
-                CANONICAL_PATH,
-                schema_version="canonical-pricing-evidence.v1",
-                privacy_classification="authorized_private_row_level_derivative",
-                contains_or_may_reproduce_private_row_values=True,
-            ),
-            "canonical_summary": _artifact_record(
-                SUMMARY_PATH,
-                schema_version="canonical-pricing-evidence-summary.v1",
-                privacy_classification="privacy_safe_aggregate_local_artifact",
-                contains_or_may_reproduce_private_row_values=False,
-            ),
-            "model": _artifact_record(
-                MODEL_PATH,
-                schema_version="unified-pricing-estimator-artifact.v1",
-                privacy_classification=(
-                    "authorized_private_derived_model_may_reproduce_source_values"
-                ),
-                contains_or_may_reproduce_private_row_values=True,
-            ),
-            "evaluation": _artifact_record(
-                EVALUATION_PATH,
-                schema_version="unified-pricing-evaluation-artifact.v1",
-                privacy_classification="privacy_safe_aggregate_local_artifact",
-                contains_or_may_reproduce_private_row_values=False,
-            ),
-            "dispositions": _artifact_record(
-                DISPOSITIONS_PATH,
-                schema_version="unified-pricing-dispositions.v1",
-                privacy_classification="authorized_private_row_level_derivative",
-                contains_or_may_reproduce_private_row_values=True,
-            ),
-        },
+        "artifacts": artifact_records,
         "input_fingerprint": _tracked_input_fingerprint(),
         "limitations": [
             "The 613 RealBooks records are a development-database reconstruction, not a verified production point-in-time snapshot.",
@@ -1176,7 +1216,7 @@ def render_report(payload: Mapping[str, Any]) -> str:
         "",
         (
             "This report is generated from "
-            "`data/manifests/unified_pricing_release.v1.json`. It describes one "
+            "`data/manifests/unified_pricing_release.v2.json`. It describes one "
             "canonical, source-aware pricing table and one governed estimator "
             "artifact with target-aware heads. Source systems are provenance and "
             "financial semantics—not competing applications."
@@ -1187,6 +1227,19 @@ def render_report(payload: Mapping[str, Any]) -> str:
         "The pipeline and local Streamlit calculator are internal candidates. They "
         "are not production-promoted, do not authorize database writes, and make no "
         "contractor-bid, final-paid, local-geographic, or production-accuracy claim.",
+        "",
+        "The calculator defaults to governed recommendation mode. The current "
+        "`base_unit_cost` head is rejected and `scope_job_cost` is prior-only, so "
+        "neither can return a recommended allowance. Explicit internal research "
+        "mode labels them `Candidate estimate` and `Planning prior` respectively.",
+        "",
+        "Head evaluation decisions are automated governance evidence, not human "
+        "production approvals. The current release has no production-promotion "
+        "record for any head. A future production promotion must be separately "
+        "reviewer-approved, versioned, and hash-bound. Hash validation detects "
+        "missing, stale, inconsistent, or dependency-tampered artifacts, but "
+        "cannot prove authenticity against a coherent rewrite of both a trusted "
+        "manifest and its hashes without an external signature or attestation.",
         "",
         "## Population",
         "",
@@ -1293,7 +1346,7 @@ def render_report(payload: Mapping[str, Any]) -> str:
             "`REALBOOKS_UNIFIED_PRICING_MODEL`, "
             "`REALBOOKS_CANONICAL_PRICING_EVIDENCE`, and "
             "`REALBOOKS_UNIFIED_PRICING_DISPOSITIONS`; the required release manifest "
-            "defaults to `data/manifests/unified_pricing_release.v1.json` and may be "
+            "defaults to `data/manifests/unified_pricing_release.v2.json` and may be "
             "overridden with `REALBOOKS_UNIFIED_PRICING_RELEASE` only when its "
             "independent expected digest is supplied in "
             "`REALBOOKS_UNIFIED_PRICING_RELEASE_SHA256`. The app verifies "
@@ -1326,8 +1379,12 @@ def render_report(payload: Mapping[str, Any]) -> str:
 def validate_tracked_release(payload: Mapping[str, Any]) -> None:
     """Validate tracked structure and fingerprints without private inputs."""
 
-    if payload.get("schema_version") != "unified-pricing-release-manifest.v1":
+    if payload.get("schema_version") != "unified-pricing-release-manifest.v2":
         raise UnifiedPricingReleaseError("unexpected unified release schema")
+    if payload.get("release_version") != RELEASE_VERSION:
+        raise UnifiedPricingReleaseError("unexpected unified release version")
+    if payload.get("evaluation_version") != "unified-pricing-head-evaluation.v1":
+        raise UnifiedPricingReleaseError("unexpected head evaluation version")
     if payload.get("generator_version") != GENERATOR_VERSION:
         raise UnifiedPricingReleaseError("unexpected unified release generator")
     if payload.get("effective_at") != EFFECTIVE_AT or "generated_at" in payload:
@@ -1353,6 +1410,16 @@ def validate_tracked_release(payload: Mapping[str, Any]) -> None:
         "streamlit_multi_scope_project_enabled": True,
         "streamlit_contingency_rate": CONTINGENCY_RATE,
         "streamlit_stale_result_blocking": True,
+        "streamlit_default_serving_mode": GOVERNED_RECOMMENDATION,
+        "streamlit_available_serving_modes": [
+            GOVERNED_RECOMMENDATION,
+            INTERNAL_RESEARCH,
+        ],
+        "head_serving_policy_version": HEAD_SERVING_POLICY_VERSION,
+        "streamlit_product_head_roles": [
+            "all_in_unit_cost_predictive",
+            "job_scope_planning_prior",
+        ],
         "lookup_cell_source_lineage_required": True,
         "state_adjustment_applied_after_model_lookup": True,
         "state_adjustment_version": STATE_MULTIPLIER_VERSION,
@@ -1365,6 +1432,24 @@ def validate_tracked_release(payload: Mapping[str, Any]) -> None:
         if architecture.get(field) != expected:
             raise UnifiedPricingReleaseError(
                 f"release calculator control {field} is stale"
+            )
+    policies = payload.get("head_serving_policies")
+    if not isinstance(policies, Mapping):
+        raise UnifiedPricingReleaseError("release lacks head-specific serving policy")
+    try:
+        validate_head_serving_policies(policies)
+        validate_release_promotion_summary(architecture, policies)
+    except ValueError as exc:
+        raise UnifiedPricingReleaseError(str(exc)) from exc
+    for partition in ("base_unit_cost", "scope_job_cost"):
+        policy = policies.get(partition)
+        if not isinstance(policy, Mapping):
+            raise UnifiedPricingReleaseError(
+                f"release lacks {partition} serving policy"
+            )
+        if policy.get("production_promotion") is not None:
+            raise UnifiedPricingReleaseError(
+                f"current release cannot production-promote {partition}"
             )
     state_adjustment = payload.get("state_adjustment")
     if state_adjustment != _state_adjustment_record():
