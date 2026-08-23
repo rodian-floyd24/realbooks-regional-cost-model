@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://realbooks.example/contracts/public_pricing_calculator_bundle.v2.json",
   "title": "RealBooks public pricing calculator bundle v2",
-  "description": "Publicly distributable derived model values and controlled serving choices. Canonical row evidence and production identities are excluded.",
+  "description": "An independently authorized, privacy-safe derived model bundle. Canonical row evidence and production identities are excluded.",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -19,104 +19,19 @@
     "choices"
   ],
   "properties": {
-    "schema_version": {
-      "const": "public-pricing-calculator-bundle.v2"
-    },
-    "bundle_version": {
-      "type": "string",
-      "minLength": 1
-    },
-    "generator_version": {
-      "const": "public-pricing-calculator-bundle-builder.v2"
-    },
-    "effective_at": {
-      "type": "string",
-      "format": "date"
-    },
-    "publication": {
-      "type": "object",
-      "required": [
-        "authorization",
-        "authorization_recorded_at",
-        "public_distribution_authorized",
-        "included",
-        "excluded"
-      ],
-      "properties": {
-        "authorization": {
-          "const": "user_authorized_public_derived_model_and_values"
-        },
-        "authorization_recorded_at": {
-          "type": "string",
-          "format": "date"
-        },
-        "public_distribution_authorized": {
-          "const": true
-        },
-        "included": {
-          "type": "array",
-          "items": { "type": "string" },
-          "minItems": 1,
-          "uniqueItems": true
-        },
-        "excluded": {
-          "type": "array",
-          "items": { "type": "string" },
-          "minItems": 4,
-          "uniqueItems": true
-        }
-      }
-    },
-    "calculator_contract": {
-      "type": "object",
-      "required": [
-        "calculator_version",
-        "serving_response_version",
-        "head_serving_policy_version",
-        "allowance_calculation_version",
-        "project_calculation_version",
-        "component_breakdown_version",
-        "calculator_output_version",
-        "calculator_csv_export_version",
-        "project_export_version"
-      ]
-    },
-    "lineage": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": [
-        "choice_count",
-        "model_sha256",
-        "evaluation_sha256",
-        "canonical_evidence_sha256",
-        "dispositions_sha256",
-        "release_manifest_sha256",
-        "state_multipliers_sha256"
-      ],
-      "properties": {
-        "choice_count": { "type": "integer", "minimum": 1 },
-        "model_sha256": { "$ref": "#/$defs/sha256" },
-        "evaluation_sha256": { "$ref": "#/$defs/sha256" },
-        "canonical_evidence_sha256": { "$ref": "#/$defs/sha256" },
-        "dispositions_sha256": { "$ref": "#/$defs/sha256" },
-        "release_manifest_sha256": { "$ref": "#/$defs/sha256" },
-        "state_multipliers_sha256": { "$ref": "#/$defs/sha256" },
-        "source_release_schema_version": { "type": "string" },
-        "source_release_version": { "type": "string" },
-        "model_version": { "type": "string" },
-        "model_schema_version": { "type": "string" },
-        "evaluation_version": { "type": "string" }
-      }
-    },
-    "model": {
-      "type": "object"
-    },
+    "schema_version": { "const": "public-pricing-calculator-bundle.v2" },
+    "bundle_version": { "const": "realbooks-public-pricing-calculator.2026-08-19.v2" },
+    "generator_version": { "const": "public-pricing-calculator-bundle-builder.v2" },
+    "effective_at": { "type": "string", "format": "date" },
+    "publication": { "$ref": "#/$defs/publication" },
+    "calculator_contract": { "$ref": "#/$defs/calculatorContract" },
+    "lineage": { "$ref": "#/$defs/bundleLineage" },
+    "model": { "$ref": "#/$defs/publicModel" },
     "head_serving_policies": {
       "type": "object",
       "minProperties": 1,
-      "additionalProperties": {
-        "type": "object"
-      }
+      "propertyNames": { "$ref": "#/$defs/governedHeadName" },
+      "additionalProperties": { "$ref": "#/$defs/headServingPolicy" }
     },
     "production_promotion_summary": {
       "type": "object",
@@ -131,7 +46,10 @@
         },
         "production_promoted_heads": {
           "type": "array",
-          "items": { "type": "string" },
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]{2,63}$"
+          },
           "uniqueItems": true
         }
       }
@@ -139,54 +57,585 @@
     "choices": {
       "type": "array",
       "minItems": 1,
-      "items": {
-        "type": "object",
-        "additionalProperties": false,
-        "required": [
-          "controlled_scope_key",
-          "controlled_scope_label",
-          "compatibility_partition",
-          "target_kind",
-          "normalized_unit",
-          "source_system",
-          "source_role",
-          "work_action"
-        ],
-        "properties": {
-          "canonical_scope_key": { "type": ["string", "null"] },
-          "category_normalized": { "type": ["string", "null"] },
-          "compatibility_partition": { "type": "string" },
-          "controlled_scope_key": { "type": "string" },
-          "controlled_scope_label": { "type": "string" },
-          "currency": { "type": "string" },
-          "description_normalized": { "type": ["string", "null"] },
-          "finish_tier": { "type": ["string", "null"] },
-          "material_class": { "type": ["string", "null"] },
-          "normalized_unit": { "type": "string" },
-          "price_adjustment_status": { "type": ["string", "null"] },
-          "scope_catalog_version": { "type": ["string", "null"] },
-          "scope_id": { "type": ["string", "null"] },
-          "scope_namespace": { "type": ["string", "null"] },
-          "source_role": {
-            "enum": [
-              "Costbook benchmark",
-              "Planning benchmark",
-              "Historical transaction record",
-              "System allowance reference"
-            ]
-          },
-          "source_scope_key": { "type": ["string", "null"] },
-          "source_system": { "type": "string" },
-          "target_kind": { "type": "string" },
-          "work_action": { "type": "string" }
-        }
-      }
+      "items": { "$ref": "#/$defs/choice" }
     }
   },
   "$defs": {
     "sha256": {
       "type": "string",
       "pattern": "^[0-9a-f]{64}$"
+    },
+    "identifier": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{2,127}$"
+    },
+    "version": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 160
+    },
+    "publicSourceName": {
+      "enum": [
+        "Faster Freedom CPI prior",
+        "Insurance Q2 costbook",
+        "K5 historical billing",
+        "RealBooks system allowance"
+      ]
+    },
+    "governedHeadName": {
+      "enum": [
+        "adjustment_unit_cost",
+        "base_unit_cost",
+        "crew_hourly_rate",
+        "crew_manhours_per_unit",
+        "equipment_unit_cost",
+        "historical_line_item_total",
+        "historical_transaction_total",
+        "labor_unit_cost",
+        "material_unit_cost",
+        "scope_job_cost",
+        "system_allowance_calibration"
+      ]
+    },
+    "trainedHeadName": {
+      "enum": [
+        "base_unit_cost",
+        "crew_hourly_rate",
+        "crew_manhours_per_unit",
+        "equipment_unit_cost",
+        "historical_line_item_total",
+        "historical_transaction_total",
+        "labor_unit_cost",
+        "material_unit_cost",
+        "scope_job_cost"
+      ]
+    },
+    "publication": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "authorization",
+        "authorization_schema_version",
+        "authorization_id",
+        "authorization_record_sha256",
+        "authorization_recorded_at",
+        "public_distribution_authorized",
+        "included",
+        "excluded"
+      ],
+      "properties": {
+        "authorization": { "const": "independent_versioned_hash_bound_record" },
+        "authorization_schema_version": { "const": "public-pricing-publication-authorization.v1" },
+        "authorization_id": { "$ref": "#/$defs/identifier" },
+        "authorization_record_sha256": { "$ref": "#/$defs/sha256" },
+        "authorization_recorded_at": { "type": "string", "format": "date-time" },
+        "public_distribution_authorized": { "const": true },
+        "included": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "excluded": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 },
+          "minItems": 4,
+          "uniqueItems": true
+        }
+      }
+    },
+    "calculatorContract": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "calculator_version",
+        "serving_response_version",
+        "head_serving_policy_version",
+        "allowance_calculation_version",
+        "project_calculation_version",
+        "component_breakdown_version",
+        "calculator_output_version",
+        "calculator_csv_export_version",
+        "project_export_version",
+        "multi_scope_project_enabled",
+        "contingency_rate",
+        "state_adjustment_version",
+        "state_adjustment_applied_after_model_lookup",
+        "state_adjustment_is_model_prediction_feature",
+        "stale_result_blocking",
+        "default_serving_mode",
+        "available_serving_modes",
+        "product_head_roles",
+        "component_breakdown_partitions",
+        "component_breakdown_is_non_additive",
+        "component_breakdown_reconciles_to_all_in_base"
+      ],
+      "properties": {
+        "calculator_version": { "const": "unified-pricing-calculator.v7" },
+        "serving_response_version": { "const": "unified-pricing-serving-response.v2" },
+        "head_serving_policy_version": { "const": "unified-pricing-head-serving-policy.v2" },
+        "allowance_calculation_version": { "const": "unified-pricing-allowance.v5" },
+        "project_calculation_version": { "const": "unified-pricing-project-calculation.v2" },
+        "component_breakdown_version": { "const": "pricing-component-breakdown.v2" },
+        "calculator_output_version": { "const": "unified-pricing-calculator-output.v2" },
+        "calculator_csv_export_version": { "const": "unified-pricing-calculator-csv.v2" },
+        "project_export_version": { "const": "unified-pricing-project-export.v2" },
+        "multi_scope_project_enabled": { "const": true },
+        "contingency_rate": { "type": "string", "pattern": "^0\\.[0-9]+$" },
+        "state_adjustment_version": { "$ref": "#/$defs/version" },
+        "state_adjustment_applied_after_model_lookup": { "const": true },
+        "state_adjustment_is_model_prediction_feature": { "const": false },
+        "stale_result_blocking": { "const": true },
+        "default_serving_mode": { "enum": ["governed_recommendation", "internal_research"] },
+        "available_serving_modes": {
+          "type": "array",
+          "items": { "enum": ["governed_recommendation", "internal_research"] },
+          "minItems": 2,
+          "maxItems": 2,
+          "uniqueItems": true
+        },
+        "product_head_roles": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "component_breakdown_partitions": {
+          "type": "array",
+          "items": { "enum": ["labor_unit_cost", "material_unit_cost", "equipment_unit_cost"] },
+          "minItems": 3,
+          "maxItems": 3,
+          "uniqueItems": true
+        },
+        "component_breakdown_is_non_additive": { "const": true },
+        "component_breakdown_reconciles_to_all_in_base": { "const": true }
+      }
+    },
+    "bundleLineage": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "choice_count",
+        "model_sha256",
+        "evaluation_sha256",
+        "canonical_evidence_sha256",
+        "dispositions_sha256",
+        "release_manifest_sha256",
+        "state_multipliers_sha256",
+        "source_release_schema_version",
+        "source_release_version",
+        "model_version",
+        "model_schema_version",
+        "evaluation_version"
+      ],
+      "properties": {
+        "choice_count": { "type": "integer", "minimum": 1 },
+        "model_sha256": { "$ref": "#/$defs/sha256" },
+        "evaluation_sha256": { "$ref": "#/$defs/sha256" },
+        "canonical_evidence_sha256": { "$ref": "#/$defs/sha256" },
+        "dispositions_sha256": { "$ref": "#/$defs/sha256" },
+        "release_manifest_sha256": { "$ref": "#/$defs/sha256" },
+        "state_multipliers_sha256": { "$ref": "#/$defs/sha256" },
+        "source_release_schema_version": { "$ref": "#/$defs/version" },
+        "source_release_version": { "$ref": "#/$defs/version" },
+        "model_version": { "$ref": "#/$defs/version" },
+        "model_schema_version": { "$ref": "#/$defs/version" },
+        "evaluation_version": { "$ref": "#/$defs/version" }
+      }
+    },
+    "publicModel": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "model_version",
+        "canonical_evidence_contract_version",
+        "evidence_frame_sha256",
+        "excluded_prediction_features",
+        "head_prediction_features",
+        "prediction_features",
+        "scope_identity_role",
+        "source_identity_role",
+        "split_policy_version",
+        "weighting_policy_version",
+        "head_status",
+        "heads"
+      ],
+      "properties": {
+        "schema_version": { "const": "unified-pricing-estimator-artifact.v1" },
+        "model_version": { "$ref": "#/$defs/version" },
+        "canonical_evidence_contract_version": { "$ref": "#/$defs/version" },
+        "evidence_frame_sha256": { "$ref": "#/$defs/sha256" },
+        "excluded_prediction_features": {
+          "type": "array",
+          "items": { "type": "string" },
+          "uniqueItems": true
+        },
+        "head_prediction_features": {
+          "type": "object",
+          "propertyNames": { "$ref": "#/$defs/governedHeadName" },
+          "additionalProperties": {
+            "type": "array",
+            "items": { "type": "string" },
+            "uniqueItems": true
+          }
+        },
+        "prediction_features": {
+          "type": "array",
+          "items": { "type": "string" },
+          "uniqueItems": true
+        },
+        "scope_identity_role": { "$ref": "#/$defs/version" },
+        "source_identity_role": { "$ref": "#/$defs/version" },
+        "split_policy_version": { "$ref": "#/$defs/version" },
+        "weighting_policy_version": { "$ref": "#/$defs/version" },
+        "head_status": {
+          "type": "object",
+          "minProperties": 1,
+          "propertyNames": { "$ref": "#/$defs/governedHeadName" },
+          "additionalProperties": { "$ref": "#/$defs/modelHeadStatus" }
+        },
+        "heads": {
+          "type": "object",
+          "minProperties": 1,
+          "propertyNames": { "$ref": "#/$defs/trainedHeadName" },
+          "additionalProperties": { "$ref": "#/$defs/modelHead" }
+        }
+      }
+    },
+    "publicSourceMass": {
+      "type": "object",
+      "propertyNames": { "$ref": "#/$defs/publicSourceName" },
+      "additionalProperties": { "type": "number", "minimum": 0 }
+    },
+    "modelHeadStatus": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "calibration_rows": { "type": "integer", "minimum": 0 },
+        "family_count": { "type": "integer", "minimum": 0 },
+        "leakage_group_count": { "type": "integer", "minimum": 0 },
+        "prior_anchor_rows": { "type": "integer", "minimum": 0 },
+        "row_count": { "type": "integer", "minimum": 0 },
+        "source_count": { "type": "integer", "minimum": 0 },
+        "status": { "type": "string", "minLength": 1 },
+        "supervised_rows": { "type": "integer", "minimum": 0 },
+        "source_mass": { "$ref": "#/$defs/publicSourceMass" }
+      }
+    },
+    "publicSourceHashes": {
+      "type": "object",
+      "propertyNames": { "$ref": "#/$defs/publicSourceName" },
+      "additionalProperties": {
+        "type": "array",
+        "items": { "$ref": "#/$defs/sha256" },
+        "uniqueItems": true
+      }
+    },
+    "sourceLineageRecord": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "price_adjustment_versions": { "$ref": "#/$defs/versionList" },
+        "scope_bridge_versions": { "$ref": "#/$defs/versionList" },
+        "scope_catalog_versions": { "$ref": "#/$defs/versionList" },
+        "source_artifact_sha256s": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/sha256" },
+          "uniqueItems": true
+        },
+        "source_versions": { "$ref": "#/$defs/versionList" },
+        "upstream_source_artifact_sha256s": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/sha256" },
+          "uniqueItems": true
+        }
+      }
+    },
+    "versionList": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/version" },
+      "uniqueItems": true
+    },
+    "publicSourceLineage": {
+      "type": "object",
+      "propertyNames": { "$ref": "#/$defs/publicSourceName" },
+      "additionalProperties": { "$ref": "#/$defs/sourceLineageRecord" }
+    },
+    "modelHead": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "compatibility_partition",
+        "fit_family_count",
+        "fit_leakage_group_count",
+        "fit_row_count",
+        "fit_source_count",
+        "known_units",
+        "source_mass",
+        "source_artifact_sha256s",
+        "source_lineage",
+        "lookup_levels"
+      ],
+      "properties": {
+        "compatibility_partition": { "type": "string", "pattern": "^[a-z][a-z0-9_]{2,63}$" },
+        "fit_family_count": { "type": "integer", "minimum": 0 },
+        "fit_leakage_group_count": { "type": "integer", "minimum": 0 },
+        "fit_row_count": { "type": "integer", "minimum": 0 },
+        "fit_source_count": { "type": "integer", "minimum": 0 },
+        "known_units": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 },
+          "uniqueItems": true
+        },
+        "source_mass": { "$ref": "#/$defs/publicSourceMass" },
+        "source_artifact_sha256s": { "$ref": "#/$defs/publicSourceHashes" },
+        "source_lineage": { "$ref": "#/$defs/publicSourceLineage" },
+        "lookup_levels": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/$defs/lookupLevel" }
+        }
+      }
+    },
+    "lookupLevel": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["cells", "columns", "name"],
+      "properties": {
+        "cells": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/lookupCell" }
+        },
+        "columns": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "crew_code",
+              "crew_trade",
+              "finish_tier",
+              "governed_category_key",
+              "governed_namespace_key",
+              "governed_scope_key",
+              "material_class",
+              "normalized_unit",
+              "work_action"
+            ]
+          },
+          "uniqueItems": true
+        },
+        "name": { "type": "string", "minLength": 1 }
+      }
+    },
+    "lookupCell": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["family_count", "key", "row_count", "source_count", "source_systems", "weighted_median"],
+      "properties": {
+        "family_count": { "type": "integer", "minimum": 0 },
+        "key": { "$ref": "#/$defs/lookupKey" },
+        "row_count": { "type": "integer", "minimum": 0 },
+        "source_count": { "type": "integer", "minimum": 0 },
+        "source_systems": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/publicSourceName" },
+          "uniqueItems": true
+        },
+        "weighted_median": { "type": "number", "minimum": 0 }
+      }
+    },
+    "lookupKey": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "crew_code": { "type": "string" },
+        "crew_trade": { "type": "string" },
+        "finish_tier": { "type": "string" },
+        "governed_category_key": { "type": "string" },
+        "governed_namespace_key": { "type": "string" },
+        "governed_scope_key": { "type": "string" },
+        "material_class": { "type": "string" },
+        "normalized_unit": { "type": "string" },
+        "work_action": { "type": "string" }
+      }
+    },
+    "hashBinding": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "requirement": {
+          "enum": ["required", "optional", "not_applicable"]
+        },
+        "sha256": {
+          "anyOf": [
+            { "$ref": "#/$defs/sha256" },
+            { "type": "null" }
+          ]
+        }
+      },
+      "required": ["requirement", "sha256"],
+      "oneOf": [
+        {
+          "properties": {
+            "requirement": { "const": "required" },
+            "sha256": { "$ref": "#/$defs/sha256" }
+          }
+        },
+        {
+          "properties": {
+            "requirement": { "const": "optional" },
+            "sha256": { "anyOf": [{ "$ref": "#/$defs/sha256" }, { "type": "null" }] }
+          }
+        },
+        {
+          "properties": {
+            "requirement": { "const": "not_applicable" },
+            "sha256": { "type": "null" }
+          }
+        }
+      ]
+    },
+    "artifactHashBindings": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["model", "evaluation", "canonical_evidence", "dispositions", "state_adjustment"],
+      "properties": {
+        "model": { "$ref": "#/$defs/hashBinding" },
+        "evaluation": { "$ref": "#/$defs/hashBinding" },
+        "canonical_evidence": { "$ref": "#/$defs/hashBinding" },
+        "dispositions": { "$ref": "#/$defs/hashBinding" },
+        "state_adjustment": { "$ref": "#/$defs/hashBinding" }
+      }
+    },
+    "promotionArtifactHashes": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["model", "evaluation"],
+      "properties": {
+        "model": { "$ref": "#/$defs/sha256" },
+        "evaluation": { "$ref": "#/$defs/sha256" },
+        "canonical_evidence": { "$ref": "#/$defs/sha256" },
+        "dispositions": { "$ref": "#/$defs/sha256" },
+        "state_adjustment": { "$ref": "#/$defs/sha256" }
+      }
+    },
+    "productionPromotion": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "decision",
+        "decision_id",
+        "reviewer_id",
+        "reviewed_at",
+        "compatibility_partition",
+        "evaluation_version",
+        "release_version",
+        "artifact_hashes"
+      ],
+      "properties": {
+        "decision": { "const": "production_promoted" },
+        "decision_id": { "$ref": "#/$defs/identifier" },
+        "reviewer_id": { "$ref": "#/$defs/identifier" },
+        "reviewed_at": { "type": "string", "format": "date-time" },
+        "compatibility_partition": { "type": "string", "pattern": "^[a-z][a-z0-9_]{2,63}$" },
+        "evaluation_version": { "$ref": "#/$defs/version" },
+        "release_version": { "$ref": "#/$defs/version" },
+        "artifact_hashes": { "$ref": "#/$defs/promotionArtifactHashes" }
+      }
+    },
+    "headServingPolicy": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "compatibility_partition",
+        "head_role",
+        "classification",
+        "evaluation_decision",
+        "decision_reason_codes",
+        "production_blockers",
+        "evaluation_version",
+        "release_version",
+        "artifact_hash_bindings",
+        "production_promotion"
+      ],
+      "properties": {
+        "schema_version": { "const": "unified-pricing-head-serving-policy.v2" },
+        "compatibility_partition": { "type": "string", "pattern": "^[a-z][a-z0-9_]{2,63}$" },
+        "head_role": { "type": "string", "minLength": 1 },
+        "classification": { "enum": ["eligible", "diagnostic", "experimental", "prior_only", "rejected"] },
+        "evaluation_decision": { "type": "string", "minLength": 1 },
+        "decision_reason_codes": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 },
+          "uniqueItems": true
+        },
+        "production_blockers": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 },
+          "uniqueItems": true
+        },
+        "evaluation_version": { "$ref": "#/$defs/version" },
+        "release_version": { "$ref": "#/$defs/version" },
+        "artifact_hash_bindings": { "$ref": "#/$defs/artifactHashBindings" },
+        "production_promotion": {
+          "anyOf": [
+            { "type": "null" },
+            { "$ref": "#/$defs/productionPromotion" }
+          ]
+        }
+      }
+    },
+    "choice": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "canonical_scope_key",
+        "category_normalized",
+        "compatibility_partition",
+        "controlled_scope_key",
+        "controlled_scope_label",
+        "currency",
+        "description_normalized",
+        "finish_tier",
+        "material_class",
+        "normalized_unit",
+        "scope_catalog_version",
+        "scope_id",
+        "scope_namespace",
+        "source_role",
+        "source_scope_key",
+        "source_system",
+        "target_kind",
+        "work_action"
+      ],
+      "properties": {
+        "canonical_scope_key": { "type": "string", "pattern": "^public_scope:[0-9a-f]{64}$" },
+        "category_normalized": { "type": ["string", "null"] },
+        "compatibility_partition": { "type": "string", "pattern": "^[a-z][a-z0-9_]{2,63}$" },
+        "controlled_scope_key": { "type": "string", "minLength": 1 },
+        "controlled_scope_label": { "type": "string", "minLength": 1 },
+        "currency": { "const": "USD" },
+        "description_normalized": { "type": ["string", "null"] },
+        "finish_tier": { "type": ["string", "null"] },
+        "material_class": { "type": ["string", "null"] },
+        "normalized_unit": { "type": "string", "minLength": 1 },
+        "scope_catalog_version": { "type": "string", "pattern": "^public_catalog:[0-9a-f]{64}$" },
+        "scope_id": { "type": "string", "pattern": "^public_scope:[0-9a-f]{64}$" },
+        "scope_namespace": { "type": "string", "pattern": "^public_namespace:[0-9a-f]{64}$" },
+        "source_role": {
+          "enum": [
+            "Costbook benchmark",
+            "Planning benchmark",
+            "Historical transaction record",
+            "System allowance reference"
+          ]
+        },
+        "source_scope_key": { "type": "null" },
+        "source_system": { "$ref": "#/$defs/publicSourceName" },
+        "target_kind": { "type": "string", "minLength": 1 },
+        "work_action": { "type": "string", "minLength": 1 }
+      }
     }
   }
 }

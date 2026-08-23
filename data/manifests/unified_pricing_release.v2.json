@@ -644,7 +644,7 @@
     },
     {
       "path": "data/contracts/serving/public_pricing_calculator_bundle.v2.json",
-      "sha256": "b8b5924ccb2299b308be71d2815f91e3c0d97b2ce49fc9ae247047ce52db46d0",
+      "sha256": "8ed2b1b6fbdd27516828409127c6b71c5d15ec7711ca9d2f8669c961ff1b1187",
       "version": "public-pricing-calculator-bundle.v2"
     },
     {
@@ -734,12 +734,12 @@
     },
     {
       "path": "scripts/build_public_pricing_calculator_bundle.py",
-      "sha256": "7e5d1057b25bd8238b6ba374c441df683cb01a10f69b223939faf4d60bac3e04",
+      "sha256": "9bc7df9bb4bacb5ce0fda4a256886af8e7adf4622a86ab3bf2a95154c633cb3a",
       "version": "public-pricing-calculator-bundle-builder.v2"
     },
     {
       "path": "app/unified_pricing_calculator.py",
-      "sha256": "9d7f3858dccc97ee9fcc64998cdb27766114d9cf38eb0fb802870e9240a76b87",
+      "sha256": "54b31c71c82c6961a54248d3364e7e1f1315e62b1fcdff88d8078ca04406d757",
       "version": "unified-pricing-calculator.v7"
     }
   ],

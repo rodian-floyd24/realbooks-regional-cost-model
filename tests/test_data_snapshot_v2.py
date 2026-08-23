@@ -47,7 +47,9 @@ def test_manifest_entries_have_every_v2_field_and_availability() -> None:
     required = set(builder.REQUIRED_ENTRY_FIELDS)
     assert manifest["schema_version"] == "realbooks-data-snapshot.v2"
     assert manifest["generator_version"] == "data-snapshot-builder.v2"
-    assert len(manifest["repository_commit"]) == 40
+    assert len(manifest["repository_base_commit"]) == 40
+    assert manifest["repository_state"] == builder.REPOSITORY_STATE
+    assert len(manifest["tracked_worktree_sha256"]) == 64
     assert set(manifest["availability_values"]) == set(builder.AVAILABILITY)
     assert {entry["availability"] for entry in manifest["datasets"]} == set(
         builder.AVAILABILITY
@@ -55,7 +57,12 @@ def test_manifest_entries_have_every_v2_field_and_availability() -> None:
     for entry in manifest["datasets"]:
         assert required <= set(entry)
         assert entry["generated_at"] == manifest["generated_at"]
-        assert entry["repository_commit"] == manifest["repository_commit"]
+        assert entry["repository_base_commit"] == manifest["repository_base_commit"]
+        assert entry["repository_state"] == manifest["repository_state"]
+        assert (
+            entry["tracked_worktree_sha256"]
+            == manifest["tracked_worktree_sha256"]
+        )
         assert entry["generator_version"] == manifest["generator_version"]
 
 
@@ -175,6 +182,24 @@ def test_check_is_deterministic_without_private_inputs() -> None:
     assert "data snapshot v2 is current" in result.stdout
 
 
+def test_repository_provenance_binds_the_tracked_worktree(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    manifest = _manifest()
+    assert manifest["tracked_worktree_sha256"] == (
+        builder.tracked_repository_fingerprint(REPO)
+    )
+    builder.validate_repository_provenance(manifest, repo_root=REPO)
+
+    monkeypatch.setattr(
+        builder,
+        "tracked_repository_fingerprint",
+        lambda repo_root: "0" * 64,
+    )
+    with pytest.raises(builder.SnapshotError, match="fingerprint is stale"):
+        builder.validate_repository_provenance(manifest, repo_root=REPO)
+
+
 def test_markdown_and_legacy_views_are_generated_from_v2() -> None:
     manifest = _manifest()
     assert MARKDOWN.read_text(encoding="utf-8") == builder.render_markdown(manifest)
@@ -184,10 +209,65 @@ def test_markdown_and_legacy_views_are_generated_from_v2() -> None:
     legacy = json.loads(LEGACY.read_text(encoding="utf-8"))
     assert legacy["generated"] == manifest["generated"]
     assert legacy["commit"] == manifest["commit"]
+    assert legacy["commit_semantic"] == "repository_base_commit"
+    assert legacy["repository_state"] == manifest["repository_state"]
+    assert (
+        legacy["tracked_worktree_sha256"]
+        == manifest["tracked_worktree_sha256"]
+    )
     assert legacy["datasets"] == {
         entry["dataset_path"]: entry["row_count"]
         for entry in manifest["datasets"]
     }
+
+
+def test_prompt1_snapshot_does_not_claim_a_governance_decision() -> None:
+    datasets = _by_id(_manifest())
+    release_entry = datasets["unified_pricing_release_v2"]
+    public_entry = datasets["public_pricing_calculator_bundle_v2"]
+    release = json.loads(
+        (
+            REPO / "data/manifests/unified_pricing_release.v2.json"
+        ).read_text(encoding="utf-8")
+    )
+
+    assert all(
+        policy["production_promotion"] is None
+        for policy in release["head_serving_policies"].values()
+    )
+    assert (
+        "No production-promotion record currently exists."
+        in release_entry["notes"]
+    )
+    assert (
+        "per-head reviewer-approved production decisions"
+        not in release_entry["notes"]
+    )
+    assert public_entry["availability"] == "missing"
+    assert public_entry["tracked_in_git"] is False
+    assert "Publication remains blocked" in public_entry["notes"]
+    assert not (
+        REPO / "artifacts/public/unified_pricing_calculator_bundle.v2.json"
+    ).exists()
+    assert not (
+        REPO
+        / "artifacts/public/unified_pricing_calculator_bundle.v2.manifest.json"
+    ).exists()
+
+
+def test_missing_declaration_fails_if_blocked_artifact_appears(
+    tmp_path: Path,
+) -> None:
+    entry = dict(
+        _by_id(_manifest())["public_pricing_calculator_bundle_manifest_v2"]
+    )
+    entry["dataset_path"] = "artifacts/public/blocked-v2.manifest.json"
+    blocked_path = tmp_path / entry["dataset_path"]
+    blocked_path.parent.mkdir(parents=True)
+    blocked_path.write_text("{}\n", encoding="utf-8")
+
+    with pytest.raises(builder.SnapshotError, match="declared missing is present"):
+        builder.validate_manifest_files({"datasets": [entry]}, repo_root=tmp_path)
 
 
 def test_private_rebuild_without_source_fails_closed() -> None:
@@ -275,7 +355,8 @@ def test_manifest_validation_detects_tracked_file_tamper(tmp_path: Path) -> None
     manifest = builder.build_snapshot(
         repo_root=tmp_path,
         generated_at="2026-08-18T00:00:00Z",
-        repository_commit="a" * 40,
+        repository_base_commit="a" * 40,
+        tracked_worktree_sha256="b" * 64,
         declarations=(declaration,),
     )
     tracked.write_text("a,b\n9,9\n", encoding="utf-8")

@@ -89,7 +89,7 @@
     },
     {
       "path": "data/manifests/unified_pricing_release.v2.json",
-      "sha256": "88ca90b213a2fa4dc76a4dacf73236dba9cc6208b07ff261498c905f7a747459",
+      "sha256": "d22e14bc40267efef5e9479d355c48d00e7f69c5bd28793436da76995fe6c10b",
       "version": "unified-pricing-release-manifest.v2"
     },
     {
@@ -264,7 +264,7 @@
     },
     {
       "path": "app/unified_pricing_calculator.py",
-      "sha256": "9d7f3858dccc97ee9fcc64998cdb27766114d9cf38eb0fb802870e9240a76b87",
+      "sha256": "54b31c71c82c6961a54248d3364e7e1f1315e62b1fcdff88d8078ca04406d757",
       "version": "unified-pricing-calculator.v7"
     }
   ],

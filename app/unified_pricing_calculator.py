@@ -14,6 +14,7 @@ Run: ``streamlit run app/unified_pricing_calculator.py``
 from __future__ import annotations
 
 from dataclasses import dataclass, replace
+from datetime import datetime
 from decimal import Decimal, ROUND_HALF_UP
 import csv
 import hashlib
@@ -27,6 +28,8 @@ import sys
 from typing import Mapping, Sequence
 
 import pandas as pd
+from jsonschema import Draft202012Validator, FormatChecker
+from jsonschema.exceptions import SchemaError
 import streamlit as st
 
 
@@ -58,7 +61,6 @@ from realbooks_cost_model.pricing.component_breakdown import (  # noqa: E402
 from realbooks_cost_model.pricing.regional_adjustment import (  # noqa: E402
     STATE_MULTIPLIER_VERSION,
     StateMultiplierRecord,
-    load_state_multipliers,
 )
 from realbooks_cost_model.training.unified_pricing import (  # noqa: E402
     MODEL_ARTIFACT_VERSION,
@@ -97,10 +99,25 @@ DEFAULT_PUBLIC_BUNDLE_MANIFEST_PATH = (
     PROJECT_ROOT
     / "artifacts/public/unified_pricing_calculator_bundle.v2.manifest.json"
 )
+DEFAULT_PUBLIC_BUNDLE_CONTRACT_PATH = (
+    PROJECT_ROOT
+    / "data/contracts/serving/public_pricing_calculator_bundle.v2.json"
+)
 RELEASE_MANIFEST_VERSION = "unified-pricing-release-manifest.v2"
 RELEASE_VERSION = "unified-pricing-release.2026-08-19.v2"
 PUBLIC_BUNDLE_VERSION = "public-pricing-calculator-bundle.v2"
 PUBLIC_BUNDLE_MANIFEST_VERSION = "public-pricing-calculator-bundle-manifest.v2"
+PUBLIC_BUNDLE_GENERATOR_VERSION = "public-pricing-calculator-bundle-builder.v2"
+PUBLIC_BUNDLE_RELEASE_VERSION = (
+    "realbooks-public-pricing-calculator.2026-08-19.v2"
+)
+PUBLIC_BUNDLE_EFFECTIVE_AT = "2026-08-19"
+PUBLICATION_AUTHORIZATION_VERSION = (
+    "public-pricing-publication-authorization.v1"
+)
+PUBLICATION_AUTHORIZATION_SEMANTIC = (
+    "independent_versioned_hash_bound_record"
+)
 CALCULATOR_VERSION = "unified-pricing-calculator.v7"
 ALLOWANCE_CALCULATION_VERSION = "unified-pricing-allowance.v5"
 CONTINGENCY_RATE = Decimal("0.10")
@@ -409,6 +426,7 @@ class CalculatorPaths:
 class CalculatorAssets:
     adapter: UnifiedPricingServingAdapter
     model_payload: Mapping[str, object]
+    release_payload: Mapping[str, object] | None
     head_policies: Mapping[str, Mapping[str, object]]
     choices: pd.DataFrame
     paths: CalculatorPaths
@@ -418,6 +436,7 @@ class CalculatorAssets:
     release_manifest_sha256: str
     state_multipliers_sha256: str
     state_multipliers: Mapping[str, StateMultiplierRecord]
+    private_source_bytes: tuple[bytes, bytes, bytes, bytes, bytes] | None
 
 
 @dataclass(frozen=True)
@@ -843,6 +862,67 @@ def sha256_file(path: Path) -> str:
     return digest.hexdigest()
 
 
+def sha256_bytes(payload: bytes) -> str:
+    """Return the SHA-256 digest of the exact bytes supplied to a parser."""
+
+    return hashlib.sha256(payload).hexdigest()
+
+
+def _read_artifact_bytes(path: Path, *, label: str) -> bytes:
+    """Read one governed artifact once so validation and parsing share bytes."""
+
+    try:
+        return path.read_bytes()
+    except OSError as exc:
+        raise CalculatorSetupError(f"{label} is unreadable: {exc}") from exc
+
+
+def _json_object_from_bytes(
+    payload: bytes,
+    *,
+    label: str,
+) -> Mapping[str, object]:
+    """Decode one JSON object from already hash-bound bytes."""
+
+    try:
+        decoded = json.loads(payload.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise CalculatorSetupError(f"{label} is unreadable: {exc}") from exc
+    if not isinstance(decoded, Mapping):
+        raise CalculatorSetupError(f"{label} root must be an object")
+    return decoded
+
+
+def _state_multipliers_from_bytes(
+    payload: bytes,
+) -> dict[str, StateMultiplierRecord]:
+    """Parse the governed state table from the exact hash-validated bytes."""
+
+    try:
+        text = payload.decode("utf-8-sig")
+        rows = list(csv.DictReader(io.StringIO(text, newline="")))
+    except (UnicodeDecodeError, csv.Error) as exc:
+        raise CalculatorSetupError(
+            f"governed state multiplier table is unreadable: {exc}"
+        ) from exc
+    records: dict[str, StateMultiplierRecord] = {}
+    try:
+        for row in rows:
+            record = StateMultiplierRecord.model_validate(row)
+            if record.state in records:
+                raise ValueError(f"duplicate state multiplier: {record.state}")
+            records[record.state] = record
+    except ValueError as exc:
+        raise CalculatorSetupError(
+            f"governed state multiplier table is unreadable: {exc}"
+        ) from exc
+    if not records:
+        raise CalculatorSetupError(
+            "governed state multiplier table is unreadable: table cannot be empty"
+        )
+    return records
+
+
 def _text(value: object) -> str:
     if value is None or value is pd.NA:
         return ""
@@ -1252,11 +1332,7 @@ def build_governed_choices(
     ).reset_index(drop=True)
 
 
-@st.cache_resource(
-    show_spinner="Loading the governed pricing release…",
-    max_entries=8,
-)
-def _load_calculator_assets_cached(
+def _load_calculator_assets_from_bytes(
     *,
     model_path: str,
     evidence_path: str,
@@ -1270,6 +1346,11 @@ def _load_calculator_assets_cached(
     release_manifest_sha256: str,
     expected_admitted_count: int,
     head_policies_json: str,
+    _model_bytes: bytes,
+    _evidence_bytes: bytes,
+    _dispositions_bytes: bytes,
+    _release_bytes: bytes,
+    _state_multipliers_bytes: bytes,
 ) -> CalculatorAssets:
     """Load expensive table state once for an exact content-hash tuple."""
 
@@ -1281,12 +1362,26 @@ def _load_calculator_assets_cached(
         state_multipliers=Path(state_multipliers_path),
         expected_release_sha256=release_manifest_sha256,
     )
-    try:
-        payload = json.loads(resolved.model.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError) as exc:
-        raise CalculatorSetupError(f"unified model artifact is unreadable: {exc}") from exc
-    if not isinstance(payload, Mapping):
-        raise CalculatorSetupError("unified model artifact root must be an object")
+    exact_artifacts = (
+        ("model", _model_bytes, model_sha256),
+        ("evidence", _evidence_bytes, evidence_sha256),
+        ("dispositions", _dispositions_bytes, dispositions_sha256),
+        ("release", _release_bytes, release_manifest_sha256),
+        ("state multipliers", _state_multipliers_bytes, state_multipliers_sha256),
+    )
+    for label, artifact_bytes, expected_sha256 in exact_artifacts:
+        if sha256_bytes(artifact_bytes) != expected_sha256:
+            raise CalculatorSetupError(
+                f"the exact {label} bytes do not match their governed SHA-256"
+            )
+    payload = _json_object_from_bytes(
+        _model_bytes,
+        label="unified model artifact",
+    )
+    release_payload = _json_object_from_bytes(
+        _release_bytes,
+        label="unified pricing release manifest",
+    )
     _validate_model_payload(payload)
     try:
         raw_head_policies = json.loads(head_policies_json)
@@ -1320,12 +1415,12 @@ def _load_calculator_assets_cached(
 
     try:
         evidence = pd.read_csv(
-            resolved.evidence,
+            io.BytesIO(_evidence_bytes),
             dtype="string",
             usecols=sorted(REQUIRED_CHOICE_COLUMNS | {"evidence_record_id"}),
         )
         dispositions = pd.read_csv(
-            resolved.dispositions,
+            io.BytesIO(_dispositions_bytes),
             dtype="string",
             usecols=["evidence_record_id", "governed_disposition"],
         )
@@ -1367,18 +1462,13 @@ def _load_calculator_assets_cached(
         head_policies=head_policies,
     )
     try:
-        adapter = UnifiedPricingServingAdapter.from_artifact_path(
-            resolved.model,
+        adapter = UnifiedPricingServingAdapter(
+            payload,
             head_policies=head_policies,
         )
-    except (OSError, ValueError) as exc:
+    except ValueError as exc:
         raise CalculatorSetupError(f"unified serving adapter rejected the model: {exc}") from exc
-    try:
-        state_multipliers = load_state_multipliers(resolved.state_multipliers)
-    except (OSError, ValueError) as exc:
-        raise CalculatorSetupError(
-            f"governed state multiplier table is unreadable: {exc}"
-        ) from exc
+    state_multipliers = _state_multipliers_from_bytes(_state_multipliers_bytes)
     if set(state_multipliers) != set(STATE_NAMES):
         raise CalculatorSetupError(
             "governed state multiplier table must contain exactly the 50 states"
@@ -1386,6 +1476,7 @@ def _load_calculator_assets_cached(
     return CalculatorAssets(
         adapter=adapter,
         model_payload=payload,
+        release_payload=release_payload,
         head_policies=head_policies,
         choices=choices,
         paths=resolved,
@@ -1395,6 +1486,106 @@ def _load_calculator_assets_cached(
         release_manifest_sha256=release_manifest_sha256,
         state_multipliers_sha256=state_multipliers_sha256,
         state_multipliers=state_multipliers,
+        private_source_bytes=(
+            _model_bytes,
+            _evidence_bytes,
+            _dispositions_bytes,
+            _release_bytes,
+            _state_multipliers_bytes,
+        ),
+    )
+
+
+@st.cache_resource(
+    show_spinner="Loading the governed pricing release…",
+    max_entries=8,
+)
+def _load_calculator_assets_cached(**kwargs: object) -> CalculatorAssets:
+    """Cache a validated view; publication rebuilds a fresh view from bytes."""
+
+    return _load_calculator_assets_from_bytes(**kwargs)  # type: ignore[arg-type]
+
+
+def revalidate_calculator_assets_for_publication(
+    assets: CalculatorAssets,
+) -> CalculatorAssets:
+    """Rebuild publication inputs from immutable, previously validated bytes.
+
+    The regular serving view deliberately contains convenient mutable pandas
+    and JSON objects.  A public-bundle caller must not be able to mutate those
+    views after validation while retaining their original governed hashes.
+    This boundary therefore ignores every parsed view supplied by the caller,
+    recomputes the hashes of the retained source bytes, validates the release
+    controls again, and derives a fresh asset view without touching disk or the
+    mutable Streamlit resource cache.
+    """
+
+    source_bytes = assets.private_source_bytes
+    if (
+        not isinstance(source_bytes, tuple)
+        or len(source_bytes) != 5
+        or any(not isinstance(value, bytes) for value in source_bytes)
+    ):
+        raise CalculatorSetupError(
+            "public bundle construction requires retained private source bytes"
+        )
+    (
+        model_bytes,
+        evidence_bytes,
+        dispositions_bytes,
+        release_bytes,
+        state_multipliers_bytes,
+    ) = source_bytes
+    model_sha256 = sha256_bytes(model_bytes)
+    evidence_sha256 = sha256_bytes(evidence_bytes)
+    dispositions_sha256 = sha256_bytes(dispositions_bytes)
+    release_manifest_sha256 = sha256_bytes(release_bytes)
+    state_multipliers_sha256 = sha256_bytes(state_multipliers_bytes)
+    release_payload = _json_object_from_bytes(
+        release_bytes,
+        label="retained unified pricing release manifest",
+    )
+    head_policies = _validate_release_payload(
+        release_payload,
+        model_sha256=model_sha256,
+        evidence_sha256=evidence_sha256,
+        dispositions_sha256=dispositions_sha256,
+        state_multipliers_sha256=state_multipliers_sha256,
+    )
+    population = release_payload.get("population")
+    expected_admitted_count = (
+        population.get("estimator_eligible_count")
+        if isinstance(population, Mapping)
+        else None
+    )
+    if isinstance(expected_admitted_count, bool) or not isinstance(
+        expected_admitted_count, int
+    ):
+        raise CalculatorSetupError(
+            "the retained release lacks an estimator admission count"
+        )
+    return _load_calculator_assets_from_bytes(
+        model_path=str(assets.paths.model),
+        evidence_path=str(assets.paths.evidence),
+        dispositions_path=str(assets.paths.dispositions),
+        release_path=str(assets.paths.release),
+        state_multipliers_path=str(assets.paths.state_multipliers),
+        model_sha256=model_sha256,
+        evidence_sha256=evidence_sha256,
+        dispositions_sha256=dispositions_sha256,
+        state_multipliers_sha256=state_multipliers_sha256,
+        release_manifest_sha256=release_manifest_sha256,
+        expected_admitted_count=expected_admitted_count,
+        head_policies_json=json.dumps(
+            head_policies,
+            sort_keys=True,
+            separators=(",", ":"),
+        ),
+        _model_bytes=model_bytes,
+        _evidence_bytes=evidence_bytes,
+        _dispositions_bytes=dispositions_bytes,
+        _release_bytes=release_bytes,
+        _state_multipliers_bytes=state_multipliers_bytes,
     )
 
 
@@ -1413,11 +1604,31 @@ def load_calculator_assets(paths: CalculatorPaths | None = None) -> CalculatorAs
         if not path.is_file():
             raise CalculatorSetupError(f"{label} is missing: {path}")
 
-    model_sha256 = sha256_file(resolved.model)
-    evidence_sha256 = sha256_file(resolved.evidence)
-    dispositions_sha256 = sha256_file(resolved.dispositions)
-    release_manifest_sha256 = sha256_file(resolved.release)
-    state_multipliers_sha256 = sha256_file(resolved.state_multipliers)
+    model_bytes = _read_artifact_bytes(
+        resolved.model,
+        label="governed unified model artifact",
+    )
+    evidence_bytes = _read_artifact_bytes(
+        resolved.evidence,
+        label="canonical pricing evidence table",
+    )
+    dispositions_bytes = _read_artifact_bytes(
+        resolved.dispositions,
+        label="unified pricing disposition table",
+    )
+    release_bytes = _read_artifact_bytes(
+        resolved.release,
+        label="tracked unified pricing release manifest",
+    )
+    state_multipliers_bytes = _read_artifact_bytes(
+        resolved.state_multipliers,
+        label="governed state multiplier table",
+    )
+    model_sha256 = sha256_bytes(model_bytes)
+    evidence_sha256 = sha256_bytes(evidence_bytes)
+    dispositions_sha256 = sha256_bytes(dispositions_bytes)
+    release_manifest_sha256 = sha256_bytes(release_bytes)
+    state_multipliers_sha256 = sha256_bytes(state_multipliers_bytes)
     expected_release_hash = _text(resolved.expected_release_sha256).casefold()
     uses_default_release = resolved.release.resolve() == DEFAULT_RELEASE_PATH.resolve()
     if not uses_default_release and not expected_release_hash:
@@ -1432,14 +1643,10 @@ def load_calculator_assets(paths: CalculatorPaths | None = None) -> CalculatorAs
             raise CalculatorSetupError(
                 "the release manifest does not match its deployment trust anchor"
             )
-    try:
-        release_payload = json.loads(resolved.release.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError) as exc:
-        raise CalculatorSetupError(
-            f"unified pricing release manifest is unreadable: {exc}"
-        ) from exc
-    if not isinstance(release_payload, Mapping):
-        raise CalculatorSetupError("unified pricing release manifest root must be an object")
+    release_payload = _json_object_from_bytes(
+        release_bytes,
+        label="unified pricing release manifest",
+    )
     head_policies = _validate_release_payload(
         release_payload,
         model_sha256=model_sha256,
@@ -1476,32 +1683,190 @@ def load_calculator_assets(paths: CalculatorPaths | None = None) -> CalculatorAs
             sort_keys=True,
             separators=(",", ":"),
         ),
+        _model_bytes=model_bytes,
+        _evidence_bytes=evidence_bytes,
+        _dispositions_bytes=dispositions_bytes,
+        _release_bytes=release_bytes,
+        _state_multipliers_bytes=state_multipliers_bytes,
     )
+
+
+def _publication_authorization_identity(
+    publication: object,
+    *,
+    label: str,
+) -> tuple[str, str, str]:
+    """Return a validated public authorization identity without reviewer PII."""
+
+    if not isinstance(publication, Mapping):
+        raise CalculatorSetupError(f"{label} lacks publication authorization")
+    if publication.get("authorization") != PUBLICATION_AUTHORIZATION_SEMANTIC:
+        raise CalculatorSetupError(
+            f"{label} lacks an independent publication authorization"
+        )
+    if (
+        publication.get("authorization_schema_version")
+        != PUBLICATION_AUTHORIZATION_VERSION
+    ):
+        raise CalculatorSetupError(
+            f"{label} has an unsupported publication authorization"
+        )
+    authorization_id = _text(publication.get("authorization_id"))
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.:-]{2,127}", authorization_id):
+        raise CalculatorSetupError(f"{label} has an invalid authorization id")
+    authorization_sha256 = _text(
+        publication.get("authorization_record_sha256")
+    ).casefold()
+    if not re.fullmatch(r"[0-9a-f]{64}", authorization_sha256):
+        raise CalculatorSetupError(
+            f"{label} lacks a hash-bound authorization record"
+        )
+    reviewed_at = _text(publication.get("authorization_recorded_at"))
+    try:
+        timestamp = datetime.fromisoformat(reviewed_at.replace("Z", "+00:00"))
+    except ValueError as exc:
+        raise CalculatorSetupError(
+            f"{label} has an invalid authorization timestamp"
+        ) from exc
+    if timestamp.tzinfo is None or timestamp.utcoffset() is None:
+        raise CalculatorSetupError(
+            f"{label} authorization timestamp must be timezone-aware"
+        )
+    if publication.get("public_distribution_authorized") is not True:
+        raise CalculatorSetupError(
+            f"{label} lacks publication authorization"
+        )
+    return authorization_id, authorization_sha256, reviewed_at
+
+
+def _require_exact_public_fields(
+    value: Mapping[str, object],
+    expected: set[str],
+    *,
+    label: str,
+) -> None:
+    """Reject both missing and undeclared fields in a public artifact object."""
+
+    if set(value) != expected:
+        raise CalculatorSetupError(f"{label} has undeclared or missing fields")
+
+
+def _validate_public_bundle_contract(
+    payload: Mapping[str, object],
+    contract_bytes: bytes,
+) -> None:
+    """Enforce the complete closed public-bundle schema before retaining data."""
+
+    try:
+        schema = json.loads(contract_bytes.decode("utf-8"))
+        Draft202012Validator.check_schema(schema)
+    except (
+        UnicodeDecodeError,
+        json.JSONDecodeError,
+        SchemaError,
+        TypeError,
+        ValueError,
+    ) as exc:
+        raise CalculatorSetupError(
+            "the closed public pricing bundle contract is unavailable"
+        ) from exc
+    validator = Draft202012Validator(schema, format_checker=FormatChecker())
+    error = next(validator.iter_errors(payload), None)
+    if error is not None:
+        location = ".".join(str(part) for part in error.absolute_path) or "root"
+        raise CalculatorSetupError(
+            "the public pricing bundle violates its closed schema at "
+            f"{location}"
+        )
 
 
 def _validate_public_bundle_manifest(
     payload: Mapping[str, object],
     *,
     bundle_sha256: str,
+    bundle_file_size: int,
     state_multipliers_sha256: str,
-) -> None:
+) -> tuple[str, str, str, dict[str, object]]:
     """Validate the public bundle against its compact deployment manifest."""
 
     if payload.get("schema_version") != PUBLIC_BUNDLE_MANIFEST_VERSION:
         raise CalculatorSetupError("the public bundle manifest is unsupported")
+    _require_exact_public_fields(
+        payload,
+        {
+            "schema_version",
+            "generator_version",
+            "effective_at",
+            "publication",
+            "bundle",
+            "state_adjustment",
+            "excluded_private_artifacts",
+        },
+        label="the public bundle manifest",
+    )
+    if (
+        payload.get("generator_version") != PUBLIC_BUNDLE_GENERATOR_VERSION
+        or payload.get("effective_at") != PUBLIC_BUNDLE_EFFECTIVE_AT
+    ):
+        raise CalculatorSetupError(
+            "the public bundle manifest has invalid generator lineage"
+        )
     publication = payload.get("publication")
-    if not isinstance(publication, Mapping) or publication.get(
-        "public_distribution_authorized"
-    ) is not True:
+    if not isinstance(publication, Mapping):
         raise CalculatorSetupError(
             "the public bundle manifest lacks publication authorization"
         )
+    _require_exact_public_fields(
+        publication,
+        {
+            "authorization",
+            "authorization_schema_version",
+            "authorization_id",
+            "authorization_record_sha256",
+            "authorization_recorded_at",
+            "public_distribution_authorized",
+        },
+        label="the public bundle manifest publication record",
+    )
+    authorization_identity = _publication_authorization_identity(
+        publication,
+        label="the public bundle manifest",
+    )
     bundle = payload.get("bundle")
     if not isinstance(bundle, Mapping):
         raise CalculatorSetupError("the public bundle manifest lacks bundle lineage")
+    _require_exact_public_fields(
+        bundle,
+        {
+            "public_artifact_id",
+            "sha256",
+            "file_size",
+            "schema_version",
+            "bundle_version",
+            "calculator_version",
+            "serving_response_version",
+            "head_serving_policy_version",
+            "allowance_calculation_version",
+            "project_calculation_version",
+            "component_breakdown_version",
+            "calculator_output_version",
+            "calculator_csv_export_version",
+            "project_export_version",
+            "choice_count",
+            "model_version",
+            "source_model_sha256",
+            "source_release_manifest_sha256",
+            "contains_public_derived_values",
+            "contains_private_row_records",
+        },
+        label="the public bundle manifest bundle record",
+    )
     required_bundle = {
+        "public_artifact_id": "unified_pricing_calculator_bundle_v2",
         "sha256": bundle_sha256,
+        "file_size": bundle_file_size,
         "schema_version": PUBLIC_BUNDLE_VERSION,
+        "bundle_version": PUBLIC_BUNDLE_RELEASE_VERSION,
         "calculator_version": CALCULATOR_VERSION,
         "serving_response_version": SERVING_RESPONSE_VERSION,
         "head_serving_policy_version": HEAD_SERVING_POLICY_VERSION,
@@ -1511,6 +1876,8 @@ def _validate_public_bundle_manifest(
         "calculator_output_version": CALCULATOR_OUTPUT_VERSION,
         "calculator_csv_export_version": CALCULATOR_CSV_EXPORT_VERSION,
         "project_export_version": PROJECT_EXPORT_VERSION,
+        "contains_public_derived_values": True,
+        "contains_private_row_records": False,
     }
     for field, expected in required_bundle.items():
         if bundle.get(field) != expected:
@@ -1522,11 +1889,31 @@ def _validate_public_bundle_manifest(
         raise CalculatorSetupError(
             "the public bundle manifest lacks state-adjustment lineage"
         )
+    _require_exact_public_fields(
+        state,
+        {
+            "version",
+            "public_artifact_id",
+            "sha256",
+            "row_count",
+            "baseline_state",
+            "baseline_multiplier",
+            "validation_status",
+            "cost_role",
+            "applied_after_model_lookup",
+            "model_prediction_feature",
+        },
+        label="the public bundle manifest state record",
+    )
     required_state = {
         "version": STATE_MULTIPLIER_VERSION,
+        "public_artifact_id": "florida_rebased_state_multipliers_v1",
         "sha256": state_multipliers_sha256,
         "row_count": 50,
         "baseline_state": "FL",
+        "baseline_multiplier": "1.00000000",
+        "validation_status": "provisional_benchmark_adjustment",
+        "cost_role": "benchmark_prior",
         "applied_after_model_lookup": True,
         "model_prediction_feature": False,
     }
@@ -1541,13 +1928,18 @@ def _validate_public_bundle_manifest(
         "row_disposition_ledger",
         "production_identifiers",
         "addresses_and_property_identity",
+        "vendor_identity",
+        "credentials",
     }
-    if not isinstance(excluded, list) or not required_exclusions.issubset(
-        {_text(value) for value in excluded}
+    if (
+        not isinstance(excluded, list)
+        or len(excluded) != len(required_exclusions)
+        or {_text(value) for value in excluded} != required_exclusions
     ):
         raise CalculatorSetupError(
             "the public bundle manifest does not prove private row artifacts are excluded"
         )
+    return (*authorization_identity, dict(bundle))
 
 
 @st.cache_resource(
@@ -1562,15 +1954,51 @@ def _load_public_calculator_assets_cached(
     bundle_sha256: str,
     manifest_sha256: str,
     state_multipliers_sha256: str,
+    bundle_contract_sha256: str,
+    manifest_bundle_controls_json: str,
+    expected_authorization_id: str,
+    expected_authorization_record_sha256: str,
+    expected_authorization_recorded_at: str,
+    expected_effective_at: str,
+    _bundle_bytes: bytes,
+    _manifest_bytes: bytes,
+    _state_multipliers_bytes: bytes,
+    _bundle_contract_bytes: bytes,
 ) -> CalculatorAssets:
     """Load only public derived lookup values and controlled serving choices."""
 
-    try:
-        payload = json.loads(Path(bundle_path).read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError) as exc:
-        raise CalculatorSetupError(f"public pricing bundle is unreadable: {exc}") from exc
-    if not isinstance(payload, Mapping) or payload.get("schema_version") != PUBLIC_BUNDLE_VERSION:
+    exact_artifacts = (
+        ("public pricing bundle", _bundle_bytes, bundle_sha256),
+        ("public bundle manifest", _manifest_bytes, manifest_sha256),
+        (
+            "governed state multiplier table",
+            _state_multipliers_bytes,
+            state_multipliers_sha256,
+        ),
+        ("public bundle contract", _bundle_contract_bytes, bundle_contract_sha256),
+    )
+    for label, artifact_bytes, expected_sha256 in exact_artifacts:
+        if sha256_bytes(artifact_bytes) != expected_sha256:
+            raise CalculatorSetupError(
+                f"the exact {label} bytes do not match their governed SHA-256"
+            )
+    payload = _json_object_from_bytes(
+        _bundle_bytes,
+        label="public pricing bundle",
+    )
+    if payload.get("schema_version") != PUBLIC_BUNDLE_VERSION:
         raise CalculatorSetupError("the public pricing bundle is unsupported")
+    _validate_public_bundle_contract(payload, _bundle_contract_bytes)
+    try:
+        expected_bundle_controls = json.loads(manifest_bundle_controls_json)
+    except json.JSONDecodeError as exc:  # internal cache argument; defensive
+        raise CalculatorSetupError(
+            "the public bundle manifest controls are unreadable"
+        ) from exc
+    if not isinstance(expected_bundle_controls, Mapping):
+        raise CalculatorSetupError(
+            "the public bundle manifest controls are malformed"
+        )
     calculator_contract = payload.get("calculator_contract")
     required_contract = {
         "calculator_version": CALCULATOR_VERSION,
@@ -1590,17 +2018,52 @@ def _load_public_calculator_assets_cached(
         raise CalculatorSetupError(
             "the public pricing bundle calculator contract is unsupported"
         )
-    publication = payload.get("publication")
-    if not isinstance(publication, Mapping) or publication.get(
-        "public_distribution_authorized"
-    ) is not True:
+    (
+        bundle_authorization_id,
+        bundle_authorization_sha256,
+        bundle_authorization_recorded_at,
+    ) = _publication_authorization_identity(
+        payload.get("publication"),
+        label="the public pricing bundle",
+    )
+    if (
+        bundle_authorization_id != expected_authorization_id
+        or bundle_authorization_sha256
+        != expected_authorization_record_sha256
+        or bundle_authorization_recorded_at
+        != expected_authorization_recorded_at
+    ):
         raise CalculatorSetupError(
-            "the public pricing bundle lacks publication authorization"
+            "the public bundle authorization does not match its trusted manifest"
+        )
+    if payload.get("effective_at") != expected_effective_at:
+        raise CalculatorSetupError(
+            "the public bundle effective date contradicts its trusted manifest"
         )
     model_payload = payload.get("model")
     if not isinstance(model_payload, Mapping):
         raise CalculatorSetupError("the public pricing bundle lacks a governed model")
     _validate_model_payload(model_payload)
+    lineage = payload.get("lineage")
+    raw_choices = payload.get("choices")
+    cross_bound_controls = {
+        "bundle_version": payload.get("bundle_version"),
+        "choice_count": len(raw_choices) if isinstance(raw_choices, list) else None,
+        "model_version": model_payload.get("model_version"),
+        "source_model_sha256": (
+            lineage.get("model_sha256") if isinstance(lineage, Mapping) else None
+        ),
+        "source_release_manifest_sha256": (
+            lineage.get("release_manifest_sha256")
+            if isinstance(lineage, Mapping)
+            else None
+        ),
+    }
+    for field, expected in cross_bound_controls.items():
+        if expected_bundle_controls.get(field) != expected:
+            raise CalculatorSetupError(
+                f"the public bundle manifest has a contradictory {field} control"
+            )
     raw_head_policies = payload.get("head_serving_policies")
     if not isinstance(raw_head_policies, Mapping):
         raise CalculatorSetupError(
@@ -1625,7 +2088,6 @@ def _load_public_calculator_assets_cached(
         )
     except ValueError as exc:
         raise CalculatorSetupError(f"invalid public head serving policy: {exc}") from exc
-    raw_choices = payload.get("choices")
     if not isinstance(raw_choices, list) or not raw_choices:
         raise CalculatorSetupError("the public pricing bundle has no serving choices")
     if any(not isinstance(row, Mapping) for row in raw_choices):
@@ -1700,7 +2162,6 @@ def _load_public_calculator_assets_cached(
             "choices": raw_choices,
         }
     )
-    lineage = payload.get("lineage")
     if not isinstance(lineage, Mapping):
         raise CalculatorSetupError("the public pricing bundle lacks source lineage")
     private_lineage_fields = set(lineage).difference(PUBLIC_BUNDLE_LINEAGE_FIELDS)
@@ -1750,12 +2211,7 @@ def _load_public_calculator_assets_cached(
                     f"public head policy {partition!r} has inconsistent optional "
                     f"{name} hash"
                 )
-    try:
-        state_multipliers = load_state_multipliers(Path(state_multipliers_path))
-    except (OSError, ValueError) as exc:
-        raise CalculatorSetupError(
-            f"governed state multiplier table is unreadable: {exc}"
-        ) from exc
+    state_multipliers = _state_multipliers_from_bytes(_state_multipliers_bytes)
     if set(state_multipliers) != set(STATE_NAMES):
         raise CalculatorSetupError(
             "governed state multiplier table must contain exactly the 50 states"
@@ -1766,6 +2222,7 @@ def _load_public_calculator_assets_cached(
             head_policies=head_policies,
         ),
         model_payload=model_payload,
+        release_payload=None,
         head_policies=head_policies,
         choices=choices,
         paths=CalculatorPaths(
@@ -1782,6 +2239,7 @@ def _load_public_calculator_assets_cached(
         release_manifest_sha256=_text(lineage.get("release_manifest_sha256")),
         state_multipliers_sha256=state_multipliers_sha256,
         state_multipliers=state_multipliers,
+        private_source_bytes=None,
     )
 
 
@@ -1798,36 +2256,56 @@ def load_public_calculator_assets(
     ):
         if not path.is_file():
             raise CalculatorSetupError(f"{label} is missing: {path}")
-    bundle_sha256 = sha256_file(resolved.bundle)
-    manifest_sha256 = sha256_file(resolved.manifest)
-    state_multipliers_sha256 = sha256_file(resolved.state_multipliers)
-    expected_manifest_hash = _text(resolved.expected_manifest_sha256).casefold()
-    uses_default_manifest = (
-        resolved.manifest.resolve() == DEFAULT_PUBLIC_BUNDLE_MANIFEST_PATH.resolve()
+    bundle_bytes = _read_artifact_bytes(
+        resolved.bundle,
+        label="public pricing bundle",
     )
-    if not uses_default_manifest and not expected_manifest_hash:
+    manifest_bytes = _read_artifact_bytes(
+        resolved.manifest,
+        label="public pricing bundle manifest",
+    )
+    state_multipliers_bytes = _read_artifact_bytes(
+        resolved.state_multipliers,
+        label="governed state multiplier table",
+    )
+    if not DEFAULT_PUBLIC_BUNDLE_CONTRACT_PATH.is_file():
         raise CalculatorSetupError(
-            "an overridden public bundle manifest requires an independent expected "
+            "the closed public pricing bundle contract is unavailable"
+        )
+    bundle_contract_bytes = _read_artifact_bytes(
+        DEFAULT_PUBLIC_BUNDLE_CONTRACT_PATH,
+        label="closed public pricing bundle contract",
+    )
+    bundle_sha256 = sha256_bytes(bundle_bytes)
+    bundle_file_size = len(bundle_bytes)
+    manifest_sha256 = sha256_bytes(manifest_bytes)
+    state_multipliers_sha256 = sha256_bytes(state_multipliers_bytes)
+    bundle_contract_sha256 = sha256_bytes(bundle_contract_bytes)
+    expected_manifest_hash = _text(resolved.expected_manifest_sha256).casefold()
+    if not expected_manifest_hash:
+        raise CalculatorSetupError(
+            "every public bundle manifest requires an independent expected "
             f"SHA-256 in {PUBLIC_BUNDLE_MANIFEST_SHA256_ENV}"
         )
-    if expected_manifest_hash:
-        if not re.fullmatch(r"[0-9a-f]{64}", expected_manifest_hash):
-            raise CalculatorSetupError("the expected public manifest SHA-256 is invalid")
-        if manifest_sha256 != expected_manifest_hash:
-            raise CalculatorSetupError(
-                "the public bundle manifest does not match its deployment trust anchor"
-            )
-    try:
-        manifest_payload = json.loads(resolved.manifest.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError) as exc:
+    if not re.fullmatch(r"[0-9a-f]{64}", expected_manifest_hash):
+        raise CalculatorSetupError("the expected public manifest SHA-256 is invalid")
+    if manifest_sha256 != expected_manifest_hash:
         raise CalculatorSetupError(
-            f"public bundle manifest is unreadable: {exc}"
-        ) from exc
-    if not isinstance(manifest_payload, Mapping):
-        raise CalculatorSetupError("public bundle manifest root must be an object")
-    _validate_public_bundle_manifest(
+            "the public bundle manifest does not match its deployment trust anchor"
+        )
+    manifest_payload = _json_object_from_bytes(
+        manifest_bytes,
+        label="public bundle manifest",
+    )
+    (
+        authorization_id,
+        authorization_sha256,
+        authorization_recorded_at,
+        manifest_bundle_controls,
+    ) = _validate_public_bundle_manifest(
         manifest_payload,
         bundle_sha256=bundle_sha256,
+        bundle_file_size=bundle_file_size,
         state_multipliers_sha256=state_multipliers_sha256,
     )
     return _load_public_calculator_assets_cached(
@@ -1837,6 +2315,20 @@ def load_public_calculator_assets(
         bundle_sha256=bundle_sha256,
         manifest_sha256=manifest_sha256,
         state_multipliers_sha256=state_multipliers_sha256,
+        bundle_contract_sha256=bundle_contract_sha256,
+        manifest_bundle_controls_json=json.dumps(
+            manifest_bundle_controls,
+            sort_keys=True,
+            separators=(",", ":"),
+        ),
+        expected_authorization_id=authorization_id,
+        expected_authorization_record_sha256=authorization_sha256,
+        expected_authorization_recorded_at=authorization_recorded_at,
+        expected_effective_at=_text(manifest_payload.get("effective_at")),
+        _bundle_bytes=bundle_bytes,
+        _manifest_bytes=manifest_bytes,
+        _state_multipliers_bytes=state_multipliers_bytes,
+        _bundle_contract_bytes=bundle_contract_bytes,
     )
 
 
@@ -3035,6 +3527,7 @@ def _show_setup_abstention(error: CalculatorSetupError) -> None:
         st.code(
             f"{PUBLIC_BUNDLE_PATH_ENV}={DEFAULT_PUBLIC_BUNDLE_PATH}\n"
             f"{PUBLIC_BUNDLE_MANIFEST_PATH_ENV}={DEFAULT_PUBLIC_BUNDLE_MANIFEST_PATH}\n"
+            f"{PUBLIC_BUNDLE_MANIFEST_SHA256_ENV}=<deployment-trust-anchor>\n"
             f"{STATE_MULTIPLIERS_PATH_ENV}={DEFAULT_STATE_MULTIPLIERS_PATH}\n\n"
             "Private local verification may instead provide the governed model, "
             "evidence, dispositions, and release manifest."

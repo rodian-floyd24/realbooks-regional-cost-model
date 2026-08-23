@@ -4,12 +4,14 @@
 The bundle intentionally contains the governed model lookup values and the
 minimal controlled-choice index.  It excludes canonical row evidence,
 disposition rows, production identifiers, addresses, and property/vendor
-identity.  Publication was explicitly authorized by the user on 2026-08-19.
+identity.  Publication remains blocked unless a separate, versioned,
+hash-bound authorization record affirmatively covers the exact release inputs.
 """
 
 from __future__ import annotations
 
 import argparse
+from datetime import datetime
 import hashlib
 import json
 from pathlib import Path
@@ -38,15 +40,21 @@ from app.unified_pricing_calculator import (  # noqa: E402
     DEFAULT_STATE_MULTIPLIERS_PATH,
     FORBIDDEN_PUBLIC_CHOICE_COLUMNS,
     PUBLIC_BUNDLE_MANIFEST_VERSION,
+    PUBLIC_BUNDLE_EFFECTIVE_AT,
+    PUBLIC_BUNDLE_GENERATOR_VERSION,
+    PUBLIC_BUNDLE_RELEASE_VERSION,
     PUBLIC_BUNDLE_VERSION,
     PUBLIC_CHOICE_COLUMNS,
     PROJECT_CALCULATION_VERSION,
     PROJECT_EXPORT_VERSION,
     GOVERNED_RECOMMENDATION,
     INTERNAL_RESEARCH,
+    PUBLICATION_AUTHORIZATION_SEMANTIC,
+    PUBLICATION_AUTHORIZATION_VERSION,
     PRODUCT_HEAD_ROLES,
     STATE_MULTIPLIER_VERSION,
     load_calculator_assets,
+    revalidate_calculator_assets_for_publication,
     sha256_file,
 )
 from realbooks_cost_model.pricing.unified_serving import (  # noqa: E402
@@ -58,9 +66,32 @@ from realbooks_cost_model.pricing.unified_serving import (  # noqa: E402
 )
 
 
-GENERATOR_VERSION = "public-pricing-calculator-bundle-builder.v2"
-PUBLICATION_AUTHORIZATION = "user_authorized_public_derived_model_and_values"
-EFFECTIVE_AT = "2026-08-19"
+GENERATOR_VERSION = PUBLIC_BUNDLE_GENERATOR_VERSION
+EFFECTIVE_AT = PUBLIC_BUNDLE_EFFECTIVE_AT
+_AUTHORIZATION_FIELDS = frozenset(
+    {
+        "schema_version",
+        "authorization_id",
+        "decision",
+        "reviewer_id",
+        "reviewed_at",
+        "bundle_schema_version",
+        "bundle_version",
+        "source_release_version",
+        "source_release_manifest_sha256",
+        "artifact_hashes",
+    }
+)
+_AUTHORIZATION_ARTIFACT_KEYS = frozenset(
+    {
+        "model",
+        "evaluation",
+        "canonical_evidence",
+        "dispositions",
+        "release_manifest",
+        "state_adjustment",
+    }
+)
 _PUBLIC_LINEAGE_FIELDS = frozenset(
     {
         "price_adjustment_versions",
@@ -169,6 +200,90 @@ def _stable_json_bytes(payload: Mapping[str, Any]) -> bytes:
 
 def _sha256_bytes(payload: bytes) -> str:
     return hashlib.sha256(payload).hexdigest()
+
+
+def _validated_publication_authorization(
+    assets: Any,
+    source_release: Mapping[str, Any],
+    record: Mapping[str, Any] | None,
+    expected_sha256: str | None,
+) -> dict[str, str]:
+    """Validate an independently supplied authorization for the exact v2 inputs."""
+
+    if not isinstance(record, Mapping) or not expected_sha256:
+        raise ValueError(
+            "v2 public-bundle publication is blocked without an independently "
+            "supplied authorization record and expected SHA-256"
+        )
+    expected_digest = str(expected_sha256).strip().casefold()
+    if not re.fullmatch(r"[0-9a-f]{64}", expected_digest):
+        raise ValueError("publication authorization trust anchor is not a SHA-256")
+    actual_digest = _sha256_bytes(_stable_json_bytes(record))
+    if actual_digest != expected_digest:
+        raise ValueError(
+            "publication authorization record does not match its independent "
+            "trust anchor"
+        )
+    if set(record) != _AUTHORIZATION_FIELDS:
+        raise ValueError("publication authorization record fields are invalid")
+    if record.get("schema_version") != PUBLICATION_AUTHORIZATION_VERSION:
+        raise ValueError("publication authorization schema is unsupported")
+    if record.get("decision") != "public_distribution_authorized":
+        raise ValueError("publication authorization decision is not affirmative")
+    for field in ("authorization_id", "reviewer_id"):
+        value = str(record.get(field) or "").strip()
+        if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.:-]{2,127}", value):
+            raise ValueError(f"publication authorization has invalid {field}")
+    reviewed_at = str(record.get("reviewed_at") or "").strip()
+    try:
+        timestamp = datetime.fromisoformat(reviewed_at.replace("Z", "+00:00"))
+    except ValueError as exc:
+        raise ValueError("publication authorization timestamp is invalid") from exc
+    if timestamp.tzinfo is None or timestamp.utcoffset() is None:
+        raise ValueError("publication authorization timestamp must be timezone-aware")
+    if record.get("bundle_schema_version") != PUBLIC_BUNDLE_VERSION:
+        raise ValueError("publication authorization targets a different bundle schema")
+    if record.get("bundle_version") != PUBLIC_BUNDLE_RELEASE_VERSION:
+        raise ValueError("publication authorization targets a different bundle version")
+    if record.get("source_release_version") != source_release.get("release_version"):
+        raise ValueError("publication authorization targets a stale release version")
+    if (
+        record.get("source_release_manifest_sha256")
+        != assets.release_manifest_sha256
+    ):
+        raise ValueError("publication authorization targets a stale release manifest")
+    release_artifacts = source_release.get("artifacts")
+    if not isinstance(release_artifacts, Mapping):
+        raise ValueError("source release lacks artifact hashes")
+    expected_artifacts = {
+        "model": assets.model_sha256,
+        "evaluation": str(
+            (release_artifacts.get("evaluation") or {}).get("sha256") or ""
+        ),
+        "canonical_evidence": assets.evidence_sha256,
+        "dispositions": assets.dispositions_sha256,
+        "release_manifest": assets.release_manifest_sha256,
+        "state_adjustment": assets.state_multipliers_sha256,
+    }
+    artifact_hashes = record.get("artifact_hashes")
+    if not isinstance(artifact_hashes, Mapping) or set(artifact_hashes) != (
+        _AUTHORIZATION_ARTIFACT_KEYS
+    ):
+        raise ValueError("publication authorization artifact bindings are incomplete")
+    if any(
+        not re.fullmatch(r"[0-9a-f]{64}", str(digest or ""))
+        for digest in artifact_hashes.values()
+    ):
+        raise ValueError("publication authorization contains an invalid artifact hash")
+    if dict(artifact_hashes) != expected_artifacts:
+        raise ValueError("publication authorization artifact bindings are stale")
+    return {
+        "authorization": PUBLICATION_AUTHORIZATION_SEMANTIC,
+        "authorization_schema_version": PUBLICATION_AUTHORIZATION_VERSION,
+        "authorization_id": str(record["authorization_id"]),
+        "authorization_record_sha256": actual_digest,
+        "authorization_recorded_at": reviewed_at,
+    }
 
 
 def _opaque_public_key(kind: str, value: object) -> str:
@@ -540,19 +655,35 @@ def _validate_public_tree(
         raise ValueError(f"public bundle contains artifact-like value in {key!r}")
 
 
-def build_payloads_from_assets(assets: Any) -> tuple[dict[str, Any], dict[str, Any]]:
+def build_payloads_from_assets(
+    assets: Any,
+    *,
+    publication_authorization: Mapping[str, Any] | None = None,
+    expected_authorization_sha256: str | None = None,
+) -> tuple[dict[str, Any], dict[str, Any]]:
     """Return deterministic public payloads from already validated assets."""
 
-    source_release = json.loads(assets.paths.release.read_text(encoding="utf-8"))
+    assets = revalidate_calculator_assets_for_publication(assets)
+    source_release = assets.release_payload
+    if not isinstance(source_release, Mapping):
+        raise ValueError(
+            "public bundle construction requires the retained validated "
+            "release payload"
+        )
+    authorization = _validated_publication_authorization(
+        assets,
+        source_release,
+        publication_authorization,
+        expected_authorization_sha256,
+    )
     choices = _public_choice_records(assets.choices)
     bundle: dict[str, Any] = {
         "schema_version": PUBLIC_BUNDLE_VERSION,
-        "bundle_version": "realbooks-public-pricing-calculator.2026-08-19.v2",
+        "bundle_version": PUBLIC_BUNDLE_RELEASE_VERSION,
         "generator_version": GENERATOR_VERSION,
         "effective_at": EFFECTIVE_AT,
         "publication": {
-            "authorization": PUBLICATION_AUTHORIZATION,
-            "authorization_recorded_at": EFFECTIVE_AT,
+            **authorization,
             "public_distribution_authorized": True,
             "included": [
                 "derived_model_lookup_values",
@@ -638,7 +769,7 @@ def build_payloads_from_assets(assets: Any) -> tuple[dict[str, Any], dict[str, A
         "generator_version": GENERATOR_VERSION,
         "effective_at": EFFECTIVE_AT,
         "publication": {
-            "authorization": PUBLICATION_AUTHORIZATION,
+            **authorization,
             "public_distribution_authorized": True,
         },
         "bundle": {
@@ -688,10 +819,26 @@ def build_payloads_from_assets(assets: Any) -> tuple[dict[str, Any], dict[str, A
     return bundle, manifest
 
 
-def build_payloads() -> tuple[dict[str, Any], dict[str, Any]]:
-    """Return deterministic bundle and manifest payloads from governed inputs."""
+def build_payloads(
+    *,
+    authorization_record: Path | None = None,
+    expected_authorization_sha256: str | None = None,
+) -> tuple[dict[str, Any], dict[str, Any]]:
+    """Return payloads only after an independently anchored authorization."""
 
-    return build_payloads_from_assets(load_calculator_assets())
+    if authorization_record is None or not authorization_record.is_file():
+        raise ValueError(
+            "v2 public-bundle publication is blocked without an authorization record"
+        )
+    try:
+        authorization = json.loads(authorization_record.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        raise ValueError("publication authorization record is unreadable") from exc
+    return build_payloads_from_assets(
+        load_calculator_assets(),
+        publication_authorization=authorization,
+        expected_authorization_sha256=expected_authorization_sha256,
+    )
 
 
 def _write_or_check(path: Path, payload: bytes, *, check: bool, overwrite: bool) -> None:
@@ -705,7 +852,7 @@ def _write_or_check(path: Path, payload: bytes, *, check: bool, overwrite: bool)
     path.write_bytes(payload)
 
 
-def main() -> int:
+def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--bundle", type=Path, default=DEFAULT_PUBLIC_BUNDLE_PATH)
     parser.add_argument(
@@ -713,10 +860,18 @@ def main() -> int:
     )
     parser.add_argument("--check", action="store_true")
     parser.add_argument("--overwrite", action="store_true")
-    args = parser.parse_args()
+    parser.add_argument("--authorization-record", type=Path)
+    parser.add_argument("--authorization-record-sha256")
+    args = parser.parse_args(argv)
     if args.check and args.overwrite:
         parser.error("--check and --overwrite are mutually exclusive")
-    bundle, manifest = build_payloads()
+    try:
+        bundle, manifest = build_payloads(
+            authorization_record=args.authorization_record,
+            expected_authorization_sha256=args.authorization_record_sha256,
+        )
+    except ValueError as exc:
+        raise SystemExit(f"public bundle BLOCKED: {exc}") from exc
     bundle_bytes = _stable_json_bytes(bundle)
     manifest_bytes = _stable_json_bytes(manifest)
     _write_or_check(

@@ -128,7 +128,11 @@ def test_public_v1_contract_is_preserved_and_v2_is_explicit() -> None:
     )
     assert "head_serving_policies" in v2["required"]
     assert "production_promotion_summary" in v2["required"]
-    required = set(v2["properties"]["calculator_contract"]["required"])
+    calculator_contract = v2["properties"]["calculator_contract"]
+    if "$ref" in calculator_contract:
+        assert calculator_contract["$ref"] == "#/$defs/calculatorContract"
+        calculator_contract = v2["$defs"]["calculatorContract"]
+    required = set(calculator_contract["required"])
     assert {
         "serving_response_version",
         "head_serving_policy_version",

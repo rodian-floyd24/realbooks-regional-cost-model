@@ -41,6 +41,10 @@ MANIFEST_SCHEMA_VERSION: Final = "realbooks-data-snapshot.v2"
 MANIFEST_PATH: Final = Path("data/manifests/data_snapshot.v2.json")
 LEGACY_PATH: Final = Path("data/data_snapshot.json")
 MARKDOWN_PATH: Final = Path("data/DATA_SNAPSHOT.md")
+SNAPSHOT_OUTPUT_PATHS: Final = frozenset(
+    {MANIFEST_PATH.as_posix(), LEGACY_PATH.as_posix(), MARKDOWN_PATH.as_posix()}
+)
+REPOSITORY_STATE: Final = "base_commit_plus_content_bound_tracked_worktree"
 
 AVAILABILITY: Final = (
     "tracked_and_immediately_available",
@@ -54,7 +58,9 @@ AVAILABILITY: Final = (
 
 REQUIRED_ENTRY_FIELDS: Final = (
     "generated_at",
-    "repository_commit",
+    "repository_base_commit",
+    "repository_state",
+    "tracked_worktree_sha256",
     "generator_version",
     "dataset_path",
     "availability",
@@ -1014,8 +1020,9 @@ DECLARATIONS: Final[tuple[DatasetDeclaration, ...]] = (
         required_private_input=False,
         generator_command="python scripts/build_unified_pricing_release.py --check",
         notes=(
-            "Prompt 1 serving-policy release with per-head reviewer-approved, "
-            "versioned, hash-bound production decisions and fail-closed defaults."
+            "Prompt 1 serving-policy release that fails closed and validates any "
+            "future separately reviewer-approved, versioned, hash-bound production "
+            "decision. No production-promotion record currently exists."
         ),
         inspect_tracked=True,
     ),
@@ -1213,6 +1220,81 @@ def git_head(repo_root: Path = REPO) -> str:
     return commit
 
 
+def tracked_repository_fingerprint(repo_root: Path = REPO) -> str:
+    """Hash every tracked worktree file except the self-referential outputs."""
+
+    try:
+        result = subprocess.run(
+            ["git", "ls-files", "-z", "--cached"],
+            cwd=repo_root,
+            check=True,
+            capture_output=True,
+        )
+    except (OSError, subprocess.CalledProcessError) as exc:
+        raise SnapshotError("cannot enumerate tracked repository files") from exc
+    digest = hashlib.sha256()
+    for raw_path in sorted(item for item in result.stdout.split(b"\0") if item):
+        try:
+            relative = raw_path.decode("utf-8")
+        except UnicodeDecodeError as exc:
+            raise SnapshotError("tracked repository path is not UTF-8") from exc
+        path = PurePosixPath(relative)
+        if path.is_absolute() or ".." in path.parts:
+            raise SnapshotError(f"unsafe tracked repository path: {relative!r}")
+        if relative in SNAPSHOT_OUTPUT_PATHS:
+            continue
+        absolute = repo_root / path
+        if not absolute.is_file():
+            raise SnapshotError(f"tracked repository file is missing: {relative}")
+        digest.update(len(raw_path).to_bytes(8, "big"))
+        digest.update(raw_path)
+        digest.update(bytes.fromhex(sha256_file(absolute)))
+    return digest.hexdigest()
+
+
+def validate_repository_provenance(
+    manifest: Mapping[str, Any], *, repo_root: Path = REPO
+) -> None:
+    """Verify base ancestry and the exact tracked worktree content fingerprint."""
+
+    base_commit = manifest.get("repository_base_commit")
+    repository_state = manifest.get("repository_state")
+    expected_fingerprint = manifest.get("tracked_worktree_sha256")
+    if (
+        not isinstance(base_commit, str)
+        or len(base_commit) != 40
+        or repository_state != REPOSITORY_STATE
+        or not isinstance(expected_fingerprint, str)
+        or len(expected_fingerprint) != 64
+    ):
+        raise SnapshotError("snapshot repository provenance is malformed")
+    try:
+        commit_check = subprocess.run(
+            ["git", "cat-file", "-e", f"{base_commit}^{{commit}}"],
+            cwd=repo_root,
+            check=False,
+            capture_output=True,
+        )
+        ancestor_check = subprocess.run(
+            ["git", "merge-base", "--is-ancestor", base_commit, "HEAD"],
+            cwd=repo_root,
+            check=False,
+            capture_output=True,
+        )
+    except OSError as exc:
+        raise SnapshotError("cannot validate repository base commit") from exc
+    if commit_check.returncode != 0 or ancestor_check.returncode != 0:
+        raise SnapshotError(
+            "snapshot repository base commit is unavailable or not an ancestor"
+        )
+    actual_fingerprint = tracked_repository_fingerprint(repo_root)
+    if actual_fingerprint != expected_fingerprint:
+        raise SnapshotError(
+            "snapshot tracked-worktree fingerprint is stale: "
+            f"recorded={expected_fingerprint}, actual={actual_fingerprint}"
+        )
+
+
 def utc_timestamp() -> str:
     """Return a seconds-precision UTC timestamp for a newly generated snapshot."""
 
@@ -1249,13 +1331,17 @@ def build_snapshot(
     *,
     repo_root: Path = REPO,
     generated_at: str | None = None,
-    repository_commit: str | None = None,
+    repository_base_commit: str | None = None,
+    tracked_worktree_sha256: str | None = None,
     declarations: Iterable[DatasetDeclaration] = DECLARATIONS,
 ) -> dict[str, Any]:
     """Build a snapshot without reading any private or local-only artifact."""
 
     timestamp = generated_at or utc_timestamp()
-    commit = repository_commit or git_head(repo_root)
+    base_commit = repository_base_commit or git_head(repo_root)
+    worktree_fingerprint = (
+        tracked_worktree_sha256 or tracked_repository_fingerprint(repo_root)
+    )
     datasets: list[dict[str, Any]] = []
     seen_ids: set[str] = set()
     seen_paths: set[str] = set()
@@ -1276,7 +1362,9 @@ def build_snapshot(
         entry = {
             "dataset_id": raw["dataset_id"],
             "generated_at": timestamp,
-            "repository_commit": commit,
+            "repository_base_commit": base_commit,
+            "repository_state": REPOSITORY_STATE,
+            "tracked_worktree_sha256": worktree_fingerprint,
             "generator_version": GENERATOR_VERSION,
             "dataset_path": raw["dataset_path"],
             "availability": raw["availability"],
@@ -1310,9 +1398,11 @@ def build_snapshot(
         "schema_version": MANIFEST_SCHEMA_VERSION,
         "generator_version": GENERATOR_VERSION,
         "generated_at": timestamp,
-        "repository_commit": commit,
+        "repository_base_commit": base_commit,
+        "repository_state": REPOSITORY_STATE,
+        "tracked_worktree_sha256": worktree_fingerprint,
         "generated": timestamp[:10],
-        "commit": commit[:7],
+        "commit": base_commit[:7],
         "availability_values": list(AVAILABILITY),
         "datasets": datasets,
     }
@@ -1333,6 +1423,9 @@ def build_legacy_snapshot(manifest: Mapping[str, Any]) -> dict[str, Any]:
         "generator_version": manifest["generator_version"],
         "generated": manifest["generated"],
         "commit": manifest["commit"],
+        "commit_semantic": "repository_base_commit",
+        "repository_state": manifest["repository_state"],
+        "tracked_worktree_sha256": manifest["tracked_worktree_sha256"],
         "datasets": {
             entry["dataset_path"]: entry["row_count"]
             for entry in manifest["datasets"]
@@ -1374,8 +1467,11 @@ def render_markdown(manifest: Mapping[str, Any]) -> str:
         (
             f"Generated from `{MANIFEST_PATH.as_posix()}` by "
             f"`scripts/build_data_snapshot.py` (`{manifest['generator_version']}`) "
-            f"at `{manifest['generated_at']}` for repository commit "
-            f"`{manifest['repository_commit']}`. Do not hand-edit this file."
+            f"at `{manifest['generated_at']}` from tracked workspace content based "
+            f"on commit `{manifest['repository_base_commit']}` and bound by "
+            f"SHA-256 `{manifest['tracked_worktree_sha256']}`. "
+            "This is base-plus-worktree provenance, not a claim that the base "
+            "commit contains the generated artifacts. Do not hand-edit this file."
         ),
         "",
         "## Availability semantics",
@@ -1476,9 +1572,16 @@ def validate_manifest_files(
                 f"unsupported availability for {entry['dataset_id']}: "
                 f"{entry['availability']}"
             )
+        path = repo_root / entry["dataset_path"]
+        if entry["availability"] == "missing":
+            if path.exists() or path.is_symlink():
+                raise SnapshotError(
+                    "artifact declared missing is present: "
+                    f"{entry['dataset_path']}"
+                )
+            continue
         if not entry["tracked_in_git"]:
             continue
-        path = repo_root / entry["dataset_path"]
         if not path.is_file():
             raise SnapshotError(f"tracked manifest file is missing: {path}")
         actual_rows, actual_columns = tabular_shape(path)
@@ -1560,15 +1663,22 @@ def check_outputs(*, repo_root: Path = REPO) -> None:
 
     existing = _existing_manifest(repo_root)
     generated_at = existing.get("generated_at")
-    repository_commit = existing.get("repository_commit")
-    if not isinstance(generated_at, str) or not isinstance(repository_commit, str):
+    repository_base_commit = existing.get("repository_base_commit")
+    tracked_worktree_sha256 = existing.get("tracked_worktree_sha256")
+    if (
+        not isinstance(generated_at, str)
+        or not isinstance(repository_base_commit, str)
+        or not isinstance(tracked_worktree_sha256, str)
+    ):
         raise SnapshotError(
-            "snapshot manifest lacks pinned generated_at/repository_commit metadata"
+            "snapshot manifest lacks pinned workspace-provenance metadata"
         )
+    validate_repository_provenance(existing, repo_root=repo_root)
     candidate = build_snapshot(
         repo_root=repo_root,
         generated_at=generated_at,
-        repository_commit=repository_commit,
+        repository_base_commit=repository_base_commit,
+        tracked_worktree_sha256=tracked_worktree_sha256,
     )
     validate_manifest_files(candidate, repo_root=repo_root)
     for relative_path, expected in expected_outputs(candidate).items():
