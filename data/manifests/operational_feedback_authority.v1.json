@@ -1,0 +1,41 @@
+{
+  "schema_version": "operational-feedback-authority.v1",
+  "status": "accepted_research_contract",
+  "artifact_bindings": {
+    "model_version": "catalog-fallback.no-median-artifact",
+    "model_sha256": "ac0d11f9d3868be1ed4c6669313a9a6dbfe7565844d203936658a3f7f1745697",
+    "policy_version": "investor-prior-finish-and-market-guardrail.v1",
+    "policy_sha256": "5453abca964ab7eb7ec85cf6f5fa266d528c377e1e806f3292528789a11309a7",
+    "release_id": "property-product-contract.v4",
+    "release_manifest_sha256": "5453abca964ab7eb7ec85cf6f5fa266d528c377e1e806f3292528789a11309a7",
+    "evaluation_id": "prospective-performance.v5",
+    "evaluation_sha256": "cee1aec97540222347f9d2e4acd1c4eb196db5f52549bd8889aaaa64928ce5bd",
+    "mapping_version": "construction-taxonomy.v1.1",
+    "mapping_sha256": "9592ad4f7f4575a10fa9971dd2eb35937d65657da1032987c9fbbf54798491e9",
+    "normalization_version": "decimal-time-market-normalization.v2",
+    "normalization_sha256": "bc1c513f10d54f3c4492ef879f5776e36388697dd3cc200f3194f0edc66c29a7",
+    "geography_version": "florida-county-pricing-zones.v1",
+    "geography_sha256": "a6bc979d81d305b3a17e4039063b01fd591c5a0bc402be5d958d64e4fa793d79",
+    "output_contract_version": "property-estimate.v4",
+    "output_contract_sha256": "5453abca964ab7eb7ec85cf6f5fa266d528c377e1e806f3292528789a11309a7",
+    "source_artifact_sha256s": [
+      "ce8542a676d453733b3b6461719072f77be5bf1b72ae700a2219df85eecc4a57"
+    ]
+  },
+  "artifact_paths": {
+    "model": "data/reference/faster_freedom_scope_catalog.csv",
+    "policy": "data/reference/property_pricing_contract.v1.json",
+    "release": "data/reference/property_pricing_contract.v1.json",
+    "evaluation": "src/realbooks_cost_model/evaluation/property_operations.py",
+    "mapping": "src/realbooks_cost_model/pricing/construction_taxonomy.py",
+    "normalization": "data/contracts/training/pricing_normalization.v2.json",
+    "geography": "data/reference/florida_county_pricing_zones.v1.csv",
+    "output_contract": "data/reference/property_pricing_contract.v1.json"
+  },
+  "source_artifact_paths": [
+    "data/reference/rehab_scope_market_benchmarks.v1.csv"
+  ],
+  "scope_catalog_version": "faster-freedom-scope-catalog.v2",
+  "scope_catalog_sha256": "ac0d11f9d3868be1ed4c6669313a9a6dbfe7565844d203936658a3f7f1745697",
+  "anomaly_policy_version": "scope-feedback-anomaly-review.v1"
+}

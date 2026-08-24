@@ -19,9 +19,9 @@ flowchart LR
   PROXY["Per-scope proxy aggregates<br/>count · total · distribution<br/>dynamic weight 0"]
   SYNTH["Exact-schema synthetic rows<br/>scope × 55 profiles"]
   SYNTHAGG["Synthetic scenario aggregates<br/>dynamic weight 0"]
-  OUTCOMES["Private request/outcome store<br/>paid · invoice · receipt<br/>quote · manual adjustment"]
+  OUTCOMES["Private governed event store<br/>override · quote · bid · contract<br/>change · invoice · payment · final"]
   GATE{"Anomaly and lineage gate"}
-  REVIEW["Human review<br/>verify or reject"]
+  REVIEW["Append-only hash-bound review<br/>verify · reject · correct · defer"]
   MARKET["Exact scope + same<br/>broad market only"]
   WEIGHT["Dynamic credibility update<br/>n_eff / (n_eff + 25)"]
   RESULT["Internal planning allowance<br/>weights · reasons · lineage"]
@@ -44,6 +44,14 @@ flowchart LR
 Key boundary: the catalog and broad-geography profile initialize the static
 side. Only direct same-scope, same-market operational evidence earns weight.
 Historical proxies, synthetic rows, and fixtures never enter `n_eff`.
+
+The accepted `OperationalFeedbackAdapter` is UI-neutral. Public/demo callers
+receive a structurally read-only implementation; private research callers must
+inject an authorized local store, tenant/account context, and repository-
+verified authority manifest explicitly. Events bind tenant, immutable
+estimate fingerprint, exact mapping/normalization artifacts, controlled scope,
+currency, component, amount basis, and market/time basis before anomaly review.
+The adapter does not import Streamlit and has no training or promotion action.
 
 ## Technology stack
 
@@ -78,9 +86,17 @@ final paid / invoice
   > manual adjustment
 ```
 
-Only completed, operational, correctly normalized evidence with stable
-project/property linkage may influence the catalog automatically. Anomalies
-remain excluded until human review is recorded.
+Only finalized, operational, correctly normalized, original-scope final-paid
+evidence with stable tenant/project/property linkage and an explicit hash-bound
+verification of the current catalog/anomaly interpretation may become eligible.
+The active outcome must be completed; censored outcomes and any scope/quantity
+growth remain zero-weight. Project-total evidence requires allocations across
+every frozen line and line-level contract/change/invoice continuity. Missing
+status remains unknown, and aggregate callers cannot inject another catalog.
+Anomalies remain zero-weight until that review. Manual
+overrides carry a low preference-only weight and cannot qualify as truth.
+Quotes, accepted bids, contracts, invoices, receipts, and final paid remain
+distinct truth tiers.
 
 Catalog prices and component labels come from the workbook. Work action,
 labor trade, material class, and physical scope are versioned, rule-based

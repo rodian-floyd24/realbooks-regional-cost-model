@@ -4,7 +4,8 @@
     "needs 30 eligible finalized outcomes",
     "needs 10 independent properties",
     "preliminary review needs 90 calendar days",
-    "ADR-0014 preliminary prospective review gate is not met"
+    "ADR-0014 preliminary prospective review gate is not met",
+    "Governed lifecycle has not reached compatible reviewed final-paid support gates."
   ],
   "geography_and_time": {
     "calendar_days": 0,
@@ -14,6 +15,22 @@
     "independent_zips": 0
   },
   "governed_gate_source": "ADR 0014",
+  "governed_operational_feedback": {
+    "automatic_training_or_promotion": false,
+    "date_coverage": {
+      "calendar_days": 0,
+      "first": null,
+      "last": null
+    },
+    "eligible_reviewed_final_paid": 0,
+    "independent_support": {
+      "markets": 0,
+      "projects": 0,
+      "properties": 0,
+      "scopes": 0
+    },
+    "status": "NOT_READY"
+  },
   "human_promotion_decision_required": true,
   "linkage": {
     "ambiguous_link_rate": 0.0,

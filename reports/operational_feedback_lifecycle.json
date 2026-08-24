@@ -1,0 +1,45 @@
+{
+  "anomaly_policy_version": "scope-feedback-anomaly-review.v1",
+  "as_of": "2026-08-24",
+  "automatic_training_or_promotion": false,
+  "by_anomaly_disposition": {},
+  "by_censoring_state": {},
+  "by_compatibility": {
+    "compatible": 0,
+    "incompatible": 0
+  },
+  "by_review_state": {},
+  "by_truth_stage": {},
+  "date_coverage": {
+    "calendar_days": 0,
+    "first": null,
+    "last": null
+  },
+  "date_coverage_suppressed": false,
+  "eligible_reviewed_final_paid": 0,
+  "financial_support": {
+    "change_order_projects": 0,
+    "eligible_final_paid_projects": 0
+  },
+  "financial_totals": {
+    "approved_quantity_growth": 0.0,
+    "approved_scope_growth": 0.0,
+    "eligible_original_scope_final_paid": 0.0,
+    "original_scope_price_changes": 0.0
+  },
+  "financial_totals_suppressed": false,
+  "independent_support": {
+    "markets": 0,
+    "projects": 0,
+    "properties": 0,
+    "scopes": 0
+  },
+  "learning_weight_total": 0.0,
+  "manual_override_preference_weight_total": 0.0,
+  "minimum_public_aggregate_cell_n": 5,
+  "minimum_ready_outcomes": 30,
+  "minimum_ready_properties": 30,
+  "private_identifiers_included": false,
+  "report_version": "operational-feedback-aggregate.v1",
+  "status": "NOT_READY"
+}

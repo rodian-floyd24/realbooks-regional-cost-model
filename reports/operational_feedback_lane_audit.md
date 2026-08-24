@@ -22,6 +22,9 @@ This is an aggregate, read-only audit of the private estimate request store. It 
 | Missing Project Linkage | 0 |
 | Missing Quantity Unit | 0 |
 | Missing Repair Replacement | 0 |
+| Governed Lifecycle Final Paid Events | 0 |
+| Governed Lifecycle Eligible Reviewed Final Paid | 0 |
+| Governed Lifecycle Learning Weight | 0.0000 |
 
 ## Finding
 

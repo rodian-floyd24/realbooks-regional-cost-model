@@ -21,6 +21,11 @@ from realbooks_cost_model.evaluation.operational_readiness import (
     property_project_linkage_audit,
     scope_intake_coverage,
 )
+from realbooks_cost_model.evaluation.operational_feedback import (
+    ReadOnlyOperationalFeedbackAdapter,
+    read_operational_feedback_aggregate,
+    validate_privacy_safe_aggregate,
+)
 from realbooks_cost_model.evaluation.prospective_pilot import (
     build_outcome_backlog,
     evaluate_prospective_pilot,
@@ -68,10 +73,40 @@ def generate_reports(
     *,
     report_dir: Path,
     as_of: date,
+    lifecycle_aggregate: dict[str, Any] | None = None,
 ) -> dict[str, dict[str, Any]]:
     report_dir.mkdir(parents=True, exist_ok=True)
+    raw_lifecycle = (
+        lifecycle_aggregate
+        if lifecycle_aggregate is not None
+        else ReadOnlyOperationalFeedbackAdapter().aggregate_report(as_of=as_of)
+    )
+    lifecycle = validate_privacy_safe_aggregate(raw_lifecycle, as_of=as_of)
     audit = feedback_lane_audit(frame)
+    audit.update(
+        {
+            "governed_lifecycle_final_paid_events": int(
+                lifecycle["by_truth_stage"].get("final_paid", 0)
+            ),
+            "governed_lifecycle_eligible_reviewed_final_paid": int(
+                lifecycle["eligible_reviewed_final_paid"]
+            ),
+            "governed_lifecycle_learning_weight": float(
+                lifecycle["learning_weight_total"]
+            ),
+        }
+    )
     queue = build_outcome_backlog(frame, as_of=as_of)
+    lifecycle_follow_up = sum(
+        int(lifecycle["by_censoring_state"].get(state, 0))
+        for state in (
+            "open",
+            "partially_performed",
+            "disputed",
+            "lost_to_follow_up",
+            "unknown",
+        )
+    )
     queue_summary = {
         "total_requests": int(len(queue)),
         "requests_awaiting_follow_up": int(queue["follow_up_needed"].sum())
@@ -90,6 +125,7 @@ def generate_reports(
         if not queue.empty
         else {},
         "queue_contains_private_request_identifiers": False,
+        "governed_lifecycle_requests_awaiting_follow_up": lifecycle_follow_up,
         "operational_queue_location": (
             "Streamlit outcome panel or EstimateRequestStore.outcome_backlog()"
         ),
@@ -148,6 +184,21 @@ def generate_reports(
             "historical_as_of_coverage_of_real_requests"
         ],
     )
+    readiness["governed_operational_feedback"] = {
+        "status": lifecycle["status"],
+        "eligible_reviewed_final_paid": lifecycle[
+            "eligible_reviewed_final_paid"
+        ],
+        "independent_support": lifecycle["independent_support"],
+        "date_coverage": lifecycle["date_coverage"],
+        "automatic_training_or_promotion": lifecycle[
+            "automatic_training_or_promotion"
+        ],
+    }
+    if lifecycle["status"] == "NOT_READY":
+        readiness["blocking_reasons"].append(
+            "Governed lifecycle has not reached compatible reviewed final-paid support gates."
+        )
 
     _write_json(report_dir / "operational_feedback_lane_audit.json", audit)
     (report_dir / "operational_feedback_lane_audit.md").write_text(
@@ -166,6 +217,50 @@ def generate_reports(
                         "requests and "
                         f"{audit['eligible_prospective_outcomes']} eligible finalized "
                         "outcomes**. Infrastructure does not count as collected data."
+                    ),
+                ),
+            ],
+        ),
+        encoding="utf-8",
+    )
+
+    _write_json(report_dir / "operational_feedback_lifecycle.json", lifecycle)
+    (report_dir / "operational_feedback_lifecycle.md").write_text(
+        _markdown(
+            "Governed Operational Feedback Lifecycle",
+            (
+                "This allowlisted aggregate covers immutable estimate bindings, "
+                "typed financial stages, censoring, compatibility, anomaly review, "
+                "and readiness. It contains no private event rows or identities."
+            ),
+            [
+                (
+                    "Eligibility",
+                    _table(
+                        {
+                            "status": lifecycle["status"],
+                            "eligible_reviewed_final_paid": lifecycle[
+                                "eligible_reviewed_final_paid"
+                            ],
+                            "learning_weight_total": lifecycle[
+                                "learning_weight_total"
+                            ],
+                            "automatic_training_or_promotion": lifecycle[
+                                "automatic_training_or_promotion"
+                            ],
+                        }
+                    ),
+                ),
+                ("Truth stages", _table(lifecycle["by_truth_stage"])),
+                ("Censoring states", _table(lifecycle["by_censoring_state"])),
+                ("Review states", _table(lifecycle["by_review_state"])),
+                (
+                    "Privacy boundary",
+                    (
+                        "Tenant, account, property, project, reviewer, document, "
+                        "source-reference, and local-path values are suppressed."
+                        " Financial totals and exact date coverage are also "
+                        "suppressed below five independent projects."
                     ),
                 ),
             ],
@@ -365,6 +460,7 @@ def generate_reports(
         "external": external,
         "prospective": prospective,
         "readiness": readiness,
+        "lifecycle": lifecycle,
     }
 
 
@@ -373,9 +469,29 @@ def main() -> None:
     parser.add_argument("--store", type=Path, default=DEFAULT_STORE)
     parser.add_argument("--report-dir", type=Path, default=DEFAULT_REPORT_DIR)
     parser.add_argument("--as-of", type=date.fromisoformat, default=date.today())
+    parser.add_argument(
+        "--lifecycle-store",
+        type=Path,
+        help=(
+            "Optional existing private operational-feedback SQLite store. It is "
+            "opened in read-only mode and is never created or migrated."
+        ),
+    )
     args = parser.parse_args()
     frame = EstimateRequestStore(args.store).load()
-    reports = generate_reports(frame, report_dir=args.report_dir, as_of=args.as_of)
+    lifecycle = (
+        read_operational_feedback_aggregate(
+            args.lifecycle_store, as_of=args.as_of
+        )
+        if args.lifecycle_store is not None
+        else None
+    )
+    reports = generate_reports(
+        frame,
+        report_dir=args.report_dir,
+        as_of=args.as_of,
+        lifecycle_aggregate=lifecycle,
+    )
     print(
         f"requests={reports['audit']['total_estimate_requests']} "
         f"eligible={reports['audit']['eligible_prospective_outcomes']} "

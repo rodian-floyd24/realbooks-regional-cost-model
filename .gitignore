@@ -96,6 +96,7 @@ reports/*
 !reports/external_feature_store_readiness.json
 !reports/prospective_performance.json
 !reports/challenger_reevaluation_readiness.json
+!reports/operational_feedback_lifecycle.json
 !reports/demo_readiness/
 reports/demo_readiness/*
 !reports/demo_readiness/*.md

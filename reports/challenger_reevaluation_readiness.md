@@ -17,3 +17,4 @@ ADR 0014 gates are eligibility conditions, never automatic authorization to retr
 - needs 10 independent properties
 - preliminary review needs 90 calendar days
 - ADR-0014 preliminary prospective review gate is not met
+- Governed lifecycle has not reached compatible reviewed final-paid support gates.

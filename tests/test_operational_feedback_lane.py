@@ -20,6 +20,9 @@ from realbooks_cost_model.evaluation.operational_readiness import (
     property_project_linkage_audit,
     scope_intake_coverage,
 )
+from realbooks_cost_model.evaluation.operational_feedback import (
+    ReadOnlyOperationalFeedbackAdapter,
+)
 from realbooks_cost_model.evaluation.prospective_pilot import (
     FROZEN_TRAINING_P90_AMOUNT,
     build_outcome_backlog,
@@ -329,3 +332,63 @@ def test_tracked_report_companions_suppress_identity_group_keys(tmp_path) -> Non
     )
     assert prospective["by_property"] == {"groups_suppressed": 1}
     assert prospective["by_project"] == {"groups_suppressed": 1}
+    lifecycle = json.loads(
+        (report_dir / "operational_feedback_lifecycle.json").read_text(
+            encoding="utf-8"
+        )
+    )
+    assert lifecycle["status"] == "NOT_READY"
+    assert lifecycle["eligible_reviewed_final_paid"] == 0
+    assert lifecycle["automatic_training_or_promotion"] is False
+    assert lifecycle["private_identifiers_included"] is False
+    audit = json.loads(
+        (report_dir / "operational_feedback_lane_audit.json").read_text(
+            encoding="utf-8"
+        )
+    )
+    assert audit["governed_lifecycle_eligible_reviewed_final_paid"] == 0
+    readiness = json.loads(
+        (report_dir / "challenger_reevaluation_readiness.json").read_text(
+            encoding="utf-8"
+        )
+    )
+    assert readiness["governed_operational_feedback"]["status"] == "NOT_READY"
+
+
+def test_governed_lifecycle_counts_flow_into_existing_aggregate_reports(
+    tmp_path,
+) -> None:
+    as_of = date(2026, 8, 24)
+    lifecycle = ReadOnlyOperationalFeedbackAdapter().aggregate_report(as_of=as_of)
+    lifecycle["by_truth_stage"] = {
+        "final_paid": 2,
+        "invoice": 3,
+        "project_outcome": 2,
+    }
+    lifecycle["by_censoring_state"] = {"open": 1, "completed": 2}
+    lifecycle["by_compatibility"] = {"compatible": 0, "incompatible": 2}
+    lifecycle["by_review_state"] = {"unreviewed": 2}
+    lifecycle["by_anomaly_disposition"] = {"unreviewed": 2}
+    report_dir = tmp_path / "reports"
+    generate_reports(
+        pd.DataFrame(),
+        report_dir=report_dir,
+        as_of=as_of,
+        lifecycle_aggregate=lifecycle,
+    )
+    audit = json.loads(
+        (report_dir / "operational_feedback_lane_audit.json").read_text(
+            encoding="utf-8"
+        )
+    )
+    queue = json.loads(
+        (report_dir / "outcome_followup_queue.json").read_text(encoding="utf-8")
+    )
+    readiness = json.loads(
+        (report_dir / "challenger_reevaluation_readiness.json").read_text(
+            encoding="utf-8"
+        )
+    )
+    assert audit["governed_lifecycle_final_paid_events"] == 2
+    assert queue["governed_lifecycle_requests_awaiting_follow_up"] == 1
+    assert readiness["governed_operational_feedback"]["status"] == "NOT_READY"

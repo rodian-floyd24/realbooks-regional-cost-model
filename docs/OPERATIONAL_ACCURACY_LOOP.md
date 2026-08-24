@@ -24,6 +24,15 @@ Database-level uniqueness protects the one-estimate, one-budget, one-contract,
 and one-final record per property/project invariants even if two intake requests
 race; contractor bids remain intentionally one-to-many.
 
+The UI-neutral operational feedback extension is
+`operational-feedback.v1` (ADR 0022). It shares this v5 store and adds
+hash-bound lifecycle bindings, typed financial events, documents, and
+append-only reviews without rewriting any v5 estimate row. Public/demo use is
+served by a distinct read-only adapter. Private research writes require an
+explicit temporary fixture or ignored repository `outputs/` SQLite path, an
+authenticated tenant/account context, and the hash-verified accepted authority
+manifest; environment configuration cannot select a writer.
+
 ## Capture sequence
 
 1. Calculate a prospective estimate with stable property and project identifiers.
@@ -32,6 +41,23 @@ race; contractor bids remain intentionally one-to-many.
 4. Normalize bids to the 56-scope taxonomy only where the mapping is defensible. Keep the document reference and SHA-256, contractor token, original description, labor/material treatment, quantity/unit, tax, markup, permits, exclusions, mapping confidence, and whether the line amount is gross-inclusive or net-before-add-ons. Leave ambiguous lump sums unmapped. A project-level bid comparison is eligible only when the original document has an immutable hash and each frozen line has exactly one mapped bid line with the same scope, quantity, and unit; labor and material are both covered; confidence is at least 0.80; and no material exclusion remains. Add-ons are summed only when the amount basis says they are not already included.
 5. Append the approved contract separately from the bid. Preserve its document reference, approval time, total, accepted-bid lineage, and whether the contract is exact-scope, reviewed/reconciled, unreviewed, or non-comparable.
 6. Append approved change orders, invoices, completion state, final paid amount, immutable paid-evidence source/reference/SHA-256, final line amounts, final quantities/units, and variance cause. Then review the final paid total against the immutable original scope. Mark it `exact_original_scope` only when every frozen line has the same final quantity/unit, line amounts reconcile to total paid, accounting ambiguity is resolved, and every approved change order is a pure pricing correction. For changed scope, record a reviewer, review time, method, excluded change-order IDs, and explicit original-scope paid amount under `reviewed_reconciled`. A reviewed result must still allocate the comparable paid amount across every frozen line, at the frozen quantity/unit, with resolved accounting and at least 0.80 mapping confidence. Every approved non-pricing change—including `mixed` and `unresolved` changes—is excluded; pricing-only corrections remain in original scope. The comparable amount must equal total paid minus those excluded changes, and its line allocations must sum back to that amount. Unreviewed, non-comparable, and incomplete line reconciliations never enter accuracy metrics.
+7. In the feedback extension, retain quote, accepted bid, contract, change
+   order, invoice, receipt/payment, and final-paid records as distinct event
+   types. A change order must reconcile separate original-price, added-scope,
+   and quantity-growth amounts. Project totals allocate original-scope amounts
+   across every frozen line and carry those line allocations through contract,
+   price changes, invoice, and final. A changed quantity must be classified as
+   quantity growth. Final paid must reconcile contract, every change class, its
+   linked invoice, and payment events before it can be reviewed.
+8. Apply the existing scope-catalog ratio and robust-peer anomaly policy only
+   after exact compatibility checks. Any unreviewed or flagged event has zero
+   evaluation/learning weight. Verification is bound to the immutable event and
+   evidence hashes plus the current authority, anomaly, catalog, mapping, and
+   normalization interpretation; it never transfers to a correction. The
+   active project outcome must be completed, and scope/quantity growth remains
+   ineligible original-scope truth. Missing status remains `unknown`; payment
+   does not imply completion. The accepted catalog cannot be replaced at
+   aggregate time.
 
 The default local store is
 `outputs/property_operations/property_learning.v5.sqlite`. The versioned path

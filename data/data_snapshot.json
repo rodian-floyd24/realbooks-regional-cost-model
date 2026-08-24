@@ -3,10 +3,10 @@
   "manifest_path": "data/manifests/data_snapshot.v2.json",
   "generator_version": "data-snapshot-builder.v2",
   "generated": "2026-08-24",
-  "commit": "f684e2b",
+  "commit": "a75a815",
   "commit_semantic": "repository_base_commit",
   "repository_state": "base_commit_plus_content_bound_tracked_worktree",
-  "tracked_worktree_sha256": "990d6cda8421cbcaeb5c2d133ef4018095ce0f093705fdf185fd5a46dbfecedc",
+  "tracked_worktree_sha256": "cdc5a418e7c320f5d90140c81d946e386a964b63549072ee7bb12be2c33b57a8",
   "datasets": {
     "data/contracts/governance/scope_mapping_governance.v2.json": null,
     "data/reference/calculator_presentation_taxonomy.v1.json": null,
