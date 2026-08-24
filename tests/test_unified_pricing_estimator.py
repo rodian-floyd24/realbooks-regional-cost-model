@@ -733,6 +733,7 @@ def test_serving_adapter_extends_quantity_and_returns_support_and_lineage() -> N
     assert response.extended_estimate.as_tuple().exponent == -2
     assert response.value_unit == "USD/sf"
     assert response.support_count > 0
+    assert response.family_count > 0
     assert response.source_count > 0
     assert response.evidence_sources_used == ("Insurance Q2 costbook",)
     assert response.lineage["evidence_sources_used"] == ["Insurance Q2 costbook"]

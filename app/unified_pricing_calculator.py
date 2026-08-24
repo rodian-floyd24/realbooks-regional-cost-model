@@ -27,7 +27,8 @@ from pathlib import Path
 import re
 import stat
 import sys
-from typing import Mapping, Sequence
+import textwrap
+from typing import Mapping, Sequence, cast
 
 import pandas as pd
 from jsonschema import Draft202012Validator, FormatChecker
@@ -64,6 +65,11 @@ from realbooks_cost_model.pricing.regional_adjustment import (  # noqa: E402
     STATE_MULTIPLIER_VERSION,
     StateMultiplierRecord,
 )
+from realbooks_cost_model.geo.identity import (  # noqa: E402
+    GeographyIdentity,
+    ResolutionMethod,
+    resolve_zip_identity,
+)
 from realbooks_cost_model.pricing.presentation_taxonomy import (  # noqa: E402
     CalculatorPresentationTaxonomy,
     load_presentation_taxonomy,
@@ -86,6 +92,9 @@ EVALUATION_PATH_ENV = "REALBOOKS_UNIFIED_PRICING_EVALUATION"
 RELEASE_PATH_ENV = "REALBOOKS_UNIFIED_PRICING_RELEASE"
 RELEASE_SHA256_ENV = "REALBOOKS_UNIFIED_PRICING_RELEASE_SHA256"
 STATE_MULTIPLIERS_PATH_ENV = "REALBOOKS_STATE_MULTIPLIERS"
+GEOGRAPHY_RELEASE_PATH_ENV = "REALBOOKS_GEOGRAPHY_IDENTITY_RELEASE"
+GEOGRAPHY_CONTRACT_PATH_ENV = "REALBOOKS_GEOGRAPHY_IDENTITY_CONTRACT"
+GEOGRAPHY_CROSSWALK_PATH_ENV = "REALBOOKS_GEOGRAPHY_IDENTITY_CROSSWALK"
 PUBLIC_BUNDLE_PATH_ENV = "REALBOOKS_PUBLIC_PRICING_BUNDLE"
 PUBLIC_BUNDLE_MANIFEST_PATH_ENV = "REALBOOKS_PUBLIC_PRICING_BUNDLE_MANIFEST"
 PUBLIC_BUNDLE_MANIFEST_SHA256_ENV = (
@@ -171,6 +180,7 @@ CONTINGENCY_RATE = Decimal("0.10")
 _CENT = Decimal("0.01")
 _RESULT_STATE_KEY = "unified_pricing_current_result_v3"
 _PROJECT_RESULT_STATE_KEY = "unified_pricing_project_result_v2"
+_PROJECT_BASKET_STATE_KEY = "unified_pricing_project_basket_v1"
 PROJECT_CALCULATION_VERSION = "unified-pricing-project-calculation.v2"
 CALCULATOR_OUTPUT_VERSION = "unified-pricing-calculator-output.v2"
 CALCULATOR_CSV_EXPORT_VERSION = "unified-pricing-calculator-csv.v2"
@@ -178,6 +188,19 @@ PROJECT_EXPORT_VERSION = "unified-pricing-project-export.v2"
 DEFAULT_PRIORITY_REGISTRY_PATH = (
     PROJECT_ROOT / "data/reference/rehab_priority_scope_registry.v1.csv"
 )
+DEFAULT_IDENTITY_CROSSWALK_PATH = (
+    PROJECT_ROOT / "data/reference/k5_zip_county_cbsa_crosswalk.csv"
+)
+DEFAULT_PROPERTY_PRICING_CONTRACT_PATH = (
+    PROJECT_ROOT / "data/reference/property_pricing_contract.v1.json"
+)
+PROPERTY_PRICING_CONTRACT_VERSION = "property-pricing-contract-manifest.v1"
+IDENTITY_CROSSWALK_VERSION = "prototype_static_subset"
+IDENTITY_CROSSWALK_DISPLAY_NAME = "Governed ZIP crosswalk"
+IDENTITY_CBSA_DELINEATION_VINTAGE = "OMB-23-01 (2023-07-21)"
+PROJECT_NOTE_VERSION = "unified-pricing-project-note.v1"
+PROJECT_OUTPUT_FINGERPRINT_VERSION = "unified-pricing-project-output-fingerprint.v1"
+PREDICTIVE_INTERVAL_UNAVAILABLE = "Predictive interval unavailable"
 STATE_NAMES: Mapping[str, str] = {
     "AL": "Alabama",
     "AK": "Alaska",
@@ -464,6 +487,8 @@ class CalculatorPaths:
     release: Path
     state_multipliers: Path
     governance_policy: Path = DEFAULT_GOVERNANCE_POLICY_PATH
+    geography_contract: Path = DEFAULT_PROPERTY_PRICING_CONTRACT_PATH
+    geography_crosswalk: Path = DEFAULT_IDENTITY_CROSSWALK_PATH
     expected_release_sha256: str | None = None
 
 
@@ -482,6 +507,7 @@ class CalculatorAssets:
     release_manifest_sha256: str
     state_multipliers_sha256: str
     governance_policy_sha256: str
+    geography_identity_binding: GeographyIdentityBinding
     state_multipliers: Mapping[str, StateMultiplierRecord]
     private_source_bytes: (
         tuple[bytes, bytes, bytes, bytes, bytes, bytes, bytes] | None
@@ -498,6 +524,7 @@ class ComponentAllowanceAmounts:
     unit_price: Decimal
     extended_price: Decimal
     support_count: int
+    family_count: int
     source_count: int
     evidence_sources_used: tuple[str, ...]
     fallback_level: str
@@ -516,6 +543,9 @@ class PublicCalculatorPaths:
     manifest: Path
     state_multipliers: Path
     governance_policy: Path = DEFAULT_GOVERNANCE_POLICY_PATH
+    geography_release: Path = DEFAULT_RELEASE_PATH
+    geography_contract: Path = DEFAULT_PROPERTY_PRICING_CONTRACT_PATH
+    geography_crosswalk: Path = DEFAULT_IDENTITY_CROSSWALK_PATH
     expected_manifest_sha256: str | None = None
 
 
@@ -568,6 +598,42 @@ class AllowanceAmounts:
 
 
 @dataclass(frozen=True)
+class CalculatorGeographyIdentity:
+    """Privacy-safe request identity; it never changes the selected price."""
+
+    normalized_zip: str
+    resolution_status: str
+    eligible_state_codes: tuple[str, ...]
+    crosswalk_vintage: str | None
+    crosswalk_version: str
+    crosswalk_sha256: str
+    ambiguity_warnings: tuple[str, ...]
+    fingerprint: str
+
+
+@dataclass(frozen=True)
+class GeographyIdentityBinding:
+    """Exact release-bound bytes used for non-pricing ZIP identity."""
+
+    release_sha256: str
+    contract_sha256: str
+    contract_version: str
+    crosswalk_sha256: str
+    crosswalk_version: str
+    contract_bytes: bytes
+    crosswalk_bytes: bytes
+    fingerprint: str
+
+
+@dataclass(frozen=True)
+class ProjectLineOverride:
+    """A user-entered amount kept separate from the immutable model amount."""
+
+    amount: Decimal
+    reason: str
+
+
+@dataclass(frozen=True)
 class ProjectEstimateLine:
     """One reproducible scope line inside a multi-scope planning estimate."""
 
@@ -584,6 +650,11 @@ class ProjectEstimateLine:
     exclusions: tuple[str, ...]
     warnings: tuple[str, ...]
     warning_codes: tuple[str, ...]
+    model_amount: Decimal | None = None
+    user_override_amount: Decimal | None = None
+    user_override_reason: str | None = None
+    override_delta: Decimal | None = None
+    effective_amount: Decimal | None = None
 
 
 @dataclass(frozen=True)
@@ -594,11 +665,17 @@ class ProjectEstimate:
     fingerprint: str
     state_code: str
     postal_code: str
+    serving_mode: str
+    geography_identity: CalculatorGeographyIdentity
     lines: tuple[ProjectEstimateLine, ...]
-    scope_subtotal: Decimal
-    contingency: Decimal
+    scope_subtotal: Decimal | None
+    contingency: Decimal | None
     governed_fees_and_adjustments: Decimal
-    final_planning_total: Decimal
+    final_planning_total: Decimal | None
+    effective_scope_subtotal: Decimal | None
+    effective_contingency: Decimal | None
+    effective_project_total: Decimal | None
+    output_fingerprint: str
 
 
 def _project_line_status(response: UnifiedPricingResponse) -> str:
@@ -623,7 +700,7 @@ def _project_line_warnings(
 
     warnings = [
         "Geographic adjustment is a provisional post-model state benchmark.",
-        "No prospectively calibrated planning interval is available.",
+        PREDICTIVE_INTERVAL_UNAVAILABLE + ".",
     ]
     warning_codes = [
         "provisional_state_benchmark",
@@ -642,6 +719,348 @@ def _project_line_warnings(
         )
         warning_codes.append("estimator_abstained")
     return tuple(warnings), tuple(warning_codes)
+
+
+def resolve_calculator_geography(
+    state_code: str,
+    postal_code: str,
+    *,
+    crosswalk: pd.DataFrame | None = None,
+    binding: GeographyIdentityBinding | None = None,
+) -> CalculatorGeographyIdentity:
+    """Resolve ZIP identity and block known state conflicts without pricing it."""
+
+    normalized_state = str(state_code).strip().upper()
+    normalized_zip = str(postal_code).strip()
+    if normalized_state not in STATE_NAMES:
+        raise ValueError("state_code is not governed")
+    if not re.fullmatch(r"\d{5}", normalized_zip):
+        raise ValueError("postal_code must be a five-digit string")
+    if crosswalk is None:
+        try:
+            governed_binding = binding or _load_default_geography_identity_binding()
+            contract = json.loads(governed_binding.contract_bytes.decode("utf-8"))
+            frame = pd.read_csv(
+                io.BytesIO(governed_binding.crosswalk_bytes), dtype="string"
+            )
+        except (
+            CalculatorSetupError,
+            UnicodeDecodeError,
+            json.JSONDecodeError,
+            pd.errors.ParserError,
+            ValueError,
+        ) as exc:
+            raise ValueError(
+                "governed geography identity inputs are unavailable"
+            ) from exc
+        if not isinstance(contract, Mapping):
+            raise ValueError("governed geography identity contract is invalid")
+        geography_contract = contract.get("geography", {})
+        if not isinstance(geography_contract, Mapping):
+            raise ValueError("governed geography identity contract is invalid")
+        expected_path = _text(geography_contract.get("zip_crosswalk_path"))
+        expected_sha256 = _text(
+            geography_contract.get("zip_crosswalk_sha256")
+        ).casefold()
+        crosswalk_version = _text(
+            geography_contract.get("zip_crosswalk_version")
+        )
+        if expected_path != "data/reference/k5_zip_county_cbsa_crosswalk.csv":
+            raise ValueError("governed ZIP crosswalk path binding is invalid")
+        if not hmac.compare_digest(
+            governed_binding.crosswalk_sha256, expected_sha256
+        ):
+            raise ValueError("governed ZIP crosswalk hash binding is stale")
+        if crosswalk_version != governed_binding.crosswalk_version:
+            raise ValueError("governed ZIP crosswalk version is missing")
+        crosswalk_sha256 = governed_binding.crosswalk_sha256
+    else:
+        frame = crosswalk.copy()
+        crosswalk_version = "injected_test_crosswalk"
+        crosswalk_sha256 = _stable_sha256(
+            {
+                "columns": [str(column) for column in frame.columns],
+                "records": frame.fillna("").astype(str).to_dict(orient="records"),
+            }
+        )
+    identity: GeographyIdentity = resolve_zip_identity(
+        normalized_zip,
+        frame,
+        cbsa_delineation_vintage=IDENTITY_CBSA_DELINEATION_VINTAGE,
+    )
+    matched = frame.loc[
+        frame["zip_code"].astype(str).str.zfill(5).eq(normalized_zip)
+    ]
+    eligible_states = tuple(
+        sorted(
+            {
+                str(value).strip().upper()
+                for value in matched.get(
+                    "state", pd.Series(dtype="string")
+                ).dropna()
+                if str(value).strip()
+            }
+        )
+    )
+    if eligible_states and normalized_state not in eligible_states:
+        raise ValueError(
+            "Selected state conflicts with the governed ZIP-state allocations."
+        )
+    status = (
+        "weighted_crosswalk"
+        if identity.resolution_method == ResolutionMethod.ZIP_WEIGHTED_CROSSWALK
+        else "unresolved"
+    )
+    warnings = tuple(identity.warnings)
+    fingerprint = _stable_sha256(
+        {
+            "identity_contract": "calculator-geography-identity.v1",
+            "normalized_zip": normalized_zip,
+            "eligible_state_codes": list(eligible_states),
+            "resolution_status": status,
+            "crosswalk_vintage": identity.crosswalk_vintage,
+            "crosswalk_version": crosswalk_version,
+            "crosswalk_sha256": crosswalk_sha256,
+            "memberships": [
+                {
+                    "county_fips": item.county_fips,
+                    "cbsa_code": item.cbsa_code,
+                    "state_fips": item.state_fips,
+                    "weight": item.weight,
+                }
+                for item in identity.memberships
+            ],
+        }
+    )
+    return CalculatorGeographyIdentity(
+        normalized_zip=normalized_zip,
+        resolution_status=status,
+        eligible_state_codes=eligible_states,
+        crosswalk_vintage=identity.crosswalk_vintage,
+        crosswalk_version=crosswalk_version,
+        crosswalk_sha256=crosswalk_sha256,
+        ambiguity_warnings=warnings,
+        fingerprint=fingerprint,
+    )
+
+
+def _normalize_project_overrides(
+    overrides: Mapping[str, ProjectLineOverride] | None,
+) -> dict[str, ProjectLineOverride]:
+    normalized: dict[str, ProjectLineOverride] = {}
+    for key, override in (overrides or {}).items():
+        amount = Decimal(str(override.amount))
+        reason = str(override.reason).strip()
+        if not amount.is_finite() or amount < 0:
+            raise ValueError("project override amounts must be finite and nonnegative")
+        if not reason:
+            raise ValueError("project override reason is required")
+        normalized[str(key)] = ProjectLineOverride(amount=amount, reason=reason)
+    return normalized
+
+
+def _project_output_payload_values(
+    *,
+    calculation_version: str,
+    model_fingerprint: str,
+    state_code: str,
+    postal_code: str,
+    serving_mode: str,
+    geography: CalculatorGeographyIdentity,
+    lines: Sequence[ProjectEstimateLine],
+    scope_subtotal: Decimal | None,
+    contingency: Decimal | None,
+    governed_fees_and_adjustments: Decimal,
+    final_planning_total: Decimal | None,
+    effective_scope_subtotal: Decimal | None,
+    effective_contingency: Decimal | None,
+    effective_project_total: Decimal | None,
+) -> dict[str, object]:
+    """Return the canonical, privacy-safe calculated response payload."""
+
+    return {
+        "fingerprint_contract": PROJECT_OUTPUT_FINGERPRINT_VERSION,
+        "project_calculation_version": calculation_version,
+        "model_calculation_fingerprint": model_fingerprint,
+        "state_code": state_code,
+        "postal_code": postal_code,
+        "serving_mode": serving_mode,
+        "totals": {
+            "scope_subtotal": (
+                str(scope_subtotal) if scope_subtotal is not None else None
+            ),
+            "contingency": str(contingency) if contingency is not None else None,
+            "governed_fees_and_adjustments": str(
+                governed_fees_and_adjustments
+            ),
+            "final_planning_total": (
+                str(final_planning_total)
+                if final_planning_total is not None
+                else None
+            ),
+            "effective_scope_subtotal": (
+                str(effective_scope_subtotal)
+                if effective_scope_subtotal is not None
+                else None
+            ),
+            "effective_contingency": (
+                str(effective_contingency)
+                if effective_contingency is not None
+                else None
+            ),
+            "effective_project_total": (
+                str(effective_project_total)
+                if effective_project_total is not None
+                else None
+            ),
+        },
+        "geography_identity": {
+            "normalized_zip": geography.normalized_zip,
+            "resolution_status": geography.resolution_status,
+            "eligible_state_codes": list(geography.eligible_state_codes),
+            "crosswalk_vintage": geography.crosswalk_vintage,
+            "crosswalk_version": geography.crosswalk_version,
+            "crosswalk_sha256": geography.crosswalk_sha256,
+            "ambiguity_warnings": list(geography.ambiguity_warnings),
+            "fingerprint": geography.fingerprint,
+        },
+        "lines": [
+            {
+                "controlled_scope_key": line.controlled_scope_key,
+                "scope_id": line.scope_id,
+                "scope_name": line.scope_name,
+                "action": line.action,
+                "quantity": str(line.quantity),
+                "unit": line.unit,
+                "status": line.response.status,
+                "trust_label": line.response.trust_label,
+                "serving_response_contract": line.response.contract_version,
+                "serving_calculation_fingerprint": (
+                    line.response.calculation_fingerprint
+                ),
+                "evidence_tier": line.evidence_status,
+                "fallback_level": line.response.fallback_level,
+                "raw_eligible_records": line.response.support_count,
+                "independent_evidence_families": line.response.family_count,
+                "contributing_source_families": line.response.source_count,
+                "contributing_sources": list(
+                    line.response.evidence_sources_used
+                ),
+                "assumptions": list(line.assumptions),
+                "exclusions": list(line.exclusions),
+                "warnings": list(line.warnings),
+                "warning_codes": list(line.warning_codes),
+                "model_amount": (
+                    str(line.model_amount) if line.model_amount is not None else None
+                ),
+                "override_amount": (
+                    str(line.user_override_amount)
+                    if line.user_override_amount is not None
+                    else None
+                ),
+                "override_reason": line.user_override_reason,
+                "override_delta": (
+                    str(line.override_delta)
+                    if line.override_delta is not None
+                    else None
+                ),
+                "effective_amount": (
+                    str(line.effective_amount)
+                    if line.effective_amount is not None
+                    else None
+                ),
+                "abstention_reason": line.response.abstention_reason,
+                "selected_head": _text(
+                    line.response.lineage.get("selected_head")
+                ),
+                "head_class": _text(line.response.lineage.get("head_class")),
+                "promotion_decision": _text(
+                    line.response.lineage.get("promotion_decision")
+                ),
+                "evaluation_version": _text(
+                    line.response.lineage.get("evaluation_version")
+                ),
+                "release_version": _text(
+                    line.response.lineage.get("release_version")
+                ),
+                "production_blockers": [
+                    _text(value)
+                    for value in line.response.lineage.get(
+                        "production_blockers", []
+                    )
+                    if _text(value)
+                ],
+                "artifact_hashes": dict(
+                    line.response.lineage.get("artifact_hashes", {})
+                ),
+                "amounts": (
+                    {
+                        "calculation_version": line.amounts.calculation_version,
+                        "unit_price": str(line.amounts.unit_price),
+                        "extended_price": str(line.amounts.extended_price),
+                        "contingency": str(line.amounts.contingency),
+                        "final_allowance": str(line.amounts.final_allowance),
+                        "state_code": line.amounts.state_code,
+                        "state_multiplier": str(line.amounts.state_multiplier),
+                        "state_multiplier_version": (
+                            line.amounts.state_multiplier_version
+                        ),
+                        "state_validation_status": (
+                            line.amounts.state_validation_status
+                        ),
+                        "breakdown_availability": (
+                            line.amounts.breakdown_availability
+                        ),
+                        "component_reconciliation_method": (
+                            line.amounts.component_reconciliation_method
+                        ),
+                        "component_state_adjustment_method": (
+                            line.amounts.component_state_adjustment_method
+                        ),
+                        "components": [
+                            {
+                                "name": component.name,
+                                "availability": component.availability,
+                                "status": component.status,
+                                "unit_price": str(component.unit_price),
+                                "extended_price": str(
+                                    component.extended_price
+                                ),
+                                "raw_eligible_records": (
+                                    component.support_count
+                                ),
+                                "independent_evidence_families": (
+                                    component.family_count
+                                ),
+                                "contributing_source_families": (
+                                    component.source_count
+                                ),
+                                "contributing_sources": list(
+                                    component.evidence_sources_used
+                                ),
+                                "fallback_level": component.fallback_level,
+                                "abstention_reason": (
+                                    component.abstention_reason
+                                ),
+                                "evidence_class": component.evidence_class,
+                                "trust_label": component.trust_label,
+                                "production_blockers": list(
+                                    component.production_blockers
+                                ),
+                                "artifact_version": (
+                                    _component_artifact_version(component)
+                                ),
+                            }
+                            for component in line.amounts.components
+                        ],
+                    }
+                    if line.amounts is not None
+                    else None
+                ),
+            }
+            for line in lines
+        ],
+    }
 
 
 def project_calculation_fingerprint(
@@ -669,6 +1088,9 @@ def project_calculation_fingerprint(
             "serving_mode": serving_mode,
             "state_adjustment": multiplier.model_dump(mode="json"),
             "postal_code": str(postal_code),
+            "geography_identity_binding": (
+                assets.geography_identity_binding.fingerprint
+            ),
             "contingency_rate": str(CONTINGENCY_RATE),
             "fees_and_adjustments": "0.00",
             "ordered_basket": [
@@ -687,6 +1109,40 @@ def project_calculation_fingerprint(
     )
 
 
+def project_output_request_signature(
+    assets: CalculatorAssets,
+    requests: Sequence[tuple[pd.Series, float]],
+    *,
+    state_code: str,
+    postal_code: str,
+    serving_mode: str,
+    overrides: Mapping[str, ProjectLineOverride] | None = None,
+) -> str:
+    """Invalidate notes/downloads for every project-output-affecting input."""
+
+    normalized_overrides = _normalize_project_overrides(overrides)
+    return _stable_sha256(
+        {
+            "signature_contract": "unified-pricing-project-ui-state.v1",
+            "model_calculation_fingerprint": project_calculation_fingerprint(
+                assets,
+                requests,
+                state_code=state_code,
+                postal_code=postal_code,
+                serving_mode=serving_mode,
+            ),
+            "overrides": [
+                {
+                    "controlled_scope_key": key,
+                    "amount": str(value.amount),
+                    "reason": value.reason,
+                }
+                for key, value in sorted(normalized_overrides.items())
+            ],
+        }
+    )
+
+
 def calculate_project_estimate(
     assets: CalculatorAssets,
     requests: Sequence[tuple[pd.Series, float]],
@@ -694,15 +1150,20 @@ def calculate_project_estimate(
     state_code: str,
     postal_code: str,
     serving_mode: str = GOVERNED_RECOMMENDATION,
+    overrides: Mapping[str, ProjectLineOverride] | None = None,
 ) -> ProjectEstimate:
     """Calculate validated project lines with one post-model state adjustment."""
 
-    if not re.fullmatch(r"\d{5}", str(postal_code)):
-        raise ValueError("postal_code must be a five-digit string")
     if state_code not in assets.state_multipliers:
         raise ValueError("state_code is not governed by the loaded multiplier table")
     if not requests:
         raise ValueError("a project estimate requires at least one scope line")
+    geography = resolve_calculator_geography(
+        state_code,
+        str(postal_code),
+        binding=assets.geography_identity_binding,
+    )
+    normalized_overrides = _normalize_project_overrides(overrides)
     seen: set[str] = set()
     lines: list[ProjectEstimateLine] = []
     multiplier = assets.state_multipliers[state_code]
@@ -746,6 +1207,15 @@ def calculate_project_estimate(
         )
         status = _project_line_status(response)
         warnings, warning_codes = _project_line_warnings(response)
+        override = normalized_overrides.get(key)
+        model_amount = amounts.extended_price if amounts is not None else None
+        override_amount = override.amount if override is not None else None
+        effective_amount = override_amount if override is not None else model_amount
+        override_delta = (
+            (override_amount - model_amount).quantize(_CENT, rounding=ROUND_HALF_UP)
+            if override_amount is not None and model_amount is not None
+            else None
+        )
         lines.append(
             ProjectEstimateLine(
                 controlled_scope_key=key,
@@ -759,7 +1229,8 @@ def calculate_project_estimate(
                 evidence_status=status,
                 assumptions=(
                     "Quantity and controlled unit are user supplied.",
-                    "Named allocations are arithmetic explanations and do not add to the all-in amount.",
+                    "Named allocations are arithmetic explanations and do not "
+                    "add to the all-in amount.",
                 ),
                 exclusions=(
                     "Scope growth and quantity changes after this estimate.",
@@ -767,34 +1238,108 @@ def calculate_project_estimate(
                 ),
                 warnings=warnings,
                 warning_codes=warning_codes,
+                model_amount=model_amount,
+                user_override_amount=override_amount,
+                user_override_reason=(override.reason if override else None),
+                override_delta=override_delta,
+                effective_amount=effective_amount,
             )
         )
-    subtotal = sum(
-        (line.amounts.extended_price for line in lines if line.amounts is not None),
-        Decimal("0.00"),
-    ).quantize(_CENT, rounding=ROUND_HALF_UP)
-    contingency = sum(
-        (line.amounts.contingency for line in lines if line.amounts is not None),
-        Decimal("0.00"),
-    ).quantize(_CENT, rounding=ROUND_HALF_UP)
+    unknown_override_keys = set(normalized_overrides) - seen
+    if unknown_override_keys:
+        raise ValueError("project overrides must reference a selected basket line")
+    complete_model = all(line.amounts is not None for line in lines)
+    subtotal = (
+        sum((line.model_amount for line in lines), Decimal("0.00")).quantize(
+            _CENT, rounding=ROUND_HALF_UP
+        )
+        if complete_model
+        else None
+    )
+    contingency = (
+        sum(
+            (line.amounts.contingency for line in lines if line.amounts is not None),
+            Decimal("0.00"),
+        ).quantize(_CENT, rounding=ROUND_HALF_UP)
+        if complete_model
+        else None
+    )
     fees = Decimal("0.00")
-    total = (subtotal + contingency + fees).quantize(_CENT, rounding=ROUND_HALF_UP)
+    total = (
+        (subtotal + contingency + fees).quantize(_CENT, rounding=ROUND_HALF_UP)
+        if subtotal is not None and contingency is not None
+        else None
+    )
+    complete_effective = all(line.effective_amount is not None for line in lines)
+    effective_subtotal = (
+        sum((line.effective_amount for line in lines), Decimal("0.00")).quantize(
+            _CENT, rounding=ROUND_HALF_UP
+        )
+        if complete_effective
+        else None
+    )
+    effective_contingency = (
+        sum(
+            (
+                line.amounts.contingency
+                if line.user_override_amount is None and line.amounts is not None
+                else (line.effective_amount * CONTINGENCY_RATE).quantize(
+                    _CENT, rounding=ROUND_HALF_UP
+                )
+            )
+            for line in lines
+        ).quantize(_CENT, rounding=ROUND_HALF_UP)
+        if complete_effective
+        else None
+    )
+    effective_total = (
+        (effective_subtotal + effective_contingency + fees).quantize(
+            _CENT, rounding=ROUND_HALF_UP
+        )
+        if effective_subtotal is not None and effective_contingency is not None
+        else None
+    )
+    output_fingerprint = _stable_sha256(
+        _project_output_payload_values(
+            calculation_version=PROJECT_CALCULATION_VERSION,
+            model_fingerprint=fingerprint,
+            state_code=state_code,
+            postal_code=str(postal_code),
+            serving_mode=serving_mode,
+            geography=geography,
+            lines=lines,
+            scope_subtotal=subtotal,
+            contingency=contingency,
+            governed_fees_and_adjustments=fees,
+            final_planning_total=total,
+            effective_scope_subtotal=effective_subtotal,
+            effective_contingency=effective_contingency,
+            effective_project_total=effective_total,
+        )
+    )
     return ProjectEstimate(
         calculation_version=PROJECT_CALCULATION_VERSION,
         fingerprint=fingerprint,
         state_code=state_code,
         postal_code=str(postal_code),
+        serving_mode=serving_mode,
+        geography_identity=geography,
         lines=tuple(lines),
         scope_subtotal=subtotal,
         contingency=contingency,
         governed_fees_and_adjustments=fees,
         final_planning_total=total,
+        effective_scope_subtotal=effective_subtotal,
+        effective_contingency=effective_contingency,
+        effective_project_total=effective_total,
+        output_fingerprint=output_fingerprint,
     )
 
 
 def project_estimate_records(project: ProjectEstimate) -> list[dict[str, object]]:
     """Return line-level export records with project lineage and reconciled totals."""
 
+    _require_project_output_integrity(project)
     records: list[dict[str, object]] = []
     for line_number, line in enumerate(project.lines, start=1):
         amounts = line.amounts
@@ -804,6 +1349,7 @@ def project_estimate_records(project: ProjectEstimate) -> list[dict[str, object]
                 "project_calculation_version": project.calculation_version,
                 "project_export_version": PROJECT_EXPORT_VERSION,
                 "project_fingerprint": project.fingerprint,
+                "project_output_fingerprint": project.output_fingerprint,
                 "line_number": line_number,
                 "scope_id": line.scope_id,
                 "controlled_scope": line.scope_name,
@@ -812,26 +1358,157 @@ def project_estimate_records(project: ProjectEstimate) -> list[dict[str, object]
                 "unit": line.unit,
                 "all_in_unit_price": f"{amounts.unit_price:.2f}" if amounts else None,
                 "line_total": f"{amounts.extended_price:.2f}" if amounts else None,
-                "labor_allocation": f"{component['labor'].extended_price:.2f}" if amounts else None,
-                "material_allocation": f"{component['material'].extended_price:.2f}" if amounts else None,
-                "equipment_allocation": f"{component['equipment'].extended_price:.2f}" if amounts else None,
-                "residual_allocation": f"{component['other'].extended_price:.2f}" if amounts else None,
-                "planning_interval": "unavailable_not_prospectively_calibrated",
+                "immutable_model_amount": (
+                    f"{line.model_amount:.2f}" if line.model_amount is not None else None
+                ),
+                "user_override_amount": (
+                    f"{line.user_override_amount:.2f}"
+                    if line.user_override_amount is not None
+                    else None
+                ),
+                "override_delta": (
+                    f"{line.override_delta:.2f}"
+                    if line.override_delta is not None
+                    else None
+                ),
+                "override_reason": line.user_override_reason,
+                "effective_line_amount": (
+                    f"{line.effective_amount:.2f}"
+                    if line.effective_amount is not None
+                    else None
+                ),
+                "labor_allocation": None,
+                "material_allocation": None,
+                "equipment_allocation": None,
+                "residual_allocation": None,
+                "predictive_interval": PREDICTIVE_INTERVAL_UNAVAILABLE,
+                "descriptive_range": "Descriptive range unavailable",
                 "evidence_tier": line.evidence_status,
-                "evidence_support": line.response.support_count,
+                "trust_label": line.response.trust_label,
+                "raw_eligible_records": line.response.support_count,
+                "independent_evidence_families": line.response.family_count,
+                "independent_properties": "unavailable",
+                "independent_projects": "unavailable",
+                "contributing_source_families": line.response.source_count,
+                "contributing_sources": " | ".join(
+                    line.response.evidence_sources_used
+                ),
+                "market_time_coverage": "unavailable",
                 "pricing_method": line.response.fallback_level,
+                "abstention_reason": line.response.abstention_reason,
+                "selected_head": _text(
+                    line.response.lineage.get("selected_head")
+                ),
+                "head_class": _text(line.response.lineage.get("head_class")),
+                "promotion_decision": _text(
+                    line.response.lineage.get("promotion_decision")
+                ),
+                "evaluation_version": _text(
+                    line.response.lineage.get("evaluation_version")
+                ),
+                "release_version": _text(
+                    line.response.lineage.get("release_version")
+                ),
+                "production_blockers": " | ".join(
+                    _text(value)
+                    for value in line.response.lineage.get(
+                        "production_blockers", []
+                    )
+                    if _text(value)
+                ),
+                "artifact_hashes": json.dumps(
+                    line.response.lineage.get("artifact_hashes", {}),
+                    sort_keys=True,
+                    separators=(",", ":"),
+                ),
                 "assumptions": " | ".join(line.assumptions),
                 "exclusions": " | ".join(line.exclusions),
                 "warnings": " | ".join(line.warnings),
                 "warning_codes": " | ".join(line.warning_codes),
-                "scope_subtotal": f"{project.scope_subtotal:.2f}",
-                "contingency": f"{project.contingency:.2f}",
+                "scope_subtotal": (
+                    f"{project.scope_subtotal:.2f}"
+                    if project.scope_subtotal is not None
+                    else None
+                ),
+                "contingency": (
+                    f"{project.contingency:.2f}"
+                    if project.contingency is not None
+                    else None
+                ),
                 "governed_fees_and_adjustments": f"{project.governed_fees_and_adjustments:.2f}",
-                "total_with_contingency": f"{project.final_planning_total:.2f}",
+                "total_with_contingency": (
+                    f"{project.final_planning_total:.2f}"
+                    if project.final_planning_total is not None
+                    else None
+                ),
+                "user_adjusted_scope_subtotal": (
+                    f"{project.effective_scope_subtotal:.2f}"
+                    if project.effective_scope_subtotal is not None
+                    else None
+                ),
+                "user_adjusted_contingency": (
+                    f"{project.effective_contingency:.2f}"
+                    if project.effective_contingency is not None
+                    else None
+                ),
+                "user_adjusted_project_total": (
+                    f"{project.effective_project_total:.2f}"
+                    if project.effective_project_total is not None
+                    else None
+                ),
                 "state": project.state_code,
                 "zip_code": project.postal_code,
+                "geography_identity_status": (
+                    project.geography_identity.resolution_status
+                ),
+                "geography_identity_vintage": (
+                    project.geography_identity.crosswalk_vintage
+                ),
+                "geography_identity_version": (
+                    project.geography_identity.crosswalk_version
+                ),
+                "geography_identity_sha256": (
+                    project.geography_identity.crosswalk_sha256
+                ),
+                "geography_warnings": " | ".join(
+                    project.geography_identity.ambiguity_warnings
+                ),
             }
         )
+        record = records[-1]
+        for name in ("labor", "material", "equipment", "other"):
+            item = component.get(name)
+            output_name = "residual" if name == "other" else name
+            if item is None:
+                record[f"{output_name}_availability"] = "unavailable"
+                record[f"{output_name}_trust_label"] = "Unavailable"
+                record[f"{output_name}_raw_eligible_records"] = 0
+                record[f"{output_name}_independent_evidence_families"] = 0
+                record[f"{output_name}_contributing_source_families"] = 0
+                record[f"{output_name}_contributing_sources"] = ""
+                record[f"{output_name}_production_blockers"] = ""
+                continue
+            allocation_key = f"{output_name}_allocation"
+            record[allocation_key] = (
+                f"{item.extended_price:.2f}"
+                if item.availability != "unavailable"
+                else None
+            )
+            record[f"{output_name}_availability"] = item.availability
+            record[f"{output_name}_trust_label"] = item.trust_label
+            record[f"{output_name}_raw_eligible_records"] = item.support_count
+            record[f"{output_name}_independent_evidence_families"] = (
+                item.family_count
+            )
+            record[f"{output_name}_contributing_source_families"] = (
+                item.source_count
+            )
+            record[f"{output_name}_contributing_sources"] = " | ".join(
+                item.evidence_sources_used
+            )
+            record[f"{output_name}_production_blockers"] = " | ".join(
+                item.production_blockers
+            )
     return records
 
 
@@ -842,6 +1519,164 @@ def _project_csv_bytes(project: ProjectEstimate) -> bytes:
     writer.writeheader()
     writer.writerows(records)
     return buffer.getvalue().encode("utf-8")
+
+
+def project_response_bytes(project: ProjectEstimate) -> bytes:
+    """Serialize the exact calculated response used by notes and exports."""
+
+    payload = _project_output_payload_values(
+        calculation_version=project.calculation_version,
+        model_fingerprint=project.fingerprint,
+        state_code=project.state_code,
+        postal_code=project.postal_code,
+        serving_mode=project.serving_mode,
+        geography=project.geography_identity,
+        lines=project.lines,
+        scope_subtotal=project.scope_subtotal,
+        contingency=project.contingency,
+        governed_fees_and_adjustments=project.governed_fees_and_adjustments,
+        final_planning_total=project.final_planning_total,
+        effective_scope_subtotal=project.effective_scope_subtotal,
+        effective_contingency=project.effective_contingency,
+        effective_project_total=project.effective_project_total,
+    )
+    return json.dumps(
+        payload,
+        sort_keys=True,
+        separators=(",", ":"),
+        ensure_ascii=True,
+    ).encode("utf-8")
+
+
+def _require_project_output_integrity(project: ProjectEstimate) -> None:
+    """Reject any mutated view that no longer matches calculated response bytes."""
+
+    response_sha256 = sha256_bytes(project_response_bytes(project))
+    if not hmac.compare_digest(response_sha256, project.output_fingerprint):
+        raise ValueError(
+            "project output no longer matches its immutable response fingerprint"
+        )
+
+
+def project_note_payload(project: ProjectEstimate) -> dict[str, object]:
+    """Build an immutable plain-language note from exact response bytes."""
+
+    response_sha256 = sha256_bytes(project_response_bytes(project))
+    if not hmac.compare_digest(response_sha256, project.output_fingerprint):
+        raise ValueError("project note response bytes do not match output fingerprint")
+    line_sentences: list[str] = []
+    for line in project.lines:
+        sentence = (
+            f"{line.scope_name}: {line.quantity} {_human(line.unit)}; "
+            f"status {line.response.trust_label}."
+        )
+        if line.model_amount is not None:
+            sentence += f" Immutable model amount ${line.model_amount:.2f}."
+        else:
+            sentence += " No model amount was returned."
+        if line.user_override_amount is not None:
+            delta = (
+                f"{line.override_delta:+.2f}"
+                if line.override_delta is not None
+                else "unavailable"
+            )
+            sentence += (
+                f" User override ${line.user_override_amount:.2f}; delta ${delta}; "
+                f"reason: {line.user_override_reason}."
+            )
+        if line.amounts is not None:
+            component_notes = []
+            for component in line.amounts.components:
+                label = (
+                    "Derived residual / unallocated"
+                    if component.name == "other"
+                    else _human(component.name)
+                )
+                amount = (
+                    f"${component.extended_price:.2f}"
+                    if component.availability != "unavailable"
+                    else "Unavailable"
+                )
+                component_notes.append(
+                    f"{label} {amount} ({component.trust_label})"
+                )
+            sentence += " Component allocation: " + "; ".join(component_notes) + "."
+        blockers = [
+            _human(value)
+            for value in line.response.lineage.get("production_blockers", [])
+            if _text(value)
+        ]
+        sentence += (
+            " Serving lineage: head "
+            + (_text(line.response.lineage.get("selected_head")) or "unavailable")
+            + "; evaluation "
+            + (_text(line.response.lineage.get("evaluation_version")) or "unavailable")
+            + "; blockers "
+            + (", ".join(blockers) if blockers else "none")
+            + "."
+        )
+        line_sentences.append(sentence)
+    if project.final_planning_total is None:
+        total_sentence = (
+            "The estimator abstained for at least one line; no recommended monetary "
+            "project total is present."
+        )
+    else:
+        total_sentence = (
+            f"Immutable model subtotal ${project.scope_subtotal:.2f}; contingency "
+            f"${project.contingency:.2f}; model project total "
+            f"${project.final_planning_total:.2f}."
+        )
+    if project.effective_project_total is not None and any(
+        line.user_override_amount is not None for line in project.lines
+    ):
+        total_sentence += (
+            f" User-adjusted project total ${project.effective_project_total:.2f}; "
+            "this is user-entered planning evidence, not a model recommendation."
+        )
+    geography_sentence = (
+        f"Geography identity: ZIP {project.postal_code}, state {project.state_code}, "
+        f"status {project.geography_identity.resolution_status}, vintage "
+        f"{project.geography_identity.crosswalk_vintage or 'unresolved'}, version "
+        f"{project.geography_identity.crosswalk_version}. Identity does not change "
+        "price."
+    )
+    plain_language_note = " ".join(
+        [
+            f"Project {project.fingerprint[:16]} calculation "
+            f"{project.output_fingerprint[:16]}.",
+            *line_sentences,
+            total_sentence,
+            PREDICTIVE_INTERVAL_UNAVAILABLE + ".",
+            geography_sentence,
+            "Assumptions and exclusions are recorded per line in the attached export.",
+            f"Full fingerprint {project.output_fingerprint}.",
+        ]
+    )
+    return {
+        "note_version": PROJECT_NOTE_VERSION,
+        "project_id": f"project-{project.fingerprint[:20]}",
+        "calculation_id": f"calculation-{project.output_fingerprint[:20]}",
+        "model_calculation_fingerprint": project.fingerprint,
+        "response_sha256": response_sha256,
+        "output_fingerprint": project.output_fingerprint,
+        "serving_mode": project.serving_mode,
+        "state": project.state_code,
+        "zip_code": project.postal_code,
+        "geography_identity_status": project.geography_identity.resolution_status,
+        "geography_identity_vintage": project.geography_identity.crosswalk_vintage,
+        "geography_identity_version": project.geography_identity.crosswalk_version,
+        "geography_identity_sha256": project.geography_identity.crosswalk_sha256,
+        "predictive_interval": PREDICTIVE_INTERVAL_UNAVAILABLE,
+        "lines": project_estimate_records(project),
+        "plain_language_note": plain_language_note,
+    }
+
+
+def _project_note_bytes(project: ProjectEstimate) -> bytes:
+    return (project_note_payload(project)["plain_language_note"] + "\n").encode(
+        "utf-8"
+    )
 
 
 def configured_paths(environ: Mapping[str, str] | None = None) -> CalculatorPaths:
@@ -875,6 +1710,18 @@ def configured_paths(environ: Mapping[str, str] | None = None) -> CalculatorPath
         release=release,
         state_multipliers=state_multipliers,
         governance_policy=DEFAULT_GOVERNANCE_POLICY_PATH,
+        geography_contract=Path(
+            values.get(
+                GEOGRAPHY_CONTRACT_PATH_ENV,
+                str(DEFAULT_PROPERTY_PRICING_CONTRACT_PATH),
+            )
+        ).expanduser(),
+        geography_crosswalk=Path(
+            values.get(
+                GEOGRAPHY_CROSSWALK_PATH_ENV,
+                str(DEFAULT_IDENTITY_CROSSWALK_PATH),
+            )
+        ).expanduser(),
         expected_release_sha256=expected_release_sha256,
     )
 
@@ -902,6 +1749,21 @@ def configured_public_paths(
             )
         ).expanduser(),
         governance_policy=DEFAULT_GOVERNANCE_POLICY_PATH,
+        geography_release=Path(
+            values.get(GEOGRAPHY_RELEASE_PATH_ENV, str(DEFAULT_RELEASE_PATH))
+        ).expanduser(),
+        geography_contract=Path(
+            values.get(
+                GEOGRAPHY_CONTRACT_PATH_ENV,
+                str(DEFAULT_PROPERTY_PRICING_CONTRACT_PATH),
+            )
+        ).expanduser(),
+        geography_crosswalk=Path(
+            values.get(
+                GEOGRAPHY_CROSSWALK_PATH_ENV,
+                str(DEFAULT_IDENTITY_CROSSWALK_PATH),
+            )
+        ).expanduser(),
         expected_manifest_sha256=values.get(
             PUBLIC_BUNDLE_MANIFEST_SHA256_ENV
         ),
@@ -974,6 +1836,114 @@ def _json_object_from_bytes(
     if not isinstance(decoded, Mapping):
         raise CalculatorSetupError(f"{label} root must be an object")
     return decoded
+
+
+def _geography_identity_binding_from_bytes(
+    *,
+    release_bytes: bytes,
+    contract_bytes: bytes,
+    crosswalk_bytes: bytes,
+) -> GeographyIdentityBinding:
+    """Validate one exact identity contract/crosswalk pair against a release."""
+
+    try:
+        release = json.loads(release_bytes.decode("utf-8"))
+        contract = json.loads(contract_bytes.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise CalculatorSetupError(
+            "governed geography identity inputs are unreadable"
+        ) from exc
+    if not isinstance(release, Mapping) or not isinstance(contract, Mapping):
+        raise CalculatorSetupError("governed geography identity inputs are invalid")
+    architecture = release.get("architecture")
+    geography = contract.get("geography")
+    if not isinstance(architecture, Mapping) or not isinstance(geography, Mapping):
+        raise CalculatorSetupError("governed geography identity inputs are invalid")
+    release_sha256 = sha256_bytes(release_bytes)
+    contract_sha256 = sha256_bytes(contract_bytes)
+    crosswalk_sha256 = sha256_bytes(crosswalk_bytes)
+    contract_version = _text(contract.get("schema_version"))
+    crosswalk_version = _text(geography.get("zip_crosswalk_version"))
+    required_release_binding = {
+        "geography_identity_contract_path": (
+            "data/reference/property_pricing_contract.v1.json"
+        ),
+        "geography_identity_contract_sha256": contract_sha256,
+        "geography_identity_contract_version": PROPERTY_PRICING_CONTRACT_VERSION,
+        "geography_identity_crosswalk_path": (
+            "data/reference/k5_zip_county_cbsa_crosswalk.csv"
+        ),
+        "geography_identity_crosswalk_sha256": crosswalk_sha256,
+        "geography_identity_crosswalk_version": IDENTITY_CROSSWALK_VERSION,
+        "geography_identity_has_price_effect": False,
+    }
+    if any(
+        architecture.get(field) != expected
+        for field, expected in required_release_binding.items()
+    ):
+        raise CalculatorSetupError(
+            "governed geography identity release binding is stale"
+        )
+    if (
+        contract_version != PROPERTY_PRICING_CONTRACT_VERSION
+        or _text(geography.get("zip_crosswalk_path"))
+        != "data/reference/k5_zip_county_cbsa_crosswalk.csv"
+        or _text(geography.get("zip_crosswalk_sha256")).casefold()
+        != crosswalk_sha256
+        or crosswalk_version != IDENTITY_CROSSWALK_VERSION
+    ):
+        raise CalculatorSetupError(
+            "governed geography identity contract binding is stale"
+        )
+    try:
+        frame = pd.read_csv(io.BytesIO(crosswalk_bytes), dtype="string")
+    except (OSError, UnicodeDecodeError, pd.errors.ParserError, ValueError) as exc:
+        raise CalculatorSetupError(
+            "governed geography identity crosswalk is unreadable"
+        ) from exc
+    required_columns = {"zip_code", "state", "county_fips", "cbsa_code"}
+    if not required_columns.issubset(frame.columns):
+        raise CalculatorSetupError(
+            "governed geography identity crosswalk is invalid"
+        )
+    fingerprint = _stable_sha256(
+        {
+            "binding_contract": "calculator-geography-release-binding.v1",
+            "release_sha256": release_sha256,
+            "contract_sha256": contract_sha256,
+            "contract_version": contract_version,
+            "crosswalk_sha256": crosswalk_sha256,
+            "crosswalk_version": crosswalk_version,
+        }
+    )
+    return GeographyIdentityBinding(
+        release_sha256=release_sha256,
+        contract_sha256=contract_sha256,
+        contract_version=contract_version,
+        crosswalk_sha256=crosswalk_sha256,
+        crosswalk_version=crosswalk_version,
+        contract_bytes=contract_bytes,
+        crosswalk_bytes=crosswalk_bytes,
+        fingerprint=fingerprint,
+    )
+
+
+def _load_default_geography_identity_binding() -> GeographyIdentityBinding:
+    """Load default identity inputs with path-free fail-closed errors."""
+
+    try:
+        release_bytes = DEFAULT_RELEASE_PATH.read_bytes()
+        contract_bytes = DEFAULT_PROPERTY_PRICING_CONTRACT_PATH.read_bytes()
+        crosswalk_bytes = DEFAULT_IDENTITY_CROSSWALK_PATH.read_bytes()
+    except OSError as exc:
+        raise CalculatorSetupError(
+            "governed geography identity inputs are unavailable"
+        ) from exc
+    return _geography_identity_binding_from_bytes(
+        release_bytes=release_bytes,
+        contract_bytes=contract_bytes,
+        crosswalk_bytes=crosswalk_bytes,
+    )
 
 
 def _state_multipliers_from_bytes(
@@ -1089,6 +2059,12 @@ def _validate_release_payload(
         "streamlit_calculator_version": CALCULATOR_VERSION,
         "streamlit_allowance_calculation_version": ALLOWANCE_CALCULATION_VERSION,
         "streamlit_project_calculation_version": PROJECT_CALCULATION_VERSION,
+        "streamlit_project_note_version": PROJECT_NOTE_VERSION,
+        "streamlit_project_output_fingerprint_version": (
+            PROJECT_OUTPUT_FINGERPRINT_VERSION
+        ),
+        "streamlit_default_workflow": "Project",
+        "streamlit_available_workflows": ["Project", "Quick estimator"],
         "streamlit_multi_scope_project_enabled": True,
         "streamlit_contingency_rate": str(CONTINGENCY_RATE),
         "streamlit_stale_result_blocking": True,
@@ -1521,12 +2497,16 @@ def _load_calculator_assets_from_bytes(
     evaluation_path: str,
     release_path: str,
     state_multipliers_path: str,
+    geography_contract_path: str,
+    geography_crosswalk_path: str,
     model_sha256: str,
     evidence_sha256: str,
     dispositions_sha256: str,
     evaluation_sha256: str,
     state_multipliers_sha256: str,
     governance_policy_sha256: str,
+    geography_contract_sha256: str,
+    geography_crosswalk_sha256: str,
     release_manifest_sha256: str,
     expected_admitted_count: int,
     head_policies_json: str,
@@ -1537,6 +2517,8 @@ def _load_calculator_assets_from_bytes(
     _release_bytes: bytes,
     _state_multipliers_bytes: bytes,
     _governance_policy_bytes: bytes,
+    _geography_contract_bytes: bytes,
+    _geography_crosswalk_bytes: bytes,
 ) -> CalculatorAssets:
     """Load expensive table state once for an exact content-hash tuple."""
 
@@ -1548,6 +2530,8 @@ def _load_calculator_assets_from_bytes(
         release=Path(release_path),
         state_multipliers=Path(state_multipliers_path),
         governance_policy=DEFAULT_GOVERNANCE_POLICY_PATH,
+        geography_contract=Path(geography_contract_path),
+        geography_crosswalk=Path(geography_crosswalk_path),
         expected_release_sha256=release_manifest_sha256,
     )
     exact_artifacts = (
@@ -1558,6 +2542,16 @@ def _load_calculator_assets_from_bytes(
         ("release", _release_bytes, release_manifest_sha256),
         ("state multipliers", _state_multipliers_bytes, state_multipliers_sha256),
         ("governance policy", _governance_policy_bytes, governance_policy_sha256),
+        (
+            "geography identity contract",
+            _geography_contract_bytes,
+            geography_contract_sha256,
+        ),
+        (
+            "geography identity crosswalk",
+            _geography_crosswalk_bytes,
+            geography_crosswalk_sha256,
+        ),
     )
     for label, artifact_bytes, expected_sha256 in exact_artifacts:
         if sha256_bytes(artifact_bytes) != expected_sha256:
@@ -1579,6 +2573,11 @@ def _load_calculator_assets_from_bytes(
     governance_policy = _json_object_from_bytes(
         _governance_policy_bytes,
         label="unified pricing governance policy",
+    )
+    geography_identity_binding = _geography_identity_binding_from_bytes(
+        release_bytes=_release_bytes,
+        contract_bytes=_geography_contract_bytes,
+        crosswalk_bytes=_geography_crosswalk_bytes,
     )
     try:
         validate_governance_policy(governance_policy)
@@ -1709,6 +2708,7 @@ def _load_calculator_assets_from_bytes(
         release_manifest_sha256=release_manifest_sha256,
         state_multipliers_sha256=state_multipliers_sha256,
         governance_policy_sha256=governance_policy_sha256,
+        geography_identity_binding=geography_identity_binding,
         state_multipliers=state_multipliers,
         private_source_bytes=(
             _model_bytes,
@@ -1803,12 +2803,20 @@ def revalidate_calculator_assets_for_publication(
         evaluation_path=str(assets.paths.evaluation),
         release_path=str(assets.paths.release),
         state_multipliers_path=str(assets.paths.state_multipliers),
+        geography_contract_path=str(assets.paths.geography_contract),
+        geography_crosswalk_path=str(assets.paths.geography_crosswalk),
         model_sha256=model_sha256,
         evidence_sha256=evidence_sha256,
         dispositions_sha256=dispositions_sha256,
         evaluation_sha256=evaluation_sha256,
         state_multipliers_sha256=state_multipliers_sha256,
         governance_policy_sha256=governance_policy_sha256,
+        geography_contract_sha256=(
+            assets.geography_identity_binding.contract_sha256
+        ),
+        geography_crosswalk_sha256=(
+            assets.geography_identity_binding.crosswalk_sha256
+        ),
         release_manifest_sha256=release_manifest_sha256,
         expected_admitted_count=expected_admitted_count,
         head_policies_json=json.dumps(
@@ -1823,6 +2831,12 @@ def revalidate_calculator_assets_for_publication(
         _release_bytes=release_bytes,
         _state_multipliers_bytes=state_multipliers_bytes,
         _governance_policy_bytes=governance_policy_bytes,
+        _geography_contract_bytes=(
+            assets.geography_identity_binding.contract_bytes
+        ),
+        _geography_crosswalk_bytes=(
+            assets.geography_identity_binding.crosswalk_bytes
+        ),
     )
 
 
@@ -1871,6 +2885,14 @@ def load_calculator_assets(paths: CalculatorPaths | None = None) -> CalculatorAs
         resolved.governance_policy,
         label="unified pricing governance policy",
     )
+    geography_contract_bytes = _read_public_artifact_bytes(
+        resolved.geography_contract,
+        label="governed geography identity contract",
+    )
+    geography_crosswalk_bytes = _read_public_artifact_bytes(
+        resolved.geography_crosswalk,
+        label="governed geography identity crosswalk",
+    )
     model_sha256 = sha256_bytes(model_bytes)
     evidence_sha256 = sha256_bytes(evidence_bytes)
     dispositions_sha256 = sha256_bytes(dispositions_bytes)
@@ -1878,6 +2900,8 @@ def load_calculator_assets(paths: CalculatorPaths | None = None) -> CalculatorAs
     release_manifest_sha256 = sha256_bytes(release_bytes)
     state_multipliers_sha256 = sha256_bytes(state_multipliers_bytes)
     governance_policy_sha256 = sha256_bytes(governance_policy_bytes)
+    geography_contract_sha256 = sha256_bytes(geography_contract_bytes)
+    geography_crosswalk_sha256 = sha256_bytes(geography_crosswalk_bytes)
     expected_release_hash = _text(resolved.expected_release_sha256).casefold()
     uses_default_release = resolved.release.resolve() == DEFAULT_RELEASE_PATH.resolve()
     if not uses_default_release and not expected_release_hash:
@@ -1924,12 +2948,16 @@ def load_calculator_assets(paths: CalculatorPaths | None = None) -> CalculatorAs
         evaluation_path=str(resolved.evaluation.resolve()),
         release_path=str(resolved.release.resolve()),
         state_multipliers_path=str(resolved.state_multipliers.resolve()),
+        geography_contract_path=str(resolved.geography_contract.resolve()),
+        geography_crosswalk_path=str(resolved.geography_crosswalk.resolve()),
         model_sha256=model_sha256,
         evidence_sha256=evidence_sha256,
         dispositions_sha256=dispositions_sha256,
         evaluation_sha256=evaluation_sha256,
         state_multipliers_sha256=state_multipliers_sha256,
         governance_policy_sha256=governance_policy_sha256,
+        geography_contract_sha256=geography_contract_sha256,
+        geography_crosswalk_sha256=geography_crosswalk_sha256,
         release_manifest_sha256=release_manifest_sha256,
         expected_admitted_count=expected_admitted_count,
         head_policies_json=json.dumps(
@@ -1944,6 +2972,8 @@ def load_calculator_assets(paths: CalculatorPaths | None = None) -> CalculatorAs
         _release_bytes=release_bytes,
         _state_multipliers_bytes=state_multipliers_bytes,
         _governance_policy_bytes=governance_policy_bytes,
+        _geography_contract_bytes=geography_contract_bytes,
+        _geography_crosswalk_bytes=geography_crosswalk_bytes,
     )
 
 
@@ -2277,11 +3307,17 @@ def _load_public_calculator_assets_cached(
     bundle_path: str,
     manifest_path: str,
     state_multipliers_path: str,
+    geography_release_path: str,
+    geography_contract_path: str,
+    geography_crosswalk_path: str,
     bundle_sha256: str,
     manifest_sha256: str,
     state_multipliers_sha256: str,
     bundle_contract_sha256: str,
     governance_policy_sha256: str,
+    geography_release_sha256: str,
+    geography_contract_sha256: str,
+    geography_crosswalk_sha256: str,
     manifest_bundle_controls_json: str,
     expected_authorization_id: str,
     expected_authorization_record_sha256: str,
@@ -2292,6 +3328,9 @@ def _load_public_calculator_assets_cached(
     _state_multipliers_bytes: bytes,
     _bundle_contract_bytes: bytes,
     _governance_policy_bytes: bytes,
+    _geography_release_bytes: bytes,
+    _geography_contract_bytes: bytes,
+    _geography_crosswalk_bytes: bytes,
 ) -> CalculatorAssets:
     """Load only public derived lookup values and controlled serving choices."""
 
@@ -2305,6 +3344,21 @@ def _load_public_calculator_assets_cached(
         ),
         ("public bundle contract", _bundle_contract_bytes, bundle_contract_sha256),
         ("governance policy", _governance_policy_bytes, governance_policy_sha256),
+        (
+            "geography identity release",
+            _geography_release_bytes,
+            geography_release_sha256,
+        ),
+        (
+            "geography identity contract",
+            _geography_contract_bytes,
+            geography_contract_sha256,
+        ),
+        (
+            "geography identity crosswalk",
+            _geography_crosswalk_bytes,
+            geography_crosswalk_sha256,
+        ),
     )
     for label, artifact_bytes, expected_sha256 in exact_artifacts:
         if sha256_bytes(artifact_bytes) != expected_sha256:
@@ -2321,6 +3375,11 @@ def _load_public_calculator_assets_cached(
     governance_policy = _json_object_from_bytes(
         _governance_policy_bytes,
         label="unified pricing governance policy",
+    )
+    geography_identity_binding = _geography_identity_binding_from_bytes(
+        release_bytes=_geography_release_bytes,
+        contract_bytes=_geography_contract_bytes,
+        crosswalk_bytes=_geography_crosswalk_bytes,
     )
     try:
         validate_governance_policy(governance_policy)
@@ -2715,6 +3774,8 @@ def _load_public_calculator_assets_cached(
             release=Path(manifest_path),
             state_multipliers=Path(state_multipliers_path),
             governance_policy=DEFAULT_GOVERNANCE_POLICY_PATH,
+            geography_contract=Path(geography_contract_path),
+            geography_crosswalk=Path(geography_crosswalk_path),
             expected_release_sha256=manifest_sha256,
         ),
         evidence_sha256=_text(lineage.get("canonical_evidence_sha256")),
@@ -2724,6 +3785,7 @@ def _load_public_calculator_assets_cached(
         release_manifest_sha256=_text(lineage.get("release_manifest_sha256")),
         state_multipliers_sha256=state_multipliers_sha256,
         governance_policy_sha256=governance_policy_sha256,
+        geography_identity_binding=geography_identity_binding,
         state_multipliers=state_multipliers,
         private_source_bytes=None,
     )
@@ -2740,6 +3802,9 @@ def load_public_calculator_assets(
         ("public pricing bundle manifest", resolved.manifest),
         ("governed state multiplier table", resolved.state_multipliers),
         ("unified pricing governance policy", resolved.governance_policy),
+        ("governed geography identity release", resolved.geography_release),
+        ("governed geography identity contract", resolved.geography_contract),
+        ("governed geography identity crosswalk", resolved.geography_crosswalk),
     ):
         if not path.is_file():
             raise CalculatorSetupError(
@@ -2761,6 +3826,18 @@ def load_public_calculator_assets(
         resolved.governance_policy,
         label="unified pricing governance policy",
     )
+    geography_release_bytes = _read_public_artifact_bytes(
+        resolved.geography_release,
+        label="governed geography identity release",
+    )
+    geography_contract_bytes = _read_public_artifact_bytes(
+        resolved.geography_contract,
+        label="governed geography identity contract",
+    )
+    geography_crosswalk_bytes = _read_public_artifact_bytes(
+        resolved.geography_crosswalk,
+        label="governed geography identity crosswalk",
+    )
     if not DEFAULT_PUBLIC_BUNDLE_CONTRACT_PATH.is_file():
         raise CalculatorSetupError(
             "the closed public pricing bundle contract is unavailable"
@@ -2775,6 +3852,9 @@ def load_public_calculator_assets(
     state_multipliers_sha256 = sha256_bytes(state_multipliers_bytes)
     bundle_contract_sha256 = sha256_bytes(bundle_contract_bytes)
     governance_policy_sha256 = sha256_bytes(governance_policy_bytes)
+    geography_release_sha256 = sha256_bytes(geography_release_bytes)
+    geography_contract_sha256 = sha256_bytes(geography_contract_bytes)
+    geography_crosswalk_sha256 = sha256_bytes(geography_crosswalk_bytes)
     expected_manifest_hash = _text(resolved.expected_manifest_sha256).casefold()
     if not expected_manifest_hash:
         raise CalculatorSetupError(
@@ -2808,11 +3888,17 @@ def load_public_calculator_assets(
         bundle_path=str(resolved.bundle.resolve()),
         manifest_path=str(resolved.manifest.resolve()),
         state_multipliers_path=str(resolved.state_multipliers.resolve()),
+        geography_release_path=str(resolved.geography_release.resolve()),
+        geography_contract_path=str(resolved.geography_contract.resolve()),
+        geography_crosswalk_path=str(resolved.geography_crosswalk.resolve()),
         bundle_sha256=bundle_sha256,
         manifest_sha256=manifest_sha256,
         state_multipliers_sha256=state_multipliers_sha256,
         bundle_contract_sha256=bundle_contract_sha256,
         governance_policy_sha256=governance_policy_sha256,
+        geography_release_sha256=geography_release_sha256,
+        geography_contract_sha256=geography_contract_sha256,
+        geography_crosswalk_sha256=geography_crosswalk_sha256,
         manifest_bundle_controls_json=json.dumps(
             manifest_bundle_controls,
             sort_keys=True,
@@ -2827,6 +3913,9 @@ def load_public_calculator_assets(
         _state_multipliers_bytes=state_multipliers_bytes,
         _bundle_contract_bytes=bundle_contract_bytes,
         _governance_policy_bytes=governance_policy_bytes,
+        _geography_release_bytes=geography_release_bytes,
+        _geography_contract_bytes=geography_contract_bytes,
+        _geography_crosswalk_bytes=geography_crosswalk_bytes,
     )
 
 
@@ -3412,6 +4501,7 @@ def calculate_allowance(
             unit_price=component_unit_prices[index],
             extended_price=component_extended_prices[index],
             support_count=component.support_count,
+            family_count=component.family_count,
             source_count=component.source_count,
             evidence_sources_used=component.evidence_sources_used,
             fallback_level=component.fallback_level,
@@ -3511,6 +4601,9 @@ def pricing_request_fingerprint(
                 "release_manifest": assets.release_manifest_sha256,
                 "state_multipliers": assets.state_multipliers_sha256,
                 "governance_policy": assets.governance_policy_sha256,
+                "geography_identity_binding": (
+                    assets.geography_identity_binding.fingerprint
+                ),
             },
             "head_policies": _policy_registry_identity(assets),
         }
@@ -3538,6 +4631,9 @@ def calculation_signature(
         ),
         "state_adjustment": state_multiplier.model_dump(mode="json"),
         "postal_code": str(postal_code),
+        "geography_identity_binding": (
+            assets.geography_identity_binding.fingerprint
+        ),
         "serving_mode": serving_mode,
         "calculator_version": CALCULATOR_VERSION,
         "allowance_calculation_version": ALLOWANCE_CALCULATION_VERSION,
@@ -3595,6 +4691,8 @@ def _component_artifact_version(component: ComponentAllowanceAmounts) -> str:
 
 def _component_record_fields(
     component: ComponentAllowanceAmounts,
+    *,
+    serving_mode: str,
 ) -> dict[str, str]:
     prefix = component.name
     available = component.availability != "unavailable"
@@ -3605,6 +4703,7 @@ def _component_record_fields(
             f"{component.extended_price:.2f}" if available else ""
         ),
         f"{prefix}_support_count": str(component.support_count),
+        f"{prefix}_family_count": str(component.family_count),
         f"{prefix}_source_count": str(component.source_count),
         f"{prefix}_evidence_sources_used": "; ".join(
             _source_display_name(source)
@@ -3614,7 +4713,13 @@ def _component_record_fields(
         f"{prefix}_artifact_version": _component_artifact_version(component),
         f"{prefix}_abstention_reason": component.abstention_reason or "",
         f"{prefix}_evidence_class": component.evidence_class,
-        f"{prefix}_trust_label": component.trust_label,
+        f"{prefix}_trust_label": (
+            "Candidate allocation"
+            if serving_mode == INTERNAL_RESEARCH
+            and component.availability not in {"unavailable", "derived"}
+            and component.trust_label != "Recommended allowance"
+            else component.trust_label
+        ),
         f"{prefix}_production_blockers": "; ".join(
             _text(blocker)
             for blocker in component.production_blockers
@@ -3681,6 +4786,14 @@ def _result_record(
         "component_state_adjustment_method": (
             amounts.component_state_adjustment_method
         ),
+        "predictive_interval": PREDICTIVE_INTERVAL_UNAVAILABLE,
+        "descriptive_range": "Descriptive range unavailable",
+        "raw_eligible_records": str(response.support_count),
+        "contributing_source_families": str(response.source_count),
+        "independent_evidence_families": str(response.family_count),
+        "independent_properties": "unavailable",
+        "independent_projects": "unavailable",
+        "market_time_coverage": "unavailable",
         "evidence_sources_used": "; ".join(
             _source_display_name(source)
             for source in response.evidence_sources_used
@@ -3689,7 +4802,9 @@ def _result_record(
         "artifact_version": _text(response.lineage.get("model_version")),
     }
     for component in amounts.components:
-        record.update(_component_record_fields(component))
+        record.update(
+            _component_record_fields(component, serving_mode=response.serving_mode)
+        )
     return record
 
 
@@ -3706,6 +4821,87 @@ def _result_csv_bytes(record: Mapping[str, str]) -> bytes:
 def _pdf_escape(value: object) -> str:
     text = str(value).encode("ascii", errors="replace").decode("ascii")
     return text.replace("\\", "\\\\").replace("(", "\\(").replace(")", "\\)")
+
+
+def _plain_lines_pdf_bytes(lines: Sequence[str]) -> bytes:
+    """Generate a wrapped, paginated deterministic PDF from allowlisted lines."""
+
+    wrapped: list[str] = []
+    for raw_line in lines:
+        line = str(raw_line)
+        if not line:
+            wrapped.append("")
+            continue
+        wrapped.extend(
+            textwrap.wrap(
+                line,
+                width=92,
+                break_long_words=True,
+                break_on_hyphens=True,
+                replace_whitespace=False,
+                drop_whitespace=True,
+            )
+            or [""]
+        )
+    lines_per_page = 52
+    pages = [
+        wrapped[index : index + lines_per_page]
+        for index in range(0, len(wrapped), lines_per_page)
+    ] or [[]]
+    page_object_ids = [3 + (index * 2) for index in range(len(pages))]
+    font_object_id = 3 + (len(pages) * 2)
+    kid_refs = " ".join(f"{object_id} 0 R" for object_id in page_object_ids)
+    objects: list[bytes] = [
+        b"<< /Type /Catalog /Pages 2 0 R >>",
+        (
+            f"<< /Type /Pages /Kids [{kid_refs}] /Count {len(pages)} >>"
+        ).encode("ascii"),
+    ]
+    for page_index, page_lines in enumerate(pages):
+        page_object_id = page_object_ids[page_index]
+        content_object_id = page_object_id + 1
+        content = "BT\n/F1 9 Tf\n42 758 Td\n12 TL\n"
+        content += "\n".join(
+            f"({_pdf_escape(line)}) Tj\nT*" for line in page_lines
+        )
+        content += "\nET\n"
+        stream = content.encode("ascii")
+        objects.extend(
+            [
+                (
+                    f"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] "
+                    f"/Resources << /Font << /F1 {font_object_id} 0 R >> >> "
+                    f"/Contents {content_object_id} 0 R >>"
+                ).encode("ascii"),
+                (
+                    b"<< /Length "
+                    + str(len(stream)).encode("ascii")
+                    + b" >>\nstream\n"
+                    + stream
+                    + b"endstream"
+                ),
+            ]
+        )
+    objects.append(b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>")
+    payload = bytearray(b"%PDF-1.4\n%\xe2\xe3\xcf\xd3\n")
+    offsets = [0]
+    for index, obj in enumerate(objects, start=1):
+        offsets.append(len(payload))
+        payload.extend(f"{index} 0 obj\n".encode("ascii"))
+        payload.extend(obj)
+        payload.extend(b"\nendobj\n")
+    xref_offset = len(payload)
+    payload.extend(f"xref\n0 {len(objects) + 1}\n".encode("ascii"))
+    payload.extend(b"0000000000 65535 f \n")
+    for offset in offsets[1:]:
+        payload.extend(f"{offset:010d} 00000 n \n".encode("ascii"))
+    payload.extend(
+        (
+            f"trailer\n<< /Size {len(objects) + 1} /Root 1 0 R >>\n"
+            f"startxref\n{xref_offset}\n%%EOF\n"
+        ).encode("ascii")
+    )
+    return bytes(payload)
 
 
 def _result_pdf_bytes(record: Mapping[str, str]) -> bytes:
@@ -3740,6 +4936,20 @@ def _result_pdf_bytes(record: Mapping[str, str]) -> bytes:
         f"Contingency: ${record['contingency']}",
         f"{record['trust_label']}: ${record['total_with_contingency']}",
         "",
+        record["predictive_interval"],
+        record["descriptive_range"],
+        f"Raw eligible records: {record['raw_eligible_records']}",
+        (
+            "Contributing source families: "
+            f"{record['contributing_source_families']}"
+        ),
+        (
+            "Independent evidence families / properties / projects: "
+            f"{record['independent_evidence_families']} / "
+            f"{record['independent_properties']} / "
+            f"{record['independent_projects']}"
+        ),
+        f"Market / time coverage: {record['market_time_coverage']}",
         f"Evidence used: {record['evidence_sources_used']}",
         f"Matching hierarchy: {record['matching_hierarchy']}",
         (
@@ -3762,41 +4972,80 @@ def _result_pdf_bytes(record: Mapping[str, str]) -> bytes:
         f"Evaluation version: {record['evaluation_version']}",
         f"Production blockers: {record['production_blockers'] or 'None'}",
     ]
-    content = "BT\n/F1 11 Tf\n48 750 Td\n15 TL\n"
-    content += "\n".join(f"({_pdf_escape(line)}) Tj\nT*" for line in lines)
-    content += "\nET\n"
-    stream = content.encode("ascii")
-    objects = [
-        b"<< /Type /Catalog /Pages 2 0 R >>",
-        b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
-        (
-            b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] "
-            b"/Resources << /Font << /F1 5 0 R >> >> /Contents 4 0 R >>"
-        ),
-        b"<< /Length " + str(len(stream)).encode("ascii") + b" >>\nstream\n"
-        + stream
-        + b"endstream",
-        b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+    return _plain_lines_pdf_bytes(lines)
+
+
+def _project_pdf_bytes(project: ProjectEstimate) -> bytes:
+    """Generate a deterministic project PDF from the same reconciled records."""
+
+    note = project_note_payload(project)
+    lines = [
+        "RealBooks Rehab Project Estimate",
+        f"Project ID: {note['project_id']}",
+        f"Calculation ID: {note['calculation_id']}",
+        f"Location: {project.state_code} {project.postal_code}",
+        f"Mode: {project.serving_mode}",
+        PREDICTIVE_INTERVAL_UNAVAILABLE,
+        "",
     ]
-    payload = bytearray(b"%PDF-1.4\n%\xe2\xe3\xcf\xd3\n")
-    offsets = [0]
-    for index, obj in enumerate(objects, start=1):
-        offsets.append(len(payload))
-        payload.extend(f"{index} 0 obj\n".encode("ascii"))
-        payload.extend(obj)
-        payload.extend(b"\nendobj\n")
-    xref_offset = len(payload)
-    payload.extend(f"xref\n0 {len(objects) + 1}\n".encode("ascii"))
-    payload.extend(b"0000000000 65535 f \n")
-    for offset in offsets[1:]:
-        payload.extend(f"{offset:010d} 00000 n \n".encode("ascii"))
-    payload.extend(
-        (
-            f"trailer\n<< /Size {len(objects) + 1} /Root 1 0 R >>\n"
-            f"startxref\n{xref_offset}\n%%EOF\n"
-        ).encode("ascii")
+    for record in note["lines"]:
+        amount = record["immutable_model_amount"] or "Unavailable"
+        override = record["user_override_amount"] or "None"
+        lines.append(
+            f"{record['line_number']}. {record['controlled_scope']} | model "
+            f"{amount} | override {override} | {record['trust_label']}"
+        )
+        lines.append(
+            f"  Head/evaluation: {record['selected_head']} / "
+            f"{record['evaluation_version']}"
+        )
+        lines.append(
+            "  Production blockers: "
+            + str(record["production_blockers"] or "None")
+        )
+        for component_name, label in (
+            ("labor", "Labor"),
+            ("material", "Material"),
+            ("equipment", "Equipment"),
+            ("residual", "Derived residual / unallocated"),
+        ):
+            allocation = record[f"{component_name}_allocation"]
+            lines.append(
+                f"  {label}: {allocation or 'Unavailable'} | "
+                f"{record[f'{component_name}_availability']} | "
+                f"{record[f'{component_name}_trust_label']}"
+            )
+    lines.extend(
+        [
+            "",
+            "Model subtotal: "
+            + str(
+                project.scope_subtotal
+                if project.scope_subtotal is not None
+                else "Unavailable"
+            ),
+            "Model contingency: "
+            + str(
+                project.contingency
+                if project.contingency is not None
+                else "Unavailable"
+            ),
+            "Model total: "
+            + str(
+                project.final_planning_total
+                if project.final_planning_total is not None
+                else "Unavailable"
+            ),
+            "User-adjusted total: "
+            + str(
+                project.effective_project_total
+                if project.effective_project_total is not None
+                else "Unavailable"
+            ),
+            f"Fingerprint: {project.output_fingerprint}",
+        ]
     )
-    return bytes(payload)
+    return _plain_lines_pdf_bytes(lines)
 
 
 def _render_result(
@@ -3827,6 +5076,26 @@ def _render_result(
         st.markdown(
             f"**Head class:** {_human(response.lineage.get('head_class'))}"
         )
+        st.markdown(
+            "**Evaluation decision:** "
+            + _human(response.lineage.get("evaluation_decision"))
+        )
+        reason_codes = response.lineage.get("decision_reason_codes", [])
+        st.markdown(
+            "**Reason codes:** "
+            + (
+                ", ".join(_human(code) for code in reason_codes)
+                if isinstance(reason_codes, list) and reason_codes
+                else _human(response.abstention_reason)
+            )
+        )
+        st.markdown(
+            "**Release / evaluation:** "
+            + _text(response.lineage.get("release_version"))
+            + " / "
+            + _text(response.lineage.get("evaluation_version"))
+        )
+        st.caption(f"Response contract: {response.contract_version}")
         blockers = response.lineage.get("production_blockers", [])
         if isinstance(blockers, list) and blockers:
             st.markdown(
@@ -3863,7 +5132,7 @@ def _render_result(
         component_rows.append(
             {
                 "Component": (
-                    "Other / unallocated"
+                    "Derived residual / unallocated"
                     if component.name == "other"
                     else _human(component.name)
                 ),
@@ -3875,10 +5144,21 @@ def _render_result(
                     if component.availability != "derived"
                     else "Derived"
                 ),
+                "Independent families": (
+                    f"{component.family_count:,}"
+                    if component.availability != "derived"
+                    else "Derived"
+                ),
                 "Evidence class": (
                     _human(component.evidence_class)
                 ),
-                "Trust label": component.trust_label,
+                "Trust label": (
+                    "Candidate allocation"
+                    if response.serving_mode == INTERNAL_RESEARCH
+                    and component.availability not in {"unavailable", "derived"}
+                    and component.trust_label != "Recommended allowance"
+                    else component.trust_label
+                ),
                 "Production blockers": ", ".join(
                     _human(blocker)
                     for blocker in component.production_blockers
@@ -3889,6 +5169,11 @@ def _render_result(
     st.caption(
         "Labor, material, equipment, and unallocated residual are arithmetic "
         "allocations. Reconciliation does not validate component accuracy."
+    )
+    st.info(PREDICTIVE_INTERVAL_UNAVAILABLE)
+    st.caption(
+        "Descriptive range unavailable: no compatible source-specific low/high "
+        "range is present for this exact scope, unit, market, and time basis."
     )
 
     source_names = [
@@ -3907,7 +5192,16 @@ def _render_result(
             + (", ".join(source_names) if source_names else "Unavailable")
         )
         st.markdown(f"**Matching hierarchy:** {_human(response.fallback_level)}")
-        st.markdown(f"**Evidence count:** {response.support_count:,}")
+        st.markdown(f"**Raw eligible records:** {response.support_count:,}")
+        st.markdown(
+            f"**Contributing source families:** {response.source_count:,}"
+        )
+        st.markdown(
+            "**Independent evidence families:** "
+            f"{response.family_count:,}"
+        )
+        st.markdown("**Independent properties / projects:** Unavailable")
+        st.markdown("**Market / time coverage:** Unavailable")
         st.markdown(
             "**Artifact version:** " + _text(response.lineage.get("model_version"))
         )
@@ -3941,7 +5235,7 @@ def _render_result(
         )
         for component in amounts.components:
             label = (
-                "Other / unallocated"
+                "Derived residual / unallocated"
                 if component.name == "other"
                 else _human(component.name)
             )
@@ -3957,7 +5251,9 @@ def _render_result(
                     for source in component.evidence_sources_used
                 ) or "Lineage unavailable"
                 detail = (
-                    f"{component.support_count:,} evidence record(s) · {sources} · "
+                    f"{component.support_count:,} raw record(s) · "
+                    f"{component.family_count:,} independent family/families · "
+                    f"{sources} · "
                     f"{_human(component.fallback_level)}"
                 )
             artifact_version = _component_artifact_version(component)
@@ -4068,25 +5364,91 @@ def _priority_scope_ids() -> set[str]:
     )
 
 
+def _remove_project_basket_item(controlled_scope_key: str) -> None:
+    """Remove one line before rerender and clear its dynamic widget state."""
+
+    basket = st.session_state.get(_PROJECT_BASKET_STATE_KEY, [])
+    if isinstance(basket, list):
+        st.session_state[_PROJECT_BASKET_STATE_KEY] = [
+            item
+            for item in basket
+            if isinstance(item, Mapping)
+            and _text(item.get("controlled_scope_key")) != controlled_scope_key
+        ]
+    st.session_state.pop(_PROJECT_RESULT_STATE_KEY, None)
+    for prefix in (
+        "project_basket_quantity_",
+        "project_basket_unit_",
+        "project_override_enabled_",
+        "project_override_amount_",
+        "project_override_reason_",
+        "project_remove_",
+    ):
+        st.session_state.pop(prefix + controlled_scope_key, None)
+
+
+def _validated_stored_project(value: object) -> ProjectEstimate | None:
+    """Accept a prior Streamlit-run project by structure and response integrity.
+
+    Streamlit re-executes this entrypoint on every interaction.  A frozen
+    dataclass saved in session state therefore belongs to the previous run's
+    class identity even though its values remain valid.  Runtime ``isinstance``
+    checks would incorrectly discard it, so the restore boundary validates the
+    complete response fingerprint instead.
+    """
+
+    required_fields = (
+        "calculation_version",
+        "fingerprint",
+        "state_code",
+        "postal_code",
+        "serving_mode",
+        "geography_identity",
+        "lines",
+        "scope_subtotal",
+        "contingency",
+        "governed_fees_and_adjustments",
+        "final_planning_total",
+        "effective_scope_subtotal",
+        "effective_contingency",
+        "effective_project_total",
+        "output_fingerprint",
+    )
+    if any(not hasattr(value, field) for field in required_fields):
+        return None
+    project = cast(ProjectEstimate, value)
+    try:
+        _require_project_output_integrity(project)
+    except (AttributeError, KeyError, TypeError, ValueError):
+        return None
+    return project
+
+
 def _render_project_mode(
     assets: CalculatorAssets,
     *,
     serving_mode: str,
 ) -> None:
-    """Render the 56-scope, multi-line project workflow on the existing adapter."""
+    """Render the default configuration-driven, multi-line project workflow."""
 
-    if serving_mode != INTERNAL_RESEARCH:
-        st.warning("Planning-prior projects are available only in internal research mode.")
-        return
-    planning_choices = assets.choices.loc[
-        assets.choices["scope_namespace"].astype(str).str.casefold().eq("faster_freedom")
-    ].copy()
-    if planning_choices.empty:
-        st.warning("The governed 56-scope planning catalog is unavailable in this release.")
-        return
-    choices = build_presentation_choices(planning_choices)
+    choices = build_presentation_choices(assets.choices)
     priority_ids = _priority_scope_ids()
-    st.subheader("1. Enter project location")
+    by_key = {
+        _text(row["controlled_scope_key"]): row
+        for _, row in choices.iterrows()
+    }
+    stored_basket = st.session_state.get(_PROJECT_BASKET_STATE_KEY, [])
+    if not isinstance(stored_basket, list):
+        stored_basket = []
+    basket = [
+        dict(item)
+        for item in stored_basket
+        if isinstance(item, Mapping)
+        and _text(item.get("controlled_scope_key")) in by_key
+    ]
+    st.session_state[_PROJECT_BASKET_STATE_KEY] = basket
+
+    st.subheader("1. Project location")
     state_column, zip_column = st.columns(2)
     state_codes = sorted(assets.state_multipliers, key=lambda code: STATE_NAMES[code])
     state_code = state_column.selectbox(
@@ -4099,61 +5461,195 @@ def _render_project_mode(
         "Project ZIP code", max_chars=5, placeholder="e.g. 33101"
     ).strip()
     st.caption(
-        "ZIP is preserved in the fingerprint. Geography remains a provisional "
-        "post-model state benchmark, not a validated ZIP-level effect."
+        "ZIP stays text, including leading zeros. A known ZIP/state conflict blocks "
+        "calculation; identity itself never changes price."
     )
 
-    labels: dict[str, str] = {}
-    by_key: dict[str, pd.Series] = {}
-    for _, row in choices.iterrows():
-        key = _text(row["controlled_scope_key"])
-        priority = "★ Priority · " if _text(row.get("scope_id")) in priority_ids else ""
-        variant = _text(row.get("variant_label"))
-        labels[key] = (
-            f"{priority}{row['work_label']}"
-            + (f" · {variant}" if variant and variant != "Standard" else "")
-            + f" — {_human(row['normalized_unit'])}"
+    st.subheader("2. Add a controlled scope")
+    categories_present = set(choices["presentation_category"])
+    categories = [name for name in CATEGORY_ORDER if name in categories_present]
+    category = st.selectbox(
+        "Project item category",
+        categories,
+        help="Category labels come from the governed presentation configuration.",
+    )
+    search = st.text_input(
+        "Search controlled scopes",
+        placeholder="Try wiring, shingles, cabinets…",
+    ).strip()
+    work_table = choices.loc[
+        choices["presentation_category"].eq(category),
+        ["work_key", "work_label"],
+    ].drop_duplicates()
+    if search:
+        terms = [term.casefold() for term in search.split() if term]
+        for term in terms:
+            work_table = work_table.loc[
+                work_table["work_label"]
+                .astype(str)
+                .str.casefold()
+                .str.contains(re.escape(term), regex=True)
+            ]
+    if work_table.empty:
+        st.info("No matching controlled scope was found. Try a broader search.")
+        selected_for_add = None
+    else:
+        work_table = work_table.sort_values("work_label", kind="mergesort")
+        work_labels = dict(
+            zip(work_table["work_key"], work_table["work_label"], strict=True)
         )
-        by_key[key] = row
-    st.subheader("2. Select controlled scopes")
-    selected_keys = st.multiselect(
-        "Project scopes",
-        list(labels),
-        format_func=lambda key: labels[key],
-        help="Priority scopes are emphasized; all 56 governed planning scopes remain available.",
-    )
-    if not selected_keys:
-        st.info("Select one or more scopes to enter controlled quantities.")
-        st.session_state.pop(_PROJECT_RESULT_STATE_KEY, None)
-        return
-
-    st.subheader("3. Enter quantities")
-    requests: list[tuple[pd.Series, float]] = []
-    for key in selected_keys:
-        row = by_key[key]
-        quantity_column, unit_column = st.columns([2, 1])
-        quantity = quantity_column.number_input(
-            labels[key],
+        work_key = st.selectbox(
+            "Controlled scope",
+            work_table["work_key"].tolist(),
+            format_func=lambda key: work_labels[key],
+        )
+        filtered = choices.loc[choices["work_key"].eq(work_key)].copy()
+        variants = filtered.loc[
+            :, ["controlled_scope_key", "variant_label"]
+        ].drop_duplicates()
+        variant_labels = dict(
+            zip(
+                variants["controlled_scope_key"],
+                variants["variant_label"],
+                strict=True,
+            )
+        )
+        variant_key = st.selectbox(
+            "Variant",
+            variants["controlled_scope_key"].tolist(),
+            format_func=lambda key: variant_labels[key],
+            disabled=len(variants) == 1,
+        )
+        selected_for_add = filtered.loc[
+            filtered["controlled_scope_key"].eq(variant_key)
+        ].iloc[0]
+        add_quantity_column, add_unit_column = st.columns(2)
+        add_quantity = add_quantity_column.number_input(
+            "Item quantity",
             min_value=0.01,
             value=1.0,
             step=1.0,
-            key=f"project_quantity_{key}",
+        )
+        add_unit_column.text_input(
+            "Controlled unit",
+            value=_human(selected_for_add["normalized_unit"]),
+            disabled=True,
+        )
+        st.caption(
+            "Controlled action: "
+            + _human(selected_for_add.get("work_action"))
+            + (
+                " · Priority scope"
+                if _text(selected_for_add.get("scope_id")) in priority_ids
+                else ""
+            )
+        )
+        if st.button("Add item", type="secondary", use_container_width=True):
+            key = _text(selected_for_add["controlled_scope_key"])
+            if any(_text(item.get("controlled_scope_key")) == key for item in basket):
+                st.error("That controlled scope and variant is already in the basket.")
+            else:
+                basket.append(
+                    {
+                        "controlled_scope_key": key,
+                        "quantity": float(add_quantity),
+                    }
+                )
+                st.session_state[_PROJECT_BASKET_STATE_KEY] = basket
+                st.session_state.pop(_PROJECT_RESULT_STATE_KEY, None)
+
+    st.subheader("3. Project basket")
+    if not basket:
+        st.info("Add at least one controlled scope to calculate a project.")
+        st.session_state.pop(_PROJECT_RESULT_STATE_KEY, None)
+        return
+
+    requests: list[tuple[pd.Series, float]] = []
+    overrides: dict[str, ProjectLineOverride] = {}
+    updated_basket: list[dict[str, object]] = []
+    for line_number, item in enumerate(basket, start=1):
+        key = _text(item["controlled_scope_key"])
+        row = by_key[key]
+        st.markdown(
+            f"**{line_number}. {_text(row['work_label'])}** — "
+            f"{_text(row['variant_label'])}"
+        )
+        quantity_column, unit_column, remove_column = st.columns([2, 1, 1])
+        quantity = quantity_column.number_input(
+            f"Quantity for line {line_number}",
+            min_value=0.01,
+            value=float(item.get("quantity", 1.0)),
+            step=1.0,
+            key=f"project_basket_quantity_{key}",
         )
         unit_column.text_input(
-            "Controlled unit",
+            f"Unit for line {line_number}",
             value=_human(row["normalized_unit"]),
             disabled=True,
-            key=f"project_unit_{key}",
+            key=f"project_basket_unit_{key}",
         )
+        remove_column.button(
+            f"Remove line {line_number}",
+            key=f"project_remove_{key}",
+            on_click=_remove_project_basket_item,
+            args=(key,),
+        )
+        override_enabled = st.checkbox(
+            f"Add user override for line {line_number}",
+            value=bool(item.get("override_enabled", False)),
+            key=f"project_override_enabled_{key}",
+            help=(
+                "The immutable model amount remains visible; the override and "
+                "delta stay separate."
+            ),
+        )
+        updated: dict[str, object] = {
+            "controlled_scope_key": key,
+            "quantity": float(quantity),
+            "override_enabled": override_enabled,
+        }
+        if override_enabled:
+            override_column, reason_column = st.columns(2)
+            override_amount = override_column.number_input(
+                f"User override amount for line {line_number}",
+                min_value=0.0,
+                value=float(item.get("override_amount", 0.0)),
+                step=10.0,
+                key=f"project_override_amount_{key}",
+            )
+            override_reason = reason_column.text_input(
+                f"Override reason for line {line_number}",
+                value=_text(item.get("override_reason")),
+                key=f"project_override_reason_{key}",
+            ).strip()
+            updated.update(
+                {
+                    "override_amount": float(override_amount),
+                    "override_reason": override_reason,
+                }
+            )
+            overrides[key] = ProjectLineOverride(
+                amount=Decimal(str(override_amount)),
+                reason=override_reason,
+            )
+        updated_basket.append(updated)
         requests.append((row, float(quantity)))
+    basket = updated_basket
+    st.session_state[_PROJECT_BASKET_STATE_KEY] = basket
 
-    signature = project_calculation_fingerprint(
-        assets,
-        requests,
-        state_code=state_code,
-        postal_code=postal_code,
-        serving_mode=serving_mode,
-    )
+    try:
+        signature = project_output_request_signature(
+            assets,
+            requests,
+            state_code=state_code,
+            postal_code=postal_code,
+            serving_mode=serving_mode,
+            overrides=overrides,
+        )
+    except ValueError as exc:
+        st.session_state.pop(_PROJECT_RESULT_STATE_KEY, None)
+        st.error("Project input error: " + str(exc))
+        return
     calculate = st.button("Calculate project estimate", type="primary", use_container_width=True)
     stored = st.session_state.get(_PROJECT_RESULT_STATE_KEY)
     if calculate:
@@ -4164,10 +5660,11 @@ def _render_project_mode(
                 state_code=state_code,
                 postal_code=postal_code,
                 serving_mode=serving_mode,
+                overrides=overrides,
             )
         except ValueError as exc:
             st.session_state.pop(_PROJECT_RESULT_STATE_KEY, None)
-            st.error(str(exc))
+            st.error("Project calculation blocked: " + str(exc))
             return
         stored = {"signature": signature, "project": project}
         st.session_state[_PROJECT_RESULT_STATE_KEY] = stored
@@ -4177,43 +5674,115 @@ def _render_project_mode(
         return
     if not isinstance(stored, Mapping):
         return
-    project = stored["project"]
-    assert isinstance(project, ProjectEstimate)
-    st.subheader("4. Review project planning prior")
-    st.metric("Planning prior", _money(float(project.final_planning_total), "USD"))
+    project = _validated_stored_project(stored.get("project"))
+    if project is None:
+        st.session_state.pop(_PROJECT_RESULT_STATE_KEY, None)
+        st.error(
+            "Stored project result is invalid and has been hidden. "
+            "Calculate the project again."
+        )
+        return
+    st.subheader("4. Review calculated project")
+    if project.final_planning_total is None:
+        st.warning(
+            "Estimator abstained for one or more lines. No recommended monetary "
+            "project total is available."
+        )
+    else:
+        line_labels = {line.response.trust_label for line in project.lines}
+        total_label = (
+            next(iter(line_labels))
+            if len(line_labels) == 1
+            else "Candidate estimate"
+        )
+        st.metric(total_label, _money(float(project.final_planning_total), "USD"))
+    if any(line.user_override_amount is not None for line in project.lines):
+        st.metric(
+            "User-adjusted planning total",
+            _money(
+                float(project.effective_project_total)
+                if project.effective_project_total is not None
+                else None,
+                "USD",
+            ),
+        )
     display = pd.DataFrame(project_estimate_records(project))
     st.dataframe(
         display.loc[:, [
-            "controlled_scope", "action", "quantity", "unit", "all_in_unit_price",
-            "line_total", "labor_allocation", "material_allocation",
-            "equipment_allocation", "residual_allocation", "evidence_tier",
-            "evidence_support", "pricing_method", "planning_interval", "warnings",
+            "controlled_scope", "action", "quantity", "unit", "trust_label",
+            "immutable_model_amount", "user_override_amount", "override_delta",
+            "effective_line_amount",
         ]],
         use_container_width=True,
         hide_index=True,
     )
-    totals = pd.DataFrame(
-        [
-            {"Project amount": "Scope subtotal", "USD": f"{project.scope_subtotal:.2f}"},
-            {"Project amount": "Contingency", "USD": f"{project.contingency:.2f}"},
-            {"Project amount": "Governed fees / adjustments", "USD": f"{project.governed_fees_and_adjustments:.2f}"},
-            {"Project amount": "Total with contingency", "USD": f"{project.final_planning_total:.2f}"},
-        ]
-    )
-    st.table(totals)
+    with st.expander("Evidence, ranges, and policy details"):
+        st.info(PREDICTIVE_INTERVAL_UNAVAILABLE)
+        st.caption(
+            "Descriptive range unavailable unless a compatible source-specific "
+            "low/high pair exists for the exact scope, unit, market, and time basis."
+        )
+        st.dataframe(
+            display.loc[:, [
+                "controlled_scope", "evidence_tier", "raw_eligible_records",
+                "independent_evidence_families", "independent_properties",
+                "independent_projects", "contributing_source_families",
+                "contributing_sources", "market_time_coverage", "pricing_method",
+                "selected_head", "head_class", "evaluation_version",
+                "production_blockers", "abstention_reason",
+            ]],
+            use_container_width=True,
+            hide_index=True,
+        )
+    with st.expander("Candidate allocations and assumptions"):
+        st.dataframe(
+            display.loc[:, [
+                "controlled_scope", "labor_allocation", "labor_availability",
+                "labor_trust_label", "material_allocation",
+                "material_availability", "material_trust_label",
+                "equipment_allocation", "equipment_availability",
+                "equipment_trust_label", "residual_allocation",
+                "residual_availability", "residual_trust_label",
+                "assumptions", "exclusions", "warnings",
+            ]],
+            use_container_width=True,
+            hide_index=True,
+        )
     st.caption(
-        "Labor, material, equipment, and residual amounts reconcile arithmetically "
-        "inside each planning-prior line. Reconciliation is not accuracy evidence."
+        "Named components are Candidate allocations in research mode. Derived residual / "
+        "unallocated is arithmetic only; reconciliation is not accuracy evidence."
     )
-    st.warning(
-        "Research prototype: pricing, intervals, and geography are not validated "
-        "for production use and no competitor-superiority claim is made."
+    identity = project.geography_identity
+    st.caption(
+        f"Geography identity: {identity.resolution_status}; vintage "
+        f"{identity.crosswalk_vintage or 'unresolved'}; version "
+        f"{identity.crosswalk_version}. Identity does not change price."
     )
-    st.download_button(
-        "Download reproducible project CSV",
+    for warning in identity.ambiguity_warnings:
+        st.warning("Geography warning: " + warning)
+    note = project_note_payload(project)
+    with st.expander("Immutable project note"):
+        st.code(note["plain_language_note"], language=None)
+    export_columns = st.columns(3)
+    export_columns[0].download_button(
+        "Download project CSV",
         data=_project_csv_bytes(project),
         file_name="realbooks_rehab_project_estimate.csv",
         mime="text/csv",
+        use_container_width=True,
+    )
+    export_columns[1].download_button(
+        "Download project PDF",
+        data=_project_pdf_bytes(project),
+        file_name="realbooks_rehab_project_estimate.pdf",
+        mime="application/pdf",
+        use_container_width=True,
+    )
+    export_columns[2].download_button(
+        "Download project note",
+        data=_project_note_bytes(project),
+        file_name="realbooks_rehab_project_note.txt",
+        mime="text/plain",
         use_container_width=True,
     )
     with st.expander("Record downstream outcomes"):
@@ -4244,6 +5813,11 @@ def main() -> None:
         .block-container {max-width: 1120px; padding-top: 2rem;}
         div[data-testid="stMetric"] {background: #f4f7fb; padding: 1rem; border-radius: .7rem;}
         div[data-testid="stDataFrame"], div[data-testid="stTable"] {width: 100%;}
+        div[data-testid="stHorizontalBlock"] {flex-wrap: wrap;}
+        @media (max-width: 700px) {
+          .block-container {padding: 1rem .75rem;}
+          div[data-testid="column"] {min-width: 100% !important; flex: 1 1 100% !important;}
+        }
         </style>
         """,
         unsafe_allow_html=True,
@@ -4283,18 +5857,19 @@ def main() -> None:
             "They are not production recommendations."
         )
     mode = st.radio(
-        "Estimate type",
-        (
-            ("Single scope", "Project (multiple scopes)")
-            if serving_mode == INTERNAL_RESEARCH
-            else ("Single scope",)
-        ),
+        "Workflow",
+        ("Project", "Quick estimator"),
         horizontal=True,
+        help=(
+            "Project is the default multi-scope workflow. Quick estimator uses the "
+            "same governed adapter for one scope."
+        ),
     )
-    if mode == "Project (multiple scopes)":
+    if mode == "Project":
         _render_project_mode(assets, serving_mode=serving_mode)
         return
 
+    st.header("Quick estimator")
     st.subheader("1. Choose a category")
     categories_present = set(choices["presentation_category"])
     categories = [name for name in CATEGORY_ORDER if name in categories_present]
@@ -4415,9 +5990,15 @@ def main() -> None:
         stored = None
 
     if calculate:
-        if not re.fullmatch(r"\d{5}", postal_code):
+        try:
+            geography = resolve_calculator_geography(
+                state_code,
+                postal_code,
+                binding=assets.geography_identity_binding,
+            )
+        except ValueError as exc:
             st.session_state.pop(_RESULT_STATE_KEY, None)
-            st.error("Enter a five-digit ZIP code before calculating.")
+            st.error("Calculation blocked: " + str(exc))
             return
         response = estimate_choice(
             assets,
@@ -4462,6 +6043,27 @@ def main() -> None:
             "Changing category, work, variant, quantity, state, or ZIP hides the previous result."
         )
         return
+
+    try:
+        geography = resolve_calculator_geography(
+            state_code,
+            postal_code,
+            binding=assets.geography_identity_binding,
+        )
+    except ValueError:
+        st.session_state.pop(_RESULT_STATE_KEY, None)
+        st.error(
+            "Stored result identity is no longer valid and has been hidden. "
+            "Calculate the estimate again."
+        )
+        return
+    st.caption(
+        f"Geography identity: {geography.resolution_status}; vintage "
+        f"{geography.crosswalk_vintage or 'unresolved'}; version "
+        f"{geography.crosswalk_version}. Identity does not change price."
+    )
+    for warning in geography.ambiguity_warnings:
+        st.warning("Geography warning: " + warning)
 
     _render_result(
         assets,

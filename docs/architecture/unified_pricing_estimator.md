@@ -150,18 +150,29 @@ governed interior bucket points. A public lookup value is never equal to any
 admitted private target value; a bucket whose candidates all collide is
 omitted. Rebinding fabricated hashes cannot bypass reconstruction.
 
-The interaction is deliberately narrow: select one complete controlled scope
-and state, enter quantity and a governed unit, and calculate. The estimator
+The interaction defaults to a multi-scope Project basket assembled through
+configured category, searchable controlled scope, variant/action, quantity,
+and unit fields. A Quick estimator preserves the single-scope path on the same
+adapter. Model amount, optional user override, and delta stay separate; any
+output-affecting edit hides stale totals, notes, and downloads. The estimator
 first produces a geography-neutral base price. The
 `florida-rebased-state-multipliers.v1` provisional benchmark is applied as a
 separate post-model policy layer; it does not enter prediction features and
 does not claim county/ZIP or observed-contractor precision. Four currency
 outputs show state-adjusted unit price, extended price, fixed 10% contingency,
-and final allowance. The
-matched lookup cell carries its actual source-system list; hierarchy, artifact
-version, and fallback are visible, while hashes and full lineage stay in one
-optional expander. The input/artifact/state signature removes stale output before a
-changed request can be mistaken for a current result.
+and a policy-labelled total when one is permitted. The
+matched lookup cell carries its actual raw-row, independent evidence-family,
+source-family, and source-list counts; hierarchy, artifact version, and fallback
+are visible, while hashes and full lineage stay in one optional expander.
+Unavailable components remain nonmonetary. Exact calculated response bytes
+drive the table, immutable note, CSV, and wrapped/paginated PDF, and every
+rendered monetary/evidence field is fingerprint-checked. A governed abstention
+carries no monetary total. ZIP-state conflicts block through the weighted
+identity contract; the release pins the exact contract and crosswalk
+path/hash/version, ambiguity/vintage are visible, and identity does not affect
+price. The input/artifact/state signature
+removes stale output before a changed request can be mistaken for a current
+result.
 
 The calculator is an internal candidate, not a customer quote engine or a
 production accuracy claim. It performs no database write.

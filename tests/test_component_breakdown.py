@@ -59,6 +59,7 @@ def _response(
         currency=currency,
         fallback_level=f"{name}_cell",
         support_count=support_count,
+        family_count=support_count,
         source_count=1,
         evidence_sources_used=(f"{name}_source",),
         abstention_reason=None,
@@ -97,8 +98,10 @@ def test_exact_components_reconcile_with_decimal_half_up_rounding() -> None:
     assert result.component_unit_total == result.all_in_unit_estimate
     assert result.component_extended_total == result.all_in_extended_estimate
     assert result.labor.support_count == 7
+    assert result.labor.family_count == 7
     assert result.labor.lineage["artifact"] == "labor.v1"
     assert result.base_support_count == 11
+    assert result.base_family_count == 11
 
 
 def test_underallocated_components_assign_residual_to_other() -> None:

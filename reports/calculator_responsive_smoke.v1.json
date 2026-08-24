@@ -1,0 +1,72 @@
+{
+  "app_path": "app/unified_pricing_calculator.py",
+  "app_sha256": "e47d767bd9bab442077f6eb860738b349918e341193620d38be8f83584ae9292",
+  "browser_surface": "Codex in-app browser",
+  "generated_at": "2026-08-24T13:13:12Z",
+  "method": "local launched Streamlit app; browser DOM geometry and accessibility inspection",
+  "report_version": "unified-pricing-calculator-responsive-smoke.v1",
+  "scenarios": [
+    {
+      "assertions": {
+        "basket_controls_stacked": true,
+        "critical_controls_within_viewport": true,
+        "export_controls_stacked": true,
+        "location_controls_stacked": true,
+        "no_page_horizontal_overflow": true,
+        "override_controls_stacked": true,
+        "visible_text_reflows_without_own_overflow": true
+      },
+      "device_pixel_ratio": 2,
+      "main_scroll_width": 390,
+      "name": "mobile_project_with_override_and_exports",
+      "page_scroll_width": 390,
+      "viewport": {
+        "height": 844,
+        "width": 390
+      }
+    },
+    {
+      "assertions": {
+        "basket_controls_stacked": true,
+        "export_controls_stacked": true,
+        "location_controls_stacked": true,
+        "no_page_horizontal_overflow": true,
+        "override_controls_stacked": true,
+        "visible_text_reflows_without_own_overflow": true
+      },
+      "device_pixel_ratio": 1,
+      "main_scroll_width": 640,
+      "name": "two_hundred_percent_zoom_equivalent_reflow",
+      "viewport": {
+        "height": 720,
+        "width": 640
+      },
+      "zoom_basis": "A 1280 CSS-pixel desktop layout at 200% has a 640 CSS-pixel effective viewport."
+    }
+  ],
+  "workflow": {
+    "accessible_names_verified": [
+      "Project ZIP code",
+      "Quantity for line 1",
+      "Remove line 1",
+      "Add user override for line 1",
+      "User override amount for line 1",
+      "Override reason for line 1",
+      "Calculate project estimate",
+      "Download project CSV",
+      "Download project PDF",
+      "Download project note"
+    ],
+    "keyboard_reachable_actions": {
+      "add_item": true,
+      "calculate_project_estimate": true,
+      "download_exports": true,
+      "line_override": true,
+      "remove_line_1": true
+    },
+    "rendered_visible_error_summaries": [
+      "Internal research mode may show candidate estimates and planning priors. They are not production recommendations.",
+      "Geography warning: ZIP not found in the governed crosswalk snapshot."
+    ]
+  }
+}

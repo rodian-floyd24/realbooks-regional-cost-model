@@ -12,6 +12,13 @@
     "component_breakdown_reconciles_to_all_in_base": true,
     "cross_partition_pooling": false,
     "estimator_artifact_count": 1,
+    "geography_identity_contract_path": "data/reference/property_pricing_contract.v1.json",
+    "geography_identity_contract_sha256": "5453abca964ab7eb7ec85cf6f5fa266d528c377e1e806f3292528789a11309a7",
+    "geography_identity_contract_version": "property-pricing-contract-manifest.v1",
+    "geography_identity_crosswalk_path": "data/reference/k5_zip_county_cbsa_crosswalk.csv",
+    "geography_identity_crosswalk_sha256": "fbce998f76bc67ab1bb113534d8e2869c52b05b4030fded7f5511e3d674fc510",
+    "geography_identity_crosswalk_version": "prototype_static_subset",
+    "geography_identity_has_price_effect": false,
     "geography_is_prediction_feature": false,
     "governed_namespace_key_role": "scope_identity_compatibility_firewall_and_fallback",
     "head_serving_policy_version": "unified-pricing-head-serving-policy.v2",
@@ -57,6 +64,10 @@
       "governed_recommendation",
       "internal_research"
     ],
+    "streamlit_available_workflows": [
+      "Project",
+      "Quick estimator"
+    ],
     "streamlit_calculator_version": "unified-pricing-calculator.v7",
     "streamlit_contingency_rate": "0.10",
     "streamlit_default_asset_mode": "public_deployment",
@@ -67,13 +78,14 @@
     "streamlit_default_release_path": "data/manifests/unified_pricing_release.v2.json",
     "streamlit_default_serving_mode": "governed_recommendation",
     "streamlit_default_state_multipliers_path": "data/reference/florida_rebased_state_multipliers.v1.csv",
+    "streamlit_default_workflow": "Project",
     "streamlit_deployment_entrypoint": "scripts/run_unified_pricing_app.py",
     "streamlit_direct_launch_supported": false,
     "streamlit_dispositions_path_environment_variable": "REALBOOKS_UNIFIED_PRICING_DISPOSITIONS",
     "streamlit_entrypoint": "app/unified_pricing_calculator.py",
     "streamlit_evaluation_path_environment_variable": "REALBOOKS_UNIFIED_PRICING_EVALUATION",
     "streamlit_evidence_path_environment_variable": "REALBOOKS_CANONICAL_PRICING_EVIDENCE",
-    "streamlit_flow": "plain category; searchable human work and optional variant; quantity and automatic unit; state and ZIP; calculate; policy-labeled result or explicit abstention with itemized arithmetic reconciliation",
+    "streamlit_flow": "default Project basket; configured category and searchable controlled scope; variant/action, quantity, unit, edit/remove/override; state and ZIP identity; calculate; policy-labeled result or explicit abstention; immutable note and reconciled CSV/PDF exports; Quick estimator on the same adapter",
     "streamlit_launcher_preflight_attestation_version": "unified-pricing-launcher-preflight-attestation.v1",
     "streamlit_model_path_environment_variable": "REALBOOKS_UNIFIED_PRICING_MODEL",
     "streamlit_multi_scope_project_enabled": true,
@@ -83,6 +95,8 @@
       "job_scope_planning_prior"
     ],
     "streamlit_project_calculation_version": "unified-pricing-project-calculation.v2",
+    "streamlit_project_note_version": "unified-pricing-project-note.v1",
+    "streamlit_project_output_fingerprint_version": "unified-pricing-project-output-fingerprint.v1",
     "streamlit_release_hash_binding": "artifacts.model.sha256, artifacts.evaluation.sha256, artifacts.canonical_evidence.sha256, artifacts.dispositions.sha256, and state_adjustment.sha256",
     "streamlit_release_override_policy": "an overridden release path requires an independently supplied matching SHA-256",
     "streamlit_release_path_environment_variable": "REALBOOKS_UNIFIED_PRICING_RELEASE",
@@ -808,7 +822,7 @@
     },
     {
       "path": "src/realbooks_cost_model/pricing/component_breakdown.py",
-      "sha256": "4ee2f06c184cc0dd7c18ed7f894cd0597146a5f521ca6b795738f4ac48623a4d",
+      "sha256": "1b8d4733d4f80e739565f5b6e057a8a633764b003e436578782fbdc66e25c104",
       "version": "pricing-component-breakdown.v2"
     },
     {
@@ -818,12 +832,12 @@
     },
     {
       "path": "src/realbooks_cost_model/training/unified_pricing.py",
-      "sha256": "30081c83337363f61175812c9079ef304936d2f51d0a909d5f0ae208def376c9",
+      "sha256": "4a1d69ca87be5d066b76051ba5c199b66f8d74cef485b7eb8e66bbef9252d188",
       "version": "unified-source-aware-pricing-hierarchy.v2"
     },
     {
       "path": "src/realbooks_cost_model/pricing/unified_serving.py",
-      "sha256": "0b1bb5c11caebe07d7e2bffced7f1d9ac78ceacb4adbfe567ea5474ebb7c14e2",
+      "sha256": "e6db1da75e806647401ed9e45087082d11448e31969ec3bf62d5c774b140d536",
       "version": "unified-pricing-serving-adapter.v2"
     },
     {
@@ -843,7 +857,7 @@
     },
     {
       "path": "scripts/build_unified_pricing_release.py",
-      "sha256": "d0643660a7ecd6dfa3209e74131b1c4211cff64a6cba74e45f49ab3c96c3e20e",
+      "sha256": "74579705c2ab63c9c74903883794045ae417ef2735cc110e92ab2c50fd717616",
       "version": "unified-pricing-release-builder.v2"
     },
     {
@@ -853,8 +867,18 @@
     },
     {
       "path": "app/unified_pricing_calculator.py",
-      "sha256": "06d409819dcb7a3588668dabbe5daf47cf5bf4925f5c440ad7aef3708f7d5f38",
+      "sha256": "e47d767bd9bab442077f6eb860738b349918e341193620d38be8f83584ae9292",
       "version": "unified-pricing-calculator.v7"
+    },
+    {
+      "path": "data/reference/property_pricing_contract.v1.json",
+      "sha256": "5453abca964ab7eb7ec85cf6f5fa266d528c377e1e806f3292528789a11309a7",
+      "version": "property-pricing-contract-manifest.v1"
+    },
+    {
+      "path": "data/reference/k5_zip_county_cbsa_crosswalk.csv",
+      "sha256": "fbce998f76bc67ab1bb113534d8e2869c52b05b4030fded7f5511e3d674fc510",
+      "version": "prototype_static_subset"
     }
   ],
   "limitations": [

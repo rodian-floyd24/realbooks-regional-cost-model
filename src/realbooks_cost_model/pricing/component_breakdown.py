@@ -55,6 +55,7 @@ class ReconciledComponent:
     unit_reconciliation_factor: Decimal | None
     extended_reconciliation_factor: Decimal | None
     support_count: int
+    family_count: int
     source_count: int
     evidence_sources_used: tuple[str, ...]
     fallback_level: str
@@ -92,6 +93,7 @@ class ComponentBreakdown:
     unit_reconciliation_delta: Decimal
     extended_reconciliation_delta: Decimal
     base_support_count: int
+    base_family_count: int
     base_source_count: int
     base_evidence_sources_used: tuple[str, ...]
     base_fallback_level: str
@@ -137,6 +139,7 @@ class _ComponentInput:
     source_unit_estimate: Decimal | None
     source_extended_estimate: Decimal | None
     support_count: int
+    family_count: int
     source_count: int
     evidence_sources_used: tuple[str, ...]
     fallback_level: str
@@ -199,6 +202,7 @@ def _currency(response: UnifiedPricingResponse, *, label: str) -> str:
 def _counts(response: UnifiedPricingResponse, *, label: str) -> None:
     for field_name, value in (
         ("support_count", response.support_count),
+        ("family_count", response.family_count),
         ("source_count", response.source_count),
     ):
         if isinstance(value, bool) or not isinstance(value, int) or value < 0:
@@ -273,6 +277,7 @@ def _component_input(
             source_unit_estimate=None,
             source_extended_estimate=None,
             support_count=0,
+            family_count=0,
             source_count=0,
             evidence_sources_used=(),
             fallback_level="not_provided",
@@ -311,6 +316,7 @@ def _component_input(
             source_unit_estimate=None,
             source_extended_estimate=None,
             support_count=response.support_count,
+            family_count=response.family_count,
             source_count=response.source_count,
             evidence_sources_used=tuple(response.evidence_sources_used),
             fallback_level=response.fallback_level,
@@ -345,6 +351,7 @@ def _component_input(
             source_unit_estimate=None,
             source_extended_estimate=None,
             support_count=response.support_count,
+            family_count=response.family_count,
             source_count=response.source_count,
             evidence_sources_used=tuple(response.evidence_sources_used),
             fallback_level=response.fallback_level,
@@ -372,6 +379,7 @@ def _component_input(
             response.extended_estimate, label=f"{label} extended estimate"
         ),
         support_count=response.support_count,
+        family_count=response.family_count,
         source_count=response.source_count,
         evidence_sources_used=tuple(response.evidence_sources_used),
         fallback_level=response.fallback_level,
@@ -575,6 +583,7 @@ def build_component_breakdown(
                     extended_axis.factor if available else None
                 ),
                 support_count=item.support_count,
+                family_count=item.family_count,
                 source_count=item.source_count,
                 evidence_sources_used=item.evidence_sources_used,
                 fallback_level=item.fallback_level,
@@ -598,6 +607,7 @@ def build_component_breakdown(
         unit_reconciliation_factor=None,
         extended_reconciliation_factor=None,
         support_count=0,
+        family_count=0,
         source_count=0,
         evidence_sources_used=(),
         fallback_level="derived_from_all_in_base",
@@ -658,6 +668,7 @@ def build_component_breakdown(
         unit_reconciliation_delta=unit_delta,
         extended_reconciliation_delta=extended_delta,
         base_support_count=base.support_count,
+        base_family_count=base.family_count,
         base_source_count=base.source_count,
         base_evidence_sources_used=tuple(base.evidence_sources_used),
         base_fallback_level=base.fallback_level,

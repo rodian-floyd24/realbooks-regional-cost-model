@@ -264,6 +264,7 @@ class UnifiedPricingResponse:
     contract_version: str = SERVING_RESPONSE_VERSION
     policy_eligibility: ValidatedPolicyEligibility | None = None
     calculation_fingerprint: str = ""
+    family_count: int = 0
 
 
 @dataclass(frozen=True)
@@ -917,6 +918,7 @@ class UnifiedPricingServingAdapter:
         quantity: Decimal | None = None,
         fallback_level: str = "abstain",
         support_count: int = 0,
+        family_count: int = 0,
         source_count: int = 0,
         policy: _ResolvedHeadPolicy | None = None,
         serving_mode: str | None = None,
@@ -933,6 +935,7 @@ class UnifiedPricingServingAdapter:
             currency=None,
             fallback_level=fallback_level,
             support_count=support_count,
+            family_count=family_count,
             source_count=source_count,
             evidence_sources_used=(),
             abstention_reason=reason,
@@ -1066,6 +1069,7 @@ class UnifiedPricingServingAdapter:
         prediction = self.estimator.predict(prediction_request).iloc[0]
         fallback_level = str(prediction["fallback_level"])
         support_count = int(prediction["support_count"])
+        family_count = int(prediction["family_count"])
         source_count = int(prediction["source_count"])
         raw_sources = prediction.get("source_systems", [])
         if not isinstance(raw_sources, (list, tuple, set, frozenset)):
@@ -1075,6 +1079,7 @@ class UnifiedPricingServingAdapter:
                 quantity=quantity,
                 fallback_level=fallback_level,
                 support_count=support_count,
+                family_count=family_count,
                 source_count=source_count,
                 policy=policy,
                 serving_mode=mode,
@@ -1089,6 +1094,7 @@ class UnifiedPricingServingAdapter:
                 quantity=quantity,
                 fallback_level=fallback_level,
                 support_count=support_count,
+                family_count=family_count,
                 source_count=source_count,
                 policy=policy,
                 serving_mode=mode,
@@ -1103,6 +1109,7 @@ class UnifiedPricingServingAdapter:
                 quantity=quantity,
                 fallback_level=fallback_level,
                 support_count=support_count,
+                family_count=family_count,
                 source_count=source_count,
                 policy=policy,
                 serving_mode=mode,
@@ -1116,6 +1123,7 @@ class UnifiedPricingServingAdapter:
                 quantity=quantity,
                 fallback_level=fallback_level,
                 support_count=support_count,
+                family_count=family_count,
                 source_count=source_count,
                 policy=policy,
                 serving_mode=mode,
@@ -1147,6 +1155,7 @@ class UnifiedPricingServingAdapter:
             currency=currency,
             fallback_level=fallback_level,
             support_count=support_count,
+            family_count=family_count,
             source_count=source_count,
             evidence_sources_used=evidence_sources_used,
             abstention_reason=None,

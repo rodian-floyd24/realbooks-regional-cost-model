@@ -68,6 +68,12 @@ RELEASE_VERSION = "unified-pricing-release.2026-08-19.v2"
 CALCULATOR_VERSION = "unified-pricing-calculator.v7"
 ALLOWANCE_CALCULATION_VERSION = "unified-pricing-allowance.v5"
 PROJECT_CALCULATION_VERSION = "unified-pricing-project-calculation.v2"
+PROJECT_NOTE_VERSION = "unified-pricing-project-note.v1"
+PROJECT_OUTPUT_FINGERPRINT_VERSION = (
+    "unified-pricing-project-output-fingerprint.v1"
+)
+PROPERTY_PRICING_CONTRACT_VERSION = "property-pricing-contract-manifest.v1"
+IDENTITY_CROSSWALK_VERSION = "prototype_static_subset"
 CONTINGENCY_RATE = "0.10"
 SERVING_ASSET_MODE_ENV = "REALBOOKS_PRICING_ASSET_MODE"
 DEFAULT_SERVING_ASSET_MODE = "public_deployment"
@@ -94,6 +100,12 @@ PUBLIC_LOOKUP_PRODUCTIVITY_BUCKET_WIDTH = "0.25"
 STATE_MULTIPLIER_VERSION = "florida-rebased-state-multipliers.v1"
 STATE_MULTIPLIER_PATH = (
     ROOT / "data/reference/florida_rebased_state_multipliers.v1.csv"
+)
+PROPERTY_PRICING_CONTRACT_PATH = (
+    ROOT / "data/reference/property_pricing_contract.v1.json"
+)
+IDENTITY_CROSSWALK_PATH = (
+    ROOT / "data/reference/k5_zip_county_cbsa_crosswalk.csv"
 )
 GOVERNANCE_POLICY_PATH = ROOT / GOVERNANCE_POLICY_RELATIVE_PATH
 SCOPE_GOVERNANCE_STATE_PATH = (
@@ -277,6 +289,14 @@ TRACKED_INPUTS: tuple[tuple[str, str], ...] = (
     (
         "app/unified_pricing_calculator.py",
         CALCULATOR_VERSION,
+    ),
+    (
+        "data/reference/property_pricing_contract.v1.json",
+        PROPERTY_PRICING_CONTRACT_VERSION,
+    ),
+    (
+        "data/reference/k5_zip_county_cbsa_crosswalk.csv",
+        IDENTITY_CROSSWALK_VERSION,
     ),
 )
 
@@ -1257,7 +1277,30 @@ def build_payload() -> dict[str, Any]:
                 ALLOWANCE_CALCULATION_VERSION
             ),
             "streamlit_project_calculation_version": PROJECT_CALCULATION_VERSION,
+            "streamlit_project_note_version": PROJECT_NOTE_VERSION,
+            "streamlit_project_output_fingerprint_version": (
+                PROJECT_OUTPUT_FINGERPRINT_VERSION
+            ),
+            "streamlit_default_workflow": "Project",
+            "streamlit_available_workflows": ["Project", "Quick estimator"],
             "streamlit_multi_scope_project_enabled": True,
+            "geography_identity_contract_path": (
+                "data/reference/property_pricing_contract.v1.json"
+            ),
+            "geography_identity_contract_sha256": sha256_file(
+                PROPERTY_PRICING_CONTRACT_PATH
+            ),
+            "geography_identity_contract_version": (
+                PROPERTY_PRICING_CONTRACT_VERSION
+            ),
+            "geography_identity_crosswalk_path": (
+                "data/reference/k5_zip_county_cbsa_crosswalk.csv"
+            ),
+            "geography_identity_crosswalk_sha256": sha256_file(
+                IDENTITY_CROSSWALK_PATH
+            ),
+            "geography_identity_crosswalk_version": IDENTITY_CROSSWALK_VERSION,
+            "geography_identity_has_price_effect": False,
             "streamlit_contingency_rate": CONTINGENCY_RATE,
             "streamlit_stale_result_blocking": True,
             "streamlit_default_serving_mode": GOVERNED_RECOMMENDATION,
@@ -1268,9 +1311,11 @@ def build_payload() -> dict[str, Any]:
             "head_serving_policy_version": HEAD_SERVING_POLICY_VERSION,
             "release_governance_policy_version": GOVERNANCE_POLICY_VERSION,
             "streamlit_flow": (
-                "plain category; searchable human work and optional variant; quantity "
-                "and automatic unit; state and ZIP; calculate; policy-labeled result "
-                "or explicit abstention with itemized arithmetic reconciliation"
+                "default Project basket; configured category and searchable controlled "
+                "scope; variant/action, quantity, unit, edit/remove/override; state and "
+                "ZIP identity; calculate; policy-labeled result or explicit abstention; "
+                "immutable note and reconciled CSV/PDF exports; Quick estimator on the "
+                "same adapter"
             ),
             "streamlit_product_head_roles": [
                 "all_in_unit_cost_predictive",

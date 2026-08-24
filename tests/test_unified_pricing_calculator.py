@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 from copy import deepcopy
+from dataclasses import replace
 from decimal import Decimal
+import io
 import hashlib
 import importlib.util
 import json
@@ -16,6 +18,7 @@ import tempfile
 import pandas as pd
 import pytest
 from jsonschema import Draft202012Validator
+from pypdf import PdfReader
 from streamlit.testing.v1 import AppTest
 
 from realbooks_cost_model.training.unified_pricing import (
@@ -326,7 +329,37 @@ def _assets(
                     "streamlit_project_calculation_version": (
                         CALCULATOR.PROJECT_CALCULATION_VERSION
                     ),
+                    "streamlit_project_note_version": (
+                        CALCULATOR.PROJECT_NOTE_VERSION
+                    ),
+                    "streamlit_project_output_fingerprint_version": (
+                        CALCULATOR.PROJECT_OUTPUT_FINGERPRINT_VERSION
+                    ),
+                    "streamlit_default_workflow": "Project",
+                    "streamlit_available_workflows": [
+                        "Project",
+                        "Quick estimator",
+                    ],
                     "streamlit_multi_scope_project_enabled": True,
+                    "geography_identity_contract_path": (
+                        "data/reference/property_pricing_contract.v1.json"
+                    ),
+                    "geography_identity_contract_sha256": CALCULATOR.sha256_file(
+                        CALCULATOR.DEFAULT_PROPERTY_PRICING_CONTRACT_PATH
+                    ),
+                    "geography_identity_contract_version": (
+                        CALCULATOR.PROPERTY_PRICING_CONTRACT_VERSION
+                    ),
+                    "geography_identity_crosswalk_path": (
+                        "data/reference/k5_zip_county_cbsa_crosswalk.csv"
+                    ),
+                    "geography_identity_crosswalk_sha256": CALCULATOR.sha256_file(
+                        CALCULATOR.DEFAULT_IDENTITY_CROSSWALK_PATH
+                    ),
+                    "geography_identity_crosswalk_version": (
+                        CALCULATOR.IDENTITY_CROSSWALK_VERSION
+                    ),
+                    "geography_identity_has_price_effect": False,
                     "streamlit_contingency_rate": str(
                         CALCULATOR.CONTINGENCY_RATE
                     ),
@@ -593,9 +626,27 @@ def _configure_app(
         str(paths.state_multipliers),
     )
     monkeypatch.setenv(
+        CALCULATOR.GEOGRAPHY_CONTRACT_PATH_ENV,
+        str(paths.geography_contract),
+    )
+    monkeypatch.setenv(
+        CALCULATOR.GEOGRAPHY_CROSSWALK_PATH_ENV,
+        str(paths.geography_crosswalk),
+    )
+    monkeypatch.setenv(
         CALCULATOR.RELEASE_SHA256_ENV,
         CALCULATOR.sha256_file(paths.release),
     )
+
+
+def _quick_workflow(app: AppTest) -> AppTest:
+    assert app.radio[1].label == "Workflow"
+    assert app.radio[1].value == "Project"
+    return app.radio[1].set_value("Quick estimator").run(timeout=15)
+
+
+def _button_index(app: AppTest, label: str) -> int:
+    return next(index for index, button in enumerate(app.button) if button.label == label)
 
 
 def _repin_model(paths: object) -> object:
@@ -2480,6 +2531,7 @@ def test_component_heads_are_reconciled_inside_the_all_in_price(
     assert record["labor_cost"] == "16.96"
     assert record["labor_support_count"] == "2"
     assert record["labor_evidence_sources_used"] == "Insurance Q2 costbook"
+    assert record["labor_family_count"] == "2"
     assert record["component_breakdown_availability"] == "complete"
 
 
@@ -2784,6 +2836,7 @@ def test_governed_ui_keeps_inputs_but_abstains_for_current_rejected_head(
     assert not app.exception
     assert app.radio[0].label == "Pricing trust mode"
     assert app.radio[0].value == "Governed recommendation"
+    app = _quick_workflow(app)
     assert app.selectbox[0].label == "Category"
     assert app.number_input[0].label == "Quantity"
     assert app.selectbox[-1].label == "State"
@@ -2817,6 +2870,7 @@ def test_internal_research_ui_labels_rejected_head_candidate_estimate(
     _configure_app(paths, monkeypatch)
     app = AppTest.from_file(str(APP)).run(timeout=15)
     app = app.radio[0].set_value("Internal research").run(timeout=15)
+    app = _quick_workflow(app)
     app = app.text_input[-1].set_value("33101").run(timeout=15)
     app = app.button[0].click().run(timeout=15)
 
@@ -2835,6 +2889,7 @@ def test_streamlit_calculator_serves_fixture_with_default_florida_state(
     app = AppTest.from_file(str(APP)).run(timeout=15)
 
     assert not app.exception
+    app = _quick_workflow(app)
     assert len(app.selectbox) == 3
     assert app.selectbox[0].label == "Category"
     assert app.selectbox[0].value == "Painting"
@@ -2862,7 +2917,7 @@ def test_streamlit_calculator_serves_fixture_with_default_florida_state(
     assert breakdown_table.loc["Labor", "Availability"] == "Unavailable"
     assert breakdown_table.loc["Labor", "Extended allocation"] == "Unavailable"
     assert breakdown_table.loc[
-        "Other / unallocated", "Extended allocation"
+        "Derived residual / unallocated", "Extended allocation"
     ] == "$10.00"
     assert any("Includes a 10% contingency" in item.value for item in app.caption)
     assert any(
@@ -2895,6 +2950,7 @@ def test_streamlit_component_breakdown_keeps_recommended_allowance_all_in(
     paths, _, _ = _assets(tmp_path, extra_rows=_component_rows())
     _configure_app(paths, monkeypatch)
     app = AppTest.from_file(str(APP)).run(timeout=15)
+    app = _quick_workflow(app)
     app = app.text_input[2].set_value("33101").run(timeout=15)
     app = app.button[0].click().run(timeout=15)
 
@@ -2905,7 +2961,7 @@ def test_streamlit_component_breakdown_keeps_recommended_allowance_all_in(
     assert breakdown_table.loc["Material", "Extended allocation"] == "$5.00"
     assert breakdown_table.loc["Equipment", "Extended allocation"] == "$1.00"
     assert breakdown_table.loc[
-        "Other / unallocated", "Extended allocation"
+        "Derived residual / unallocated", "Extended allocation"
     ] == "$0.00"
     assert sum(
         Decimal(value.replace("$", "").replace(",", ""))
@@ -2913,7 +2969,8 @@ def test_streamlit_component_breakdown_keeps_recommended_allowance_all_in(
     ) == Decimal("10.00")
     assert any(
         "Labor:" in item.value
-        and "2 evidence record(s)" in item.value
+        and "2 raw record(s)" in item.value
+        and "2 independent family/families" in item.value
         and "Insurance Q2 costbook" in item.value
         for item in app.markdown
     )
@@ -2926,6 +2983,7 @@ def test_state_multiplier_is_post_model_and_state_change_blocks_stale_result(
     paths, _, _ = _assets(tmp_path)
     _configure_app(paths, monkeypatch)
     app = AppTest.from_file(str(APP)).run(timeout=15)
+    app = _quick_workflow(app)
     ca_index = app.selectbox[2].options.index("California (CA)")
     app = app.selectbox[2].select_index(ca_index).run(timeout=15)
     app = app.text_input[2].set_value("90210").run(timeout=15)
@@ -2976,6 +3034,7 @@ def test_category_search_variant_and_required_unit_flow(
     paths, _, _ = _assets(tmp_path, extra_rows=_presentation_rows())
     _configure_app(paths, monkeypatch)
     app = AppTest.from_file(str(APP)).run(timeout=15)
+    app = _quick_workflow(app)
 
     electrical_index = app.selectbox[0].options.index("Electrical")
     app = app.selectbox[0].select_index(electrical_index).run(timeout=15)
@@ -2988,6 +3047,657 @@ def test_category_search_variant_and_required_unit_flow(
     assert app.text_input[1].label == "Unit"
     assert app.text_input[1].value == "Linear Foot"
     assert app.selectbox[3].label == "State"
+
+
+def test_project_is_default_and_uses_accessible_configuration_driven_add_flow(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    paths, _, _ = _assets(tmp_path, extra_rows=_presentation_rows())
+    _configure_app(paths, monkeypatch)
+
+    app = AppTest.from_file(str(APP)).run(timeout=15)
+
+    assert not app.exception
+    assert app.radio[0].value == "Governed recommendation"
+    assert app.radio[1].label == "Workflow"
+    assert app.radio[1].value == "Project"
+    assert app.radio[1].options == ["Project", "Quick estimator"]
+    assert not app.multiselect
+    assert app.selectbox[0].label == "Project state"
+    assert app.selectbox[1].label == "Project item category"
+    assert app.text_input[0].label == "Project ZIP code"
+    assert app.text_input[1].label == "Search controlled scopes"
+    assert app.selectbox[2].label == "Controlled scope"
+    assert app.selectbox[3].label == "Variant"
+    assert app.number_input[0].label == "Item quantity"
+    assert any(button.label == "Add item" for button in app.button)
+
+    app = app.button[_button_index(app, "Add item")].click().run(timeout=15)
+    assert not app.exception
+    assert any(
+        item.label == "Quantity for line 1" for item in app.number_input
+    )
+    assert any(button.label == "Remove line 1" for button in app.button)
+    assert any(
+        button.label == "Calculate project estimate" for button in app.button
+    )
+
+    quantity = next(
+        item for item in app.number_input if item.label == "Quantity for line 1"
+    )
+    app = quantity.set_value(2.0).run(timeout=15)
+    app = app.button[_button_index(app, "Remove line 1")].click().run(timeout=15)
+    assert not app.exception
+    assert not any(
+        item.label.startswith("Quantity for line") for item in app.number_input
+    )
+    assert any(
+        "Add at least one controlled scope" in item.value for item in app.info
+    )
+
+
+def test_project_edit_invalidates_note_total_and_exports(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    paths, _, _ = _assets(tmp_path)
+    _configure_app(paths, monkeypatch)
+    app = AppTest.from_file(str(APP)).run(timeout=15)
+    app = app.text_input[0].set_value("33101").run(timeout=15)
+    app = app.button[_button_index(app, "Add item")].click().run(timeout=15)
+    app = app.button[
+        _button_index(app, "Calculate project estimate")
+    ].click().run(timeout=15)
+
+    assert not app.exception
+    assert app.metric[0].label == "Recommended allowance"
+    assert any(expander.label == "Immutable project note" for expander in app.expander)
+    line_quantity = next(
+        item for item in app.number_input if item.label == "Quantity for line 1"
+    )
+    app = line_quantity.set_value(2.0).run(timeout=15)
+
+    assert not app.exception
+    assert not app.metric
+    assert not any(
+        expander.label == "Immutable project note" for expander in app.expander
+    )
+    assert any("project result is stale" in item.value for item in app.warning)
+
+
+def test_project_result_survives_rerun_and_presentation_only_search(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    paths, _, _ = _assets(tmp_path)
+    _configure_app(paths, monkeypatch)
+    app = AppTest.from_file(str(APP)).run(timeout=15)
+    app = app.text_input[0].set_value("33101").run(timeout=15)
+    app = app.button[_button_index(app, "Add item")].click().run(timeout=15)
+    app = app.button[
+        _button_index(app, "Calculate project estimate")
+    ].click().run(timeout=15)
+
+    assert not app.exception
+    assert app.metric[0].label == "Recommended allowance"
+    assert any(expander.label == "Immutable project note" for expander in app.expander)
+
+    app = app.run(timeout=15)
+    assert not app.exception
+    assert app.metric[0].label == "Recommended allowance"
+    assert any(expander.label == "Immutable project note" for expander in app.expander)
+
+    search = next(
+        item for item in app.text_input if item.label == "Search controlled scopes"
+    )
+    app = search.set_value("no matching presentation label").run(timeout=15)
+    assert not app.exception
+    assert app.metric[0].label == "Recommended allowance"
+    assert any(expander.label == "Immutable project note" for expander in app.expander)
+
+
+def test_quick_geography_identity_survives_unchanged_rerun(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    paths, _, _ = _assets(tmp_path)
+    _configure_app(paths, monkeypatch)
+    app = AppTest.from_file(str(APP)).run(timeout=15)
+    app = _quick_workflow(app)
+    app = app.text_input[-1].set_value("34224").run(timeout=15)
+    app = app.button[_button_index(app, "Calculate estimate")].click().run(
+        timeout=15
+    )
+
+    def assert_identity_visible(rendered: AppTest) -> None:
+        visible = "\n".join(
+            str(item.value)
+            for collection in (rendered.caption, rendered.warning)
+            for item in collection
+        )
+        assert "Geography identity: weighted_crosswalk" in visible
+        assert "Geography warning:" in visible
+
+    assert not app.exception
+    assert app.metric
+    assert_identity_visible(app)
+
+    app = app.run(timeout=15)
+    assert not app.exception
+    assert app.metric
+    assert_identity_visible(app)
+
+
+def test_recorded_mobile_and_zoom_browser_smoke_is_current() -> None:
+    report = json.loads(
+        (
+            REPO / "reports/calculator_responsive_smoke.v1.json"
+        ).read_text(encoding="utf-8")
+    )
+
+    assert report["report_version"] == (
+        "unified-pricing-calculator-responsive-smoke.v1"
+    )
+    assert report["app_sha256"] == hashlib.sha256(APP.read_bytes()).hexdigest()
+    scenarios = {item["name"]: item for item in report["scenarios"]}
+    assert scenarios.keys() == {
+        "mobile_project_with_override_and_exports",
+        "two_hundred_percent_zoom_equivalent_reflow",
+    }
+    mobile = scenarios["mobile_project_with_override_and_exports"]
+    assert mobile["viewport"] == {"height": 844, "width": 390}
+    assert mobile["page_scroll_width"] <= mobile["viewport"]["width"]
+    assert all(mobile["assertions"].values())
+    zoom = scenarios["two_hundred_percent_zoom_equivalent_reflow"]
+    assert zoom["viewport"] == {"height": 720, "width": 640}
+    assert all(zoom["assertions"].values())
+    assert all(report["workflow"]["keyboard_reachable_actions"].values())
+    assert "Remove line 1" in report["workflow"]["accessible_names_verified"]
+    assert report["workflow"]["rendered_visible_error_summaries"]
+
+def test_project_mode_switch_and_zip_state_conflict_preserve_basket(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    paths, _, _ = _assets(tmp_path)
+    _configure_app(paths, monkeypatch)
+    app = AppTest.from_file(str(APP)).run(timeout=15)
+    california = app.selectbox[0].options.index("California (CA)")
+    app = app.selectbox[0].select_index(california).run(timeout=15)
+    app = app.text_input[0].set_value("34224").run(timeout=15)
+    app = app.button[_button_index(app, "Add item")].click().run(timeout=15)
+    app = app.button[
+        _button_index(app, "Calculate project estimate")
+    ].click().run(timeout=15)
+
+    assert not app.exception
+    assert any("ZIP-state allocations" in item.value for item in app.error)
+    assert any(
+        item.label == "Quantity for line 1" for item in app.number_input
+    )
+    florida = app.selectbox[0].options.index("Florida (FL)")
+    app = app.selectbox[0].select_index(florida).run(timeout=15)
+    app = app.button[
+        _button_index(app, "Calculate project estimate")
+    ].click().run(timeout=15)
+    assert app.metric[0].label == "Recommended allowance"
+
+    app = app.radio[0].set_value("Internal research").run(timeout=15)
+    assert not app.metric
+    assert any("project result is stale" in item.value for item in app.warning)
+    assert any(
+        item.label == "Quantity for line 1" for item in app.number_input
+    )
+
+
+def test_project_override_preserves_model_and_reconciles_note_csv_pdf(
+    tmp_path: Path,
+) -> None:
+    paths, _, _ = _assets(tmp_path)
+    assets = CALCULATOR.load_calculator_assets(paths)
+    selected = assets.choices.iloc[0]
+    key = str(selected["controlled_scope_key"])
+    baseline = CALCULATOR.calculate_project_estimate(
+        assets,
+        [(selected, 1)],
+        state_code="FL",
+        postal_code="03101",
+    )
+    overridden = CALCULATOR.calculate_project_estimate(
+        assets,
+        [(selected, 1)],
+        state_code="FL",
+        postal_code="03101",
+        overrides={
+            key: CALCULATOR.ProjectLineOverride(
+                amount=Decimal("15.00"), reason="Confirmed user budget"
+            )
+        },
+    )
+
+    assert overridden.fingerprint == baseline.fingerprint
+    assert overridden.output_fingerprint != baseline.output_fingerprint
+    assert overridden.lines[0].model_amount == baseline.lines[0].model_amount
+    assert overridden.lines[0].model_amount == Decimal("10.00")
+    assert overridden.lines[0].user_override_amount == Decimal("15.00")
+    assert overridden.lines[0].override_delta == Decimal("5.00")
+    assert overridden.final_planning_total == Decimal("11.00")
+    assert overridden.effective_project_total == Decimal("16.50")
+    assert CALCULATOR.sha256_bytes(
+        CALCULATOR.project_response_bytes(overridden)
+    ) == overridden.output_fingerprint
+
+    note = CALCULATOR.project_note_payload(overridden)
+    records = CALCULATOR.project_estimate_records(overridden)
+    assert note["lines"] == records
+    assert note["response_sha256"] == overridden.output_fingerprint
+    assert "Immutable model amount $10.00" in note["plain_language_note"]
+    assert "User override $15.00" in note["plain_language_note"]
+    csv_frame = pd.read_csv(io.BytesIO(CALCULATOR._project_csv_bytes(overridden)))
+    assert csv_frame.loc[0, "immutable_model_amount"] == 10.0
+    assert csv_frame.loc[0, "user_override_amount"] == 15.0
+    assert csv_frame.loc[0, "override_delta"] == 5.0
+    pdf_bytes = CALCULATOR._project_pdf_bytes(overridden)
+    assert b"model 10.00 | override 15.00" in pdf_bytes
+    assert pdf_bytes.startswith(b"%PDF-1.4")
+
+    tampered = replace(
+        overridden,
+        scope_subtotal=Decimal("999.00"),
+        final_planning_total=Decimal("1098.90"),
+    )
+    assert CALCULATOR.project_response_bytes(tampered) != (
+        CALCULATOR.project_response_bytes(overridden)
+    )
+    for renderer in (
+        CALCULATOR.project_estimate_records,
+        CALCULATOR.project_note_payload,
+        CALCULATOR._project_csv_bytes,
+        CALCULATOR._project_pdf_bytes,
+    ):
+        with pytest.raises(ValueError, match="fingerprint"):
+            renderer(tampered)
+
+
+def test_project_abstention_exports_remain_nonmonetary(
+    tmp_path: Path,
+) -> None:
+    paths, _, _ = _assets(tmp_path, promoted_heads=frozenset())
+    assets = CALCULATOR.load_calculator_assets(paths)
+    selected = assets.choices.iloc[0]
+    project = CALCULATOR.calculate_project_estimate(
+        assets,
+        [(selected, 1)],
+        state_code="FL",
+        postal_code="03101",
+    )
+
+    assert project.lines[0].response.status == "abstained"
+    assert project.scope_subtotal is None
+    assert project.final_planning_total is None
+    record = CALCULATOR.project_estimate_records(project)[0]
+    assert record["immutable_model_amount"] is None
+    assert record["total_with_contingency"] is None
+    assert record["predictive_interval"] == "Predictive interval unavailable"
+    note = CALCULATOR.project_note_payload(project)["plain_language_note"]
+    assert "no recommended monetary project total" in note
+    csv_bytes = CALCULATOR._project_csv_bytes(project)
+    assert b"head_not_production_promoted" in csv_bytes
+    csv_frame = pd.read_csv(io.BytesIO(csv_bytes))
+    assert pd.isna(csv_frame.loc[0, "immutable_model_amount"])
+    assert pd.isna(csv_frame.loc[0, "total_with_contingency"])
+    assert pd.isna(csv_frame.loc[0, "user_adjusted_project_total"])
+    assert b"Model total: Unavailable" in CALCULATOR._project_pdf_bytes(project)
+
+
+def test_calculator_geography_blocks_conflicts_preserves_zip_and_has_no_price_effect(
+    tmp_path: Path,
+) -> None:
+    ambiguous = CALCULATOR.resolve_calculator_geography("FL", "34224")
+    leading_zero = CALCULATOR.resolve_calculator_geography("NH", "03101")
+
+    assert ambiguous.normalized_zip == "34224"
+    assert ambiguous.resolution_status == "weighted_crosswalk"
+    assert ambiguous.crosswalk_vintage == "prototype_static_subset"
+    assert ambiguous.crosswalk_version == "prototype_static_subset"
+    assert ambiguous.crosswalk_sha256 == (
+        "fbce998f76bc67ab1bb113534d8e2869c52b05b4030fded7f5511e3d674fc510"
+    )
+    assert any("multiple counties" in warning for warning in ambiguous.ambiguity_warnings)
+    assert leading_zero.normalized_zip == "03101"
+    assert leading_zero.resolution_status == "unresolved"
+    with pytest.raises(ValueError, match="conflicts"):
+        CALCULATOR.resolve_calculator_geography("CA", "34224")
+
+    paths, _, _ = _assets(tmp_path)
+    assets = CALCULATOR.load_calculator_assets(paths)
+    selected = assets.choices.iloc[0]
+    known = CALCULATOR.calculate_project_estimate(
+        assets, [(selected, 1)], state_code="FL", postal_code="34224"
+    )
+    unresolved = CALCULATOR.calculate_project_estimate(
+        assets, [(selected, 1)], state_code="FL", postal_code="33101"
+    )
+    assert known.scope_subtotal == unresolved.scope_subtotal
+    assert known.final_planning_total == unresolved.final_planning_total
+    assert known.fingerprint != unresolved.fingerprint
+
+
+def test_calculator_geography_rejects_stale_crosswalk_binding(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    tampered = tmp_path / "k5_zip_county_cbsa_crosswalk.csv"
+    tampered.write_bytes(
+        CALCULATOR.DEFAULT_IDENTITY_CROSSWALK_PATH.read_bytes() + b"\n"
+    )
+    monkeypatch.setattr(CALCULATOR, "DEFAULT_IDENTITY_CROSSWALK_PATH", tampered)
+
+    with pytest.raises(ValueError, match="inputs are unavailable"):
+        CALCULATOR.resolve_calculator_geography("FL", "34224")
+
+
+def test_calculator_geography_fails_closed_for_unavailable_contract(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    missing = tmp_path / "missing-property-pricing-contract.json"
+    monkeypatch.setattr(
+        CALCULATOR, "DEFAULT_PROPERTY_PRICING_CONTRACT_PATH", missing
+    )
+
+    with pytest.raises(ValueError, match="identity inputs are unavailable"):
+        CALCULATOR.resolve_calculator_geography("FL", "34224")
+
+
+def test_calculator_geography_rejects_paired_unreviewed_replacement(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    crosswalk = pd.read_csv(
+        CALCULATOR.DEFAULT_IDENTITY_CROSSWALK_PATH, dtype="string"
+    )
+    crosswalk["source_vintage"] = "unreviewed_replacement"
+    crosswalk_path = tmp_path / "replacement-crosswalk.csv"
+    crosswalk.to_csv(crosswalk_path, index=False)
+    contract = json.loads(
+        CALCULATOR.DEFAULT_PROPERTY_PRICING_CONTRACT_PATH.read_text(
+            encoding="utf-8"
+        )
+    )
+    contract["geography"]["zip_crosswalk_sha256"] = CALCULATOR.sha256_file(
+        crosswalk_path
+    )
+    contract["geography"]["zip_crosswalk_version"] = "unreviewed_replacement"
+    contract_path = tmp_path / "replacement-contract.json"
+    contract_path.write_text(json.dumps(contract), encoding="utf-8")
+    monkeypatch.setattr(
+        CALCULATOR, "DEFAULT_PROPERTY_PRICING_CONTRACT_PATH", contract_path
+    )
+    monkeypatch.setattr(
+        CALCULATOR, "DEFAULT_IDENTITY_CROSSWALK_PATH", crosswalk_path
+    )
+
+    with pytest.raises(ValueError, match="identity inputs are unavailable"):
+        CALCULATOR.resolve_calculator_geography("FL", "34224")
+
+
+@pytest.mark.parametrize("workflow", ["Project", "Quick estimator"])
+def test_missing_identity_crosswalk_clears_ui_output_without_path_disclosure(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    workflow: str,
+) -> None:
+    paths, _, _ = _assets(tmp_path)
+    private_crosswalk = tmp_path / "customer-secret-crosswalk.csv"
+    private_crosswalk.write_bytes(
+        CALCULATOR.DEFAULT_IDENTITY_CROSSWALK_PATH.read_bytes()
+    )
+    paths = replace(paths, geography_crosswalk=private_crosswalk)
+    _configure_app(paths, monkeypatch)
+    app = AppTest.from_file(str(APP)).run(timeout=15)
+    if workflow == "Quick estimator":
+        app = _quick_workflow(app)
+        app = app.text_input[-1].set_value("33101").run(timeout=15)
+        app = app.button[_button_index(app, "Calculate estimate")].click().run(
+            timeout=15
+        )
+    else:
+        app = app.text_input[0].set_value("33101").run(timeout=15)
+        app = app.button[_button_index(app, "Add item")].click().run(timeout=15)
+        app = app.button[
+            _button_index(app, "Calculate project estimate")
+        ].click().run(timeout=15)
+    assert app.metric
+
+    private_crosswalk.unlink()
+    app = app.run(timeout=15)
+
+    assert not app.exception
+    assert not app.metric
+    visible_errors = " ".join(str(item.value) for item in app.error)
+    assert "governed serving inputs are not ready" in visible_errors
+    assert str(private_crosswalk) not in visible_errors
+
+
+def test_project_output_signature_binds_overrides_but_display_labels_do_not(
+    tmp_path: Path,
+) -> None:
+    paths, _, _ = _assets(tmp_path)
+    assets = CALCULATOR.load_calculator_assets(paths)
+    selected = CALCULATOR.build_presentation_choices(assets.choices).iloc[0]
+    baseline_model = CALCULATOR.project_calculation_fingerprint(
+        assets,
+        [(selected, 1)],
+        state_code="FL",
+        postal_code="03101",
+        serving_mode=CALCULATOR.GOVERNED_RECOMMENDATION,
+    )
+    relabeled = selected.copy()
+    relabeled["work_label"] = "A new display label"
+    relabeled["variant_label"] = "A new variant label"
+    assert CALCULATOR.project_calculation_fingerprint(
+        assets,
+        [(relabeled, 1)],
+        state_code="FL",
+        postal_code="03101",
+        serving_mode=CALCULATOR.GOVERNED_RECOMMENDATION,
+    ) == baseline_model
+
+    key = str(selected["controlled_scope_key"])
+    without_override = CALCULATOR.project_output_request_signature(
+        assets,
+        [(selected, 1)],
+        state_code="FL",
+        postal_code="03101",
+        serving_mode=CALCULATOR.GOVERNED_RECOMMENDATION,
+    )
+    with_override = CALCULATOR.project_output_request_signature(
+        assets,
+        [(selected, 1)],
+        state_code="FL",
+        postal_code="03101",
+        serving_mode=CALCULATOR.GOVERNED_RECOMMENDATION,
+        overrides={
+            key: CALCULATOR.ProjectLineOverride(
+                amount=Decimal("12.00"), reason="User budget"
+            )
+        },
+    )
+    assert with_override != without_override
+    rebound_assets = replace(
+        assets,
+        geography_identity_binding=replace(
+            assets.geography_identity_binding,
+            fingerprint="b" * 64,
+        ),
+    )
+    assert CALCULATOR.project_output_request_signature(
+        rebound_assets,
+        [(selected, 1)],
+        state_code="FL",
+        postal_code="03101",
+        serving_mode=CALCULATOR.GOVERNED_RECOMMENDATION,
+    ) != without_override
+    assert CALCULATOR.calculation_signature(
+        rebound_assets,
+        selected,
+        quantity=1,
+        state_multiplier=assets.state_multipliers["FL"],
+        postal_code="03101",
+    ) != CALCULATOR.calculation_signature(
+        assets,
+        selected,
+        quantity=1,
+        state_multiplier=assets.state_multipliers["FL"],
+        postal_code="03101",
+    )
+
+
+def test_project_basket_order_is_deterministic_and_order_sensitive(
+    tmp_path: Path,
+) -> None:
+    paths, _, _ = _assets(tmp_path, extra_rows=_presentation_rows())
+    assets = CALCULATOR.load_calculator_assets(paths)
+    choices = CALCULATOR.build_presentation_choices(assets.choices)
+    first = choices.iloc[0]
+    second = choices.loc[
+        choices["controlled_scope_key"].ne(first["controlled_scope_key"])
+    ].iloc[0]
+
+    forward = CALCULATOR.calculate_project_estimate(
+        assets,
+        [(first, 2), (second, 3)],
+        state_code="FL",
+        postal_code="33101",
+    )
+    reverse = CALCULATOR.calculate_project_estimate(
+        assets,
+        [(second, 3), (first, 2)],
+        state_code="FL",
+        postal_code="33101",
+    )
+
+    assert forward.fingerprint != reverse.fingerprint
+    assert [record["scope_id"] for record in CALCULATOR.project_estimate_records(forward)] == [
+        str(first["scope_id"]),
+        str(second["scope_id"]),
+    ]
+
+
+def test_research_component_exports_use_candidate_allocation_label(
+    tmp_path: Path,
+) -> None:
+    paths, _, _ = _assets(
+        tmp_path,
+        extra_rows=_component_rows(),
+        promoted_heads=frozenset(),
+    )
+    assets = CALCULATOR.load_calculator_assets(paths)
+    selected = assets.choices.iloc[0]
+    signature = CALCULATOR.calculation_signature(
+        assets,
+        selected,
+        quantity=1,
+        state_multiplier=assets.state_multipliers["FL"],
+        postal_code="33101",
+        serving_mode=CALCULATOR.INTERNAL_RESEARCH,
+    )
+    response = CALCULATOR.estimate_choice(
+        assets,
+        selected,
+        quantity=1,
+        serving_mode=CALCULATOR.INTERNAL_RESEARCH,
+        calculation_fingerprint=signature,
+    )
+    breakdown = CALCULATOR.estimate_component_breakdown(
+        assets,
+        selected,
+        quantity=1,
+        base_response=response,
+        serving_mode=CALCULATOR.INTERNAL_RESEARCH,
+        calculation_fingerprint=signature,
+    )
+    amounts = CALCULATOR.calculate_allowance(
+        response, assets.state_multipliers["FL"], breakdown
+    )
+    record = CALCULATOR._result_record(
+        work_label="Replace interior paint",
+        variant_label="Standard",
+        quantity=1,
+        unit="square_foot",
+        state_code="FL",
+        postal_code="33101",
+        amounts=amounts,
+        response=response,
+    )
+    assert record["labor_trust_label"] == "Candidate allocation"
+    assert record["material_trust_label"] == "Candidate allocation"
+    assert record["equipment_trust_label"] == "Candidate allocation"
+
+
+def test_project_component_exports_preserve_unavailable_candidate_and_residual(
+    tmp_path: Path,
+) -> None:
+    governed_root = tmp_path / "governed"
+    governed_root.mkdir()
+    governed_paths, _, _ = _assets(
+        governed_root,
+        extra_rows=_component_rows(),
+        promoted_heads=frozenset({"base_unit_cost"}),
+    )
+    governed_assets = CALCULATOR.load_calculator_assets(governed_paths)
+    governed_choice = governed_assets.choices.loc[
+        governed_assets.choices["compatibility_partition"].eq("base_unit_cost")
+    ].iloc[0]
+    governed = CALCULATOR.calculate_project_estimate(
+        governed_assets,
+        [(governed_choice, 1)],
+        state_code="FL",
+        postal_code="33101",
+    )
+    governed_record = CALCULATOR.project_estimate_records(governed)[0]
+    assert governed_record["labor_availability"] == "unavailable"
+    assert governed_record["labor_allocation"] is None
+    assert governed_record["material_allocation"] is None
+    assert governed_record["equipment_allocation"] is None
+    assert governed_record["residual_availability"] == "derived"
+    assert governed_record["residual_allocation"] == "10.00"
+    assert governed_record["residual_trust_label"] == (
+        "Derived residual / unallocated"
+    )
+
+    research_root = tmp_path / "research"
+    research_root.mkdir()
+    research_paths, _, _ = _assets(
+        research_root,
+        extra_rows=_component_rows(),
+        promoted_heads=frozenset(),
+    )
+    research_assets = CALCULATOR.load_calculator_assets(research_paths)
+    research_choice = research_assets.choices.loc[
+        research_assets.choices["compatibility_partition"].eq("base_unit_cost")
+    ].iloc[0]
+    research = CALCULATOR.calculate_project_estimate(
+        research_assets,
+        [(research_choice, 1)],
+        state_code="FL",
+        postal_code="33101",
+        serving_mode=CALCULATOR.INTERNAL_RESEARCH,
+    )
+    research_record = CALCULATOR.project_estimate_records(research)[0]
+    for name in ("labor", "material", "equipment"):
+        assert research_record[f"{name}_availability"] == "available"
+        assert research_record[f"{name}_allocation"] is not None
+        assert research_record[f"{name}_trust_label"] == "Candidate allocation"
+        assert research_record[
+            f"{name}_independent_evidence_families"
+        ] == 2
+    note = CALCULATOR.project_note_payload(research)["plain_language_note"]
+    assert "Candidate allocation" in note
+    assert b"Candidate allocation" in CALCULATOR._project_csv_bytes(research)
+    assert b"Candidate allocation" in CALCULATOR._project_pdf_bytes(research)
 
 
 def test_result_exports_are_explicit_in_memory_and_reconcile(
@@ -3028,6 +3738,12 @@ def test_result_exports_are_explicit_in_memory_and_reconcile(
     assert record["labor_availability"] == "unavailable"
     assert record["labor_cost"] == ""
     assert record["other_cost"] == "30.00"
+    assert record["predictive_interval"] == "Predictive interval unavailable"
+    assert record["descriptive_range"] == "Descriptive range unavailable"
+    assert record["raw_eligible_records"] == "3"
+    assert record["contributing_source_families"] == "1"
+    assert record["independent_evidence_families"] == "3"
+    assert record["independent_projects"] == "unavailable"
     csv_bytes = CALCULATOR._result_csv_bytes(record)
     pdf_bytes = CALCULATOR._result_pdf_bytes(record)
     assert csv_bytes.startswith(b"record_contract_version,csv_contract_version")
@@ -3038,8 +3754,26 @@ def test_result_exports_are_explicit_in_memory_and_reconcile(
     assert b"labor_support_count" in csv_bytes
     assert b"Labor: Unavailable" in pdf_bytes
     assert b"Other/unallocated: $30.00" in pdf_bytes
+    assert b"Predictive interval unavailable" in pdf_bytes
+    assert b"Raw eligible records: 3" in pdf_bytes
     assert pdf_bytes.startswith(b"%PDF-1.4")
     assert pdf_bytes.endswith(b"%%EOF\n")
+
+
+def test_pdf_renderer_wraps_long_lines_and_paginates_without_content_loss() -> None:
+    marker = "FINAL-PAGINATED-MARKER"
+    lines = [
+        f"Line {index}: " + ("controlled scope description " * 8)
+        for index in range(70)
+    ] + [marker]
+
+    payload = CALCULATOR._plain_lines_pdf_bytes(lines)
+    reader = PdfReader(io.BytesIO(payload))
+    extracted = "\n".join(page.extract_text() or "" for page in reader.pages)
+
+    assert len(reader.pages) >= 3
+    assert marker in extracted
+    assert "Line 69" in extracted
 
 
 def test_project_estimate_reconciles_lines_and_has_reproducible_fingerprint(
@@ -3065,7 +3799,9 @@ def test_project_estimate_reconciles_lines_and_has_reproducible_fingerprint(
         for field in (
             "labor_allocation", "material_allocation", "equipment_allocation", "residual_allocation"
         )
+        if records[0][field] is not None
     ) == Decimal("20.00")
+    assert records[0]["labor_availability"] == "unavailable"
     repeated = CALCULATOR.calculate_project_estimate(
         assets,
         [(selected, 2)],
@@ -3240,6 +3976,7 @@ def test_demo_calculation_does_not_modify_training_or_dispositions(
     dispositions_before = paths.dispositions.read_bytes()
 
     app = AppTest.from_file(str(APP)).run(timeout=15)
+    app = _quick_workflow(app)
     app = app.text_input[2].set_value("33101").run(timeout=15)
     app = app.button[0].click().run(timeout=15)
 
