@@ -368,3 +368,36 @@ private loader, or synthetic fixture. Incident response never rewrites a
 historical evaluation, mapping, promotion, or authorization record. Nothing in
 this runbook automatically pushes, publishes, deploys, opens a pull request,
 writes to a database, changes a head/factor/mapping, or creates a human decision.
+
+## 12. Account personalization research
+
+The accepted account-personalization contract and public-safe report must both
+remain hash-bound release inputs. Their current state is `NOT_READY`, disabled
+by default, zero qualifying reviewed final-paid outcomes, and applied identity
+factor 1.0. Operators must not create a real account factor artifact, load
+private history into the public calculator, infer a factor from manual
+overrides, or substitute a caller-proposed 1.2 value.
+
+Any future authorized research run must query storage with the authenticated
+tenant predicate before a read, join, or cache; retain no mixed-tenant frame;
+bind every qualification input and re-run eligibility before fit or future
+metrics; use normalized original-scope final-paid outcomes; and bind the exact serving,
+normalization, mapping, geography, market-effect, and release identities. Its
+future evaluation must be entity-disjoint and must report only privacy-safe
+aggregates. The private complete-cohort registry must be minted from one
+authoritative as-of enumeration, bind its source version/hash/query assertion
+with a reader receipt, reject altered subsets or duplicate tenant,
+membership, or evaluation bindings, and derive counts and account-weighted,
+row-weighted, and support-band metrics rather than accepting caller totals.
+Research display requires a dated, tenant-and-result-bound assertion from the
+authenticated application access-control boundary; a Boolean or hash alone is
+not authorization. Even a passing packet cannot apply, retrain, promote, publish, or
+write a factor without a separate reviewer-approved hash-bound decision.
+
+When personalization is off or insufficient, compare the response bytes and
+fingerprint to the accepted baseline before serving. Any difference is a
+blocking incident. The current calculator has no personalization field in its
+estimate payload, note, CSV, or PDF and presents only the disabled-state
+disclosure. Any side-by-side research view must parse both displayed amounts
+from that fingerprinted response envelope, verify its model, release, market
+effect, and arithmetic, and reject parallel caller-supplied amounts.

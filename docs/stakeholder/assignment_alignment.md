@@ -51,7 +51,7 @@ and states current limitations honestly.
 |---|---|---|---|
 | Level 1: seed data | Rule-of-thumb regional seed pricing | `seed/` package (schema, CPI, crosswalk), `scripts/extract_seed_pricing.py`, `docs/methodology/seed_pricing_*.md` | Implemented; blending gated by reviewed crosswalk (`seed_to_live_blending.md`) |
 | Level 2: live transactions | Learn from real transaction history | K5 ingestion pipeline, canonical resolver, credibility weighting (`pricing/`, `modeling/`, `models/`) | Implemented on K5 2023 (1,169 records) |
-| Level 3: personalization | Investor-specific adjustment | `personalization/` package placeholder; design in `docs/methodology/modeling_plan.md` | Future work — intentionally not built before data exists |
+| Level 3: personalization | Investor-specific adjustment | Governed contract, private research adapter, and public-safe `NOT_READY` report | Research design implemented; production use blocked with zero qualifying real support |
 
 ## 6. Open-source-first technology choices
 

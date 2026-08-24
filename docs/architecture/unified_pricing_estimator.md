@@ -196,3 +196,32 @@ threshold across supported calculator and estimator paths. Market fit inputs
 use strict booleans, equal-weight independent outcome units, and a digest over
 all material fit/split values so identity or date mutations cannot preserve a
 nominal training binding.
+
+# Account personalization research boundary
+
+Account spending personalization is a fourth, private research layer after the
+governed baseline and any independently promoted market effect. It is
+disabled by default and currently `NOT_READY`: zero same-account reviewed
+final-paid outcomes qualify, the applied factor is 1.0, and no real account
+factor artifact exists. The accepted serving response and its fingerprint stay
+byte-exact when the feature is off; the calculator payload, immutable note,
+CSV, and PDF do not accept a personalization input.
+
+The governed contract is
+`data/contracts/governance/account_personalization_research.v1.json` and the
+public-safe null result is
+`reports/account_personalization_research.v1.json`. Private research requires
+a tenant predicate at the storage read, a digest over all qualification inputs,
+eligibility requalification before fit and future metrics, exact scope/amount/version/market
+compatibility, normalized original-scope final-paid outcomes, independent-unit
+support, empirical shrinkage toward 1.0, caps, and a strict entity-disjoint
+future evaluation. Policy parameters are immutable within their hash-bound
+version. A private unique-account registry is receipt-bound to an authoritative
+as-of enumeration and its source/version/query assertion, binds every candidate
+evaluation, rejects altered subsets, and produces account-weighted,
+row-weighted, and support-band aggregates.
+Authorized views parse amounts from the fingerprinted baseline response and
+require an external authenticated access-control assertion bound to the tenant
+and reproduced result. Manual overrides remain preference evidence only. A
+calculated candidate is side by side with both baselines and cannot retrain,
+promote, or apply itself.

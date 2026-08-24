@@ -40,3 +40,11 @@ ZIP/state conflict blocks calculation while preserving the basket. Identity
 does not change price; the separate provisional state benchmark remains the
 only geographic adjustment in this stage. Outputs are generated in memory and
 the public/default workflow exposes no write action.
+
+Account spending personalization remains a separate, private research
+candidate. It is disabled by default and `NOT_READY` with current qualifying
+same-account reviewed final-paid support of zero, so the applied factor is 1.0
+and no candidate is loaded. The calculator only discloses that state; it does
+not add personalization to the project response, fingerprint, immutable note,
+CSV, or PDF. Manual overrides remain separate preference evidence and never
+become spending-factor truth.

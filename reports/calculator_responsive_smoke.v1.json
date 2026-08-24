@@ -1,8 +1,8 @@
 {
   "app_path": "app/unified_pricing_calculator.py",
-  "app_sha256": "ad2be97e45f011e28450f1c7ce460efe103e69387a5565cb25303851fa0ea5e6",
+  "app_sha256": "f66313679ce393958873cb4b470af06d65e0ae017a3f9b6450de6980697b76f1",
   "browser_surface": "Codex in-app browser",
-  "generated_at": "2026-08-24T14:14:00Z",
+  "generated_at": "2026-08-24T15:40:49Z",
   "method": "local launched Streamlit app; browser DOM geometry and accessibility inspection",
   "report_version": "unified-pricing-calculator-responsive-smoke.v1",
   "scenarios": [
@@ -68,6 +68,13 @@
       "geographic_identity_factor_1_no_price_effect": true,
       "learned_market_effect_not_ready_weight_zero": true,
       "provisional_benchmark_overlay_research_only": true
+    },
+    "personalization_labels_verified": {
+      "applied_factor_identity": true,
+      "baseline_outputs_unchanged": true,
+      "disabled_by_default": true,
+      "manual_overrides_preference_only": true,
+      "not_ready_zero_same_account_support": true
     },
     "rendered_visible_error_summaries": [
       "Internal research mode may show candidate estimates and planning priors. They are not production recommendations.",

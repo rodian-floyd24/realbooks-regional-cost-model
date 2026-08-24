@@ -16,7 +16,7 @@ Level 1: Seed Data. Initial calculator assumptions, engineering priors, and appr
 
 Level 2: Live Transaction Data. Validated RealBooks/K5 observations should increasingly outweigh seed or fallback assumptions as support count grows. This is the Credibility Transition.
 
-Level 3: Personalization. Investor-specific adjustments are future work. Personalization should wait until the regional baseline is stable and enough investor-level history exists to avoid noisy, overfit adjustments.
+Level 3: Personalization. A disabled-by-default research design now specifies same-account eligibility and evaluation, but investor-specific production adjustments remain future work. Personalization must wait until the regional baseline is stable and enough investor-level history exists to avoid noisy, overfit adjustments.
 
 ## Recommended Path
 

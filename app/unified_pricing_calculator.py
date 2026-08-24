@@ -146,6 +146,17 @@ DEFAULT_PUBLIC_BUNDLE_CONTRACT_PATH = (
     / "data/contracts/serving/public_pricing_calculator_bundle.v2.json"
 )
 DEFAULT_GOVERNANCE_POLICY_PATH = PROJECT_ROOT / GOVERNANCE_POLICY_RELATIVE_PATH
+DEFAULT_ACCOUNT_PERSONALIZATION_CONTRACT_PATH = (
+    PROJECT_ROOT
+    / "data/contracts/governance/account_personalization_research.v1.json"
+)
+DEFAULT_ACCOUNT_PERSONALIZATION_REPORT_PATH = (
+    PROJECT_ROOT / "reports/account_personalization_research.v1.json"
+)
+ACCOUNT_PERSONALIZATION_CONTRACT_VERSION = "account-personalization-governance.v1"
+ACCOUNT_PERSONALIZATION_REPORT_VERSION = (
+    "account-personalization-research-report.v1"
+)
 RELEASE_MANIFEST_VERSION = "unified-pricing-release-manifest.v2"
 RELEASE_VERSION = "unified-pricing-release.2026-08-19.v2"
 PUBLIC_BUNDLE_VERSION = "public-pricing-calculator-bundle.v2"
@@ -2324,6 +2335,30 @@ def _validate_release_payload(
         "learned_market_effect_status": "NOT_READY",
         "learned_market_effect_weight": 0.0,
         "learned_market_effect_production_promoted": False,
+        "account_personalization_contract_path": (
+            "data/contracts/governance/account_personalization_research.v1.json"
+        ),
+        "account_personalization_contract_sha256": sha256_file(
+            DEFAULT_ACCOUNT_PERSONALIZATION_CONTRACT_PATH
+        ),
+        "account_personalization_contract_version": (
+            ACCOUNT_PERSONALIZATION_CONTRACT_VERSION
+        ),
+        "account_personalization_report_path": (
+            "reports/account_personalization_research.v1.json"
+        ),
+        "account_personalization_report_sha256": sha256_file(
+            DEFAULT_ACCOUNT_PERSONALIZATION_REPORT_PATH
+        ),
+        "account_personalization_report_version": (
+            ACCOUNT_PERSONALIZATION_REPORT_VERSION
+        ),
+        "account_personalization_status": "NOT_READY",
+        "account_personalization_enabled_by_default": False,
+        "account_personalization_production_enabled": False,
+        "account_personalization_current_eligible_outcomes": 0,
+        "account_personalization_applied_factor": 1.0,
+        "account_personalization_preserves_baseline_bytes": True,
     }
     for field, expected in required_architecture.items():
         if architecture.get(field) != expected:
@@ -6074,6 +6109,14 @@ def _render_project_mode(
         "outcome truth or a learned recommendation. Learned market effect: "
         "NOT_READY; weight 0.0; labor/nonlabor factors 1.00/1.00; not "
         "production promoted."
+    )
+    st.info(
+        "Account spending personalization is NOT_READY and disabled by default. "
+        "Current qualifying same-account reviewed final-paid support is 0, so "
+        "the applied factor remains 1.0 and no account candidate is loaded. "
+        "The governed and market-adjusted baseline response, fingerprint, "
+        "totals, note, CSV, and PDF remain unchanged. Manual overrides are "
+        "preference evidence only."
     )
     if identity.memberships:
         st.caption(

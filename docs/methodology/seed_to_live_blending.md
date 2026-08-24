@@ -11,8 +11,9 @@ canonical resolver, its fallback order, and the demo app are unchanged._
    prior, not data.
 2. **Tier 2 — live transactions**: K5 2023 today; Real Books app exports
    later. The only source of observed local truth.
-3. **Tier 3 — personalization**: investor-specific adjustment; not built
-   (`personalization/` is intentionally empty).
+3. **Tier 3 — personalization**: a governed same-account research design is
+   implemented, but it is disabled by default, has zero qualifying real
+   support, applies factor 1.0, and is not production personalization.
 
 ## Where the blend math already lives
 

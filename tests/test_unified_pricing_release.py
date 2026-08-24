@@ -67,6 +67,18 @@ def test_unified_release_is_one_estimator_with_source_firewalls() -> None:
     assert architecture["learned_market_effect_status"] == "NOT_READY"
     assert architecture["learned_market_effect_weight"] == 0.0
     assert architecture["learned_market_effect_production_promoted"] is False
+    assert architecture["account_personalization_contract_version"] == (
+        "account-personalization-governance.v1"
+    )
+    assert architecture["account_personalization_report_version"] == (
+        "account-personalization-research-report.v1"
+    )
+    assert architecture["account_personalization_status"] == "NOT_READY"
+    assert architecture["account_personalization_enabled_by_default"] is False
+    assert architecture["account_personalization_production_enabled"] is False
+    assert architecture["account_personalization_current_eligible_outcomes"] == 0
+    assert architecture["account_personalization_applied_factor"] == 1.0
+    assert architecture["account_personalization_preserves_baseline_bytes"] is True
     assert architecture["streamlit_calculator_version"] == (
         "unified-pricing-calculator.v7"
     )
@@ -189,6 +201,19 @@ def test_unified_release_pins_private_artifacts_without_row_values() -> None:
     assert "data/contracts/governance/geography_market_challenger.v1.json" in input_paths
     assert "reports/geography_market_challenger.v1.json" in input_paths
     assert "src/realbooks_cost_model/geo/identity.py" in input_paths
+    assert (
+        "data/contracts/governance/account_personalization_research.v1.json"
+        in input_paths
+    )
+    assert "reports/account_personalization_research.v1.json" in input_paths
+    assert (
+        "src/realbooks_cost_model/personalization/account_spending.py"
+        in input_paths
+    )
+    assert (
+        "docs/adr/0025-governed-account-personalization-research.md"
+        in input_paths
+    )
     assert (
         "src/realbooks_cost_model/evaluation/geography_market_challenger.py"
         in input_paths

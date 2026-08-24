@@ -30,7 +30,7 @@ This is not a production service yet. Avoid service scaffolding, background jobs
 - `src/realbooks_cost_model/regions/`: static geographic region assignment.
 - `src/realbooks_cost_model/models/`: baseline model training.
 - `src/realbooks_cost_model/evaluation/`: reserved for metric and reporting helpers.
-- `src/realbooks_cost_model/personalization/`: reserved for future investor-specific adjustments.
+- `src/realbooks_cost_model/personalization/`: disabled-by-default, same-account research challenger; current real support is zero and production personalization is not implemented.
 - `tests/`: focused unit tests.
 - `data/`: local data folders; contents are intentionally ignored by Git.
 

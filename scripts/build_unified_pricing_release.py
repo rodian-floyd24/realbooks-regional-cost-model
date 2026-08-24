@@ -115,6 +115,16 @@ GEOGRAPHY_MARKET_REPORT_PATH = (
 )
 GEOGRAPHY_MARKET_CONTRACT_VERSION = "geography-market-governance.v1"
 GEOGRAPHY_MARKET_REPORT_VERSION = "geography-market-challenger-report.v1"
+ACCOUNT_PERSONALIZATION_CONTRACT_PATH = (
+    ROOT / "data/contracts/governance/account_personalization_research.v1.json"
+)
+ACCOUNT_PERSONALIZATION_REPORT_PATH = (
+    ROOT / "reports/account_personalization_research.v1.json"
+)
+ACCOUNT_PERSONALIZATION_CONTRACT_VERSION = "account-personalization-governance.v1"
+ACCOUNT_PERSONALIZATION_REPORT_VERSION = (
+    "account-personalization-research-report.v1"
+)
 GOVERNANCE_POLICY_PATH = ROOT / GOVERNANCE_POLICY_RELATIVE_PATH
 SCOPE_GOVERNANCE_STATE_PATH = (
     ROOT / "data/manifests/scope_mapping_governance_state.v2.json"
@@ -265,6 +275,26 @@ TRACKED_INPUTS: tuple[tuple[str, str], ...] = (
     (
         "docs/adr/0024-geography-identity-market-challenger.md",
         "adr-0024",
+    ),
+    (
+        "data/contracts/governance/account_personalization_research.v1.json",
+        ACCOUNT_PERSONALIZATION_CONTRACT_VERSION,
+    ),
+    (
+        "reports/account_personalization_research.v1.json",
+        ACCOUNT_PERSONALIZATION_REPORT_VERSION,
+    ),
+    (
+        "scripts/build_account_personalization_report.py",
+        "account-personalization-research-report-builder.v1",
+    ),
+    (
+        "src/realbooks_cost_model/personalization/account_spending.py",
+        "account-spending-personalization.v1",
+    ),
+    (
+        "docs/adr/0025-governed-account-personalization-research.md",
+        "adr-0025",
     ),
     (
         "src/realbooks_cost_model/pricing/regional_adjustment.py",
@@ -1365,6 +1395,30 @@ def build_payload() -> dict[str, Any]:
             "learned_market_effect_status": "NOT_READY",
             "learned_market_effect_weight": 0.0,
             "learned_market_effect_production_promoted": False,
+            "account_personalization_contract_path": (
+                "data/contracts/governance/account_personalization_research.v1.json"
+            ),
+            "account_personalization_contract_sha256": sha256_file(
+                ACCOUNT_PERSONALIZATION_CONTRACT_PATH
+            ),
+            "account_personalization_contract_version": (
+                ACCOUNT_PERSONALIZATION_CONTRACT_VERSION
+            ),
+            "account_personalization_report_path": (
+                "reports/account_personalization_research.v1.json"
+            ),
+            "account_personalization_report_sha256": sha256_file(
+                ACCOUNT_PERSONALIZATION_REPORT_PATH
+            ),
+            "account_personalization_report_version": (
+                ACCOUNT_PERSONALIZATION_REPORT_VERSION
+            ),
+            "account_personalization_status": "NOT_READY",
+            "account_personalization_enabled_by_default": False,
+            "account_personalization_production_enabled": False,
+            "account_personalization_current_eligible_outcomes": 0,
+            "account_personalization_applied_factor": 1.0,
+            "account_personalization_preserves_baseline_bytes": True,
             "streamlit_contingency_rate": CONTINGENCY_RATE,
             "streamlit_stale_result_blocking": True,
             "streamlit_default_serving_mode": GOVERNED_RECOMMENDATION,
@@ -1861,6 +1915,30 @@ def validate_tracked_release(payload: Mapping[str, Any]) -> None:
         "learned_market_effect_status": "NOT_READY",
         "learned_market_effect_weight": 0.0,
         "learned_market_effect_production_promoted": False,
+        "account_personalization_contract_path": (
+            "data/contracts/governance/account_personalization_research.v1.json"
+        ),
+        "account_personalization_contract_sha256": sha256_file(
+            ACCOUNT_PERSONALIZATION_CONTRACT_PATH
+        ),
+        "account_personalization_contract_version": (
+            ACCOUNT_PERSONALIZATION_CONTRACT_VERSION
+        ),
+        "account_personalization_report_path": (
+            "reports/account_personalization_research.v1.json"
+        ),
+        "account_personalization_report_sha256": sha256_file(
+            ACCOUNT_PERSONALIZATION_REPORT_PATH
+        ),
+        "account_personalization_report_version": (
+            ACCOUNT_PERSONALIZATION_REPORT_VERSION
+        ),
+        "account_personalization_status": "NOT_READY",
+        "account_personalization_enabled_by_default": False,
+        "account_personalization_production_enabled": False,
+        "account_personalization_current_eligible_outcomes": 0,
+        "account_personalization_applied_factor": 1.0,
+        "account_personalization_preserves_baseline_bytes": True,
     }
     for field, expected in expected_calculator_controls.items():
         if architecture.get(field) != expected:

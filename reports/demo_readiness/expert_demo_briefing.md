@@ -32,7 +32,7 @@ This matters because remote investors often budget from incomplete local knowled
 
 **Live Transaction Data:** Validated RealBooks/K5 historical or live transaction observations. This is the preferred long-term evidence source.
 
-**Personalization:** Future investor-specific adjustment based on user behavior, finish quality, contractor choices, and realized costs. This is not implemented yet.
+**Personalization:** A future investor-specific adjustment based on qualifying same-account realized costs. A disabled-by-default governed research design exists, but current real support is zero and production personalization is not implemented.
 
 **Three-Tier Model:**
 
@@ -40,7 +40,7 @@ This matters because remote investors often budget from incomplete local knowled
 - Level 2 = Live Transaction Data
 - Level 3 = Personalization
 
-Level 3 personalization is future work and should not be claimed as implemented.
+Level 3 has a research-only `NOT_READY` design; an active or production personalized factor must not be claimed.
 
 **Seed Collapse / Sparse-ZIP Inheritance:** When ZIP-level evidence is sparse or unavailable, the estimator collapses to the nearest credible ZIP, candidate zone, county, state, or service-category baseline. This is better than forcing false ZIP-level precision.
 
@@ -107,7 +107,7 @@ Repository inventory by Python files: data=6, geo=14, modeling=4, models=5, pric
 | Streamlit UI | Implemented at MVP level | `app/demo_streamlit_app.py` | The demo can be shown interactively. |
 | Geographic validation | Implemented at MVP level | `reports/k5_geographic_zone_validation.md` | The repo tests whether zones deserve promotion. |
 | Dynamic clustering | Future work | `geo/clustering.py` prototypes/tests | Do not lead with clustering yet. |
-| Personalization | Future work | `personalization/` placeholder | Wait until regional baseline is stable. |
+| Personalization | Governed research only | `personalization/account_spending.py`, contract, NOT_READY report | Disabled by default; zero qualifying real support; no production factor. |
 
 ## 6. K5 / Historical Transaction Progress
 
@@ -201,7 +201,7 @@ Correct demo order:
 
 **Decision 7: Keep external data diagnostic unless approved.** Reason: public sources such as Angi may be useful for market context, but automated scraping or training use requires legal/business approval.
 
-**Decision 8: Delay dynamic clustering and personalization.** Reason: both require more validated transaction volume and stronger baseline evaluation.
+**Decision 8: Delay active dynamic clustering and production personalization.** Reason: both require more validated transaction volume and stronger baseline evaluation; the current personalization work is governance research only.
 
 ## 12. What Raymond Should Say in the Demo
 
@@ -253,11 +253,11 @@ A: It is the fallback process when a specific seed or ZIP-level estimate lacks s
 
 **Q: What is the three-tier model?**
 
-A: Level 1 Seed Data, Level 2 Live Transaction Data, Level 3 future Personalization.
+A: Level 1 Seed Data, Level 2 Live Transaction Data, Level 3 Personalization; Level 3 currently has only a disabled NOT_READY research design.
 
 **Q: Is personalization implemented?**
 
-A: No. It is future work and should wait until the regional baseline is stable.
+A: A governed research design is implemented, but it is NOT_READY, applies identity factor 1.0, and is not production personalization.
 
 **Q: What data do you need next?**
 
@@ -335,7 +335,7 @@ streamlit run app/demo_streamlit_app.py
 | Provisional zones | Business zones may not predict cost. | Holdout validation and zone review. | Zones are hypotheses. |
 | Service-category baseline outperforming geography | Geography could hurt accuracy if overused. | Keep geography fallback/diagnostic until it wins. | Category baseline currently remains strongest. |
 | No production deployment | Demo is not customer-ready. | Treat as internal MVP. | This is decision support. |
-| No personalization yet | Investor behavior is not modeled. | Delay until baseline is stable. | Personalization is Level 3 future work. |
+| No active personalization | Investor behavior does not affect served prices. | Keep the governed research layer disabled until support and review exist. | Current status is NOT_READY with factor 1.0. |
 | External data compliance | Scraping/training use can create legal risk. | Use only approved sources. | Angi is diagnostic unless approved. |
 | Private-data exposure risk | Raw client data should not appear in demos. | Synthetic default and processed-only K5 mode. | No raw private rows are shown. |
 | Static-analysis debt | Type/lint issues can slow hardening. | Address after demo priorities. | Tests pass, but production hardening remains. |
@@ -363,7 +363,7 @@ streamlit run app/demo_streamlit_app.py
 ### Later Phases
 
 - Dynamic clustering after sufficient data.
-- Personalization after stable regional baseline.
+- Production personalization after stable regional baseline and qualifying same-account outcomes.
 - External source integration only after approval.
 - Production API / app integration.
 
@@ -372,7 +372,7 @@ streamlit run app/demo_streamlit_app.py
 - **MVP:** Minimum viable product; here, an auditable prototype for learning and demo, not production software.
 - **Seed data:** Initial assumptions, priors, or approved benchmarks used before strong transaction support exists.
 - **Live transaction data:** Validated RealBooks/K5 transaction observations.
-- **Personalization:** Future investor-specific adjustment layer.
+- **Personalization:** Governed same-account research layer; currently disabled and NOT_READY, not an active price adjustment.
 - **Credibility weight:** MVP support-weight indicating how much live evidence should influence an estimate.
 - **Support count:** Number of observations backing the selected estimate cohort.
 - **Fallback path:** The sequence of specificity levels checked before producing the estimate.
@@ -401,7 +401,7 @@ streamlit run app/demo_streamlit_app.py
 | ZIPs are preserved as strings | `src/realbooks_cost_model/geo/zipcodes.py` | code/tests | high |
 | Historical comparison exists | `src/realbooks_cost_model/data/audit.py` | code | high |
 | Static-analysis debt exists | `mypy_report.txt`, `flake8_report.txt`, `pylint_report.txt` | tool reports | high |
-| Personalization is not implemented | `src/realbooks_cost_model/personalization/` | repo structure | high |
+| Personalization research is governed and NOT_READY | `src/realbooks_cost_model/personalization/account_spending.py` | code/contract/report | high |
 | External data remains diagnostic | `docs/executive_proposal.md` | documentation | medium |
 
 ## Command Verification Summary

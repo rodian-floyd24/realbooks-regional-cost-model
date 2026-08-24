@@ -1,6 +1,6 @@
 # Data Snapshot Manifest
 
-Generated from `data/manifests/data_snapshot.v2.json` by `scripts/build_data_snapshot.py` (`data-snapshot-builder.v2`) at `2026-08-24T15:13:17Z` from tracked workspace content based on commit `7e98442ac9aa43251b93d611c6c374f34fe673a1` and bound by SHA-256 `bf21d1c4212c3313d55eb00ffa78b47359472d12f51ea8189910f4f408b7a321`. This is base-plus-worktree provenance, not a claim that the base commit contains the generated artifacts. Do not hand-edit this file.
+Generated from `data/manifests/data_snapshot.v2.json` by `scripts/build_data_snapshot.py` (`data-snapshot-builder.v2`) at `2026-08-24T17:04:32Z` from tracked workspace content based on commit `e243c1b9da7dcf6da23654de3665666062688675` and bound by SHA-256 `ecf73ae74ff11353f5feb37b2a328bebfbb4cc5a65a4d122a796f9079b31d516`. This is base-plus-worktree provenance, not a claim that the base commit contains the generated artifacts. Do not hand-edit this file.
 
 ## Availability semantics
 
@@ -62,7 +62,7 @@ Generated from `data/manifests/data_snapshot.v2.json` by `scripts/build_data_sna
 ## Authoritative private inputs
 
 - `scope_mapping_governance_state_v2`: `tracked_and_immediately_available`; expected SHA-256 `fe7b411a51b64c33c66b76c620f23b32dce85a75f3522afe824f916e4126bb51`. Aggregate append-only decision and queue binding state consumed by canonical and release builders; no private rows or reviewer IDs.
-- `scope_mapping_governance_report_v2`: `tracked_and_immediately_available`; expected SHA-256 `7869541bf7797bcffcb01248188f96eda7b1c9f141aff8c52cdb00a4a68e6acd`. Deterministic aggregate counts bound to authorized local mapping hashes; contains no row examples or reviewer identifiers.
+- `scope_mapping_governance_report_v2`: `tracked_and_immediately_available`; expected SHA-256 `5f4787d0439f5be94de22ec73de28e5e660c8c83523a05cc088d630c84753a3d`. Deterministic aggregate counts bound to authorized local mapping hashes; contains no row examples or reviewer identifiers.
 - `scope_mapping_governance_markdown_v2`: `tracked_and_immediately_available`; expected SHA-256 `7fdb51c5501bd12b5de84fd8ab6d40fa8e6e86bf4ed06c9b82436036b9361645`. Human-readable aggregate companion; proposals remain explicitly separate from human-reviewed and active production states.
 - `insurance_2026_q2_costbook`: `requires_authorized_private_input`; expected SHA-256 `6076ef5ac258d1cea816d93fc9f90a4b23cb6f441b5a507a7d0a6c19bde0f08b`. Aaron-authorized RealBooks costbook for approved training and reporting. Not an observed bid, invoice, transaction, or final-paid outcome. Geography is unknown and no geographic effect is eligible.
 - `insurance_2026_q2_all_rows_v1`: `local_only_artifact`; expected SHA-256 `9e9d2a8bfb098f4d1109ac40ef2ff197217310fabc0aca780d68c54a168be989`. All 11,649 preserved source rows with mixed training/quarantine dispositions; consumers must use the explicit partition artifacts.

@@ -31,6 +31,9 @@ from realbooks_cost_model.pricing.unified_serving import (
     HEAD_ARTIFACT_DEPENDENCIES,
     production_promotion_summary,
 )
+from realbooks_cost_model.personalization.account_spending import (
+    personalization_off_response_bytes,
+)
 
 
 REPO = Path(__file__).resolve().parents[1]
@@ -391,6 +394,34 @@ def _assets(
                     "learned_market_effect_status": "NOT_READY",
                     "learned_market_effect_weight": 0.0,
                     "learned_market_effect_production_promoted": False,
+                    "account_personalization_contract_path": (
+                        "data/contracts/governance/account_personalization_research.v1.json"
+                    ),
+                    "account_personalization_contract_sha256": (
+                        CALCULATOR.sha256_file(
+                            CALCULATOR.DEFAULT_ACCOUNT_PERSONALIZATION_CONTRACT_PATH
+                        )
+                    ),
+                    "account_personalization_contract_version": (
+                        CALCULATOR.ACCOUNT_PERSONALIZATION_CONTRACT_VERSION
+                    ),
+                    "account_personalization_report_path": (
+                        "reports/account_personalization_research.v1.json"
+                    ),
+                    "account_personalization_report_sha256": (
+                        CALCULATOR.sha256_file(
+                            CALCULATOR.DEFAULT_ACCOUNT_PERSONALIZATION_REPORT_PATH
+                        )
+                    ),
+                    "account_personalization_report_version": (
+                        CALCULATOR.ACCOUNT_PERSONALIZATION_REPORT_VERSION
+                    ),
+                    "account_personalization_status": "NOT_READY",
+                    "account_personalization_enabled_by_default": False,
+                    "account_personalization_production_enabled": False,
+                    "account_personalization_current_eligible_outcomes": 0,
+                    "account_personalization_applied_factor": 1.0,
+                    "account_personalization_preserves_baseline_bytes": True,
                     "streamlit_contingency_rate": str(
                         CALCULATOR.CONTINGENCY_RATE
                     ),
@@ -3880,6 +3911,10 @@ def test_project_estimate_reconciles_lines_and_has_reproducible_fingerprint(
         postal_code="03101",
     )
     assert repeated.fingerprint == project.fingerprint
+    accepted_response = CALCULATOR.project_response_bytes(project)
+    personalization_off = personalization_off_response_bytes(accepted_response)
+    assert personalization_off is accepted_response
+    assert CALCULATOR.sha256_bytes(personalization_off) == project.output_fingerprint
     assert CALCULATOR.project_calculation_fingerprint(
         assets,
         [(selected, 2)],

@@ -37,7 +37,7 @@ Rules of engagement:
 
 ## S5 — Three-tier model: seed → live transactions → personalization  *(ALIGNED 2026-05-27)*
 - **Decision:** Estimator intelligence layers in three tiers: Level 1 = Sam Prim seed data; Level 2 = live transaction data; Level 3 = per-investor personalization. The weighting transition (when a geolocation has enough live data to outweigh seed) is the core technical problem.
-- **Status in repo:** Tiers 1–2 reflected — 3-tier blend in `modeling/` (canonical home undecided, see D1) and credibility weighting (`models/credibility.py`, `docs/methodology/CREDIBILITY.md`). Tier 3 (personalization) is scaffolded but empty — see gap G1.
+- **Status in repo:** Tiers 1–2 reflected — 3-tier blend in `modeling/` (canonical home undecided, see D1) and credibility weighting (`models/credibility.py`, `docs/methodology/CREDIBILITY.md`). Tier 3 now has a disabled-by-default governed research design; real support is zero, factor application remains 1.0, and production use is blocked — see gap G1.
 
 ## S6 — Angie's List data is a high-side boundary, not pricing truth  *(ALIGNED 2026-05-27)*
 - **Decision:** Scraped/collected Angie's List-style data represents retail/homeowner pricing (often above investor pricing, e.g. $10k retail vs $7k investor HVAC) and is used only as an upper-bound sanity signal, never as a direct pricing factor.
@@ -101,7 +101,7 @@ Rules of engagement:
 Items from the 2026-05-27 kickoff with no implementation or decision yet.
 None block the current MVP; listed so they don't silently drop.
 
-- **G1 — Personalization (Tier 3 of S5).** `personalization/` package exists but is empty. Sequenced in `remaining_work_plan.md` item 11, after the regional baseline stabilizes. No design doc yet.
+- **G1 — Personalization (Tier 3 of S5).** The governed same-account research contract and adapter now exist, but qualifying real support is zero. No account factor, future evaluation, production application, automatic retraining, or promotion is authorized.
 - **G2 — Angie's List data collection.** Schema and research exist (S6), but no scraped or manually collected dataset has been ingested. Scraping approach (Playwright/RPA) still a research conclusion, not an executed pipeline.
 - **G3 — Expensify receipt OCR pipeline.** Aaron's ~1,400 historical receipts entered via an upstream curation step that produced the 1,169-row K5 workbook; that curation is not reproducible in-repo (`k5_historical_transactions_ingestion.md` flags the lineage gap). The `receipt_ocr` source type is reserved in the schema but no OCR ingestion exists.
 - **G4 — AI recommendations / overspend tooltips.** Kickoff future capability ("you're spending 30% more on flooring than peers in your region"). No design or repo work; depends on Tiers 2–3 maturing.

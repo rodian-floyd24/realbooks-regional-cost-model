@@ -1,5 +1,17 @@
 {
   "architecture": {
+    "account_personalization_applied_factor": 1.0,
+    "account_personalization_contract_path": "data/contracts/governance/account_personalization_research.v1.json",
+    "account_personalization_contract_sha256": "09053e14fcb3dca8edf7e3cd63a003dfb96a05896ee68ace4cdd0e432bc8edcb",
+    "account_personalization_contract_version": "account-personalization-governance.v1",
+    "account_personalization_current_eligible_outcomes": 0,
+    "account_personalization_enabled_by_default": false,
+    "account_personalization_preserves_baseline_bytes": true,
+    "account_personalization_production_enabled": false,
+    "account_personalization_report_path": "reports/account_personalization_research.v1.json",
+    "account_personalization_report_sha256": "6af4406db62429c0be48ea0a029681a2e6ea4131c0418a4e41c6f23b0f454bcc",
+    "account_personalization_report_version": "account-personalization-research-report.v1",
+    "account_personalization_status": "NOT_READY",
     "accuracy_claim": false,
     "application_count": 1,
     "architecture_semantic": "one canonical source-aware evidence table and one governed estimator with target-aware compatibility heads",
@@ -699,7 +711,7 @@
     },
     {
       "path": "docs/operations/UNIFIED_PRICING_RUNBOOK.md",
-      "sha256": "9f953590f651e17cd66d3304076216356729519b3bce68024e064360a6413460",
+      "sha256": "1101c80defeff476fa4fcc76ffdf666d8f3ecce8304aafb5106826f0fb9fe4c6",
       "version": "unified-pricing-operator-runbook.v1"
     },
     {
@@ -843,6 +855,31 @@
       "version": "adr-0024"
     },
     {
+      "path": "data/contracts/governance/account_personalization_research.v1.json",
+      "sha256": "09053e14fcb3dca8edf7e3cd63a003dfb96a05896ee68ace4cdd0e432bc8edcb",
+      "version": "account-personalization-governance.v1"
+    },
+    {
+      "path": "reports/account_personalization_research.v1.json",
+      "sha256": "6af4406db62429c0be48ea0a029681a2e6ea4131c0418a4e41c6f23b0f454bcc",
+      "version": "account-personalization-research-report.v1"
+    },
+    {
+      "path": "scripts/build_account_personalization_report.py",
+      "sha256": "812d3c0795e11b5337eea6b1a1bdfce5127cda9c3229ca5553bdf3a4feb43c25",
+      "version": "account-personalization-research-report-builder.v1"
+    },
+    {
+      "path": "src/realbooks_cost_model/personalization/account_spending.py",
+      "sha256": "677ebaaa60b8000c099b8324067b92d5b5b8553ac328d46169e6c73797759d1c",
+      "version": "account-spending-personalization.v1"
+    },
+    {
+      "path": "docs/adr/0025-governed-account-personalization-research.md",
+      "sha256": "ae2f981b84661dc1db60394fba5693c6023ecfaf1426be07bf0d7f54cb29eb88",
+      "version": "adr-0025"
+    },
+    {
       "path": "src/realbooks_cost_model/pricing/regional_adjustment.py",
       "sha256": "07eb3976fa369eabd021c409d23fdbb0db73a640fb97d3a91237b18d0f5360db",
       "version": "state-multiplier-governance.v1"
@@ -904,7 +941,7 @@
     },
     {
       "path": "scripts/build_unified_pricing_release.py",
-      "sha256": "e68950464963b4d3c75df3a6f2e9714a6d26f59d8f696ac4839e8e8f0d15f45d",
+      "sha256": "d845e7d71765b94594598394c232f6051d12d22d5535bf4ea9f5ad00b59d4f93",
       "version": "unified-pricing-release-builder.v2"
     },
     {
@@ -914,7 +951,7 @@
     },
     {
       "path": "app/unified_pricing_calculator.py",
-      "sha256": "ad2be97e45f011e28450f1c7ce460efe103e69387a5565cb25303851fa0ea5e6",
+      "sha256": "f66313679ce393958873cb4b470af06d65e0ae017a3f9b6450de6980697b76f1",
       "version": "unified-pricing-calculator.v7"
     },
     {

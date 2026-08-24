@@ -1,0 +1,97 @@
+{
+  "amount_layers": {
+    "governed_baseline": "exact accepted serving response and fingerprint; immutable",
+    "market_adjusted_baseline": "governed baseline after an independently eligible learned market effect; unchanged while market effect is NOT_READY",
+    "personalized_candidate": "optional same-account research comparison; never replaces either baseline"
+  },
+  "as_of": "2026-08-24",
+  "automatic_retraining_or_promotion": false,
+  "baseline_invariants": {
+    "amounts_parsed_from_fingerprinted_response_envelope": true,
+    "baseline_binding_version": "account-personalization-baseline-binding.v1",
+    "caller_supplied_parallel_amounts_allowed": false,
+    "historical_estimate_mutation_allowed": false,
+    "market_adjusted_amount_must_reproduce_from_bound_factor": true,
+    "market_factor_mutation_allowed": false,
+    "model_prediction_mutation_allowed": false,
+    "personalization_off_returns_original_bytes": true,
+    "personalization_off_returns_original_fingerprint": true,
+    "release_artifact_mutation_allowed": false,
+    "training_evidence_mutation_allowed": false
+  },
+  "contract": {
+    "path": "data/contracts/governance/account_personalization_research.v1.json",
+    "schema_version": "account-personalization-governance.v1",
+    "sha256": "09053e14fcb3dca8edf7e3cd63a003dfb96a05896ee68ace4cdd0e432bc8edcb"
+  },
+  "date_coverage": {
+    "calendar_days": 0,
+    "first": null,
+    "last": null
+  },
+  "eligible_reviewed_final_paid": 0,
+  "evaluation": {
+    "account_count": 0,
+    "aggregate_metrics_required": true,
+    "authoritative_as_of_enumeration_required": true,
+    "independent_future_projects": 0,
+    "metrics": null,
+    "production_decision_present": false,
+    "reviewer_ready": false,
+    "status": "not_run_no_eligible_accounts",
+    "tenant_scoped_requalification_required": true,
+    "unique_complete_cohort_registry_required": true,
+    "version": "account-personalization-evaluation.v1"
+  },
+  "factor": {
+    "applied_factor": 1.0,
+    "candidate_factor": 1.0,
+    "cap": 1.2,
+    "estimated_factor": null,
+    "floor": 0.8,
+    "hard_coded_or_caller_proposed_factor_allowed": false,
+    "method": "median_project_scope_residual_empirical_shrinkage",
+    "policy_sha256": "ef023fcbceba1daab87a0183a245c563e456e983ae9e5270f38916690eb51356",
+    "policy_version": "account-personalization-policy.v1",
+    "prior_equivalent_projects": 20,
+    "status": "disabled_identity_no_personalization",
+    "version": "account-spending-personalization.v1"
+  },
+  "feature_enabled_by_default": false,
+  "individual_outcome_rows_included": false,
+  "input_hashes": {
+    "geography_contract": "9a3f8d004a8b61597fa0af3d4f8adf571a4fdf535f7e3808f66725e282b2c78c",
+    "geography_report": "f42573bde7ce5da15adb27876c99f766222e52fec21866ffe8fc635ce9a648db",
+    "normalization_contract": "bc1c513f10d54f3c4492ef879f5776e36388697dd3cc200f3194f0edc66c29a7",
+    "operational_aggregate": "a0e7b364d0ba021a422c4ed0f1dd12b91b23b61eb8121d62f900ef6ad552cf89",
+    "operational_authority": "a0a759c2a1b8802cce5265e20799980606f676064879c1ed074f56ba7b0ccfa2",
+    "serving_governance": "7b786ad90a03157b1b88bce0b4aa7934f45f322be27679d82bbd2be0f3559626"
+  },
+  "local_paths_included": false,
+  "private_account_identifiers_included": false,
+  "production_enabled": false,
+  "real_account_factor_artifact_present": false,
+  "reason_codes": [
+    "no_qualifying_same_account_reviewed_outcomes",
+    "insufficient_independent_projects",
+    "insufficient_independent_properties",
+    "insufficient_independent_scopes",
+    "insufficient_independent_markets",
+    "insufficient_date_coverage",
+    "learned_market_effect_not_ready"
+  ],
+  "report_version": "account-personalization-research-report.v1",
+  "research_access": {
+    "caller_boolean_is_authorization": false,
+    "external_authenticated_access_control_required": true,
+    "hash_is_external_authentication": false
+  },
+  "status": "NOT_READY",
+  "support": {
+    "accounts": 0,
+    "markets": 0,
+    "projects": 0,
+    "properties": 0,
+    "scopes": 0
+  }
+}
