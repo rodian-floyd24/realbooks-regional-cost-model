@@ -43,6 +43,11 @@ def test_split_zip_uses_highest_ratio_and_retains_ambiguity(tmp_path) -> None:
     assert result.county_name == "Sarasota"
     assert result.allocation_ratio == .65
     assert result.ambiguity_flag
+    assert result.identity_price_factor == 1.0
+    assert result.allocation_total == pytest.approx(1.0)
+    assert len(result.memberships) == 2
+    assert {item.county_fips for item in result.memberships} == {"12015", "12115"}
+    assert result.eligible_state_codes == ("FL",)
     assert result.resolution_method == "highest_residential_or_address_ratio"
     assert result.crosswalk_version == "HUD-USPS-2026Q1"
 
@@ -105,6 +110,113 @@ def test_prepared_hud_artifact_uses_governed_total_ratio_fallback(tmp_path) -> N
     assert result.allocation_ratio == 0.8
     assert result.resolution_method == "highest_total_address_ratio_then_county_fips"
     assert result.ambiguity_flag
+
+
+def test_cross_state_zip_validates_all_allocations_and_keeps_identity_neutral(
+    tmp_path,
+) -> None:
+    path = tmp_path / "cross_state.csv"
+    with path.open("w", newline="") as handle:
+        writer = csv.DictWriter(
+            handle,
+            fieldnames=[
+                "zip_code",
+                "county_fips",
+                "county_name",
+                "state_code",
+                "crosswalk_version",
+                "allocation_ratio",
+            ],
+        )
+        writer.writeheader()
+        writer.writerows(
+            [
+                {
+                    "zip_code": "39999",
+                    "county_fips": "12015",
+                    "county_name": "Charlotte County",
+                    "state_code": "FL",
+                    "crosswalk_version": "fixture.v1",
+                    "allocation_ratio": ".45",
+                },
+                {
+                    "zip_code": "39999",
+                    "county_fips": "13051",
+                    "county_name": "Chatham County",
+                    "state_code": "GA",
+                    "crosswalk_version": "fixture.v1",
+                    "allocation_ratio": ".55",
+                },
+            ]
+        )
+
+    florida = resolve_zip_to_county(
+        "39999", crosswalk_path=path, selected_state_code="FL"
+    )
+
+    assert florida is not None
+    assert florida.county_fips == "12015"
+    assert florida.eligible_state_codes == ("FL", "GA")
+    assert len(florida.memberships) == 2
+    assert florida.identity_price_factor == 1.0
+    assert resolve_zip_to_county(39999, crosswalk_path=path) is None
+
+
+def test_legacy_resolver_uses_canonical_state_threshold_and_complete_total(
+    tmp_path,
+) -> None:
+    path = tmp_path / "cross_state.csv"
+    fieldnames = [
+        "zip_code",
+        "county_fips",
+        "county_name",
+        "state_code",
+        "crosswalk_version",
+        "allocation_ratio",
+    ]
+
+    def write_allocations(fl_ratio: str, ga_ratio: str) -> None:
+        with path.open("w", newline="") as handle:
+            writer = csv.DictWriter(handle, fieldnames=fieldnames)
+            writer.writeheader()
+            writer.writerows(
+                [
+                    {
+                        "zip_code": "39999",
+                        "county_fips": "12015",
+                        "county_name": "Charlotte County",
+                        "state_code": "FL",
+                        "crosswalk_version": "fixture.v1",
+                        "allocation_ratio": fl_ratio,
+                    },
+                    {
+                        "zip_code": "39999",
+                        "county_fips": "13051",
+                        "county_name": "Chatham County",
+                        "state_code": "GA",
+                        "crosswalk_version": "fixture.v1",
+                        "allocation_ratio": ga_ratio,
+                    },
+                ]
+            )
+
+    write_allocations("0.005", "0.995")
+    with pytest.raises(ValueError, match="state_conflict"):
+        resolve_zip_to_county(
+            "39999", crosswalk_path=path, selected_state_code="FL"
+        )
+    with pytest.raises(ValueError, match="state_conflict"):
+        resolve_geographic_adjustment(
+            zip_code="39999", state="FL", crosswalk_path=path
+        )
+    identity = resolve_zip_to_county("39999", crosswalk_path=path)
+    assert identity is not None
+    assert identity.eligible_state_codes == ("GA",)
+    assert identity.state_allocations == {"FL": 0.005, "GA": 0.995}
+
+    write_allocations("0.4", "0.5")
+    with pytest.raises(ValueError, match="sum to 1.0"):
+        resolve_zip_to_county("39999", crosswalk_path=path)
 
 
 def test_precedence_selects_technically_reviewed_florida_zone_then_state_then_default() -> None:
@@ -229,15 +341,9 @@ def test_default_crosswalk_is_labeled_as_prototype_subset() -> None:
     assert result.resolution_method == "prototype_subset_highest_allocation_ratio"
 
 
-def test_zip_state_mismatch_warns_and_omits_conflicting_county() -> None:
-    result = resolve_geographic_adjustment(zip_code="34293", state="CA")
-
-    assert result.geography_level == "state"
-    assert result.multiplier == pytest.approx(1.30 / 0.92)
-    assert result.zip_county is None
-    assert "ZIP/state mismatch" in (result.warning or "")
-    assert "resolved to FL" in (result.warning or "")
-    assert "estimate state is CA" in (result.warning or "")
+def test_zip_state_mismatch_blocks_before_any_benchmark_price() -> None:
+    with pytest.raises(ValueError, match="state_conflict"):
+        resolve_geographic_adjustment(zip_code="34293", state="CA")
 
 
 def test_geography_models_reject_invalid_or_missing_stable_identity() -> None:

@@ -107,6 +107,14 @@ PROPERTY_PRICING_CONTRACT_PATH = (
 IDENTITY_CROSSWALK_PATH = (
     ROOT / "data/reference/k5_zip_county_cbsa_crosswalk.csv"
 )
+GEOGRAPHY_MARKET_CONTRACT_PATH = (
+    ROOT / "data/contracts/governance/geography_market_challenger.v1.json"
+)
+GEOGRAPHY_MARKET_REPORT_PATH = (
+    ROOT / "reports/geography_market_challenger.v1.json"
+)
+GEOGRAPHY_MARKET_CONTRACT_VERSION = "geography-market-governance.v1"
+GEOGRAPHY_MARKET_REPORT_VERSION = "geography-market-challenger-report.v1"
 GOVERNANCE_POLICY_PATH = ROOT / GOVERNANCE_POLICY_RELATIVE_PATH
 SCOPE_GOVERNANCE_STATE_PATH = (
     ROOT / "data/manifests/scope_mapping_governance_state.v2.json"
@@ -235,8 +243,36 @@ TRACKED_INPUTS: tuple[tuple[str, str], ...] = (
         "scope-mapping-governance-state.v2",
     ),
     (
+        "data/contracts/governance/geography_market_challenger.v1.json",
+        GEOGRAPHY_MARKET_CONTRACT_VERSION,
+    ),
+    (
+        "reports/geography_market_challenger.v1.json",
+        GEOGRAPHY_MARKET_REPORT_VERSION,
+    ),
+    (
+        "scripts/build_geography_market_challenger_report.py",
+        "geography-market-challenger-report-builder.v1",
+    ),
+    (
+        "src/realbooks_cost_model/evaluation/geography_market_challenger.py",
+        "geography-market-challenger.v1",
+    ),
+    (
+        "src/realbooks_cost_model/geo/identity.py",
+        "calculator-geography-identity.v2",
+    ),
+    (
+        "docs/adr/0024-geography-identity-market-challenger.md",
+        "adr-0024",
+    ),
+    (
         "src/realbooks_cost_model/pricing/regional_adjustment.py",
         "state-multiplier-governance.v1",
+    ),
+    (
+        "src/realbooks_cost_model/pricing/property_estimator.py",
+        "property-estimate.v4",
     ),
     (
         "src/realbooks_cost_model/pricing/canonical_evidence.py",
@@ -1301,6 +1337,34 @@ def build_payload() -> dict[str, Any]:
             ),
             "geography_identity_crosswalk_version": IDENTITY_CROSSWALK_VERSION,
             "geography_identity_has_price_effect": False,
+            "geography_market_contract_path": (
+                "data/contracts/governance/geography_market_challenger.v1.json"
+            ),
+            "geography_market_contract_sha256": sha256_file(
+                GEOGRAPHY_MARKET_CONTRACT_PATH
+            ),
+            "geography_market_contract_version": (
+                GEOGRAPHY_MARKET_CONTRACT_VERSION
+            ),
+            "geography_market_evaluation_path": (
+                "reports/geography_market_challenger.v1.json"
+            ),
+            "geography_market_evaluation_sha256": sha256_file(
+                GEOGRAPHY_MARKET_REPORT_PATH
+            ),
+            "geography_market_evaluation_version": (
+                GEOGRAPHY_MARKET_REPORT_VERSION
+            ),
+            "geography_identity_layer_version": (
+                "calculator-geography-identity.v2"
+            ),
+            "provisional_benchmark_overlay_version": (
+                "provisional-benchmark-overlay.v1"
+            ),
+            "learned_market_effect_version": "learned-market-effect.v1",
+            "learned_market_effect_status": "NOT_READY",
+            "learned_market_effect_weight": 0.0,
+            "learned_market_effect_production_promoted": False,
             "streamlit_contingency_rate": CONTINGENCY_RATE,
             "streamlit_stale_result_blocking": True,
             "streamlit_default_serving_mode": GOVERNED_RECOMMENDATION,
@@ -1775,6 +1839,28 @@ def validate_tracked_release(payload: Mapping[str, Any]) -> None:
             "provisional_benchmark_adjustment"
         ),
         "state_adjustment_accuracy_claim": False,
+        "geography_market_contract_path": (
+            "data/contracts/governance/geography_market_challenger.v1.json"
+        ),
+        "geography_market_contract_sha256": sha256_file(
+            GEOGRAPHY_MARKET_CONTRACT_PATH
+        ),
+        "geography_market_contract_version": GEOGRAPHY_MARKET_CONTRACT_VERSION,
+        "geography_market_evaluation_path": (
+            "reports/geography_market_challenger.v1.json"
+        ),
+        "geography_market_evaluation_sha256": sha256_file(
+            GEOGRAPHY_MARKET_REPORT_PATH
+        ),
+        "geography_market_evaluation_version": GEOGRAPHY_MARKET_REPORT_VERSION,
+        "geography_identity_layer_version": "calculator-geography-identity.v2",
+        "provisional_benchmark_overlay_version": (
+            "provisional-benchmark-overlay.v1"
+        ),
+        "learned_market_effect_version": "learned-market-effect.v1",
+        "learned_market_effect_status": "NOT_READY",
+        "learned_market_effect_weight": 0.0,
+        "learned_market_effect_production_promoted": False,
     }
     for field, expected in expected_calculator_controls.items():
         if architecture.get(field) != expected:

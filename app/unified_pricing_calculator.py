@@ -62,8 +62,14 @@ from realbooks_cost_model.pricing.component_breakdown import (  # noqa: E402
     build_component_breakdown,
 )
 from realbooks_cost_model.pricing.regional_adjustment import (  # noqa: E402
+    LEARNED_MARKET_EFFECT_VERSION,
+    PROVISIONAL_BENCHMARK_OVERLAY_VERSION,
+    LearnedMarketEffect,
+    ProvisionalBenchmarkOverlay,
     STATE_MULTIPLIER_VERSION,
     StateMultiplierRecord,
+    null_learned_market_effect,
+    provisional_benchmark_overlay,
 )
 from realbooks_cost_model.geo.identity import (  # noqa: E402
     GeographyIdentity,
@@ -198,6 +204,7 @@ PROPERTY_PRICING_CONTRACT_VERSION = "property-pricing-contract-manifest.v1"
 IDENTITY_CROSSWALK_VERSION = "prototype_static_subset"
 IDENTITY_CROSSWALK_DISPLAY_NAME = "Governed ZIP crosswalk"
 IDENTITY_CBSA_DELINEATION_VINTAGE = "OMB-23-01 (2023-07-21)"
+IDENTITY_STATE_ALLOCATION_THRESHOLD = 0.01
 PROJECT_NOTE_VERSION = "unified-pricing-project-note.v1"
 PROJECT_OUTPUT_FINGERPRINT_VERSION = "unified-pricing-project-output-fingerprint.v1"
 PREDICTIVE_INTERVAL_UNAVAILABLE = "Predictive interval unavailable"
@@ -563,6 +570,8 @@ class AllowanceAmounts:
     state_multiplier: Decimal
     state_multiplier_version: str
     state_validation_status: str
+    provisional_benchmark_overlay: ProvisionalBenchmarkOverlay
+    learned_market_effect: LearnedMarketEffect
     breakdown_availability: str
     component_reconciliation_method: str
     component_state_adjustment_method: str
@@ -598,12 +607,31 @@ class AllowanceAmounts:
 
 
 @dataclass(frozen=True)
+class CalculatorGeographyMembership:
+    """One public-safe weighted ZIP identity membership."""
+
+    state_code: str
+    county_fips: str
+    cbsa_code: str | None
+    allocation_ratio: Decimal
+    allocation_method: str
+
+
+@dataclass(frozen=True)
 class CalculatorGeographyIdentity:
     """Privacy-safe request identity; it never changes the selected price."""
 
     normalized_zip: str
     resolution_status: str
+    resolution_method: str
+    resolution_confidence: str
+    selected_state_code: str
     eligible_state_codes: tuple[str, ...]
+    memberships: tuple[CalculatorGeographyMembership, ...]
+    allocation_total: Decimal
+    allocation_method: str
+    identity_price_factor: Decimal
+    crosswalk_source: str | None
     crosswalk_vintage: str | None
     crosswalk_version: str
     crosswalk_sha256: str
@@ -783,15 +811,10 @@ def resolve_calculator_geography(
                 "records": frame.fillna("").astype(str).to_dict(orient="records"),
             }
         )
-    identity: GeographyIdentity = resolve_zip_identity(
-        normalized_zip,
-        frame,
-        cbsa_delineation_vintage=IDENTITY_CBSA_DELINEATION_VINTAGE,
-    )
     matched = frame.loc[
         frame["zip_code"].astype(str).str.zfill(5).eq(normalized_zip)
     ]
-    eligible_states = tuple(
+    membership_states = tuple(
         sorted(
             {
                 str(value).strip().upper()
@@ -802,10 +825,41 @@ def resolve_calculator_geography(
             }
         )
     )
-    if eligible_states and normalized_state not in eligible_states:
+    if membership_states and normalized_state not in membership_states:
         raise ValueError(
             "Selected state conflicts with the governed ZIP-state allocations."
         )
+    state_code_by_fips = {
+        str(row["county_fips"]).strip().zfill(5)[:2]:
+        str(row["state"]).strip().upper()
+        for _, row in matched.iterrows()
+        if str(row.get("county_fips", "")).strip()
+        and str(row.get("state", "")).strip()
+    }
+    selected_state_fips_values = tuple(
+        state_fips
+        for state_fips, code in sorted(state_code_by_fips.items())
+        if code == normalized_state
+    )
+    selected_state_fips = (
+        selected_state_fips_values[0]
+        if len(selected_state_fips_values) == 1
+        else None
+    )
+    identity: GeographyIdentity = resolve_zip_identity(
+        normalized_zip,
+        frame,
+        cbsa_delineation_vintage=IDENTITY_CBSA_DELINEATION_VINTAGE,
+        selected_state_fips=selected_state_fips,
+        minimum_state_allocation=IDENTITY_STATE_ALLOCATION_THRESHOLD,
+    )
+    if any(
+        item.state_fips not in state_code_by_fips for item in identity.memberships
+    ):
+        raise ValueError("governed ZIP membership lacks a state-code mapping")
+    eligible_states = tuple(
+        sorted(state_code_by_fips[value] for value in identity.eligible_state_fips)
+    )
     status = (
         "weighted_crosswalk"
         if identity.resolution_method == ResolutionMethod.ZIP_WEIGHTED_CROSSWALK
@@ -814,10 +868,20 @@ def resolve_calculator_geography(
     warnings = tuple(identity.warnings)
     fingerprint = _stable_sha256(
         {
-            "identity_contract": "calculator-geography-identity.v1",
+            "identity_contract": "calculator-geography-identity.v2",
             "normalized_zip": normalized_zip,
+            "selected_state_code": normalized_state,
             "eligible_state_codes": list(eligible_states),
             "resolution_status": status,
+            "resolution_method": identity.resolution_method.value,
+            "resolution_confidence": identity.resolution_confidence.value,
+            "allocation_total": str(identity.allocation_total),
+            "allocation_method": identity.allocation_method,
+            "state_allocation_eligibility_threshold": (
+                IDENTITY_STATE_ALLOCATION_THRESHOLD
+            ),
+            "identity_price_factor": str(identity.identity_price_factor),
+            "crosswalk_source": identity.crosswalk_source,
             "crosswalk_vintage": identity.crosswalk_vintage,
             "crosswalk_version": crosswalk_version,
             "crosswalk_sha256": crosswalk_sha256,
@@ -826,7 +890,9 @@ def resolve_calculator_geography(
                     "county_fips": item.county_fips,
                     "cbsa_code": item.cbsa_code,
                     "state_fips": item.state_fips,
+                    "state_code": state_code_by_fips.get(item.state_fips),
                     "weight": item.weight,
+                    "weight_basis": item.weight_basis,
                 }
                 for item in identity.memberships
             ],
@@ -835,7 +901,26 @@ def resolve_calculator_geography(
     return CalculatorGeographyIdentity(
         normalized_zip=normalized_zip,
         resolution_status=status,
+        resolution_method=identity.resolution_method.value,
+        resolution_confidence=identity.resolution_confidence.value,
+        selected_state_code=normalized_state,
         eligible_state_codes=eligible_states,
+        memberships=tuple(
+            CalculatorGeographyMembership(
+                state_code=state_code_by_fips.get(item.state_fips, ""),
+                county_fips=item.county_fips,
+                cbsa_code=item.cbsa_code,
+                allocation_ratio=Decimal(str(item.weight)),
+                allocation_method=item.weight_basis,
+            )
+            for item in identity.memberships
+        ),
+        allocation_total=Decimal(str(identity.allocation_total)),
+        allocation_method=(
+            identity.allocation_method or "unresolved"
+        ),
+        identity_price_factor=Decimal(str(identity.identity_price_factor)),
+        crosswalk_source=identity.crosswalk_source,
         crosswalk_vintage=identity.crosswalk_vintage,
         crosswalk_version=crosswalk_version,
         crosswalk_sha256=crosswalk_sha256,
@@ -917,7 +1002,24 @@ def _project_output_payload_values(
         "geography_identity": {
             "normalized_zip": geography.normalized_zip,
             "resolution_status": geography.resolution_status,
+            "resolution_method": geography.resolution_method,
+            "resolution_confidence": geography.resolution_confidence,
+            "selected_state_code": geography.selected_state_code,
             "eligible_state_codes": list(geography.eligible_state_codes),
+            "memberships": [
+                {
+                    "state_code": item.state_code,
+                    "county_fips": item.county_fips,
+                    "cbsa_code": item.cbsa_code,
+                    "allocation_ratio": str(item.allocation_ratio),
+                    "allocation_method": item.allocation_method,
+                }
+                for item in geography.memberships
+            ],
+            "allocation_total": str(geography.allocation_total),
+            "allocation_method": geography.allocation_method,
+            "identity_price_factor": str(geography.identity_price_factor),
+            "crosswalk_source": geography.crosswalk_source,
             "crosswalk_vintage": geography.crosswalk_vintage,
             "crosswalk_version": geography.crosswalk_version,
             "crosswalk_sha256": geography.crosswalk_sha256,
@@ -1001,9 +1103,13 @@ def _project_output_payload_values(
                         "contingency": str(line.amounts.contingency),
                         "final_allowance": str(line.amounts.final_allowance),
                         "state_code": line.amounts.state_code,
-                        "state_multiplier": str(line.amounts.state_multiplier),
-                        "state_multiplier_version": (
-                            line.amounts.state_multiplier_version
+                        "provisional_benchmark_overlay": (
+                            line.amounts.provisional_benchmark_overlay.model_dump(
+                                mode="json"
+                            )
+                        ),
+                        "learned_market_effect": (
+                            line.amounts.learned_market_effect.model_dump(mode="json")
                         ),
                         "state_validation_status": (
                             line.amounts.state_validation_status
@@ -1394,6 +1500,35 @@ def project_estimate_records(project: ProjectEstimate) -> list[dict[str, object]
                     line.response.evidence_sources_used
                 ),
                 "market_time_coverage": "unavailable",
+                "geographic_identity_factor": "1.00",
+                "provisional_benchmark_overlay_factor": (
+                    f"{amounts.provisional_benchmark_overlay.factor:.8f}"
+                    if amounts is not None
+                    else None
+                ),
+                "provisional_benchmark_overlay_status": (
+                    amounts.provisional_benchmark_overlay.status
+                    if amounts is not None
+                    else "unavailable"
+                ),
+                "provisional_benchmark_overlay_version": (
+                    amounts.provisional_benchmark_overlay.version
+                    if amounts is not None
+                    else PROVISIONAL_BENCHMARK_OVERLAY_VERSION
+                ),
+                "learned_market_effect_status": (
+                    amounts.learned_market_effect.status
+                    if amounts is not None
+                    else "NOT_READY"
+                ),
+                "learned_market_effect_weight": (
+                    f"{amounts.learned_market_effect.learned_weight:.1f}"
+                    if amounts is not None
+                    else "0.0"
+                ),
+                "learned_market_effect_labor_factor": "1.00",
+                "learned_market_effect_nonlabor_factor": "1.00",
+                "learned_market_effect_version": LEARNED_MARKET_EFFECT_VERSION,
                 "pricing_method": line.response.fallback_level,
                 "abstention_reason": line.response.abstention_reason,
                 "selected_head": _text(
@@ -1460,6 +1595,26 @@ def project_estimate_records(project: ProjectEstimate) -> list[dict[str, object]
                 "zip_code": project.postal_code,
                 "geography_identity_status": (
                     project.geography_identity.resolution_status
+                ),
+                "geography_identity_method": (
+                    project.geography_identity.resolution_method
+                ),
+                "geography_identity_confidence": (
+                    project.geography_identity.resolution_confidence
+                ),
+                "geography_identity_allocations": json.dumps(
+                    [
+                        {
+                            "state_code": item.state_code,
+                            "county_fips": item.county_fips,
+                            "cbsa_code": item.cbsa_code,
+                            "allocation_ratio": str(item.allocation_ratio),
+                            "allocation_method": item.allocation_method,
+                        }
+                        for item in project.geography_identity.memberships
+                    ],
+                    sort_keys=True,
+                    separators=(",", ":"),
                 ),
                 "geography_identity_vintage": (
                     project.geography_identity.crosswalk_vintage
@@ -1601,6 +1756,13 @@ def project_note_payload(project: ProjectEstimate) -> dict[str, object]:
                     f"{label} {amount} ({component.trust_label})"
                 )
             sentence += " Component allocation: " + "; ".join(component_notes) + "."
+            sentence += (
+                " Provisional benchmark overlay "
+                f"{line.amounts.provisional_benchmark_overlay.factor:.4f}x "
+                "is a research comparison, not a learned market effect. "
+                "Learned market effect is NOT_READY with weight 0.0 and "
+                "labor/nonlabor factors 1.0."
+            )
         blockers = [
             _human(value)
             for value in line.response.lineage.get("production_blockers", [])
@@ -1636,7 +1798,10 @@ def project_note_payload(project: ProjectEstimate) -> dict[str, object]:
         )
     geography_sentence = (
         f"Geography identity: ZIP {project.postal_code}, state {project.state_code}, "
-        f"status {project.geography_identity.resolution_status}, vintage "
+        f"status {project.geography_identity.resolution_status}, method "
+        f"{project.geography_identity.resolution_method}, confidence "
+        f"{project.geography_identity.resolution_confidence}, allocation method "
+        f"{project.geography_identity.allocation_method}, vintage "
         f"{project.geography_identity.crosswalk_vintage or 'unresolved'}, version "
         f"{project.geography_identity.crosswalk_version}. Identity does not change "
         "price."
@@ -1664,6 +1829,23 @@ def project_note_payload(project: ProjectEstimate) -> dict[str, object]:
         "state": project.state_code,
         "zip_code": project.postal_code,
         "geography_identity_status": project.geography_identity.resolution_status,
+        "geography_identity_method": project.geography_identity.resolution_method,
+        "geography_identity_confidence": (
+            project.geography_identity.resolution_confidence
+        ),
+        "geography_identity_allocations": [
+            {
+                "state_code": item.state_code,
+                "county_fips": item.county_fips,
+                "cbsa_code": item.cbsa_code,
+                "allocation_ratio": str(item.allocation_ratio),
+                "allocation_method": item.allocation_method,
+            }
+            for item in project.geography_identity.memberships
+        ],
+        "geographic_identity_factor": "1.00",
+        "learned_market_effect_status": "NOT_READY",
+        "learned_market_effect_weight": "0.0",
         "geography_identity_vintage": project.geography_identity.crosswalk_vintage,
         "geography_identity_version": project.geography_identity.crosswalk_version,
         "geography_identity_sha256": project.geography_identity.crosswalk_sha256,
@@ -2124,6 +2306,24 @@ def _validate_release_payload(
         ),
         "component_breakdown_is_non_additive": True,
         "component_breakdown_reconciles_to_all_in_base": True,
+        "geography_market_contract_path": (
+            "data/contracts/governance/geography_market_challenger.v1.json"
+        ),
+        "geography_market_contract_version": "geography-market-governance.v1",
+        "geography_market_evaluation_path": (
+            "reports/geography_market_challenger.v1.json"
+        ),
+        "geography_market_evaluation_version": (
+            "geography-market-challenger-report.v1"
+        ),
+        "geography_identity_layer_version": "calculator-geography-identity.v2",
+        "provisional_benchmark_overlay_version": (
+            PROVISIONAL_BENCHMARK_OVERLAY_VERSION
+        ),
+        "learned_market_effect_version": LEARNED_MARKET_EFFECT_VERSION,
+        "learned_market_effect_status": "NOT_READY",
+        "learned_market_effect_weight": 0.0,
+        "learned_market_effect_production_promoted": False,
     }
     for field, expected in required_architecture.items():
         if architecture.get(field) != expected:
@@ -4011,6 +4211,28 @@ def estimate_choice(
     artifact_hashes = dict(lineage.get("artifact_hashes", {}))
     artifact_hashes["release_manifest"] = assets.release_manifest_sha256
     lineage["artifact_hashes"] = artifact_hashes
+    architecture = (
+        assets.release_payload.get("architecture", {})
+        if isinstance(assets.release_payload, Mapping)
+        else {}
+    )
+    if isinstance(architecture, Mapping):
+        lineage["geography_market_governance"] = {
+            field: architecture.get(field)
+            for field in (
+                "geography_market_contract_version",
+                "geography_market_contract_sha256",
+                "geography_market_evaluation_version",
+                "geography_market_evaluation_sha256",
+                "geography_identity_layer_version",
+                "provisional_benchmark_overlay_version",
+                "learned_market_effect_version",
+                "learned_market_effect_status",
+                "learned_market_effect_weight",
+                "learned_market_effect_production_promoted",
+            )
+            if field in architecture
+        }
     policy = response.policy_eligibility
     if policy is None:
         raise CalculatorSetupError("serving response lacks typed policy eligibility")
@@ -4529,6 +4751,10 @@ def calculate_allowance(
         state_multiplier=multiplier,
         state_multiplier_version=state_multiplier.version,
         state_validation_status=state_multiplier.validation_status,
+        provisional_benchmark_overlay=provisional_benchmark_overlay(
+            state_multiplier
+        ),
+        learned_market_effect=null_learned_market_effect(),
         breakdown_availability=reconciled.availability,
         component_reconciliation_method=reconciled.reconciliation_method,
         component_state_adjustment_method=(
@@ -4738,8 +4964,13 @@ def _result_record(
     postal_code: str,
     amounts: AllowanceAmounts,
     response: UnifiedPricingResponse,
+    geography: CalculatorGeographyIdentity | None = None,
 ) -> dict[str, str]:
     """Return one policy-labeled result plus its non-additive allocations."""
+
+    resolved_geography = geography or resolve_calculator_geography(
+        state_code, postal_code
+    )
 
     record = {
         "record_contract_version": CALCULATOR_OUTPUT_VERSION,
@@ -4794,6 +5025,47 @@ def _result_record(
         "independent_properties": "unavailable",
         "independent_projects": "unavailable",
         "market_time_coverage": "unavailable",
+        "geographic_identity_status": resolved_geography.resolution_status,
+        "geographic_identity_method": resolved_geography.resolution_method,
+        "geographic_identity_confidence": resolved_geography.resolution_confidence,
+        "geographic_identity_allocations": json.dumps(
+            [
+                {
+                    "state_code": item.state_code,
+                    "county_fips": item.county_fips,
+                    "cbsa_code": item.cbsa_code,
+                    "allocation_ratio": str(item.allocation_ratio),
+                    "allocation_method": item.allocation_method,
+                }
+                for item in resolved_geography.memberships
+            ],
+            sort_keys=True,
+            separators=(",", ":"),
+        ),
+        "geographic_identity_allocation_total": str(
+            resolved_geography.allocation_total
+        ),
+        "geographic_identity_vintage": (
+            resolved_geography.crosswalk_vintage or "unresolved"
+        ),
+        "geographic_identity_version": resolved_geography.crosswalk_version,
+        "geographic_identity_factor": "1.00",
+        "provisional_benchmark_overlay_factor": (
+            f"{amounts.provisional_benchmark_overlay.factor:.8f}"
+        ),
+        "provisional_benchmark_overlay_status": (
+            amounts.provisional_benchmark_overlay.status
+        ),
+        "provisional_benchmark_overlay_version": (
+            amounts.provisional_benchmark_overlay.version
+        ),
+        "learned_market_effect_status": amounts.learned_market_effect.status,
+        "learned_market_effect_weight": (
+            f"{amounts.learned_market_effect.learned_weight:.1f}"
+        ),
+        "learned_market_effect_labor_factor": "1.00",
+        "learned_market_effect_nonlabor_factor": "1.00",
+        "learned_market_effect_version": amounts.learned_market_effect.version,
         "evidence_sources_used": "; ".join(
             _source_display_name(source)
             for source in response.evidence_sources_used
@@ -4950,6 +5222,17 @@ def _result_pdf_bytes(record: Mapping[str, str]) -> bytes:
             f"{record['independent_projects']}"
         ),
         f"Market / time coverage: {record['market_time_coverage']}",
+        "Geographic identity factor: 1.00 (no price effect)",
+        (
+            "Provisional benchmark overlay: "
+            f"{record['provisional_benchmark_overlay_factor']} | "
+            f"{record['provisional_benchmark_overlay_status']}"
+        ),
+        (
+            "Learned market effect: "
+            f"{record['learned_market_effect_status']} | weight "
+            f"{record['learned_market_effect_weight']} | labor/nonlabor 1.00/1.00"
+        ),
         f"Evidence used: {record['evidence_sources_used']}",
         f"Matching hierarchy: {record['matching_hierarchy']}",
         (
@@ -4984,6 +5267,11 @@ def _project_pdf_bytes(project: ProjectEstimate) -> bytes:
         f"Project ID: {note['project_id']}",
         f"Calculation ID: {note['calculation_id']}",
         f"Location: {project.state_code} {project.postal_code}",
+        (
+            "Geographic identity: factor 1.00; method "
+            f"{project.geography_identity.resolution_method}; vintage "
+            f"{project.geography_identity.crosswalk_vintage or 'unresolved'}"
+        ),
         f"Mode: {project.serving_mode}",
         PREDICTIVE_INTERVAL_UNAVAILABLE,
         "",
@@ -5002,6 +5290,13 @@ def _project_pdf_bytes(project: ProjectEstimate) -> bytes:
         lines.append(
             "  Production blockers: "
             + str(record["production_blockers"] or "None")
+        )
+        lines.append(
+            "  Provisional benchmark / learned market effect: "
+            f"{record['provisional_benchmark_overlay_factor'] or 'Unavailable'} "
+            f"({record['provisional_benchmark_overlay_status']}); "
+            f"{record['learned_market_effect_status']} weight "
+            f"{record['learned_market_effect_weight']}"
         )
         for component_name, label in (
             ("labor", "Labor"),
@@ -5058,6 +5353,7 @@ def _render_result(
     variant_label: str,
     quantity: float,
     postal_code: str,
+    geography: CalculatorGeographyIdentity,
 ) -> None:
     """Render either a governed abstention or the simple allowance result."""
 
@@ -5179,11 +5475,14 @@ def _render_result(
     source_names = [
         _source_display_name(source) for source in response.evidence_sources_used
     ]
-    source_names.append("Cost To Renovate state-index prior")
+    source_names.append("Cost To Renovate provisional state benchmark")
     state_name = STATE_NAMES[amounts.state_code]
     st.caption(
-        f"Includes a {amounts.contingency_rate:.0%} contingency and the governed "
-        f"{state_name} state factor ({amounts.state_multiplier:.4f}×)."
+        f"Includes a {amounts.contingency_rate:.0%} contingency and a provisional "
+        f"{state_name} benchmark overlay ({amounts.state_multiplier:.4f}×). The "
+        "overlay is a research comparison, not learned market truth; geographic "
+        "identity has factor 1.00 and the learned market effect is NOT_READY with "
+        "weight 0.0."
     )
 
     with st.expander("How this price was determined"):
@@ -5271,13 +5570,17 @@ def _render_result(
                 "No source is listed unless its evidence contributed to this exact lookup cell."
             )
         st.markdown(
-            f"**State adjustment:** {state_name} ({amounts.state_code}) × "
+            f"**Provisional benchmark overlay:** {state_name} ({amounts.state_code}) × "
             f"{amounts.state_multiplier:.4f}"
         )
         st.caption(
-            "The state factor is a provisional benchmark applied after the base-price "
-            "lookup; ZIP is retained in the calculation fingerprint but does not create "
-            "a ZIP-level multiplier."
+            "This undated state benchmark is applied after the base-price lookup as a "
+            "legacy research comparison. It is not observed outcome truth, is not a "
+            "learned factor, and cannot promote. ZIP identity creates no multiplier."
+        )
+        st.markdown(
+            "**Learned market effect:** NOT_READY · weight 0.0 · labor 1.00 · "
+            "nonlabor 1.00"
         )
         source_lineage = response.lineage.get("source_lineage", {})
         if isinstance(source_lineage, Mapping):
@@ -5310,6 +5613,7 @@ def _render_result(
         postal_code=postal_code,
         amounts=amounts,
         response=response,
+        geography=geography,
     )
     export_columns = st.columns(2)
     export_columns[0].download_button(
@@ -5754,10 +6058,32 @@ def _render_project_mode(
     )
     identity = project.geography_identity
     st.caption(
-        f"Geography identity: {identity.resolution_status}; vintage "
+        f"Geography identity: {identity.resolution_status}; method "
+        f"{identity.resolution_method}; confidence {identity.resolution_confidence}; "
+        f"allocation {identity.allocation_method} totaling "
+        f"{identity.allocation_total:.4f}; vintage "
         f"{identity.crosswalk_vintage or 'unresolved'}; version "
-        f"{identity.crosswalk_version}. Identity does not change price."
+        f"{identity.crosswalk_version}. Identity factor is 1.00 and does not change price."
     )
+    project_overlay = provisional_benchmark_overlay(
+        assets.state_multipliers[project.state_code]
+    )
+    st.caption(
+        f"Provisional benchmark overlay: {project.state_code} × "
+        f"{project_overlay.factor:.4f}; research comparison only, not reviewed "
+        "outcome truth or a learned recommendation. Learned market effect: "
+        "NOT_READY; weight 0.0; labor/nonlabor factors 1.00/1.00; not "
+        "production promoted."
+    )
+    if identity.memberships:
+        st.caption(
+            "Weighted identity memberships: "
+            + "; ".join(
+                f"{item.state_code or 'unknown'} county {item.county_fips}, "
+                f"CBSA {item.cbsa_code or 'none'} at {item.allocation_ratio:.4f}"
+                for item in identity.memberships
+            )
+        )
     for warning in identity.ambiguity_warnings:
         st.warning("Geography warning: " + warning)
     note = project_note_payload(project)
@@ -6028,6 +6354,7 @@ def main() -> None:
             "signature": signature,
             "response": response,
             "amounts": amounts,
+            "geography": geography,
         }
         st.session_state[_RESULT_STATE_KEY] = stored
     elif isinstance(stored, Mapping) and stored.get("signature") != signature:
@@ -6044,11 +6371,10 @@ def main() -> None:
         )
         return
 
+    geography = stored.get("geography")
     try:
-        geography = resolve_calculator_geography(
-            state_code,
-            postal_code,
-            binding=assets.geography_identity_binding,
+        current_geography = resolve_calculator_geography(
+            state_code, postal_code, binding=assets.geography_identity_binding
         )
     except ValueError:
         st.session_state.pop(_RESULT_STATE_KEY, None)
@@ -6057,11 +6383,30 @@ def main() -> None:
             "Calculate the estimate again."
         )
         return
+    if getattr(geography, "fingerprint", None) != current_geography.fingerprint:
+        st.session_state.pop(_RESULT_STATE_KEY, None)
+        st.error(
+            "Stored result geography no longer matches the governed identity "
+            "binding and has been hidden. Calculate the estimate again."
+        )
+        return
     st.caption(
-        f"Geography identity: {geography.resolution_status}; vintage "
+        f"Geography identity: {geography.resolution_status}; method "
+        f"{geography.resolution_method}; confidence {geography.resolution_confidence}; "
+        f"allocation {geography.allocation_method} totaling "
+        f"{geography.allocation_total:.4f}; vintage "
         f"{geography.crosswalk_vintage or 'unresolved'}; version "
-        f"{geography.crosswalk_version}. Identity does not change price."
+        f"{geography.crosswalk_version}. Identity factor is 1.00 and does not change price."
     )
+    if geography.memberships:
+        st.caption(
+            "Weighted identity memberships: "
+            + "; ".join(
+                f"{item.state_code or 'unknown'} county {item.county_fips}, "
+                f"CBSA {item.cbsa_code or 'none'} at {item.allocation_ratio:.4f}"
+                for item in geography.memberships
+            )
+        )
     for warning in geography.ambiguity_warnings:
         st.warning("Geography warning: " + warning)
 
@@ -6074,6 +6419,7 @@ def main() -> None:
         variant_label=selected_variant_label,
         quantity=float(quantity),
         postal_code=postal_code,
+        geography=geography,
     )
 
 

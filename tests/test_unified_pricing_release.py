@@ -48,6 +48,25 @@ def test_unified_release_is_one_estimator_with_source_firewalls() -> None:
     assert architecture["geography_is_prediction_feature"] is False
     assert architecture["state_adjustment_applied_after_model_lookup"] is True
     assert architecture["state_adjustment_accuracy_claim"] is False
+    assert architecture["geography_identity_has_price_effect"] is False
+    assert architecture["geography_market_contract_version"] == (
+        "geography-market-governance.v1"
+    )
+    assert architecture["geography_market_evaluation_version"] == (
+        "geography-market-challenger-report.v1"
+    )
+    assert architecture["geography_identity_layer_version"] == (
+        "calculator-geography-identity.v2"
+    )
+    assert architecture["provisional_benchmark_overlay_version"] == (
+        "provisional-benchmark-overlay.v1"
+    )
+    assert architecture["learned_market_effect_version"] == (
+        "learned-market-effect.v1"
+    )
+    assert architecture["learned_market_effect_status"] == "NOT_READY"
+    assert architecture["learned_market_effect_weight"] == 0.0
+    assert architecture["learned_market_effect_production_promoted"] is False
     assert architecture["streamlit_calculator_version"] == (
         "unified-pricing-calculator.v7"
     )
@@ -167,6 +186,13 @@ def test_unified_release_pins_private_artifacts_without_row_values() -> None:
     assert "data/reference/pricing_evidence_quorum_policy.v1.json" in input_paths
     assert "data/contracts/governance/scope_mapping_governance.v2.json" in input_paths
     assert "data/manifests/scope_mapping_governance_state.v2.json" in input_paths
+    assert "data/contracts/governance/geography_market_challenger.v1.json" in input_paths
+    assert "reports/geography_market_challenger.v1.json" in input_paths
+    assert "src/realbooks_cost_model/geo/identity.py" in input_paths
+    assert (
+        "src/realbooks_cost_model/evaluation/geography_market_challenger.py"
+        in input_paths
+    )
     assert len(payload["artifacts"]) == 6
     for artifact in payload["artifacts"].values():
         assert len(artifact["sha256"]) == 64

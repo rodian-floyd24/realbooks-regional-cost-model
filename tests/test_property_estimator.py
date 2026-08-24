@@ -76,6 +76,11 @@ def _example_lines() -> list[ScopeLineInput]:
     ]
 
 
+def test_property_estimator_blocks_zip_state_conflict_before_pricing() -> None:
+    with pytest.raises(ValueError, match="state_conflict"):
+        _estimate(property_zip="34293", state="CA")
+
+
 def _estimate(**updates):
     payload = {
         "name": "Florida fixture",
@@ -677,6 +682,22 @@ def test_csv_comparison_underwriting_and_photo_metadata_preserve_roles() -> None
     assert rows[0]["geography_validation_status"] == (
         estimate.geographic_adjustment.validation_status
     )
+    assert rows[0]["geographic_identity_factor"] == "1.0"
+    assert json.loads(rows[0]["geographic_identity_allocations"]) == [
+        {
+            "allocation_ratio": 1.0,
+            "county_fips": "12115",
+            "county_name": "Sarasota",
+            "state_code": "FL",
+        }
+    ]
+    assert rows[0]["provisional_benchmark_overlay_status"] == (
+        "research_comparison_only"
+    )
+    assert rows[0]["learned_market_effect_status"] == "NOT_READY"
+    assert rows[0]["learned_market_effect_weight"] == "0.0"
+    assert rows[0]["learned_market_effect_labor_factor"] == "1.0"
+    assert rows[0]["learned_market_effect_nonlabor_factor"] == "1.0"
     assert rows[0]["pricing_policy_version"] == estimate.pricing_policy_version
 
     comparison = PropertyComparison(

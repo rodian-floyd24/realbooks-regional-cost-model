@@ -51,9 +51,9 @@
   },
   "input_artifacts": {
     "data/contracts/governance/scope_mapping_governance.v2.json": "a5214241032b63f3bbc61b894294a26767771fe8ac5f114967c159dcd241da3d",
-    "data/manifests/authoritative_costbook_version_lineage.v1.json": "4b8c9b0661c97e0f269759be36cf602e33138de0db3dcd24a189bda3bdac9de4",
+    "data/manifests/authoritative_costbook_version_lineage.v1.json": "48afb7a77cd3e0afdb902b8705cdecd9e297fec6b275d87ba40ed304108eeaf5",
     "data/manifests/scope_mapping_governance_state.v2.json": "fe7b411a51b64c33c66b76c620f23b32dce85a75f3522afe824f916e4126bb51",
-    "data/manifests/unified_pricing_release.v2.json": "3cc1203e578985d84e11666869f4959d524f4b17ba79303d4c90ad1a016dedf6",
+    "data/manifests/unified_pricing_release.v2.json": "50fc360da9e94073a5ad3cc6d164decacd5a16d230f927876f192200ee453953",
     "data/manifests/unified_pricing_source_inputs.v1.json": "ce07fee90d5f535a480ecc9dee50ad07edd6d5d9fddb8c582c45d8bafbe551da",
     "data/processed/insurance_costbook/insurance_2026_q2_job_scope_mapping.v1.csv": "295d6ae672db31ae99a0eb418deb2491e654879743c54eaa02d78e1ac8b48f67",
     "data/processed/insurance_costbook/insurance_scope_decision_compilation.v1/candidate_mapping.v1.csv": "389273d56ce4cb836859658f16af103d99b4cffae74c2f892010eb000450fb01",

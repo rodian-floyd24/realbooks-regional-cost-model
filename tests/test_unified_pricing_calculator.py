@@ -360,6 +360,37 @@ def _assets(
                         CALCULATOR.IDENTITY_CROSSWALK_VERSION
                     ),
                     "geography_identity_has_price_effect": False,
+                    "geography_market_contract_path": (
+                        "data/contracts/governance/geography_market_challenger.v1.json"
+                    ),
+                    "geography_market_contract_sha256": CALCULATOR.sha256_file(
+                        REPO
+                        / "data/contracts/governance/geography_market_challenger.v1.json"
+                    ),
+                    "geography_market_contract_version": (
+                        "geography-market-governance.v1"
+                    ),
+                    "geography_market_evaluation_path": (
+                        "reports/geography_market_challenger.v1.json"
+                    ),
+                    "geography_market_evaluation_sha256": CALCULATOR.sha256_file(
+                        REPO / "reports/geography_market_challenger.v1.json"
+                    ),
+                    "geography_market_evaluation_version": (
+                        "geography-market-challenger-report.v1"
+                    ),
+                    "geography_identity_layer_version": (
+                        "calculator-geography-identity.v2"
+                    ),
+                    "provisional_benchmark_overlay_version": (
+                        CALCULATOR.PROVISIONAL_BENCHMARK_OVERLAY_VERSION
+                    ),
+                    "learned_market_effect_version": (
+                        CALCULATOR.LEARNED_MARKET_EFFECT_VERSION
+                    ),
+                    "learned_market_effect_status": "NOT_READY",
+                    "learned_market_effect_weight": 0.0,
+                    "learned_market_effect_production_promoted": False,
                     "streamlit_contingency_rate": str(
                         CALCULATOR.CONTINGENCY_RATE
                     ),
@@ -2930,7 +2961,7 @@ def test_streamlit_calculator_serves_fixture_with_default_florida_state(
     assert any(
         "Evidence actually used:" in item.value
         and "Insurance Q2 costbook" in item.value
-        and "Cost To Renovate state-index prior" in item.value
+        and "Cost To Renovate provisional state benchmark" in item.value
         for item in app.markdown
     )
     assert not any("K5 historical billing" in item.value for item in app.markdown)
@@ -2993,7 +3024,9 @@ def test_state_multiplier_is_post_model_and_state_change_blocks_stale_result(
     assert app.metric[0].value == "$15.54"
     assert app.table[0].value.iloc[0]["Unit price"] == "$14.13"
     assert app.table[0].value.iloc[0]["Contingency"] == "$1.41"
-    assert any("California state factor" in item.value for item in app.caption)
+    assert any(
+        "California benchmark overlay" in item.value for item in app.caption
+    )
 
     fl_index = app.selectbox[2].options.index("Florida (FL)")
     app = app.selectbox[2].select_index(fl_index).run(timeout=15)
@@ -3364,6 +3397,17 @@ def test_calculator_geography_blocks_conflicts_preserves_zip_and_has_no_price_ef
     assert ambiguous.crosswalk_sha256 == (
         "fbce998f76bc67ab1bb113534d8e2869c52b05b4030fded7f5511e3d674fc510"
     )
+    assert ambiguous.identity_price_factor == Decimal("1.0")
+    assert ambiguous.allocation_total == Decimal("1.0")
+    assert ambiguous.allocation_method == "residential_address_ratio"
+    assert len(ambiguous.memberships) == 2
+    assert sum(
+        (item.allocation_ratio for item in ambiguous.memberships), Decimal("0")
+    ) == Decimal("1.0")
+    assert {item.county_fips for item in ambiguous.memberships} == {
+        "12015",
+        "12115",
+    }
     assert any("multiple counties" in warning for warning in ambiguous.ambiguity_warnings)
     assert leading_zero.normalized_zip == "03101"
     assert leading_zero.resolution_status == "unresolved"
@@ -3382,6 +3426,25 @@ def test_calculator_geography_blocks_conflicts_preserves_zip_and_has_no_price_ef
     assert known.scope_subtotal == unresolved.scope_subtotal
     assert known.final_planning_total == unresolved.final_planning_total
     assert known.fingerprint != unresolved.fingerprint
+    response_payload = json.loads(CALCULATOR.project_response_bytes(known))
+    assert response_payload["geography_identity"]["identity_price_factor"] == "1.0"
+    assert len(response_payload["geography_identity"]["memberships"]) == 2
+    amounts_payload = response_payload["lines"][0]["amounts"]
+    assert amounts_payload["provisional_benchmark_overlay"]["status"] == (
+        "research_comparison_only"
+    )
+    assert amounts_payload["learned_market_effect"] == {
+        "layer": "learned_market_effect",
+        "version": "learned-market-effect.v1",
+        "status": "NOT_READY",
+        "learned_weight": 0.0,
+        "applied_factor_by_component": {"labor": 1.0, "nonlabor": 1.0},
+        "production_promoted": False,
+        "reason_codes": [
+            "no_qualifying_reviewed_final_paid_outcomes",
+            "no_reviewer_approved_market_effect_decision",
+        ],
+    }
 
 
 def test_calculator_geography_rejects_stale_crosswalk_binding(
@@ -3744,6 +3807,14 @@ def test_result_exports_are_explicit_in_memory_and_reconcile(
     assert record["contributing_source_families"] == "1"
     assert record["independent_evidence_families"] == "3"
     assert record["independent_projects"] == "unavailable"
+    assert record["geographic_identity_factor"] == "1.00"
+    assert record["provisional_benchmark_overlay_status"] == (
+        "research_comparison_only"
+    )
+    assert record["learned_market_effect_status"] == "NOT_READY"
+    assert record["learned_market_effect_weight"] == "0.0"
+    assert record["learned_market_effect_labor_factor"] == "1.00"
+    assert record["learned_market_effect_nonlabor_factor"] == "1.00"
     csv_bytes = CALCULATOR._result_csv_bytes(record)
     pdf_bytes = CALCULATOR._result_pdf_bytes(record)
     assert csv_bytes.startswith(b"record_contract_version,csv_contract_version")

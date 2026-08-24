@@ -1,0 +1,120 @@
+{
+  "as_of": "2026-08-24",
+  "automatic_training_or_promotion": false,
+  "contract": {
+    "path": "data/contracts/governance/geography_market_challenger.v1.json",
+    "schema_version": "geography-market-governance.v1",
+    "sha256": "9a3f8d004a8b61597fa0af3d4f8adf571a4fdf535f7e3808f66725e282b2c78c"
+  },
+  "county_factor_guardrail": {
+    "all_factors": 1.0,
+    "row_count": 67,
+    "sha256": "a6bc979d81d305b3a17e4039063b01fd591c5a0bc402be5d958d64e4fa793d79",
+    "stakeholder_review_status": "pending",
+    "version": "florida-county-pricing-zones.v1"
+  },
+  "date_coverage": {
+    "calendar_days": 0,
+    "first": null,
+    "last": null
+  },
+  "eligible_reviewed_final_paid": 0,
+  "geographic_identity": {
+    "authenticated_request_made": false,
+    "authoritative_snapshot_status": "blocked_credentials_required",
+    "crosswalk_rows": 9,
+    "crosswalk_sha256": "fbce998f76bc67ab1bb113534d8e2869c52b05b4030fded7f5511e3d674fc510",
+    "crosswalk_version": "prototype_static_subset",
+    "has_price_effect": false,
+    "price_factor": 1.0,
+    "state_allocation_eligibility_threshold": 0.01,
+    "unique_zips": 7,
+    "version": "calculator-geography-identity.v2"
+  },
+  "input_hashes": {
+    "normalization_contract": "bc1c513f10d54f3c4492ef879f5776e36388697dd3cc200f3194f0edc66c29a7",
+    "operational_aggregate": "a0e7b364d0ba021a422c4ed0f1dd12b91b23b61eb8121d62f900ef6ad552cf89",
+    "operational_authority": "a0a759c2a1b8802cce5265e20799980606f676064879c1ed074f56ba7b0ccfa2"
+  },
+  "learned_market_effect": {
+    "applied_factor_by_component": {
+      "labor": 1.0,
+      "nonlabor": 1.0
+    },
+    "candidate_factor_by_component": {
+      "labor": 1.0,
+      "nonlabor": 1.0
+    },
+    "challenger_version": "geography-market-challenger.v1",
+    "evaluation_version": "geography-market-evaluation.v1",
+    "learned_weight": 0.0,
+    "production_promoted": false,
+    "status": "NOT_READY",
+    "version": "learned-market-effect.v1"
+  },
+  "local_paths_included": false,
+  "metrics": {
+    "baseline": null,
+    "challenger": null,
+    "per_market": null,
+    "per_scope": null,
+    "reason": "no_qualifying_reviewed_outcomes"
+  },
+  "normalization": {
+    "contract_sha256": "bc1c513f10d54f3c4492ef879f5776e36388697dd3cc200f3194f0edc66c29a7",
+    "order": "time_then_scope_baseline_then_market",
+    "version": "decimal-time-market-normalization.v2"
+  },
+  "private_identifiers_included": false,
+  "promotion_packet": {
+    "production_decision_present": false,
+    "reason": "all governed evidence criteria were not met",
+    "reviewer_ready": false,
+    "status": "not_generated"
+  },
+  "provisional_benchmark_overlay": {
+    "can_promote_learned_effect": false,
+    "eligible_for_training_truth": false,
+    "row_count": 50,
+    "sha256": "4fde521ab5d5839ef24a4d8d211da4d293d5880651ae5c7275b9959a52b33ad2",
+    "status": "research_comparison_only",
+    "version": "provisional-benchmark-overlay.v1"
+  },
+  "reason_codes": [
+    "no_qualifying_reviewed_outcomes",
+    "insufficient_independent_projects",
+    "insufficient_independent_properties",
+    "insufficient_independent_vendors",
+    "insufficient_independent_markets",
+    "insufficient_date_coverage",
+    "authorized_national_hud_usps_snapshot_unavailable"
+  ],
+  "report_version": "geography-market-challenger-report.v1",
+  "source_rows_included": false,
+  "split_policy": {
+    "fit_membership_binding": "SHA-256 over canonical values for every eligibility, identity, component, amount, baseline, normalization, version, and effective-date field used by fit or split",
+    "identical_baseline_challenger_membership": true,
+    "identity_closure_fields": [
+      "tenant_id",
+      "property_id",
+      "project_id",
+      "document_id",
+      "family_id",
+      "vendor_id",
+      "market_id",
+      "zip_code"
+    ],
+    "outcome_unit_weighting": "repeated lines and documents collapse to one equal-weight unit keyed by tenant, property, project, family, and component before factor, uncertainty, concentration, and direction calculations",
+    "strict_future_holdout": true,
+    "version": "geography-connected-identities-future-market.v1"
+  },
+  "status": "NOT_READY",
+  "support": {
+    "markets": 0,
+    "projects": 0,
+    "properties": 0,
+    "scopes": 0,
+    "vendors": 0,
+    "zips": 0
+  }
+}

@@ -181,3 +181,18 @@ The model is local/private-derived even though it contains no raw source table.
 Singleton-support lookup cells can reproduce exact source values. Keep the
 serialized model ignored; only aggregate hashes, counts, controls, and metrics
 in the release manifest/report are privacy-safe to track.
+# Geography identity and market effects
+
+Geography has three independently replaceable layers. `geographic_identity`
+retains weighted ZIP memberships and never changes price;
+`provisional_benchmark_overlay` names the legacy state research comparison; and
+`learned_market_effect` remains component-specific, zero-weight, and
+`NOT_READY` until reviewed final-paid evidence clears a leakage-safe future
+evaluation and separate promotion decision. The machine-readable contract is
+`data/contracts/governance/geography_market_challenger.v1.json`, with the
+current null result in `reports/geography_market_challenger.v1.json`. One
+allocation validator enforces the complete 1.0 total and 0.01 selected-state
+threshold across supported calculator and estimator paths. Market fit inputs
+use strict booleans, equal-weight independent outcome units, and a digest over
+all material fit/split values so identity or date mutations cannot preserve a
+nominal training binding.

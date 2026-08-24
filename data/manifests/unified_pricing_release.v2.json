@@ -19,15 +19,27 @@
     "geography_identity_crosswalk_sha256": "fbce998f76bc67ab1bb113534d8e2869c52b05b4030fded7f5511e3d674fc510",
     "geography_identity_crosswalk_version": "prototype_static_subset",
     "geography_identity_has_price_effect": false,
+    "geography_identity_layer_version": "calculator-geography-identity.v2",
     "geography_is_prediction_feature": false,
+    "geography_market_contract_path": "data/contracts/governance/geography_market_challenger.v1.json",
+    "geography_market_contract_sha256": "9a3f8d004a8b61597fa0af3d4f8adf571a4fdf535f7e3808f66725e282b2c78c",
+    "geography_market_contract_version": "geography-market-governance.v1",
+    "geography_market_evaluation_path": "reports/geography_market_challenger.v1.json",
+    "geography_market_evaluation_sha256": "f42573bde7ce5da15adb27876c99f766222e52fec21866ffe8fc635ce9a648db",
+    "geography_market_evaluation_version": "geography-market-challenger-report.v1",
     "governed_namespace_key_role": "scope_identity_compatibility_firewall_and_fallback",
     "head_serving_policy_version": "unified-pricing-head-serving-policy.v2",
+    "learned_market_effect_production_promoted": false,
+    "learned_market_effect_status": "NOT_READY",
+    "learned_market_effect_version": "learned-market-effect.v1",
+    "learned_market_effect_weight": 0.0,
     "lookup_cell_source_lineage_required": true,
     "production_database_writes_authorized": false,
     "production_promotion_summary": {
       "production_promoted_heads": [],
       "status": "no_production_heads_promoted"
     },
+    "provisional_benchmark_overlay_version": "provisional-benchmark-overlay.v1",
     "public_choice_description_policy": "omit_row_descriptions",
     "public_choice_disclosure_policy_version": "public-pricing-choice-disclosure.v1",
     "public_choice_identifier_policy": "sha256_of_sanitized_public_projection",
@@ -801,9 +813,44 @@
       "version": "scope-mapping-governance-state.v2"
     },
     {
+      "path": "data/contracts/governance/geography_market_challenger.v1.json",
+      "sha256": "9a3f8d004a8b61597fa0af3d4f8adf571a4fdf535f7e3808f66725e282b2c78c",
+      "version": "geography-market-governance.v1"
+    },
+    {
+      "path": "reports/geography_market_challenger.v1.json",
+      "sha256": "f42573bde7ce5da15adb27876c99f766222e52fec21866ffe8fc635ce9a648db",
+      "version": "geography-market-challenger-report.v1"
+    },
+    {
+      "path": "scripts/build_geography_market_challenger_report.py",
+      "sha256": "43e95d2e7895841760736bdb5377fab55024a9867d52e4dd4117167217595627",
+      "version": "geography-market-challenger-report-builder.v1"
+    },
+    {
+      "path": "src/realbooks_cost_model/evaluation/geography_market_challenger.py",
+      "sha256": "7c1a977547a49bd4ad1d9873225c831d4a372734bedb758cf177210b77948efc",
+      "version": "geography-market-challenger.v1"
+    },
+    {
+      "path": "src/realbooks_cost_model/geo/identity.py",
+      "sha256": "afb0ea4657b9163b6c88a1722738afd153704aa4bf1e9b0e434b7160da13a11c",
+      "version": "calculator-geography-identity.v2"
+    },
+    {
+      "path": "docs/adr/0024-geography-identity-market-challenger.md",
+      "sha256": "f06bf94ec8d4b33abcd63609e931f6b3410afba1cb10f55034da9aaf7d5d0fa2",
+      "version": "adr-0024"
+    },
+    {
       "path": "src/realbooks_cost_model/pricing/regional_adjustment.py",
-      "sha256": "e472103b19ae8af12c558e2555f817ec307e9ca45dd4de3d58e6f8d3b3b4f680",
+      "sha256": "07eb3976fa369eabd021c409d23fdbb0db73a640fb97d3a91237b18d0f5360db",
       "version": "state-multiplier-governance.v1"
+    },
+    {
+      "path": "src/realbooks_cost_model/pricing/property_estimator.py",
+      "sha256": "472bd4a1e3250b53738f6aa9fcb21dcec6ec86ed31510b28cffad206c01a6ca8",
+      "version": "property-estimate.v4"
     },
     {
       "path": "src/realbooks_cost_model/pricing/canonical_evidence.py",
@@ -857,7 +904,7 @@
     },
     {
       "path": "scripts/build_unified_pricing_release.py",
-      "sha256": "74579705c2ab63c9c74903883794045ae417ef2735cc110e92ab2c50fd717616",
+      "sha256": "e68950464963b4d3c75df3a6f2e9714a6d26f59d8f696ac4839e8e8f0d15f45d",
       "version": "unified-pricing-release-builder.v2"
     },
     {
@@ -867,7 +914,7 @@
     },
     {
       "path": "app/unified_pricing_calculator.py",
-      "sha256": "e47d767bd9bab442077f6eb860738b349918e341193620d38be8f83584ae9292",
+      "sha256": "ad2be97e45f011e28450f1c7ce460efe103e69387a5565cb25303851fa0ea5e6",
       "version": "unified-pricing-calculator.v7"
     },
     {

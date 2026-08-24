@@ -1,9 +1,7 @@
-"""Governed geographic adjustments around the Sarasota operational anchor.
+"""Governed identity plus an explicitly provisional benchmark overlay.
 
-Geography selects one scalar only.  It never changes catalog prices, scope
-quantities, construction factors, or median-artifact contents.  The underlying
-catalog is a St. Louis/Midwest investor prior transferred to Sarasota without
-local validation; the anchor is a policy reference, not observed local truth.
+ZIP/county identity has factor 1.0.  The legacy scalar returned here is a
+separate administrative comparison overlay, never a learned market effect.
 """
 
 from __future__ import annotations
@@ -12,9 +10,15 @@ import csv
 from datetime import date
 import math
 from pathlib import Path
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
+from realbooks_cost_model.geo.identity import (
+    MINIMUM_STATE_ALLOCATION,
+    WEIGHT_SUM_TOLERANCE,
+    validate_geography_allocations,
+)
 from realbooks_cost_model.geo.zipcodes import normalize_zip_code
 
 
@@ -37,6 +41,8 @@ DEFAULT_CROSSWALK_VERSION = "prototype_static_subset"
 FLORIDA_ZONE_VERSION = "florida-county-pricing-zones.v1"
 STATE_MULTIPLIER_VERSION = "florida-rebased-state-multipliers.v1"
 GEOGRAPHIC_PRECEDENCE_VERSION = "geographic-precedence.v1"
+PROVISIONAL_BENCHMARK_OVERLAY_VERSION = "provisional-benchmark-overlay.v1"
+LEARNED_MARKET_EFFECT_VERSION = "learned-market-effect.v1"
 FLORIDA_PRICING_ZONES = {
     "fl_miami_fort_lauderdale": "Miami/Fort Lauderdale",
     "fl_southwest": "Southwest Florida",
@@ -46,6 +52,15 @@ FLORIDA_PRICING_ZONES = {
     "fl_gainesville_north_central": "Gainesville/North Central Florida",
     "fl_panhandle": "Panhandle",
 }
+
+
+class ZipCountyMembership(BaseModel):
+    """One retained member of a ZIP's county/state allocation."""
+
+    county_fips: str = Field(pattern=r"^\d{5}$")
+    county_name: str = Field(min_length=1)
+    state_code: str = Field(pattern=r"^[A-Z]{2}$")
+    allocation_ratio: float = Field(ge=0, le=1)
 
 
 class ZipCountyResolution(BaseModel):
@@ -59,6 +74,37 @@ class ZipCountyResolution(BaseModel):
         default="highest_residential_or_address_ratio", min_length=1
     )
     ambiguity_flag: bool
+    memberships: tuple[ZipCountyMembership, ...] = ()
+    eligible_state_codes: tuple[str, ...] = ()
+    state_allocations: dict[str, float] = Field(default_factory=dict)
+    minimum_state_allocation: float = MINIMUM_STATE_ALLOCATION
+    allocation_total: float = Field(default=0.0, ge=0, le=1.01)
+    identity_price_factor: Literal[1.0] = 1.0
+
+    @model_validator(mode="after")
+    def retain_all_memberships(self) -> "ZipCountyResolution":
+        if self.memberships:
+            allocation = validate_geography_allocations(
+                (
+                    (item.state_code, item.allocation_ratio)
+                    for item in self.memberships
+                ),
+                selected_state=self.state_code,
+                minimum_state_allocation=self.minimum_state_allocation,
+                weight_sum_tolerance=WEIGHT_SUM_TOLERANCE,
+            )
+            if not math.isclose(
+                allocation.allocation_total,
+                self.allocation_total,
+                rel_tol=0.0,
+                abs_tol=WEIGHT_SUM_TOLERANCE,
+            ):
+                raise ValueError("ZIP allocation total must match retained memberships")
+            if allocation.eligible_states != self.eligible_state_codes:
+                raise ValueError("eligible states must match the governed threshold")
+            if allocation.state_allocations != self.state_allocations:
+                raise ValueError("state allocations must match retained memberships")
+        return self
 
     @field_validator("zip_code", mode="before")
     @classmethod
@@ -77,6 +123,15 @@ class ZipCountyResolution(BaseModel):
 
 
 class GeographicAdjustment(BaseModel):
+    layer: Literal["provisional_benchmark_overlay"] = (
+        "provisional_benchmark_overlay"
+    )
+    geographic_identity_factor: Literal[1.0] = 1.0
+    learned_market_effect_status: Literal["NOT_READY"] = "NOT_READY"
+    learned_market_effect_weight: Literal[0.0] = 0.0
+    learned_market_effect_labor_factor: Literal[1.0] = 1.0
+    learned_market_effect_nonlabor_factor: Literal[1.0] = 1.0
+    learned_market_effect_production_promoted: Literal[False] = False
     selected_geography: str
     pricing_zone_id: str | None = None
     geography_level: str
@@ -166,6 +221,79 @@ class StateMultiplierRecord(BaseModel):
         return self
 
 
+class ProvisionalBenchmarkOverlay(BaseModel):
+    """Administrative comparison factor, never learned outcome truth."""
+
+    model_config = ConfigDict(str_strip_whitespace=True, frozen=True, extra="forbid")
+
+    layer: Literal["provisional_benchmark_overlay"] = "provisional_benchmark_overlay"
+    version: Literal["provisional-benchmark-overlay.v1"] = (
+        PROVISIONAL_BENCHMARK_OVERLAY_VERSION
+    )
+    factor: float = Field(gt=0, allow_inf_nan=False)
+    state_code: str = Field(pattern=r"^[A-Z]{2}$")
+    source: str = Field(min_length=1)
+    source_period: str = Field(min_length=1)
+    source_version: str = Field(min_length=1)
+    status: Literal["research_comparison_only"] = "research_comparison_only"
+    component_basis: Literal["legacy_all_in_comparison_overlay"] = (
+        "legacy_all_in_comparison_overlay"
+    )
+    learned_from_reviewed_outcomes: Literal[False] = False
+    eligible_for_training_truth: Literal[False] = False
+    eligible_for_production_promotion: Literal[False] = False
+    blockers: tuple[str, ...] = (
+        "undated_source_workbook",
+        "not_learned_from_reviewed_final_paid_outcomes",
+        "not_component_specific",
+    )
+
+
+class LearnedMarketEffect(BaseModel):
+    """Null production effect plus separately visible component semantics."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    layer: Literal["learned_market_effect"] = "learned_market_effect"
+    version: Literal["learned-market-effect.v1"] = LEARNED_MARKET_EFFECT_VERSION
+    status: Literal["NOT_READY"] = "NOT_READY"
+    learned_weight: Literal[0.0] = 0.0
+    applied_factor_by_component: dict[str, Literal[1.0]] = Field(
+        default_factory=lambda: {"labor": 1.0, "nonlabor": 1.0}
+    )
+    production_promoted: Literal[False] = False
+    reason_codes: tuple[str, ...] = (
+        "no_qualifying_reviewed_final_paid_outcomes",
+        "no_reviewer_approved_market_effect_decision",
+    )
+
+    @model_validator(mode="after")
+    def validate_component_identity(self) -> "LearnedMarketEffect":
+        if self.applied_factor_by_component != {"labor": 1.0, "nonlabor": 1.0}:
+            raise ValueError("unpromoted learned market effects must remain identity")
+        return self
+
+
+def provisional_benchmark_overlay(
+    record: StateMultiplierRecord,
+) -> ProvisionalBenchmarkOverlay:
+    """Project the legacy state table into its explicit non-learned role."""
+
+    return ProvisionalBenchmarkOverlay(
+        factor=record.multiplier,
+        state_code=record.state,
+        source=record.source,
+        source_period=record.source_year,
+        source_version=record.version,
+    )
+
+
+def null_learned_market_effect() -> LearnedMarketEffect:
+    """Return the only learned effect permitted without a promotion record."""
+
+    return LearnedMarketEffect()
+
+
 class FloridaCountyZoneRecord(BaseModel):
     """One technically reviewed county-to-zone mapping awaiting stakeholder review."""
 
@@ -218,11 +346,14 @@ class FloridaCountyZoneRecord(BaseModel):
 
 
 def resolve_zip_to_county(
-    zip_code: str | int,
+    zip_code: object,
     *,
     crosswalk_path: str | Path = DEFAULT_CROSSWALK_PATH,
+    selected_state_code: str | None = None,
 ) -> ZipCountyResolution | None:
-    """Select the largest ratio for a ZIP while retaining split-ZIP ambiguity."""
+    """Retain every allocation and select only a legacy neutral-zone descriptor."""
+    if not isinstance(zip_code, str):
+        return None
     try:
         normalized = normalize_zip_code(zip_code)
     except (TypeError, ValueError):
@@ -236,38 +367,75 @@ def resolve_zip_to_county(
         rows = [row for row in csv.DictReader(handle) if str(row.get("zip_code", "")).zfill(5) == normalized]
     if not rows:
         return None
-    operational_defaults = [
-        row
-        for row in rows
-        if str(row.get("is_operational_default", "")).strip().lower()
+    normalized_state = (
+        str(selected_state_code).strip().upper() if selected_state_code else None
+    )
+    if any(
+        str(row.get("is_operational_default", "")).strip().lower()
         in {"true", "1", "yes"}
-    ]
-    if operational_defaults:
-        selected = sorted(
-            operational_defaults, key=lambda row: str(row.get("county_fips", ""))
-        )[0]
+        for row in rows
+    ):
         ratio_key = "allocation_ratio"
     elif any(str(row.get("allocation_ratio", "")).strip() for row in rows):
         ratio_key = "allocation_ratio"
-        selected = sorted(
-            rows,
-            key=lambda row: (
-                -float(row.get(ratio_key) or 0),
-                str(row.get("county_fips", "")),
-            ),
-        )[0]
     else:
-        use_residential = any(float(row.get("res_ratio") or 0) > 0 for row in rows)
+        use_residential = any(
+            float(row.get("res_ratio") or 0) > 0 for row in rows
+        )
         ratio_key = "res_ratio" if use_residential else "tot_ratio"
         if not any(float(row.get(ratio_key) or 0) > 0 for row in rows):
             ratio_key = "address_ratio"
-        selected = sorted(
+
+    def ratio_for(row: dict[str, str]) -> float:
+        raw = row.get(ratio_key)
+        if raw in (None, ""):
+            raw = row.get("allocation_ratio") or 0
+        return float(raw)
+
+    memberships = tuple(
+        ZipCountyMembership(
+            county_fips=str(row["county_fips"]).zfill(5),
+            county_name=str(row.get("county_name") or row.get("county") or "").removesuffix(" County"),
+            state_code=str(row.get("state_code") or row.get("state") or "").upper(),
+            allocation_ratio=ratio_for(row),
+        )
+        for row in sorted(
             rows,
             key=lambda row: (
-                -float(row.get(ratio_key) or 0),
                 str(row.get("county_fips", "")),
+                str(row.get("state_code") or row.get("state") or ""),
             ),
-        )[0]
+        )
+    )
+    allocation = validate_geography_allocations(
+        ((item.state_code, item.allocation_ratio) for item in memberships),
+        selected_state=normalized_state,
+        minimum_state_allocation=MINIMUM_STATE_ALLOCATION,
+        weight_sum_tolerance=WEIGHT_SUM_TOLERANCE,
+    )
+    selectable_rows = (
+        [
+            row
+            for row in rows
+            if str(row.get("state_code") or row.get("state") or "").strip().upper()
+            == normalized_state
+        ]
+        if normalized_state is not None
+        else rows
+    )
+    operational_defaults = [
+        row
+        for row in selectable_rows
+        if str(row.get("is_operational_default", "")).strip().lower()
+        in {"true", "1", "yes"}
+    ]
+    selected = sorted(
+        operational_defaults or selectable_rows,
+        key=lambda row: (
+            -ratio_for(row),
+            str(row.get("county_fips", "")),
+        ),
+    )[0]
     is_default_subset = path.resolve() == DEFAULT_CROSSWALK_PATH.resolve()
     version = (
         DEFAULT_CROSSWALK_VERSION
@@ -282,7 +450,7 @@ def resolve_zip_to_county(
         county_name=str(selected.get("county_name") or selected.get("county") or "").removesuffix(" County"),
         state_code=str(selected.get("state_code") or selected.get("state") or "").upper(),
         crosswalk_version=version,
-        allocation_ratio=float(selected.get(ratio_key) or 0),
+        allocation_ratio=ratio_for(selected),
         resolution_method=(
             "prototype_subset_highest_allocation_ratio"
             if is_default_subset
@@ -296,6 +464,11 @@ def resolve_zip_to_county(
             or str(selected.get("ambiguity_flag", "")).lower() == "true"
             or str(selected.get("is_multi_county_zip", "")).lower() == "true"
         ),
+        memberships=memberships,
+        eligible_state_codes=allocation.eligible_states,
+        state_allocations=allocation.state_allocations,
+        minimum_state_allocation=MINIMUM_STATE_ALLOCATION,
+        allocation_total=allocation.allocation_total,
     )
 
 
@@ -372,15 +545,16 @@ def resolve_geographic_adjustment(
 ) -> GeographicAdjustment:
     """Apply technically reviewed Florida county → state → 1.00 precedence."""
     state_code = state.strip().upper()
-    county = resolve_zip_to_county(zip_code, crosswalk_path=crosswalk_path) if zip_code not in (None, "") else None
-    state_mismatch = county is not None and county.state_code != state_code
-    county_for_result = None if state_mismatch else county
-    mismatch_warning = (
-        f"ZIP/state mismatch: ZIP resolved to {county.state_code}, but estimate state is {state_code}; "
-        "conflicting county metadata was omitted."
-        if state_mismatch and county is not None
+    county = (
+        resolve_zip_to_county(
+            zip_code,
+            crosswalk_path=crosswalk_path,
+            selected_state_code=state_code,
+        )
+        if zip_code not in (None, "")
         else None
     )
+    county_for_result = county
     prototype_warning = (
         "County resolution uses the prototype default ZIP subset; coverage is incomplete."
         if county_for_result is not None
@@ -443,7 +617,6 @@ def resolve_geographic_adjustment(
                 else "Property is outside Florida; provisional state benchmark applied."
             ),
             warning=_join_warnings(
-                mismatch_warning,
                 prototype_warning,
                 "State adjustment is provisional and does not imply county-level precision.",
             ),
@@ -460,7 +633,6 @@ def resolve_geographic_adjustment(
         source_year="2026", inflation_adjustment_method="none; identity multiplier",
         validation_status="fallback", zip_county=county_for_result, fallback_reason=reason,
         warning=_join_warnings(
-            mismatch_warning,
             prototype_warning,
             f"{reason} National/default multiplier 1.00 applied.",
         ),

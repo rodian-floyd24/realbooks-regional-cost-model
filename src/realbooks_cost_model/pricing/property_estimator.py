@@ -1414,7 +1414,11 @@ def property_estimate_csv(estimate: PropertyEstimate) -> str:
         "line_id", "category", "scope_id", "scope_name", "construction_subcategory",
         "job_type", "quantity", "basis_quantity", "unit", "normalized_median_unit_cost",
         "base_scope_allowance", "finish_level", "finish_factor",
-        "finish_adjusted_scope_allowance", "geographic_multiplier",
+        "finish_adjusted_scope_allowance", "geographic_identity_factor",
+        "geographic_identity_allocations", "provisional_benchmark_overlay_factor",
+        "provisional_benchmark_overlay_status", "learned_market_effect_status",
+        "learned_market_effect_weight", "learned_market_effect_labor_factor",
+        "learned_market_effect_nonlabor_factor", "geographic_multiplier",
         "geography_level", "selected_geography", "pricing_zone_id",
         "county_fips", "county_name", "county_state_code",
         "county_crosswalk_version", "county_allocation_ratio",
@@ -1464,6 +1468,35 @@ def property_estimate_csv(estimate: PropertyEstimate) -> str:
                 "finish_level": line.finish_level,
                 "finish_factor": line.finish_factor,
                 "finish_adjusted_scope_allowance": line.finish_adjusted_scope_allowance,
+                "geographic_identity_factor": (
+                    estimate.geographic_adjustment.geographic_identity_factor
+                ),
+                "geographic_identity_allocations": json.dumps(
+                    [
+                        item.model_dump(mode="json")
+                        for item in (county.memberships if county else ())
+                    ],
+                    sort_keys=True,
+                    separators=(",", ":"),
+                ),
+                "provisional_benchmark_overlay_factor": (
+                    estimate.geographic_adjustment.multiplier
+                ),
+                "provisional_benchmark_overlay_status": (
+                    "research_comparison_only"
+                ),
+                "learned_market_effect_status": (
+                    estimate.geographic_adjustment.learned_market_effect_status
+                ),
+                "learned_market_effect_weight": (
+                    estimate.geographic_adjustment.learned_market_effect_weight
+                ),
+                "learned_market_effect_labor_factor": (
+                    estimate.geographic_adjustment.learned_market_effect_labor_factor
+                ),
+                "learned_market_effect_nonlabor_factor": (
+                    estimate.geographic_adjustment.learned_market_effect_nonlabor_factor
+                ),
                 "geographic_multiplier": estimate.geographic_adjustment.multiplier,
                 "geography_level": estimate.geographic_adjustment.geography_level,
                 "selected_geography": estimate.geographic_adjustment.selected_geography,

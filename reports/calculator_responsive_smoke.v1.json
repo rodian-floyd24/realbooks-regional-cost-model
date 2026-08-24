@@ -1,8 +1,8 @@
 {
   "app_path": "app/unified_pricing_calculator.py",
-  "app_sha256": "e47d767bd9bab442077f6eb860738b349918e341193620d38be8f83584ae9292",
+  "app_sha256": "ad2be97e45f011e28450f1c7ce460efe103e69387a5565cb25303851fa0ea5e6",
   "browser_surface": "Codex in-app browser",
-  "generated_at": "2026-08-24T13:13:12Z",
+  "generated_at": "2026-08-24T14:14:00Z",
   "method": "local launched Streamlit app; browser DOM geometry and accessibility inspection",
   "report_version": "unified-pricing-calculator-responsive-smoke.v1",
   "scenarios": [
@@ -16,7 +16,7 @@
         "override_controls_stacked": true,
         "visible_text_reflows_without_own_overflow": true
       },
-      "device_pixel_ratio": 2,
+      "device_pixel_ratio": 1,
       "main_scroll_width": 390,
       "name": "mobile_project_with_override_and_exports",
       "page_scroll_width": 390,
@@ -63,6 +63,11 @@
       "download_exports": true,
       "line_override": true,
       "remove_line_1": true
+    },
+    "geography_layer_labels_verified": {
+      "geographic_identity_factor_1_no_price_effect": true,
+      "learned_market_effect_not_ready_weight_zero": true,
+      "provisional_benchmark_overlay_research_only": true
     },
     "rendered_visible_error_summaries": [
       "Internal research mode may show candidate estimates and planning priors. They are not production recommendations.",
