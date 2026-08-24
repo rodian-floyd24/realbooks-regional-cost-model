@@ -1,5 +1,25 @@
 # Unified source-aware pricing architecture
 
+<!-- BEGIN GENERATED UNIFIED PRICING RELEASE TRUTH -->
+## Unified pricing release truth (generated)
+
+- Release: `unified-pricing-release.2026-08-19.v2` (effective `2026-08-19`).
+- Governance policy: `unified-pricing-governance.2026-08-23.v2`; current release facts remain authoritative in the hash-bound release manifest.
+- Model: `unified-source-aware-pricing-hierarchy.v2`; canonical evidence contract `canonical-pricing-evidence.v1`; evaluation `unified-pricing-head-evaluation.v1`.
+- Private-local required assets: model `artifacts/unified_pricing_estimator.v1.json` via `REALBOOKS_UNIFIED_PRICING_MODEL`; evidence `data/processed/pricing/canonical_pricing_evidence.v1.csv` via `REALBOOKS_CANONICAL_PRICING_EVIDENCE`; dispositions `data/processed/pricing/unified_pricing_dispositions.v1.csv` via `REALBOOKS_UNIFIED_PRICING_DISPOSITIONS`; evaluation `data/processed/pricing/unified_pricing_evaluation.v1.json` via `REALBOOKS_UNIFIED_PRICING_EVALUATION`; release `data/manifests/unified_pricing_release.v2.json` via `REALBOOKS_UNIFIED_PRICING_RELEASE` with digest `REALBOOKS_UNIFIED_PRICING_RELEASE_SHA256`; state multipliers `data/reference/florida_rebased_state_multipliers.v1.csv` via `REALBOOKS_STATE_MULTIPLIERS`; governance policy `data/policies/unified_pricing_governance.v1.json`.
+- Population: 13,520 source records, 53,191 target-aware evidence records, 19,552 estimator-admitted, and 33,639 excluded.
+- Source populations (source/evidence): Insurance 11,649/51,208; Faster Freedom 56/168; K5 1,202/1,202; RealBooks 613/613.
+- Insurance scope mapping: 11,518 families; 3 rule-approved; 11,515 quarantined; 0 human-reviewed decisions; 0 human-reviewed approvals.
+- Calculator: `unified-pricing-calculator.v7`; allowance calculation `unified-pricing-allowance.v5`; contingency `0.10`; default trust mode `governed_recommendation`.
+- Public lookup disclosure: `public-pricing-lookup-disclosure.v1`; minimum 3 rows and 3 independent families; singleton cells `forbidden`; published levels `namespace_action_unit`; complementary suppression `single_non_overlapping_hierarchy_level_only`.
+- Public choice disclosure: `public-pricing-choice-disclosure.v1`; minimum 3 rows and 3 independent families on the exact sanitized projection; singleton projections `forbidden`; descriptions `omit_row_descriptions`; identifiers `sha256_of_sanitized_public_projection`.
+- Public value coarsening: `public-pricing-value-coarsening.v1`; monetary bucket `5.00`; labor-productivity bucket `0.25`; private-target reproduction `forbidden`.
+- `base_unit_cost`: class `rejected`, evaluation `not_promoted`, production promotion `absent`; internal-research label `Candidate estimate`.
+- `scope_job_cost`: class `prior_only`, evaluation `not_promoted`, production promotion `absent`; internal-research label `Planning prior`.
+- Production-promoted heads: none.
+- Governed recommendation mode fails closed for the current product heads; it returns no recommended monetary result without a valid reviewer-approved, versioned, hash-bound promotion record.
+<!-- END GENERATED UNIFIED PRICING RELEASE TRUTH -->
+
 Date: 2026-08-18
 
 ## One product, source-aware evidence
@@ -86,46 +106,32 @@ act as a learned raw-source coefficient. The crew-hourly-rate head alone adds
 `crew_scope_action_unit_tier_material` lookup; every broader fallback and every
 other head retains the standard hierarchy.
 
-## Current population and limitation
-
-The governed local build has 13,520 source records and 53,079 target-aware
-evidence records:
-
-| Source | Source records | Evidence records | Governed meaning |
-|---|---:|---:|---|
-| Insurance 2026 Q2 | 11,649 | 51,208 | Authorized costbook targets; not observed outcomes |
-| Faster Freedom | 56 | 56 | CPI-adjusted native-namespace priors |
-| K5 | 1,202 | 1,202 | Native historical billing totals; zero direct unit labels |
-| RealBooks | 613 | 613 | Development reconstruction; system allowances; zero eligible |
-
-The RealBooks cohort reproduces the 613-item/116-calculation count using a
-development-database reconstruction. It cannot prove identical August 16
-membership or a production point-in-time snapshot. Zero rows pass all graph,
-reviewed mapping, unit, and quantity gates, so the current model makes no
-RealBooks allowance-calibration claim.
-
 ## Serving boundary
 
 Run the internal candidate with local, hash-matched artifacts:
 
 ```bash
-streamlit run app/unified_pricing_calculator.py
+export REALBOOKS_PRICING_ASSET_MODE=private_local
+python scripts/run_unified_pricing_app.py -- --server.headless true
 ```
 
 The defaults are
 `data/processed/pricing/canonical_pricing_evidence.v1.csv`,
 `data/processed/pricing/unified_pricing_dispositions.v1.csv`,
+`data/processed/pricing/unified_pricing_evaluation.v1.json`,
 `artifacts/unified_pricing_estimator.v1.json`, and the required tracked release
-`data/manifests/unified_pricing_release.v1.json`. Override them with
+`data/manifests/unified_pricing_release.v2.json`. Override them with
 `REALBOOKS_CANONICAL_PRICING_EVIDENCE`,
 `REALBOOKS_UNIFIED_PRICING_DISPOSITIONS`,
+`REALBOOKS_UNIFIED_PRICING_EVALUATION`,
 `REALBOOKS_UNIFIED_PRICING_MODEL`, and
 `REALBOOKS_UNIFIED_PRICING_RELEASE`. A release-path override additionally
 requires its independently supplied expected digest in
 `REALBOOKS_UNIFIED_PRICING_RELEASE_SHA256`. The state table defaults to
 `data/reference/florida_rebased_state_multipliers.v1.csv` and may be overridden
 with `REALBOOKS_STATE_MULTIPLIERS`. The calculator checks the local model,
-evidence, disposition, and state-table hashes against their release records.
+evidence, disposition, evaluation, and state-table hashes against their release
+records.
 Missing files, hash drift,
 unsupported heads,
 unseen units, synthetic lineage, or geographic prediction fields produce an
@@ -135,6 +141,14 @@ The app reads only the evidence columns needed to build choices, uses the
 hash-pinned precomputed admitted/excluded ledger, and caches loaded assets by
 their exact content-hash tuple. This improves cold start without weakening the
 governance decision or trusting an unpinned cache.
+
+The public export boundary uses the release-governed disclosure and value-
+coarsening controls shown in the generated truth block. It deterministically
+reconstructs the private model and disposition ledger from retained canonical
+evidence before export, suppresses lower-support cells, and selects only
+governed interior bucket points. A public lookup value is never equal to any
+admitted private target value; a bucket whose candidates all collide is
+omitted. Rebinding fabricated hashes cannot bypass reconstruction.
 
 The interaction is deliberately narrow: select one complete controlled scope
 and state, enter quantity and a governed unit, and calculate. The estimator

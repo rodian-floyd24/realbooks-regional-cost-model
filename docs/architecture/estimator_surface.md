@@ -14,7 +14,7 @@ separate competing applications.
 Insurance + Faster Freedom + K5 + RealBooks
   -> canonical-pricing-evidence.v1
   -> role / grain / unit / scope / leakage governance
-  -> unified-source-aware-pricing-hierarchy.v1
+  -> unified-source-aware-pricing-hierarchy.v2
      (internal compatibility heads)
   -> app/unified_pricing_calculator.py
 ```
@@ -25,7 +25,8 @@ geographic fallback. Source and geography fields are lineage, not prediction
 features. Run it locally with:
 
 ```bash
-streamlit run app/unified_pricing_calculator.py
+export REALBOOKS_PRICING_ASSET_MODE=private_local
+python scripts/run_unified_pricing_app.py -- --server.headless true
 ```
 
 This is an internal candidate, not a production-promoted quote engine or an

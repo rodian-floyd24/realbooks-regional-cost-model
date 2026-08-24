@@ -4,6 +4,7 @@
   "model_version": "unified-source-aware-pricing-hierarchy.v2",
   "model_artifact_schema": "unified-pricing-estimator-artifact.v1",
   "evaluation_artifact_schema": "unified-pricing-evaluation-artifact.v1",
+  "governance_policy_version": "unified-pricing-governance.2026-08-23.v2",
   "architecture": {
     "application_count": 1,
     "description": "One governed estimator artifact with internal target-aware compatibility heads; source systems are evidence provenance, not competing applications.",
@@ -65,6 +66,7 @@
     "faster_freedom_max_source_mass_with_one_supervised_source": 0.2
   },
   "fit_support": {
+    "policy_version": "unified-pricing-fit-support.v1",
     "minimum_rows": 2,
     "minimum_independent_leakage_groups": 2,
     "evidence_family_count_is_support_gate": false,
@@ -226,7 +228,7 @@
     ]
   },
   "calculator_policy": {
-    "version": "unified-pricing-allowance.v1",
+    "version": "unified-pricing-allowance.v5",
     "contingency_rate": "0.10",
     "currency_rounding": "ROUND_HALF_UP to 0.01 USD",
     "stale_result_policy": "any controlled-scope, unit, quantity, model, evidence, or release fingerprint change hides the prior result until Calculate is pressed again"

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import copy
 import csv
 import importlib.util
 import json
@@ -17,9 +18,21 @@ SCRIPT = REPO / "scripts/build_data_snapshot.py"
 MANIFEST = REPO / "data/manifests/data_snapshot.v2.json"
 LEGACY = REPO / "data/data_snapshot.json"
 MARKDOWN = REPO / "data/DATA_SNAPSHOT.md"
+RELEASE = REPO / "data/manifests/unified_pricing_release.v2.json"
 EXPECTED_INSURANCE_HASH = (
     "6076ef5ac258d1cea816d93fc9f90a4b23cb6f441b5a507a7d0a6c19bde0f08b"
 )
+
+
+def _is_git_worktree() -> bool:
+    result = subprocess.run(
+        ["git", "rev-parse", "--is-inside-work-tree"],
+        cwd=REPO,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    return result.returncode == 0 and result.stdout.strip() == "true"
 
 
 def _load_builder():
@@ -40,6 +53,44 @@ def _manifest() -> dict:
 
 def _by_id(manifest: dict) -> dict[str, dict]:
     return {entry["dataset_id"]: entry for entry in manifest["datasets"]}
+
+
+def test_source_archive_check_preserves_non_git_integrity_validation(
+    tmp_path: Path,
+) -> None:
+    """Git-less archives skip ancestry only, not manifest/file validation."""
+
+    manifest = _manifest()
+    archive = tmp_path / "source-archive"
+    archive.mkdir()
+    for relative_path in builder.expected_outputs(manifest):
+        source = REPO / relative_path
+        destination = archive / relative_path
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        destination.write_bytes(source.read_bytes())
+    for entry in manifest["datasets"]:
+        if not entry["tracked_in_git"]:
+            continue
+        source = REPO / entry["dataset_path"]
+        destination = archive / entry["dataset_path"]
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        destination.write_bytes(source.read_bytes())
+
+    builder.check_outputs(repo_root=archive, source_archive=True)
+
+
+@pytest.mark.skipif(not _is_git_worktree(), reason="requires a Git worktree")
+def test_source_archive_mode_rejects_normal_git_worktree() -> None:
+    result = subprocess.run(
+        [sys.executable, str(SCRIPT), "--source-archive-check"],
+        cwd=REPO,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+    assert result.returncode != 0
+    assert "requires a Git-less directory" in result.stderr
 
 
 def test_manifest_entries_have_every_v2_field_and_availability() -> None:
@@ -170,9 +221,25 @@ def test_tracked_manifest_hash_shape_and_size_consistency() -> None:
     builder.validate_manifest_files(_manifest(), repo_root=REPO)
 
 
+def test_unified_pricing_artifact_identities_match_release_manifest() -> None:
+    release = json.loads(RELEASE.read_text(encoding="utf-8"))
+
+    builder.validate_unified_pricing_release_alignment(_manifest(), release)
+
+
+def test_unified_pricing_release_alignment_rejects_snapshot_mismatch() -> None:
+    manifest = copy.deepcopy(_manifest())
+    release = json.loads(RELEASE.read_text(encoding="utf-8"))
+    _by_id(manifest)["unified_pricing_estimator_v1"]["sha256"] = "0" * 64
+
+    with pytest.raises(builder.SnapshotError, match="release mismatch.*sha256"):
+        builder.validate_unified_pricing_release_alignment(manifest, release)
+
+
 def test_check_is_deterministic_without_private_inputs() -> None:
+    flag = "--check" if _is_git_worktree() else "--source-archive-check"
     result = subprocess.run(
-        [sys.executable, str(SCRIPT), "--check"],
+        [sys.executable, str(SCRIPT), flag],
         cwd=REPO,
         capture_output=True,
         text=True,
@@ -182,6 +249,10 @@ def test_check_is_deterministic_without_private_inputs() -> None:
     assert "data snapshot v2 is current" in result.stdout
 
 
+@pytest.mark.skipif(
+    not _is_git_worktree(),
+    reason="tracked-worktree fingerprint assertion requires Git metadata",
+)
 def test_repository_provenance_binds_the_tracked_worktree(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -223,6 +294,7 @@ def test_markdown_and_legacy_views_are_generated_from_v2() -> None:
 
 def test_prompt1_snapshot_does_not_claim_a_governance_decision() -> None:
     datasets = _by_id(_manifest())
+    historical_release = datasets["unified_pricing_release_v1"]
     release_entry = datasets["unified_pricing_release_v2"]
     public_entry = datasets["public_pricing_calculator_bundle_v2"]
     release = json.loads(
@@ -234,6 +306,20 @@ def test_prompt1_snapshot_does_not_claim_a_governance_decision() -> None:
     assert all(
         policy["production_promotion"] is None
         for policy in release["head_serving_policies"].values()
+    )
+    assert historical_release["availability"] == "deprecated"
+    assert historical_release["generator_command"] is None
+    assert "historical v1" in historical_release["notes"]
+    assert release_entry["availability"] == "tracked_and_immediately_available"
+    assert release_entry["generator_command"] == (
+        "python scripts/build_unified_pricing_release.py --check"
+    )
+    reference_readme = (REPO / "data/reference/README.md").read_text(
+        encoding="utf-8"
+    )
+    assert "unified_pricing_release.v2.json` is the current" in reference_readme
+    assert "unified_pricing_release.v1.json` is deprecated historical" in (
+        reference_readme
     )
     assert (
         "No production-promotion record currently exists."

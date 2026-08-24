@@ -434,6 +434,10 @@ def test_private_writer_requires_untracked_target_and_never_overwrites(
         )
 
 
+@pytest.mark.skipif(
+    not (REPOSITORY_ROOT / ".git").exists(),
+    reason="tracked-path precedence assertion requires Git metadata",
+)
 def test_private_output_rejects_git_tracked_path_before_ignore_acceptance() -> None:
     tracked = (
         REPOSITORY_ROOT

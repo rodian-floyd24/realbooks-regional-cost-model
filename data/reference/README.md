@@ -33,9 +33,11 @@ counts, schemas, and available upstream hashes. The canonical builder fails
 closed on a missing required source or mismatch; it never substitutes
 synthetic evidence. Partial inputs are permitted only for explicit
 `--allow-partial --check` diagnostics and cannot write the release table.
-`data/manifests/unified_pricing_release.v1.json` is the
-privacy-safe post-build record of canonical/model/evaluation/disposition
-hashes and aggregate counts.
+`data/manifests/unified_pricing_release.v2.json` is the current privacy-safe
+post-build record of canonical/model/evaluation/disposition hashes, aggregate
+counts, serving decisions, and governance controls. The tracked
+`unified_pricing_release.v1.json` is deprecated historical lineage only; the v2
+builder neither reproduces nor checks it.
 
 ## Faster Freedom predefined scope catalog
 

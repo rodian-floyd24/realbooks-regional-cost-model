@@ -1,5 +1,25 @@
 # RealBooks Regional Cost Model
 
+<!-- BEGIN GENERATED UNIFIED PRICING RELEASE TRUTH -->
+## Unified pricing release truth (generated)
+
+- Release: `unified-pricing-release.2026-08-19.v2` (effective `2026-08-19`).
+- Governance policy: `unified-pricing-governance.2026-08-23.v2`; current release facts remain authoritative in the hash-bound release manifest.
+- Model: `unified-source-aware-pricing-hierarchy.v2`; canonical evidence contract `canonical-pricing-evidence.v1`; evaluation `unified-pricing-head-evaluation.v1`.
+- Private-local required assets: model `artifacts/unified_pricing_estimator.v1.json` via `REALBOOKS_UNIFIED_PRICING_MODEL`; evidence `data/processed/pricing/canonical_pricing_evidence.v1.csv` via `REALBOOKS_CANONICAL_PRICING_EVIDENCE`; dispositions `data/processed/pricing/unified_pricing_dispositions.v1.csv` via `REALBOOKS_UNIFIED_PRICING_DISPOSITIONS`; evaluation `data/processed/pricing/unified_pricing_evaluation.v1.json` via `REALBOOKS_UNIFIED_PRICING_EVALUATION`; release `data/manifests/unified_pricing_release.v2.json` via `REALBOOKS_UNIFIED_PRICING_RELEASE` with digest `REALBOOKS_UNIFIED_PRICING_RELEASE_SHA256`; state multipliers `data/reference/florida_rebased_state_multipliers.v1.csv` via `REALBOOKS_STATE_MULTIPLIERS`; governance policy `data/policies/unified_pricing_governance.v1.json`.
+- Population: 13,520 source records, 53,191 target-aware evidence records, 19,552 estimator-admitted, and 33,639 excluded.
+- Source populations (source/evidence): Insurance 11,649/51,208; Faster Freedom 56/168; K5 1,202/1,202; RealBooks 613/613.
+- Insurance scope mapping: 11,518 families; 3 rule-approved; 11,515 quarantined; 0 human-reviewed decisions; 0 human-reviewed approvals.
+- Calculator: `unified-pricing-calculator.v7`; allowance calculation `unified-pricing-allowance.v5`; contingency `0.10`; default trust mode `governed_recommendation`.
+- Public lookup disclosure: `public-pricing-lookup-disclosure.v1`; minimum 3 rows and 3 independent families; singleton cells `forbidden`; published levels `namespace_action_unit`; complementary suppression `single_non_overlapping_hierarchy_level_only`.
+- Public choice disclosure: `public-pricing-choice-disclosure.v1`; minimum 3 rows and 3 independent families on the exact sanitized projection; singleton projections `forbidden`; descriptions `omit_row_descriptions`; identifiers `sha256_of_sanitized_public_projection`.
+- Public value coarsening: `public-pricing-value-coarsening.v1`; monetary bucket `5.00`; labor-productivity bucket `0.25`; private-target reproduction `forbidden`.
+- `base_unit_cost`: class `rejected`, evaluation `not_promoted`, production promotion `absent`; internal-research label `Candidate estimate`.
+- `scope_job_cost`: class `prior_only`, evaluation `not_promoted`, production promotion `absent`; internal-research label `Planning prior`.
+- Production-promoted heads: none.
+- Governed recommendation mode fails closed for the current product heads; it returns no recommended monetary result without a valid reviewer-approved, versioned, hash-bound promotion record.
+<!-- END GENERATED UNIFIED PRICING RELEASE TRUTH -->
+
 This repository now has one canonical, source-aware pricing architecture.
 Insurance, Faster Freedom, K5, and RealBooks are evidence sources—not separate
 competing applications. One canonical table retains their authority, financial
@@ -7,16 +27,9 @@ stage, native grain, unit, scope namespace, eligibility, and disposition. One
 governed estimator artifact uses target-aware heads where amounts are not
 scientifically interchangeable.
 
-The governed local cohort contains 13,520 source records expanded to 53,079
-target-aware evidence rows. The estimator firewall admits 19,449 and retains
-33,630 as explicit exclusions:
-
-| Source | Source rows | Evidence rows | Governed use |
-|---|---:|---:|---|
-| Insurance 2026 Q2 | 11,649 | 51,208 | Authoritative unit/component/crew targets after row gates |
-| Faster Freedom | 56 | 56 | CPI-adjusted native-namespace prior anchors |
-| K5 | 1,202 | 1,202 | Historical transaction and line-item totals in native heads |
-| RealBooks | 613 | 613 | `system_allowance` calibration candidates; currently zero eligible |
+The generated release-truth block above is the sole aggregate population,
+version, and product-head status statement in this document. Source-specific
+roles and limitations follow without duplicating those mutable release facts.
 
 The model never pools transaction totals, unit costs, component costs, and
 system allowances into one label. Raw `source_system`, `source_role`, and
@@ -42,38 +55,38 @@ first-party billing totals but zero direct unit-cost labels. Historical
 
 No geographic signal is invented inside the estimator. Insurance has unknown
 geography; Faster Freedom's St. Louis history identifies its CPI reference;
-RealBooks currently has zero admitted rows; and no geography field enters the
+RealBooks has no authorized geographic signal; and no geography field enters the
 unified model's prediction features. The calculator applies a separately
 governed 50-state benchmark after the base lookup. That provisional factor is
 rebased to Florida/Sarasota at 1.0000 and is not a learned local-market effect,
 contractor outcome, or county/ZIP precision claim. Administrative crosswalk consistency is not pricing validation.
 
-The 613 RealBooks records reproduce the 116-calculation count gate through an
-authorized development-database reconstruction. They cannot prove identical
-August 16 membership or a production point-in-time snapshot. All 613 remain
-outside estimator fit until source-graph, reviewed mapping, unit, and quantity
-gates are satisfied.
+The authorized development-database reconstruction cannot prove historical
+membership or a production point-in-time snapshot. RealBooks admission remains
+gated on source-graph integrity, reviewed mapping, unit, and quantity evidence;
+the release manifest is the authority for the current disposition counts.
 
-The unified calculator is a publicly distributable demonstration candidate,
-not a binding quote engine, tax advice, production database writer, or
-production-accuracy claim:
+The unified calculator has separate private-local and public-deployment asset
+lanes. It is not a binding quote engine, tax advice, production database writer,
+or production-accuracy claim. Authorized internal use begins with preflight:
 
 ```bash
-streamlit run app/unified_pricing_calculator.py
+export REALBOOKS_PRICING_ASSET_MODE=private_local
+python scripts/run_unified_pricing_app.py -- --server.headless true
 ```
 
 The public deployment loads a manifest-bound derived serving bundle containing
 only governed lookup values and presentation choices; canonical rows,
 disposition rows, production identifiers, and property identities are not
-published. Private local validation may still verify the exact model,
-canonical-table, and disposition hashes. The three-step UI selects a plain
+published. Private local validation verifies the exact model, canonical table,
+disposition ledger, and evaluation artifact hashes. The three-step UI selects a plain
 category, searches a human work label and relevant variant, then collects
 quantity, the automatically resolved unit, state, and ZIP before one Calculate
 action. Results put final allowance first, reconcile the itemized unit price,
 extended cost and 10% contingency, and show only sources that actually
 contributed. Any pricing-input change hides stale output and its CSV/PDF
-downloads until recalculation; detailed lineage is optional. The release defaults to
-`data/manifests/unified_pricing_release.v1.json` and can be overridden with
+downloads until recalculation; detailed lineage is optional. The private-local
+release defaults to `data/manifests/unified_pricing_release.v2.json` and can be overridden with
 `REALBOOKS_UNIFIED_PRICING_RELEASE` only when an independently supplied expected
 hash is also set in `REALBOOKS_UNIFIED_PRICING_RELEASE_SHA256`. The state table
 may be overridden with `REALBOOKS_STATE_MULTIPLIERS`; its exact hash and version
@@ -93,6 +106,7 @@ and the generated
 | If you want to… | Read or run |
 |---|---|
 | Understand what is live today | [`docs/CURRENT_STATE.md`](docs/CURRENT_STATE.md) |
+| Operate, evaluate, or prepare a release | [`docs/operations/UNIFIED_PRICING_RUNBOOK.md`](docs/operations/UNIFIED_PRICING_RUNBOOK.md) |
 | Understand model behavior and limitations | [`docs/MODEL_CARD.md`](docs/MODEL_CARD.md) |
 | Demo the interface | [`docs/MVP_DEMO_GUIDE.md`](docs/MVP_DEMO_GUIDE.md) |
 | Learn the codebase | [`docs/REPO_LEARNING_GUIDE.md`](docs/REPO_LEARNING_GUIDE.md) |
@@ -219,7 +233,8 @@ candidate calculator:
 python scripts/build_canonical_pricing_evidence.py --help
 python scripts/train_unified_pricing_estimator.py --help
 python scripts/build_unified_pricing_release.py --local-preflight
-streamlit run app/unified_pricing_calculator.py
+export REALBOOKS_PRICING_ASSET_MODE=private_local
+python scripts/run_unified_pricing_app.py -- --server.headless true
 ```
 
 The row-level evidence, dispositions, and private source exports remain ignored.

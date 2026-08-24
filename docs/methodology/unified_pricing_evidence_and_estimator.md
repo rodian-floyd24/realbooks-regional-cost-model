@@ -1,5 +1,25 @@
 # Unified pricing evidence and estimator methodology
 
+<!-- BEGIN GENERATED UNIFIED PRICING RELEASE TRUTH -->
+## Unified pricing release truth (generated)
+
+- Release: `unified-pricing-release.2026-08-19.v2` (effective `2026-08-19`).
+- Governance policy: `unified-pricing-governance.2026-08-23.v2`; current release facts remain authoritative in the hash-bound release manifest.
+- Model: `unified-source-aware-pricing-hierarchy.v2`; canonical evidence contract `canonical-pricing-evidence.v1`; evaluation `unified-pricing-head-evaluation.v1`.
+- Private-local required assets: model `artifacts/unified_pricing_estimator.v1.json` via `REALBOOKS_UNIFIED_PRICING_MODEL`; evidence `data/processed/pricing/canonical_pricing_evidence.v1.csv` via `REALBOOKS_CANONICAL_PRICING_EVIDENCE`; dispositions `data/processed/pricing/unified_pricing_dispositions.v1.csv` via `REALBOOKS_UNIFIED_PRICING_DISPOSITIONS`; evaluation `data/processed/pricing/unified_pricing_evaluation.v1.json` via `REALBOOKS_UNIFIED_PRICING_EVALUATION`; release `data/manifests/unified_pricing_release.v2.json` via `REALBOOKS_UNIFIED_PRICING_RELEASE` with digest `REALBOOKS_UNIFIED_PRICING_RELEASE_SHA256`; state multipliers `data/reference/florida_rebased_state_multipliers.v1.csv` via `REALBOOKS_STATE_MULTIPLIERS`; governance policy `data/policies/unified_pricing_governance.v1.json`.
+- Population: 13,520 source records, 53,191 target-aware evidence records, 19,552 estimator-admitted, and 33,639 excluded.
+- Source populations (source/evidence): Insurance 11,649/51,208; Faster Freedom 56/168; K5 1,202/1,202; RealBooks 613/613.
+- Insurance scope mapping: 11,518 families; 3 rule-approved; 11,515 quarantined; 0 human-reviewed decisions; 0 human-reviewed approvals.
+- Calculator: `unified-pricing-calculator.v7`; allowance calculation `unified-pricing-allowance.v5`; contingency `0.10`; default trust mode `governed_recommendation`.
+- Public lookup disclosure: `public-pricing-lookup-disclosure.v1`; minimum 3 rows and 3 independent families; singleton cells `forbidden`; published levels `namespace_action_unit`; complementary suppression `single_non_overlapping_hierarchy_level_only`.
+- Public choice disclosure: `public-pricing-choice-disclosure.v1`; minimum 3 rows and 3 independent families on the exact sanitized projection; singleton projections `forbidden`; descriptions `omit_row_descriptions`; identifiers `sha256_of_sanitized_public_projection`.
+- Public value coarsening: `public-pricing-value-coarsening.v1`; monetary bucket `5.00`; labor-productivity bucket `0.25`; private-target reproduction `forbidden`.
+- `base_unit_cost`: class `rejected`, evaluation `not_promoted`, production promotion `absent`; internal-research label `Candidate estimate`.
+- `scope_job_cost`: class `prior_only`, evaluation `not_promoted`, production promotion `absent`; internal-research label `Planning prior`.
+- Production-promoted heads: none.
+- Governed recommendation mode fails closed for the current product heads; it returns no recommended monetary result without a valid reviewer-approved, versioned, hash-bound promotion record.
+<!-- END GENERATED UNIFIED PRICING RELEASE TRUTH -->
+
 ## Canonical evidence, not source rivalry
 
 The governed training input is one canonical source-aware table. `source_system`
@@ -7,15 +27,10 @@ and `source_role` retain provenance; `financial_stage`, `target_kind`,
 `compatibility_partition`, `normalized_unit`, and scope identity retain meaning.
 The estimator is one artifact with internal heads for incompatible targets.
 
-The current expansion preserves 13,520 source records as 53,079 evidence rows:
-
-- Insurance: 11,649 source rows / 51,208 target rows.
-- Faster Freedom: 56 / 56.
-- K5: 1,202 / 1,202.
-- RealBooks: 613 / 613.
-
-Every record is retained with `compatible`, `quarantined`, or `incompatible`
-status. Ineligible rows are never silently dropped.
+The current generated release-truth block gives the authoritative aggregate and
+per-source population. Every record is retained with `compatible`,
+`quarantined`, or `incompatible` status. Ineligible rows are never silently
+dropped.
 
 ## Source contracts
 
@@ -33,8 +48,8 @@ bid, invoice, transaction, or final-paid outcome, and its geography is unknown.
 
 ### Faster Freedom
 
-The 56 investor-delivery prices are `static_catalog_prior`, not supervised
-truth. Version `faster-freedom-stl-cpi-adjustment.v1` uses BLS St. Louis series
+The investor-delivery prices are `static_catalog_prior`, not supervised truth.
+Version `faster-freedom-stl-cpi-adjustment.v1` uses BLS St. Louis series
 `CUURS24BSA0`, June 2025 `293.580` and June 2026 `302.095`, producing factor
 `1.029004019347367` (+2.9004019347367%). Fixed/item/range values round upward to
 the next $50; square-foot rates round upward to the next $0.05. The all-inclusive
@@ -46,16 +61,16 @@ No cross-source Insurance or RealBooks identity is inferred.
 
 ### K5
 
-The 1,202 rows are first-party historical billing records. The 1,169 transaction
-records and 33 line-item records supervise separate native-total heads. They
-contain zero direct unit-cost labels and are not relabeled as final paid.
+The first-party historical billing records supervise separate transaction-total
+and line-item-total native heads. They contain no direct unit-cost labels and
+are not relabeled as final paid.
 
 ### RealBooks
 
-`RehabCalculationItem.typical_cost` remains `system_allowance`. The 613-row
+`RehabCalculationItem.typical_cost` remains `system_allowance`. The authorized
 development-database reconstruction is preserved in the allowance-calibration
-partition but currently contributes zero estimator-eligible rows. It is not a
-verified production point-in-time snapshot. Source-graph failures, missing
+partition but does not currently contribute estimator-eligible rows. It is not
+a verified production point-in-time snapshot. Source-graph failures, missing
 approved granular scope mapping, and missing quantity/unit evidence must be
 repaired before admission.
 
@@ -76,7 +91,7 @@ allowances are calibration evidence and never realized outcomes.
 
 `source-family-credibility-weighting.v1` assigns source mass by evidence role,
 equal family mass within source, and divides repeated family rows. It therefore
-prevents the 11,649-row Insurance source from winning by volume alone.
+prevents a high-volume source from winning by row volume alone.
 
 `cross-source-leakage-group-hash-split.v1` assigns whole `leakage_group_id`
 groups through deterministic SHA-256. Declared duplicate or assembly variants
@@ -128,13 +143,15 @@ values; canonical evidence rows, disposition rows, production identifiers, and
 property identities remain excluded.
 The Streamlit calculator requires this manifest at the default path or through
 `REALBOOKS_UNIFIED_PRICING_RELEASE` and uses it to bind the local model,
-canonical evidence, and precomputed disposition-ledger hashes. Override the
-ledger with `REALBOOKS_UNIFIED_PRICING_DISPOSITIONS`. An overridden release path fails closed unless
+canonical evidence, precomputed disposition ledger, and evaluation artifact
+hashes. Override the ledger with `REALBOOKS_UNIFIED_PRICING_DISPOSITIONS` and
+the evaluation artifact with `REALBOOKS_UNIFIED_PRICING_EVALUATION`. An
+overridden release path fails closed unless
 `REALBOOKS_UNIFIED_PRICING_RELEASE_SHA256` independently pins the exact manifest.
-The serving lookup cell records the source systems actually used. The
-calculator's `unified-pricing-allowance.v2` policy first applies the selected
-row from `florida-rebased-state-multipliers.v1` to the geography-neutral unit
-and extended values, then applies a 10% contingency with cent-level
+The serving lookup cell records the source systems actually used. The current
+allowance policy named in the generated block first applies the selected row
+from `florida-rebased-state-multipliers.v1` to the geography-neutral unit and
+extended values, then applies the governed contingency with cent-level
 `ROUND_HALF_UP`. The state table is a provisional benchmark prior rebased to
 Florida/Sarasota, not a learned geographic effect. Any scope, state, unit,
 quantity, or artifact change invalidates the displayed result.

@@ -84,12 +84,12 @@
     },
     {
       "path": "data/contracts/training/unified_pricing_estimator.v1.json",
-      "sha256": "e70fda40f55c594413c1c4684ad702e7033df77cadacf057f7827f7e6f87dcac",
+      "sha256": "a885d27e9a00a8d277de714fb4e26545a18ea0119882014ed2232c3e25aa34db",
       "version": "unified-pricing-estimator.v1"
     },
     {
       "path": "data/manifests/unified_pricing_release.v2.json",
-      "sha256": "d22e14bc40267efef5e9479d355c48d00e7f69c5bd28793436da76995fe6c10b",
+      "sha256": "787cbf4445563bf72fcab2adcbac47ed233dbb1878fe8f7ad6bba6149fb3343d",
       "version": "unified-pricing-release-manifest.v2"
     },
     {
@@ -239,8 +239,8 @@
     },
     {
       "path": "src/realbooks_cost_model/training/unified_pricing.py",
-      "sha256": "2b1dcb9cd484301fc5e2789f6ad5eb464761df6e6aa76d84866bf2bfd101d246",
-      "version": "unified-source-aware-pricing-hierarchy.v1"
+      "sha256": "30081c83337363f61175812c9079ef304936d2f51d0a909d5f0ae208def376c9",
+      "version": "unified-source-aware-pricing-hierarchy.v2"
     },
     {
       "path": "src/realbooks_cost_model/pricing/unified_serving.py",
@@ -264,7 +264,7 @@
     },
     {
       "path": "app/unified_pricing_calculator.py",
-      "sha256": "54b31c71c82c6961a54248d3364e7e1f1315e62b1fcdff88d8078ca04406d757",
+      "sha256": "cb901b59c169f941d8a400b483de51f4b87771e1f199e39c847ff9a71ea1bcd5",
       "version": "unified-pricing-calculator.v7"
     }
   ],

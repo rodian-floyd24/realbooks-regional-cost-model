@@ -12,7 +12,9 @@ from __future__ import annotations
 
 import argparse
 from datetime import datetime
+from decimal import Decimal, InvalidOperation, ROUND_FLOOR
 import hashlib
+import io
 import json
 from pathlib import Path
 import re
@@ -37,11 +39,25 @@ from app.unified_pricing_calculator import (  # noqa: E402
     CONTINGENCY_RATE,
     DEFAULT_PUBLIC_BUNDLE_MANIFEST_PATH,
     DEFAULT_PUBLIC_BUNDLE_PATH,
+    DEFAULT_PUBLIC_BUNDLE_CONTRACT_PATH,
     DEFAULT_STATE_MULTIPLIERS_PATH,
     FORBIDDEN_PUBLIC_CHOICE_COLUMNS,
+    PUBLIC_CHOICE_DESCRIPTION_POLICY,
+    PUBLIC_CHOICE_DISCLOSURE_POLICY_VERSION,
+    PUBLIC_CHOICE_IDENTIFIER_POLICY,
+    PUBLIC_CHOICE_MINIMUM_FAMILY_COUNT,
+    PUBLIC_CHOICE_MINIMUM_ROW_COUNT,
     PUBLIC_BUNDLE_MANIFEST_VERSION,
     PUBLIC_BUNDLE_EFFECTIVE_AT,
     PUBLIC_BUNDLE_GENERATOR_VERSION,
+    PUBLIC_LOOKUP_DISCLOSURE_POLICY_VERSION,
+    PUBLIC_LOOKUP_COMPLEMENTARY_SUPPRESSION_POLICY,
+    PUBLIC_LOOKUP_MINIMUM_FAMILY_COUNT,
+    PUBLIC_LOOKUP_MONETARY_BUCKET_WIDTH,
+    PUBLIC_LOOKUP_PRODUCTIVITY_BUCKET_WIDTH,
+    PUBLIC_LOOKUP_MINIMUM_ROW_COUNT,
+    PUBLIC_LOOKUP_PUBLISHED_LEVELS,
+    PUBLIC_LOOKUP_VALUE_POLICY_VERSION,
     PUBLIC_BUNDLE_RELEASE_VERSION,
     PUBLIC_BUNDLE_VERSION,
     PUBLIC_CHOICE_COLUMNS,
@@ -53,16 +69,22 @@ from app.unified_pricing_calculator import (  # noqa: E402
     PUBLICATION_AUTHORIZATION_VERSION,
     PRODUCT_HEAD_ROLES,
     STATE_MULTIPLIER_VERSION,
+    build_governed_choices,
     load_calculator_assets,
     revalidate_calculator_assets_for_publication,
+    request_from_choice,
     sha256_file,
 )
 from realbooks_cost_model.pricing.unified_serving import (  # noqa: E402
     HEAD_SERVING_POLICY_VERSION,
     PUBLIC_SOURCE_DISPLAY_NAMES,
     SERVING_RESPONSE_VERSION,
+    UnifiedPricingServingAdapter,
     production_promotion_summary,
     validate_head_serving_policies,
+)
+from realbooks_cost_model.training.unified_pricing import (  # noqa: E402
+    train_and_evaluate_unified_estimator,
 )
 
 
@@ -118,11 +140,13 @@ _PUBLIC_MODEL_TOP_FIELDS = frozenset(
         "canonical_evidence_contract_version",
         "evidence_frame_sha256",
         "excluded_prediction_features",
+        "fit_support_policy",
         "head_prediction_features",
         "prediction_features",
         "scope_identity_role",
         "source_identity_role",
         "split_policy_version",
+        "training_governance_controls",
         "weighting_policy_version",
     }
 )
@@ -185,6 +209,164 @@ _FORBIDDEN_PUBLIC_KEYS = frozenset(
 )
 
 
+def _cell_meets_public_disclosure_threshold(cell: Mapping[str, Any]) -> bool:
+    """Return whether one aggregate cell has k-anonymous independent support."""
+
+    row_count = cell.get("row_count")
+    family_count = cell.get("family_count")
+    if (
+        isinstance(row_count, bool)
+        or not isinstance(row_count, int)
+        or row_count < 0
+        or isinstance(family_count, bool)
+        or not isinstance(family_count, int)
+        or family_count < 0
+    ):
+        raise ValueError("model lookup cell has invalid disclosure counts")
+    return (
+        row_count >= PUBLIC_LOOKUP_MINIMUM_ROW_COUNT
+        and family_count >= PUBLIC_LOOKUP_MINIMUM_FAMILY_COUNT
+    )
+
+
+_PUBLIC_BUCKET_OFFSETS = tuple(
+    Decimal(value)
+    for value in ("0.5", "0.25", "0.75", "0.125", "0.375", "0.625", "0.875")
+)
+
+
+def _public_bucket_width(partition: str) -> Decimal:
+    """Return the governed coarsening width for one compatibility partition."""
+
+    if partition == "crew_manhours_per_unit":
+        return PUBLIC_LOOKUP_PRODUCTIVITY_BUCKET_WIDTH
+    return PUBLIC_LOOKUP_MONETARY_BUCKET_WIDTH
+
+
+def _coarsened_public_value(
+    value: object,
+    *,
+    partition: str,
+    private_target_values: frozenset[Decimal],
+) -> float | None:
+    """Coarsen an aggregate without reproducing any admitted private target.
+
+    A deterministic sequence of interior dyadic points is tried inside the
+    aggregate's governed bucket.  If every candidate occurs anywhere in the
+    admitted private target population, the cell is omitted rather than
+    publishing a contributor value.
+    """
+
+    if isinstance(value, bool):
+        raise ValueError("model lookup cell has an invalid aggregate value")
+    try:
+        aggregate = Decimal(str(value))
+    except (InvalidOperation, ValueError) as exc:
+        raise ValueError("model lookup cell has an invalid aggregate value") from exc
+    if not aggregate.is_finite() or aggregate < 0:
+        raise ValueError("model lookup cell has an invalid aggregate value")
+    width = _public_bucket_width(partition)
+    bucket_start = (
+        aggregate / width
+    ).to_integral_value(rounding=ROUND_FLOOR) * width
+    for offset in _PUBLIC_BUCKET_OFFSETS:
+        candidate = bucket_start + (width * offset)
+        if candidate not in private_target_values:
+            return float(candidate)
+    return None
+
+
+def _reconstructed_private_model(
+    assets: Any,
+) -> tuple[dict[str, object], frozenset[Decimal], pd.DataFrame]:
+    """Rebuild model, dispositions, targets, and choices from retained evidence."""
+
+    source_bytes = assets.private_source_bytes
+    if (
+        not isinstance(source_bytes, tuple)
+        or len(source_bytes) != 7
+        or not isinstance(source_bytes[1], bytes)
+    ):
+        raise ValueError(
+            "public bundle construction requires retained canonical evidence bytes"
+        )
+    try:
+        evidence = pd.read_csv(io.BytesIO(source_bytes[1]), dtype="string")
+    except (OSError, ValueError) as exc:
+        raise ValueError("retained canonical evidence is unreadable") from exc
+    result = train_and_evaluate_unified_estimator(
+        evidence,
+        evidence_frame_sha256=assets.evidence_sha256,
+    )
+    candidate_core = {
+        str(field): value
+        for field, value in assets.model_payload.items()
+        if field != "evidence_table"
+    }
+    if _stable_json_bytes(candidate_core) != _stable_json_bytes(
+        result.model_artifact
+    ):
+        raise ValueError(
+            "private model does not match deterministic reconstruction from "
+            "retained admitted evidence"
+        )
+    reconstructed_dispositions = result.dispositions.to_csv(
+        index=False,
+        lineterminator="\n",
+    ).encode("utf-8")
+    if source_bytes[2] != reconstructed_dispositions:
+        raise ValueError(
+            "retained disposition ledger does not match deterministic governance "
+            "reconstruction from canonical evidence"
+        )
+    try:
+        retained_evaluation = json.loads(source_bytes[3].decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise ValueError("retained evaluation artifact is unreadable") from exc
+    if not isinstance(retained_evaluation, Mapping):
+        raise ValueError("retained evaluation artifact is malformed")
+    retained_evaluation_core = {
+        str(field): value
+        for field, value in retained_evaluation.items()
+        if field != "evidence_table"
+    }
+    if _stable_json_bytes(retained_evaluation_core) != _stable_json_bytes(
+        result.evaluation_artifact
+    ):
+        raise ValueError(
+            "retained evaluation artifact does not match deterministic "
+            "reconstruction from canonical evidence"
+        )
+    evidence_lineage = assets.model_payload.get("evidence_table")
+    if not isinstance(evidence_lineage, Mapping) or (
+        evidence_lineage.get("sha256") != assets.evidence_sha256
+        or evidence_lineage.get("row_count") != len(evidence)
+    ):
+        raise ValueError(
+            "private model evidence lineage does not match retained evidence"
+        )
+    targets: set[Decimal] = set()
+    for raw_value in result.admitted["target_value"]:
+        try:
+            target = Decimal(str(raw_value))
+        except (InvalidOperation, ValueError) as exc:  # governed upstream
+            raise ValueError("admitted private target is not numeric") from exc
+        if not target.is_finite():
+            raise ValueError("admitted private target is not finite")
+        targets.add(target)
+    admitted_ids = frozenset(
+        result.admitted["evidence_record_id"].astype("string").tolist()
+    )
+    choices = build_governed_choices(
+        evidence,
+        result.model_artifact,
+        admitted_evidence_ids=admitted_ids,
+        head_policies=assets.head_policies,
+        include_support_lineage=True,
+    )
+    return result.model_artifact, frozenset(targets), choices
+
+
 def _stable_json_bytes(payload: Mapping[str, Any]) -> bytes:
     return (
         json.dumps(
@@ -205,25 +387,31 @@ def _sha256_bytes(payload: bytes) -> str:
 def _validated_publication_authorization(
     assets: Any,
     source_release: Mapping[str, Any],
-    record: Mapping[str, Any] | None,
+    record_bytes: bytes | None,
     expected_sha256: str | None,
 ) -> dict[str, str]:
-    """Validate an independently supplied authorization for the exact v2 inputs."""
+    """Validate exact authorization-record bytes for the exact v2 inputs."""
 
-    if not isinstance(record, Mapping) or not expected_sha256:
+    if not isinstance(record_bytes, bytes) or not expected_sha256:
         raise ValueError(
             "v2 public-bundle publication is blocked without an independently "
-            "supplied authorization record and expected SHA-256"
+            "supplied authorization record's exact bytes and expected SHA-256"
         )
     expected_digest = str(expected_sha256).strip().casefold()
     if not re.fullmatch(r"[0-9a-f]{64}", expected_digest):
         raise ValueError("publication authorization trust anchor is not a SHA-256")
-    actual_digest = _sha256_bytes(_stable_json_bytes(record))
+    actual_digest = _sha256_bytes(record_bytes)
     if actual_digest != expected_digest:
         raise ValueError(
             "publication authorization record does not match its independent "
             "trust anchor"
         )
+    try:
+        record = json.loads(record_bytes)
+    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise ValueError("publication authorization record is unreadable") from exc
+    if not isinstance(record, Mapping):
+        raise ValueError("publication authorization record must be a JSON object")
     if set(record) != _AUTHORIZATION_FIELDS:
         raise ValueError("publication authorization record fields are invalid")
     if record.get("schema_version") != PUBLICATION_AUTHORIZATION_VERSION:
@@ -257,9 +445,7 @@ def _validated_publication_authorization(
         raise ValueError("source release lacks artifact hashes")
     expected_artifacts = {
         "model": assets.model_sha256,
-        "evaluation": str(
-            (release_artifacts.get("evaluation") or {}).get("sha256") or ""
-        ),
+        "evaluation": assets.evaluation_sha256,
         "canonical_evidence": assets.evidence_sha256,
         "dispositions": assets.dispositions_sha256,
         "release_manifest": assets.release_manifest_sha256,
@@ -286,32 +472,37 @@ def _validated_publication_authorization(
     }
 
 
-def _opaque_public_key(kind: str, value: object) -> str:
-    """Replace an internal scope/namespace key with a stable public alias."""
-
-    text = "" if value is None else str(value).strip()
-    if not text or text == "<missing>":
-        return text
-    digest = hashlib.sha256(f"{kind}|{text}".encode("utf-8")).hexdigest()
-    return f"public_{kind}:{digest}"
-
-
-def _public_category_key(value: object) -> str:
-    text = "" if value is None else str(value).strip()
-    if not text or text == "<missing>":
-        return text
-    namespace, separator, category = text.partition("::")
-    if not separator:
-        raise ValueError("governed category key lacks a namespace firewall")
-    return f"{_opaque_public_key('namespace', namespace)}::{category}"
-
-
 def _source_display_name(value: object) -> str:
     source = "" if value is None else str(value).strip().casefold()
     display = PUBLIC_SOURCE_DISPLAY_NAMES.get(source)
     if display is None:
         raise ValueError(f"source {source!r} lacks an approved public display name")
     return display
+
+
+def _sanitized_public_identifier(kind: str, payload: Mapping[str, Any]) -> str:
+    """Hash only fields already approved for public serialization."""
+
+    serialized = json.dumps(
+        payload,
+        sort_keys=True,
+        separators=(",", ":"),
+        ensure_ascii=False,
+        allow_nan=False,
+    )
+    digest = hashlib.sha256(
+        f"public-{kind}.v1|{serialized}".encode("utf-8")
+    ).hexdigest()
+    return f"public_{kind}:{digest}"
+
+
+def _public_namespace_key(source_systems: list[object]) -> str:
+    """Identify a public namespace solely by disclosed source display names."""
+
+    displays = sorted({_source_display_name(source) for source in source_systems})
+    if not displays:
+        raise ValueError("public namespace lacks disclosed source lineage")
+    return _sanitized_public_identifier("namespace", {"sources": displays})
 
 
 def _public_source_mapping(value: object, *, field: str) -> dict[str, Any]:
@@ -355,7 +546,11 @@ def _public_lineage_record(value: object) -> dict[str, list[str]]:
     return public
 
 
-def _public_model_payload(payload: Mapping[str, Any]) -> dict[str, Any]:
+def _public_model_payload(
+    payload: Mapping[str, Any],
+    *,
+    private_target_values: frozenset[Decimal],
+) -> dict[str, Any]:
     """Construct the public model from an explicit field allowlist."""
 
     unknown_top = set(payload).difference(
@@ -381,7 +576,20 @@ def _public_model_payload(payload: Mapping[str, Any]) -> dict[str, Any]:
         ):
             raise ValueError("model head status has a non-allowlisted field")
         status = {
-            field: raw_status.get(field)
+            field: (
+                0
+                if field
+                in {
+                    "calibration_rows",
+                    "family_count",
+                    "leakage_group_count",
+                    "prior_anchor_rows",
+                    "row_count",
+                    "source_count",
+                    "supervised_rows",
+                }
+                else raw_status.get(field)
+            )
             for field in sorted(_PUBLIC_HEAD_STATUS_FIELDS)
             if field in raw_status
         }
@@ -406,7 +614,17 @@ def _public_model_payload(payload: Mapping[str, Any]) -> dict[str, Any]:
         ):
             raise ValueError("model head has a non-allowlisted field")
         head = {
-            field: raw_head.get(field)
+            field: (
+                0
+                if field
+                in {
+                    "fit_family_count",
+                    "fit_leakage_group_count",
+                    "fit_row_count",
+                    "fit_source_count",
+                }
+                else raw_head.get(field)
+            )
             for field in sorted(_PUBLIC_HEAD_FIELDS)
             if field in raw_head
         }
@@ -448,7 +666,6 @@ def _public_model_payload(payload: Mapping[str, Any]) -> dict[str, Any]:
                 column not in _PUBLIC_CELL_KEY_FIELDS for column in columns
             ):
                 raise ValueError("model lookup level has non-allowlisted columns")
-            public_cells: list[dict[str, Any]] = []
             for cell in cells:
                 if not isinstance(cell, Mapping) or not isinstance(
                     cell.get("key"), Mapping
@@ -456,23 +673,32 @@ def _public_model_payload(payload: Mapping[str, Any]) -> dict[str, Any]:
                     raise ValueError("model lookup cell is malformed")
                 if set(cell["key"]).difference(_PUBLIC_CELL_KEY_FIELDS):
                     raise ValueError("model lookup key has a non-allowlisted field")
-                key = dict(cell["key"])
-                if "governed_scope_key" in key:
-                    key["governed_scope_key"] = _opaque_public_key(
-                        "scope", key["governed_scope_key"]
-                    )
-                if "governed_namespace_key" in key:
-                    key["governed_namespace_key"] = _opaque_public_key(
-                        "namespace", key["governed_namespace_key"]
-                    )
-                if "governed_category_key" in key:
-                    key["governed_category_key"] = _public_category_key(
-                        key["governed_category_key"]
-                    )
+            if level.get("name") not in PUBLIC_LOOKUP_PUBLISHED_LEVELS:
+                continue
+            expected_columns = [
+                "governed_namespace_key",
+                "work_action",
+                "normalized_unit",
+            ]
+            if columns != expected_columns:
+                raise ValueError("published lookup level has an unexpected grain")
+            candidate_cells: list[dict[str, Any]] = []
+            for cell in cells:
+                if not _cell_meets_public_disclosure_threshold(cell):
+                    continue
+                public_value = _coarsened_public_value(
+                    cell.get("weighted_median"),
+                    partition=str(partition),
+                    private_target_values=private_target_values,
+                )
+                if public_value is None:
+                    continue
                 sources = cell.get("source_systems")
                 if not isinstance(sources, list):
                     raise ValueError("model lookup cell lacks source lineage")
-                public_cells.append(
+                key = dict(cell["key"])
+                key["governed_namespace_key"] = _public_namespace_key(sources)
+                candidate_cells.append(
                     {
                         "family_count": cell.get("family_count"),
                         "key": key,
@@ -481,9 +707,28 @@ def _public_model_payload(payload: Mapping[str, Any]) -> dict[str, Any]:
                         "source_systems": [
                             _source_display_name(source) for source in sources
                         ],
-                        "weighted_median": cell.get("weighted_median"),
+                        "weighted_median": public_value,
                     }
                 )
+            cells_by_public_key: dict[str, list[dict[str, Any]]] = {}
+            for cell in candidate_cells:
+                serialized_key = json.dumps(
+                    cell["key"],
+                    sort_keys=True,
+                    separators=(",", ":"),
+                    ensure_ascii=False,
+                )
+                cells_by_public_key.setdefault(serialized_key, []).append(cell)
+            public_cells = sorted(
+                [
+                    group[0]
+                    for group in cells_by_public_key.values()
+                    if len(group) == 1
+                ],
+                key=lambda cell: json.dumps(
+                    cell["key"], sort_keys=True, separators=(",", ":")
+                ),
+            )
             public_levels.append(
                 {
                     "cells": public_cells,
@@ -491,45 +736,92 @@ def _public_model_payload(payload: Mapping[str, Any]) -> dict[str, Any]:
                     "name": level.get("name"),
                 }
             )
+        if [level["name"] for level in public_levels] != list(
+            PUBLIC_LOOKUP_PUBLISHED_LEVELS
+        ):
+            raise ValueError("model head lacks the governed non-overlapping level")
+        head["known_units"] = sorted(
+            {
+                str(cell["key"]["normalized_unit"])
+                for level in public_levels
+                for cell in level["cells"]
+            }
+        )
         head["lookup_levels"] = public_levels
         public_heads[str(partition)] = head
     public["heads"] = public_heads
     return public
 
 
-def _public_choice_records(choices: pd.DataFrame) -> list[dict[str, Any]]:
+_PUBLIC_CHOICE_PROJECTION_FIELDS = tuple(
+    sorted(
+        PUBLIC_CHOICE_COLUMNS
+        - {"controlled_scope_key", "controlled_scope_label"}
+    )
+)
+_PUBLIC_CHOICE_CATALOG_ALIAS = (
+    "public_catalog:"
+    + hashlib.sha256(b"public-pricing-choice-catalog.v1").hexdigest()
+)
+
+
+def _public_scalar(value: object) -> Any:
+    if value is None:
+        return None
+    try:
+        if bool(pd.isna(value)):
+            return None
+    except (TypeError, ValueError):
+        pass
+    return value.item() if hasattr(value, "item") else value
+
+
+def _public_choice_label(record: Mapping[str, Any]) -> str:
+    """Render a label only from the already-sanitized public projection."""
+
+    def human(value: object) -> str:
+        return str(value or "").replace("_", " ").strip().title()
+
+    category = human(record.get("category_normalized")) or "Priced Scope"
+    qualifiers = [
+        human(record.get("work_action")),
+        human(record.get("normalized_unit")),
+    ]
+    for field in ("finish_tier", "material_class"):
+        value = human(record.get(field))
+        if value and value.casefold() not in {"unknown", "unspecified"}:
+            qualifiers.append(value)
+    target = human(record.get("compatibility_partition"))
+    source = str(record.get("source_system") or "Public benchmark")
+    public_scope = str(record.get("canonical_scope_key") or "")
+    reference = public_scope.rsplit(":", maxsplit=1)[-1][:8]
+    return (
+        f"{category} — {' · '.join(value for value in qualifiers if value)}"
+        f" · {target} [{source}] · Ref {reference}"
+    )
+
+
+def _public_choice_records(
+    choices: pd.DataFrame,
+) -> list[dict[str, Any]]:
+    """Suppress unsafe projections and serialize only k-supported choices."""
+
     missing = PUBLIC_CHOICE_COLUMNS.difference(choices.columns)
     if missing:
         raise ValueError(f"governed choices are missing fields: {sorted(missing)}")
-    forbidden = FORBIDDEN_PUBLIC_CHOICE_COLUMNS.intersection(choices.columns)
+    support_fields = {"evidence_record_id", "evidence_family_id"}
+    missing_support = support_fields.difference(choices.columns)
+    if missing_support:
+        raise ValueError(
+            "governed choices lack disclosure support lineage: "
+            f"{sorted(missing_support)}"
+        )
+    forbidden = (
+        FORBIDDEN_PUBLIC_CHOICE_COLUMNS - support_fields
+    ).intersection(choices.columns)
     if forbidden:
         raise ValueError(f"governed choices expose forbidden fields: {sorted(forbidden)}")
     public = choices.loc[:, sorted(PUBLIC_CHOICE_COLUMNS)].copy()
-    governed_scope_keys = [
-        canonical if pd.notna(canonical) and str(canonical).strip() else source
-        for canonical, source in zip(
-            choices["canonical_scope_key"],
-            choices["source_scope_key"],
-            strict=True,
-        )
-    ]
-    public["canonical_scope_key"] = [
-        _opaque_public_key("scope", value) for value in governed_scope_keys
-    ]
-    public["source_scope_key"] = None
-    public["scope_namespace"] = [
-        _opaque_public_key(
-            "namespace",
-            namespace
-            if pd.notna(namespace) and str(namespace).strip()
-            else source,
-        )
-        for namespace, source in zip(
-            choices["scope_namespace"],
-            choices["source_system"],
-            strict=True,
-        )
-    ]
     public["source_system"] = choices["source_system"].map(_source_display_name)
     public["source_role"] = [
         _PUBLIC_SOURCE_ROLES.get(str(value).strip())
@@ -537,15 +829,77 @@ def _public_choice_records(choices: pd.DataFrame) -> list[dict[str, Any]]:
     ]
     if public["source_role"].isna().any():
         raise ValueError("governed choice has a non-allowlisted public source role")
-    public["scope_id"] = [
-        _opaque_public_key("scope", value) for value in choices["scope_id"]
+    public["scope_namespace"] = [
+        _public_namespace_key([source]) for source in choices["source_system"]
     ]
-    public["scope_catalog_version"] = [
-        _opaque_public_key("catalog", value)
-        for value in choices["scope_catalog_version"]
-    ]
-    public = public.astype("string").where(public.notna(), None)
-    records = public.to_dict(orient="records")
+    public["source_scope_key"] = None
+    public["scope_catalog_version"] = _PUBLIC_CHOICE_CATALOG_ALIAS
+    public["description_normalized"] = None
+    scope_identity_fields = (
+        "category_normalized",
+        "compatibility_partition",
+        "currency",
+        "finish_tier",
+        "material_class",
+        "normalized_unit",
+        "scope_namespace",
+        "source_role",
+        "source_system",
+        "target_kind",
+        "work_action",
+    )
+    public_scope_keys = []
+    for _, row in public.iterrows():
+        identity = {
+            field: _public_scalar(row.get(field))
+            for field in scope_identity_fields
+        }
+        public_scope_keys.append(_sanitized_public_identifier("scope", identity))
+    public["canonical_scope_key"] = public_scope_keys
+    public["scope_id"] = public_scope_keys
+
+    grouped: dict[str, dict[str, Any]] = {}
+    for index, public_row in public.iterrows():
+        projection = {
+            field: _public_scalar(public_row.get(field))
+            for field in _PUBLIC_CHOICE_PROJECTION_FIELDS
+        }
+        serialized = json.dumps(
+            projection,
+            sort_keys=True,
+            separators=(",", ":"),
+            ensure_ascii=False,
+            allow_nan=False,
+        )
+        support = grouped.setdefault(
+            serialized,
+            {"projection": projection, "rows": set(), "families": set()},
+        )
+        evidence_id = str(choices.at[index, "evidence_record_id"] or "").strip()
+        family_id = str(choices.at[index, "evidence_family_id"] or "").strip()
+        if not evidence_id or not family_id:
+            raise ValueError("governed choice has incomplete disclosure lineage")
+        support["rows"].add(evidence_id)
+        support["families"].add(family_id)
+
+    records: list[dict[str, Any]] = []
+    for serialized, support in grouped.items():
+        if (
+            len(support["rows"]) < PUBLIC_CHOICE_MINIMUM_ROW_COUNT
+            or len(support["families"]) < PUBLIC_CHOICE_MINIMUM_FAMILY_COUNT
+        ):
+            continue
+        record = dict(support["projection"])
+        record["controlled_scope_key"] = hashlib.sha256(
+            serialized.encode("utf-8")
+        ).hexdigest()
+        record["controlled_scope_label"] = _public_choice_label(record)
+        records.append(record)
+    if not records:
+        raise ValueError(
+            "public bundle has no choice meeting the exact-projection "
+            "disclosure threshold"
+        )
     return sorted(
         records,
         key=lambda row: (
@@ -555,6 +909,34 @@ def _public_choice_records(choices: pd.DataFrame) -> list[dict[str, Any]]:
             str(row.get("normalized_unit") or ""),
         ),
     )
+
+
+def _choices_with_disclosed_fallback(
+    choices: list[dict[str, Any]],
+    *,
+    public_model: Mapping[str, Any],
+    public_policies: Mapping[str, Mapping[str, Any]],
+) -> list[dict[str, Any]]:
+    """Omit choices that cannot reach a disclosure-safe lookup cell."""
+
+    adapter = UnifiedPricingServingAdapter(
+        public_model,
+        head_policies=public_policies,
+        serving_mode=INTERNAL_RESEARCH,
+    )
+    disclosed: list[dict[str, Any]] = []
+    for choice in choices:
+        response = adapter.estimate(
+            request_from_choice(pd.Series(choice), quantity=1.0),
+            serving_mode=INTERNAL_RESEARCH,
+        )
+        if response.status == "estimated":
+            disclosed.append(choice)
+    if not disclosed:
+        raise ValueError(
+            "public bundle has no choice with a disclosure-safe lookup fallback"
+        )
+    return disclosed
 
 
 def _public_policy_records(
@@ -658,10 +1040,10 @@ def _validate_public_tree(
 def build_payloads_from_assets(
     assets: Any,
     *,
-    publication_authorization: Mapping[str, Any] | None = None,
+    publication_authorization_bytes: bytes | None = None,
     expected_authorization_sha256: str | None = None,
 ) -> tuple[dict[str, Any], dict[str, Any]]:
-    """Return deterministic public payloads from already validated assets."""
+    """Return public payloads after binding exact authorization-record bytes."""
 
     assets = revalidate_calculator_assets_for_publication(assets)
     source_release = assets.release_payload
@@ -673,15 +1055,76 @@ def build_payloads_from_assets(
     authorization = _validated_publication_authorization(
         assets,
         source_release,
-        publication_authorization,
+        publication_authorization_bytes,
         expected_authorization_sha256,
     )
-    choices = _public_choice_records(assets.choices)
+    # Validate the candidate's public allowlist before reconstruction so that
+    # malformed/private fields get a specific diagnostic.  Its numeric output
+    # is discarded; only the evidence-reconstructed model can be published.
+    _public_model_payload(
+        assets.model_payload,
+        private_target_values=frozenset(),
+    )
+    reconstructed_model, private_target_values, reconstructed_choices = (
+        _reconstructed_private_model(assets)
+    )
+    choices = _public_choice_records(reconstructed_choices)
+    public_model = _public_model_payload(
+        reconstructed_model,
+        private_target_values=private_target_values,
+    )
+    public_policies = _public_policy_records(assets.head_policies)
+    disclosed_cell_count = sum(
+        len(level["cells"])
+        for head in public_model["heads"].values()
+        for level in head["lookup_levels"]
+    )
+    if disclosed_cell_count < 1:
+        raise ValueError(
+            "public bundle has no lookup cell meeting the disclosure threshold"
+        )
+    choices = _choices_with_disclosed_fallback(
+        choices,
+        public_model=public_model,
+        public_policies=public_policies,
+    )
     bundle: dict[str, Any] = {
         "schema_version": PUBLIC_BUNDLE_VERSION,
         "bundle_version": PUBLIC_BUNDLE_RELEASE_VERSION,
         "generator_version": GENERATOR_VERSION,
         "effective_at": EFFECTIVE_AT,
+        "disclosure_policy": {
+            "schema_version": "public-pricing-lookup-disclosure-policy.v1",
+            "policy_version": PUBLIC_LOOKUP_DISCLOSURE_POLICY_VERSION,
+            "minimum_row_count": PUBLIC_LOOKUP_MINIMUM_ROW_COUNT,
+            "minimum_family_count": PUBLIC_LOOKUP_MINIMUM_FAMILY_COUNT,
+            "singleton_cells_allowed": False,
+            "suppression_method": "omit_cell_before_bundle_serialization",
+            "published_lookup_levels": list(PUBLIC_LOOKUP_PUBLISHED_LEVELS),
+            "complementary_suppression_policy": (
+                PUBLIC_LOOKUP_COMPLEMENTARY_SUPPRESSION_POLICY
+            ),
+            "aggregate_head_support_counts": "redacted_to_zero",
+            "choice_policy_version": PUBLIC_CHOICE_DISCLOSURE_POLICY_VERSION,
+            "choice_minimum_row_count": PUBLIC_CHOICE_MINIMUM_ROW_COUNT,
+            "choice_minimum_family_count": PUBLIC_CHOICE_MINIMUM_FAMILY_COUNT,
+            "singleton_choice_projections_allowed": False,
+            "choice_suppression_method": (
+                "omit_projection_before_bundle_serialization"
+            ),
+            "choice_description_policy": PUBLIC_CHOICE_DESCRIPTION_POLICY,
+            "choice_identifier_policy": PUBLIC_CHOICE_IDENTIFIER_POLICY,
+            "choice_projection_fields": list(_PUBLIC_CHOICE_PROJECTION_FIELDS),
+            "choices_without_disclosed_fallback": "omit",
+            "value_policy_version": PUBLIC_LOOKUP_VALUE_POLICY_VERSION,
+            "monetary_bucket_width": str(PUBLIC_LOOKUP_MONETARY_BUCKET_WIDTH),
+            "labor_productivity_bucket_width": str(
+                PUBLIC_LOOKUP_PRODUCTIVITY_BUCKET_WIDTH
+            ),
+            "candidate_offsets": [str(value) for value in _PUBLIC_BUCKET_OFFSETS],
+            "collision_policy": "omit_cell_if_all_bucket_candidates_collide",
+            "private_target_value_reproduction_allowed": False,
+        },
         "publication": {
             **authorization,
             "public_distribution_authorized": True,
@@ -734,13 +1177,15 @@ def build_payloads_from_assets(
         "lineage": {
             "choice_count": len(choices),
             "model_sha256": assets.model_sha256,
-            "evaluation_sha256": source_release.get("artifacts", {})
-            .get("evaluation", {})
-            .get("sha256"),
+            "evaluation_sha256": assets.evaluation_sha256,
             "canonical_evidence_sha256": assets.evidence_sha256,
             "dispositions_sha256": assets.dispositions_sha256,
             "release_manifest_sha256": assets.release_manifest_sha256,
             "state_multipliers_sha256": assets.state_multipliers_sha256,
+            "governance_policy_sha256": assets.governance_policy_sha256,
+            "public_bundle_contract_sha256": _sha256_bytes(
+                DEFAULT_PUBLIC_BUNDLE_CONTRACT_PATH.read_bytes()
+            ),
             "source_release_schema_version": source_release.get("schema_version"),
             "source_release_version": source_release.get("release_version"),
             "model_version": assets.model_payload.get("model_version"),
@@ -754,8 +1199,8 @@ def build_payloads_from_assets(
                 None,
             ),
         },
-        "model": _public_model_payload(assets.model_payload),
-        "head_serving_policies": _public_policy_records(assets.head_policies),
+        "model": public_model,
+        "head_serving_policies": public_policies,
         "production_promotion_summary": production_promotion_summary(
             assets.head_policies
         ),
@@ -790,7 +1235,22 @@ def build_payloads_from_assets(
             "choice_count": len(choices),
             "model_version": assets.model_payload.get("model_version"),
             "source_model_sha256": assets.model_sha256,
+            "source_evaluation_sha256": assets.evaluation_sha256,
             "source_release_manifest_sha256": assets.release_manifest_sha256,
+            "fit_support_policy_version": public_model[
+                "fit_support_policy"
+            ]["version"],
+            "training_governance_policy_version": public_model[
+                "training_governance_controls"
+            ]["governance_policy_version"],
+            "governance_policy_sha256": assets.governance_policy_sha256,
+            "public_bundle_contract_sha256": _sha256_bytes(
+                DEFAULT_PUBLIC_BUNDLE_CONTRACT_PATH.read_bytes()
+            ),
+            "disclosure_policy_version": (
+                PUBLIC_LOOKUP_DISCLOSURE_POLICY_VERSION
+            ),
+            "value_policy_version": PUBLIC_LOOKUP_VALUE_POLICY_VERSION,
             "contains_public_derived_values": True,
             "contains_private_row_records": False,
         },
@@ -826,19 +1286,39 @@ def build_payloads(
 ) -> tuple[dict[str, Any], dict[str, Any]]:
     """Return payloads only after an independently anchored authorization."""
 
+    authorization_bytes = verified_authorization_record_bytes(
+        authorization_record, expected_authorization_sha256
+    )
+    return build_payloads_from_assets(
+        load_calculator_assets(),
+        publication_authorization_bytes=authorization_bytes,
+        expected_authorization_sha256=expected_authorization_sha256,
+    )
+
+
+def verified_authorization_record_bytes(
+    authorization_record: Path | None,
+    expected_authorization_sha256: str | None,
+) -> bytes:
+    """Return exact record bytes only when their portable SHA-256 matches."""
+
     if authorization_record is None or not authorization_record.is_file():
         raise ValueError(
             "v2 public-bundle publication is blocked without an authorization record"
         )
+    expected_digest = str(expected_authorization_sha256 or "").strip().casefold()
+    if not re.fullmatch(r"[0-9a-f]{64}", expected_digest):
+        raise ValueError("publication authorization trust anchor is not a SHA-256")
     try:
-        authorization = json.loads(authorization_record.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError) as exc:
+        authorization_bytes = authorization_record.read_bytes()
+    except OSError as exc:
         raise ValueError("publication authorization record is unreadable") from exc
-    return build_payloads_from_assets(
-        load_calculator_assets(),
-        publication_authorization=authorization,
-        expected_authorization_sha256=expected_authorization_sha256,
-    )
+    if _sha256_bytes(authorization_bytes) != expected_digest:
+        raise ValueError(
+            "publication authorization record does not match its independent "
+            "trust anchor"
+        )
+    return authorization_bytes
 
 
 def _write_or_check(path: Path, payload: bytes, *, check: bool, overwrite: bool) -> None:
@@ -860,11 +1340,27 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument("--check", action="store_true")
     parser.add_argument("--overwrite", action="store_true")
+    parser.add_argument("--verify-authorization-only", action="store_true")
     parser.add_argument("--authorization-record", type=Path)
     parser.add_argument("--authorization-record-sha256")
     args = parser.parse_args(argv)
     if args.check and args.overwrite:
         parser.error("--check and --overwrite are mutually exclusive")
+    if args.verify_authorization_only and (args.check or args.overwrite):
+        parser.error(
+            "--verify-authorization-only cannot be combined with --check or "
+            "--overwrite"
+        )
+    if args.verify_authorization_only:
+        try:
+            verified_authorization_record_bytes(
+                args.authorization_record,
+                args.authorization_record_sha256,
+            )
+        except ValueError as exc:
+            raise SystemExit(f"authorization verification BLOCKED: {exc}") from exc
+        print("publication authorization exact-byte SHA-256 verified")
+        return 0
     try:
         bundle, manifest = build_payloads(
             authorization_record=args.authorization_record,

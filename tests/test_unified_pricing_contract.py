@@ -20,6 +20,10 @@ from realbooks_cost_model.pricing.unified_serving import (
     HEAD_SERVING_POLICY_VERSION,
     SERVING_RESPONSE_VERSION,
 )
+from realbooks_cost_model.pricing.release_governance import (
+    FIT_SUPPORT_POLICY_VERSION,
+    GOVERNANCE_POLICY_VERSION,
+)
 
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[1]
@@ -47,6 +51,7 @@ def test_unified_pricing_contract_versions_and_heads_match_implementation() -> N
     assert contract["model_version"] == UNIFIED_MODEL_VERSION
     assert contract["model_artifact_schema"] == MODEL_ARTIFACT_VERSION
     assert contract["evaluation_artifact_schema"] == EVALUATION_ARTIFACT_VERSION
+    assert contract["governance_policy_version"] == GOVERNANCE_POLICY_VERSION
     assert contract["weighting"]["policy_version"] == WEIGHTING_POLICY_VERSION
     assert contract["split"]["policy_version"] == SPLIT_POLICY_VERSION
     assert contract["evaluation"]["policy_version"] == EVALUATION_POLICY_VERSION
@@ -65,6 +70,7 @@ def test_unified_pricing_contract_pins_weighting_split_and_truth_controls() -> N
     assert contract["split"]["random_row_split_allowed"] is False
     assert contract["split"]["evaluation_rows_used_in_holdout_fit"] is False
     assert contract["fit_support"]["minimum_independent_leakage_groups"] == 2
+    assert contract["fit_support"]["policy_version"] == FIT_SUPPORT_POLICY_VERSION
     assert contract["fit_support"]["evidence_family_count_is_support_gate"] is False
     assert "property_id" in contract["split"]["source_specific_semantics"]["k5"]
     assert "evidence-family overlap forbidden" in contract["split"][
@@ -142,3 +148,8 @@ def test_public_v1_contract_is_preserved_and_v2_is_explicit() -> None:
     }.issubset(required)
     assert SERVING_RESPONSE_VERSION.endswith(".v2")
     assert HEAD_SERVING_POLICY_VERSION.endswith(".v2")
+    public_model = v2["$defs"]["publicModel"]
+    assert {
+        "fit_support_policy",
+        "training_governance_controls",
+    } <= set(public_model["required"])

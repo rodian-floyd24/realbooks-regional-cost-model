@@ -45,6 +45,15 @@ from realbooks_cost_model.pricing.unified_serving import (  # noqa: E402
     validate_head_serving_policies,
     validate_release_promotion_summary,
 )
+from realbooks_cost_model.pricing.release_governance import (  # noqa: E402
+    GOVERNANCE_POLICY_RELATIVE_PATH,
+    GOVERNANCE_POLICY_SCHEMA_VERSION,
+    GOVERNANCE_POLICY_VERSION,
+    load_governance_policy,
+)
+from realbooks_cost_model.training.unified_pricing import (  # noqa: E402
+    build_release_training_controls,
+)
 
 MANIFEST_PATH = ROOT / "data/manifests/unified_pricing_release.v2.json"
 REPORT_PATH = ROOT / "reports/unified_pricing_release.md"
@@ -55,10 +64,33 @@ CALCULATOR_VERSION = "unified-pricing-calculator.v7"
 ALLOWANCE_CALCULATION_VERSION = "unified-pricing-allowance.v5"
 PROJECT_CALCULATION_VERSION = "unified-pricing-project-calculation.v2"
 CONTINGENCY_RATE = "0.10"
+SERVING_ASSET_MODE_ENV = "REALBOOKS_PRICING_ASSET_MODE"
+DEFAULT_SERVING_ASSET_MODE = "public_deployment"
+LAUNCHER_PREFLIGHT_ATTESTATION_VERSION = (
+    "unified-pricing-launcher-preflight-attestation.v1"
+)
+PUBLIC_LOOKUP_DISCLOSURE_POLICY_VERSION = (
+    "public-pricing-lookup-disclosure.v1"
+)
+PUBLIC_LOOKUP_MINIMUM_ROW_COUNT = 3
+PUBLIC_LOOKUP_MINIMUM_FAMILY_COUNT = 3
+PUBLIC_LOOKUP_PUBLISHED_LEVELS = ["namespace_action_unit"]
+PUBLIC_LOOKUP_COMPLEMENTARY_SUPPRESSION_POLICY = (
+    "single_non_overlapping_hierarchy_level_only"
+)
+PUBLIC_CHOICE_DISCLOSURE_POLICY_VERSION = "public-pricing-choice-disclosure.v1"
+PUBLIC_CHOICE_MINIMUM_ROW_COUNT = 3
+PUBLIC_CHOICE_MINIMUM_FAMILY_COUNT = 3
+PUBLIC_CHOICE_DESCRIPTION_POLICY = "omit_row_descriptions"
+PUBLIC_CHOICE_IDENTIFIER_POLICY = "sha256_of_sanitized_public_projection"
+PUBLIC_LOOKUP_VALUE_POLICY_VERSION = "public-pricing-value-coarsening.v1"
+PUBLIC_LOOKUP_MONETARY_BUCKET_WIDTH = "5.00"
+PUBLIC_LOOKUP_PRODUCTIVITY_BUCKET_WIDTH = "0.25"
 STATE_MULTIPLIER_VERSION = "florida-rebased-state-multipliers.v1"
 STATE_MULTIPLIER_PATH = (
     ROOT / "data/reference/florida_rebased_state_multipliers.v1.csv"
 )
+GOVERNANCE_POLICY_PATH = ROOT / GOVERNANCE_POLICY_RELATIVE_PATH
 
 CANONICAL_PATH = ROOT / "data/processed/pricing/canonical_pricing_evidence.v1.csv"
 SUMMARY_PATH = (
@@ -91,6 +123,41 @@ EXPECTED_ESTIMATOR_ADMITTED_COUNT = 19_552
 EXPECTED_TRAINED_HEAD_COUNT = 9
 
 TRACKED_INPUTS: tuple[tuple[str, str], ...] = (
+    (
+        GOVERNANCE_POLICY_RELATIVE_PATH,
+        GOVERNANCE_POLICY_VERSION,
+    ),
+    (
+        "src/realbooks_cost_model/pricing/release_governance.py",
+        GOVERNANCE_POLICY_SCHEMA_VERSION,
+    ),
+    (
+        "docs/operations/UNIFIED_PRICING_RUNBOOK.md",
+        "unified-pricing-operator-runbook.v1",
+    ),
+    (
+        "scripts/preflight_unified_pricing_deployment.py",
+        "unified-pricing-deployment-preflight.v1",
+    ),
+    (
+        "scripts/stage_public_pricing_deployment.py",
+        "public-pricing-deployment-stager.v1",
+    ),
+    (
+        "scripts/run_unified_pricing_app.py",
+        "unified-pricing-fail-closed-entrypoint.v1",
+    ),
+    (
+        "scripts/check_unified_pricing_documentation.py",
+        "unified-pricing-documentation-truth.v1",
+    ),
+    (
+        "scripts/check_source_archive.py",
+        "unified-pricing-portability-check.v1",
+    ),
+    (".github/workflows/ci.yml", "ordinary-ci.v1"),
+    ("pyproject.toml", "python-project-dependencies.v1"),
+    ("requirements.txt", "generated-python-requirements.v1"),
     (
         "data/manifests/unified_pricing_source_inputs.v1.json",
         "unified-pricing-source-inputs.v1",
@@ -400,6 +467,24 @@ def _state_adjustment_record() -> dict[str, Any]:
         "model_prediction_feature": False,
         "county_or_zip_precision_claimed": False,
         "accuracy_claim": False,
+    }
+
+
+def _governance_policy_record() -> dict[str, str]:
+    """Return the validated procedural policy bound into release truth."""
+
+    try:
+        policy, _ = load_governance_policy(GOVERNANCE_POLICY_PATH)
+    except ValueError as exc:
+        raise UnifiedPricingReleaseError(str(exc)) from exc
+    return {
+        "path": GOVERNANCE_POLICY_RELATIVE_PATH,
+        "schema_version": GOVERNANCE_POLICY_SCHEMA_VERSION,
+        "version": str(policy["policy_version"]),
+        "sha256": sha256_file(GOVERNANCE_POLICY_PATH),
+        "authority": (
+            "procedural_rules_only_current_release_facts_remain_in_this_manifest"
+        ),
     }
 
 
@@ -735,6 +820,24 @@ def _assert_cross_artifact_integrity(
                 f"{artifact_name} evidence_frame_sha256 is stale"
             )
 
+    expected_training_controls = build_release_training_controls()
+    for artifact_name, artifact in (("model", model), ("evaluation", evaluation)):
+        if artifact.get("training_governance_controls") != expected_training_controls:
+            raise UnifiedPricingReleaseError(
+                f"{artifact_name} training controls differ from closed governance"
+            )
+    expected_fit_support = {
+        "version": expected_training_controls["fit_support_policy_version"],
+        "minimum_rows": expected_training_controls["minimum_fit_rows"],
+        "minimum_independent_leakage_groups": expected_training_controls[
+            "minimum_fit_independent_leakage_groups"
+        ],
+    }
+    if model.get("fit_support_policy") != expected_fit_support:
+        raise UnifiedPricingReleaseError(
+            "model fit-support controls differ from closed governance"
+        )
+
     model_heads = model.get("heads")
     if not isinstance(model_heads, Mapping) or len(model_heads) != EXPECTED_TRAINED_HEAD_COUNT:
         raise UnifiedPricingReleaseError("unified estimator must contain nine trained heads")
@@ -946,6 +1049,7 @@ def build_payload() -> dict[str, Any]:
         ),
     }
     state_adjustment = _state_adjustment_record()
+    governance_policy = _governance_policy_record()
     head_serving_policies = build_head_serving_policies(
         evaluation,
         release_version=RELEASE_VERSION,
@@ -966,6 +1070,7 @@ def build_payload() -> dict[str, Any]:
         "effective_at_semantic": (
             "release_candidate_business_effective_date_not_generation_timestamp"
         ),
+        "governance_policy": governance_policy,
         "architecture": {
             "application_count": 1,
             "estimator_artifact_count": 1,
@@ -987,6 +1092,53 @@ def build_payload() -> dict[str, Any]:
             ),
             "state_adjustment_accuracy_claim": False,
             "streamlit_entrypoint": "app/unified_pricing_calculator.py",
+            "streamlit_deployment_entrypoint": (
+                "scripts/run_unified_pricing_app.py"
+            ),
+            "streamlit_direct_launch_supported": False,
+            "streamlit_launcher_preflight_attestation_version": (
+                LAUNCHER_PREFLIGHT_ATTESTATION_VERSION
+            ),
+            "public_lookup_disclosure_policy_version": (
+                PUBLIC_LOOKUP_DISCLOSURE_POLICY_VERSION
+            ),
+            "public_lookup_minimum_row_count": (
+                PUBLIC_LOOKUP_MINIMUM_ROW_COUNT
+            ),
+            "public_lookup_minimum_family_count": (
+                PUBLIC_LOOKUP_MINIMUM_FAMILY_COUNT
+            ),
+            "public_lookup_singleton_cells_allowed": False,
+            "public_lookup_published_levels": PUBLIC_LOOKUP_PUBLISHED_LEVELS,
+            "public_lookup_complementary_suppression_policy": (
+                PUBLIC_LOOKUP_COMPLEMENTARY_SUPPRESSION_POLICY
+            ),
+            "public_choice_disclosure_policy_version": (
+                PUBLIC_CHOICE_DISCLOSURE_POLICY_VERSION
+            ),
+            "public_choice_minimum_row_count": (
+                PUBLIC_CHOICE_MINIMUM_ROW_COUNT
+            ),
+            "public_choice_minimum_family_count": (
+                PUBLIC_CHOICE_MINIMUM_FAMILY_COUNT
+            ),
+            "public_choice_singleton_projections_allowed": False,
+            "public_choice_description_policy": (
+                PUBLIC_CHOICE_DESCRIPTION_POLICY
+            ),
+            "public_choice_identifier_policy": (
+                PUBLIC_CHOICE_IDENTIFIER_POLICY
+            ),
+            "public_lookup_value_policy_version": (
+                PUBLIC_LOOKUP_VALUE_POLICY_VERSION
+            ),
+            "public_lookup_monetary_bucket_width": (
+                PUBLIC_LOOKUP_MONETARY_BUCKET_WIDTH
+            ),
+            "public_lookup_productivity_bucket_width": (
+                PUBLIC_LOOKUP_PRODUCTIVITY_BUCKET_WIDTH
+            ),
+            "public_lookup_private_target_value_reproduction_allowed": False,
             "streamlit_default_model_path": (
                 "artifacts/unified_pricing_estimator.v1.json"
             ),
@@ -996,6 +1148,9 @@ def build_payload() -> dict[str, Any]:
             "streamlit_default_dispositions_path": (
                 "data/processed/pricing/unified_pricing_dispositions.v1.csv"
             ),
+            "streamlit_default_evaluation_path": (
+                "data/processed/pricing/unified_pricing_evaluation.v1.json"
+            ),
             "streamlit_model_path_environment_variable": (
                 "REALBOOKS_UNIFIED_PRICING_MODEL"
             ),
@@ -1004,6 +1159,9 @@ def build_payload() -> dict[str, Any]:
             ),
             "streamlit_dispositions_path_environment_variable": (
                 "REALBOOKS_UNIFIED_PRICING_DISPOSITIONS"
+            ),
+            "streamlit_evaluation_path_environment_variable": (
+                "REALBOOKS_UNIFIED_PRICING_EVALUATION"
             ),
             "streamlit_default_release_path": (
                 "data/manifests/unified_pricing_release.v2.json"
@@ -1024,6 +1182,9 @@ def build_payload() -> dict[str, Any]:
                 "an overridden release path requires an independently supplied "
                 "matching SHA-256"
             ),
+            "streamlit_asset_mode_environment_variable": SERVING_ASSET_MODE_ENV,
+            "streamlit_default_asset_mode": DEFAULT_SERVING_ASSET_MODE,
+            "streamlit_private_local_mode_requires_explicit_selection": True,
             "streamlit_release_hash_binding": (
                 "artifacts.model.sha256, artifacts.evaluation.sha256, "
                 "artifacts.canonical_evidence.sha256, artifacts.dispositions.sha256, "
@@ -1043,6 +1204,7 @@ def build_payload() -> dict[str, Any]:
                 INTERNAL_RESEARCH,
             ],
             "head_serving_policy_version": HEAD_SERVING_POLICY_VERSION,
+            "release_governance_policy_version": GOVERNANCE_POLICY_VERSION,
             "streamlit_flow": (
                 "plain category; searchable human work and optional variant; quantity "
                 "and automatic unit; state and ZIP; calculate; policy-labeled result "
@@ -1171,6 +1333,9 @@ def build_payload() -> dict[str, Any]:
             ),
             "promotion_decision": evaluation.get("promotion_decision"),
             "split": evaluation.get("split"),
+            "training_governance_controls": model.get(
+                "training_governance_controls"
+            ),
             "controls": evaluation.get("controls"),
         },
         "artifacts": artifact_records,
@@ -1182,7 +1347,7 @@ def build_payload() -> dict[str, Any]:
             "Labor, material, and equipment are explanatory allocations reconciled inside the governed all-in price. The labor and material heads are not promoted accuracy claims, and Faster Freedom component shares are engineering planning priors.",
             "Evidence-holdout diagnostics are not contractor-bid, final-paid, geographic, or production-accuracy validation.",
             "The unified Streamlit calculator is an internal candidate. Its geography-neutral base lookup has no legacy or synthetic fallback; the separately governed state factor is a provisional benchmark, not local observed truth.",
-            "The serialized estimator is private-derived: singleton-support lookup cells can reproduce exact source values, so the model must remain ignored and must not be published as a privacy-safe aggregate.",
+            "The serialized estimator is private-derived: lookup aggregates can reproduce exact source values, so the full model must remain ignored and must not be published. Only an independently authorized derived bundle may cross the public boundary, and only after exact evidence-based model reconstruction, three-row/three-family suppression, and versioned bucket coarsening that forbids reproduction of every admitted private target value.",
             "No production database write is implemented or authorized by this release.",
         ],
     }
@@ -1222,6 +1387,16 @@ def render_report(payload: Mapping[str, Any]) -> str:
             "financial semantics—not competing applications."
         ),
         "",
+        (
+            "Governed model identity: `"
+            + str(model["model_version"])
+            + "`; canonical evidence contract: `"
+            + str(model["canonical_evidence_contract_version"])
+            + "`; evaluation: `"
+            + str(payload["evaluation_version"])
+            + "`."
+        ),
+        "",
         "## Candidate verdict",
         "",
         "The pipeline and local Streamlit calculator are internal candidates. They "
@@ -1240,6 +1415,15 @@ def render_report(payload: Mapping[str, Any]) -> str:
         "missing, stale, inconsistent, or dependency-tampered artifacts, but "
         "cannot prove authenticity against a coherent rewrite of both a trusted "
         "manifest and its hashes without an external signature or attestation.",
+        "",
+        (
+            "Procedural release rules are versioned in `"
+            + str(payload["governance_policy"]["path"])
+            + "` and hash-bound here as `"
+            + str(payload["governance_policy"]["version"])
+            + "`. Current counts and head decisions remain authoritative only in "
+            "this release manifest."
+        ),
         "",
         "## Population",
         "",
@@ -1321,14 +1505,15 @@ def render_report(payload: Mapping[str, Any]) -> str:
             "still have zero `leakage_group_id` overlap. Insurance and Faster "
             "Freedom must also have zero weighting-family overlap.",
             "",
-            "## Run the internal calculator",
+            "## Run the internal calculator through the fail-closed entrypoint",
             "",
-            "The local model, canonical table, and precomputed disposition ledger "
-            "are required and are intentionally "
+            "The local model, canonical table, precomputed disposition ledger, "
+            "and evaluation artifact are required and are intentionally "
             "not bundled in a clean clone:",
             "",
             "```bash",
-            "streamlit run app/unified_pricing_calculator.py",
+            "export REALBOOKS_PRICING_ASSET_MODE=private_local",
+            "python scripts/run_unified_pricing_app.py -- --server.headless true",
             "```",
             "",
             "The calculator exposes controlled-scope and state selectors, governed "
@@ -1342,23 +1527,35 @@ def render_report(payload: Mapping[str, Any]) -> str:
             "benchmark prior, not a learned state effect, contractor outcome, or "
             "county/ZIP precision claim.",
             "",
-            "Optional paths can be supplied with "
-            "`REALBOOKS_UNIFIED_PRICING_MODEL`, "
-            "`REALBOOKS_CANONICAL_PRICING_EVIDENCE`, and "
-            "`REALBOOKS_UNIFIED_PRICING_DISPOSITIONS`; the required release manifest "
+            "Private-local defaults are "
+            "`artifacts/unified_pricing_estimator.v1.json` "
+            "(`REALBOOKS_UNIFIED_PRICING_MODEL`), "
+            "`data/processed/pricing/canonical_pricing_evidence.v1.csv` "
+            "(`REALBOOKS_CANONICAL_PRICING_EVIDENCE`), "
+            "`data/processed/pricing/unified_pricing_dispositions.v1.csv` "
+            "(`REALBOOKS_UNIFIED_PRICING_DISPOSITIONS`), and "
+            "`data/processed/pricing/unified_pricing_evaluation.v1.json` "
+            "(`REALBOOKS_UNIFIED_PRICING_EVALUATION`). The required release manifest "
             "defaults to `data/manifests/unified_pricing_release.v2.json` and may be "
             "overridden with `REALBOOKS_UNIFIED_PRICING_RELEASE` only when its "
             "independent expected digest is supplied in "
             "`REALBOOKS_UNIFIED_PRICING_RELEASE_SHA256`. The app verifies "
-            "the model, table, disposition, and state-multiplier hashes against "
+            "the model, table, disposition, evaluation, and state-multiplier "
+            "hashes against "
             "their records in that release and fails closed on stale "
             "hashes, missing artifacts, unsupported targets, or synthetic evidence. "
-            "The state path may be set with `REALBOOKS_STATE_MULTIPLIERS`; "
+            "The state table defaults to "
+            "`data/reference/florida_rebased_state_multipliers.v1.csv` and may be "
+            "overridden with `REALBOOKS_STATE_MULTIPLIERS`; "
             "unapproved geography still cannot enter model prediction features, "
             "and the state adjustment remains a post-model policy layer.",
             "The local serialized model is private-derived. Singleton-support "
             "lookup cells may reproduce exact source values, so the model remains "
-            "ignored and is not a privacy-safe artifact to publish.",
+            "ignored and is not a privacy-safe artifact to publish. The authorized "
+            "public derivation must first reconstruct the model exactly from retained "
+            "admitted evidence, suppress cells below three rows or families, and apply "
+            "the versioned bucket policy so no serialized lookup value equals any "
+            "admitted private target.",
             "",
             "## Reproducibility",
             "",
@@ -1391,6 +1588,11 @@ def validate_tracked_release(payload: Mapping[str, Any]) -> None:
         raise UnifiedPricingReleaseError(
             "release must use the pinned business effective date, not a fabricated timestamp"
         )
+    expected_governance_policy = _governance_policy_record()
+    if payload.get("governance_policy") != expected_governance_policy:
+        raise UnifiedPricingReleaseError(
+            "tracked release governance policy is missing, stale, or inconsistent"
+        )
     architecture = payload.get("architecture")
     population = payload.get("population")
     if not isinstance(architecture, Mapping) or not isinstance(population, Mapping):
@@ -1416,6 +1618,45 @@ def validate_tracked_release(payload: Mapping[str, Any]) -> None:
             INTERNAL_RESEARCH,
         ],
         "head_serving_policy_version": HEAD_SERVING_POLICY_VERSION,
+        "release_governance_policy_version": GOVERNANCE_POLICY_VERSION,
+        "streamlit_asset_mode_environment_variable": SERVING_ASSET_MODE_ENV,
+        "streamlit_default_asset_mode": DEFAULT_SERVING_ASSET_MODE,
+        "streamlit_private_local_mode_requires_explicit_selection": True,
+        "streamlit_deployment_entrypoint": "scripts/run_unified_pricing_app.py",
+        "streamlit_direct_launch_supported": False,
+        "streamlit_launcher_preflight_attestation_version": (
+            LAUNCHER_PREFLIGHT_ATTESTATION_VERSION
+        ),
+        "public_lookup_disclosure_policy_version": (
+            PUBLIC_LOOKUP_DISCLOSURE_POLICY_VERSION
+        ),
+        "public_lookup_minimum_row_count": PUBLIC_LOOKUP_MINIMUM_ROW_COUNT,
+        "public_lookup_minimum_family_count": (
+            PUBLIC_LOOKUP_MINIMUM_FAMILY_COUNT
+        ),
+        "public_lookup_singleton_cells_allowed": False,
+        "public_lookup_published_levels": PUBLIC_LOOKUP_PUBLISHED_LEVELS,
+        "public_lookup_complementary_suppression_policy": (
+            PUBLIC_LOOKUP_COMPLEMENTARY_SUPPRESSION_POLICY
+        ),
+        "public_choice_disclosure_policy_version": (
+            PUBLIC_CHOICE_DISCLOSURE_POLICY_VERSION
+        ),
+        "public_choice_minimum_row_count": PUBLIC_CHOICE_MINIMUM_ROW_COUNT,
+        "public_choice_minimum_family_count": (
+            PUBLIC_CHOICE_MINIMUM_FAMILY_COUNT
+        ),
+        "public_choice_singleton_projections_allowed": False,
+        "public_choice_description_policy": PUBLIC_CHOICE_DESCRIPTION_POLICY,
+        "public_choice_identifier_policy": PUBLIC_CHOICE_IDENTIFIER_POLICY,
+        "public_lookup_value_policy_version": PUBLIC_LOOKUP_VALUE_POLICY_VERSION,
+        "public_lookup_monetary_bucket_width": (
+            PUBLIC_LOOKUP_MONETARY_BUCKET_WIDTH
+        ),
+        "public_lookup_productivity_bucket_width": (
+            PUBLIC_LOOKUP_PRODUCTIVITY_BUCKET_WIDTH
+        ),
+        "public_lookup_private_target_value_reproduction_allowed": False,
         "streamlit_product_head_roles": [
             "all_in_unit_cost_predictive",
             "job_scope_planning_prior",

@@ -1,13 +1,33 @@
 # Current State
 
+<!-- BEGIN GENERATED UNIFIED PRICING RELEASE TRUTH -->
+## Unified pricing release truth (generated)
+
+- Release: `unified-pricing-release.2026-08-19.v2` (effective `2026-08-19`).
+- Governance policy: `unified-pricing-governance.2026-08-23.v2`; current release facts remain authoritative in the hash-bound release manifest.
+- Model: `unified-source-aware-pricing-hierarchy.v2`; canonical evidence contract `canonical-pricing-evidence.v1`; evaluation `unified-pricing-head-evaluation.v1`.
+- Private-local required assets: model `artifacts/unified_pricing_estimator.v1.json` via `REALBOOKS_UNIFIED_PRICING_MODEL`; evidence `data/processed/pricing/canonical_pricing_evidence.v1.csv` via `REALBOOKS_CANONICAL_PRICING_EVIDENCE`; dispositions `data/processed/pricing/unified_pricing_dispositions.v1.csv` via `REALBOOKS_UNIFIED_PRICING_DISPOSITIONS`; evaluation `data/processed/pricing/unified_pricing_evaluation.v1.json` via `REALBOOKS_UNIFIED_PRICING_EVALUATION`; release `data/manifests/unified_pricing_release.v2.json` via `REALBOOKS_UNIFIED_PRICING_RELEASE` with digest `REALBOOKS_UNIFIED_PRICING_RELEASE_SHA256`; state multipliers `data/reference/florida_rebased_state_multipliers.v1.csv` via `REALBOOKS_STATE_MULTIPLIERS`; governance policy `data/policies/unified_pricing_governance.v1.json`.
+- Population: 13,520 source records, 53,191 target-aware evidence records, 19,552 estimator-admitted, and 33,639 excluded.
+- Source populations (source/evidence): Insurance 11,649/51,208; Faster Freedom 56/168; K5 1,202/1,202; RealBooks 613/613.
+- Insurance scope mapping: 11,518 families; 3 rule-approved; 11,515 quarantined; 0 human-reviewed decisions; 0 human-reviewed approvals.
+- Calculator: `unified-pricing-calculator.v7`; allowance calculation `unified-pricing-allowance.v5`; contingency `0.10`; default trust mode `governed_recommendation`.
+- Public lookup disclosure: `public-pricing-lookup-disclosure.v1`; minimum 3 rows and 3 independent families; singleton cells `forbidden`; published levels `namespace_action_unit`; complementary suppression `single_non_overlapping_hierarchy_level_only`.
+- Public choice disclosure: `public-pricing-choice-disclosure.v1`; minimum 3 rows and 3 independent families on the exact sanitized projection; singleton projections `forbidden`; descriptions `omit_row_descriptions`; identifiers `sha256_of_sanitized_public_projection`.
+- Public value coarsening: `public-pricing-value-coarsening.v1`; monetary bucket `5.00`; labor-productivity bucket `0.25`; private-target reproduction `forbidden`.
+- `base_unit_cost`: class `rejected`, evaluation `not_promoted`, production promotion `absent`; internal-research label `Candidate estimate`.
+- `scope_job_cost`: class `prior_only`, evaluation `not_promoted`, production promotion `absent`; internal-research label `Planning prior`.
+- Production-promoted heads: none.
+- Governed recommendation mode fails closed for the current product heads; it returns no recommended monetary result without a valid reviewer-approved, versioned, hash-bound promotion record.
+<!-- END GENERATED UNIFIED PRICING RELEASE TRUTH -->
+
 ## 2026-08-18 unified source-aware pricing candidate
 
 | Capability | Current status | Boundary |
 |---|---|---|
 | Insurance-only costbook pricing/reporting | **READY WITH LIMITATIONS** | Authorized deterministic costbook methodology; not observed/final-paid truth and no geography |
-| Unified source-aware training dataset | **READY WITH LIMITATIONS** | Complete four-source canonical table; 613 RealBooks rows retained but zero admitted |
+| Unified source-aware training dataset | **READY WITH LIMITATIONS** | Complete four-source canonical table with release-governed source dispositions |
 | Unified trained pricing estimator | **READY WITH LIMITATIONS** | One local nine-head candidate artifact; head-specific promotion decisions and no production-accuracy claim |
-| Streamlit unified pricing calculator | **READY WITH LIMITATIONS** | Implemented, release/hash-bound, 50-state post-model benchmark, local/private artifacts required, no legacy fallback |
+| Streamlit unified pricing calculator | **READY WITH LIMITATIONS** | Explicit private-local or public-deployment asset lane, release/hash-bound, 50-state post-model benchmark, no legacy fallback |
 | Intended calculator for internal testing | **READY WITH LIMITATIONS** | May be exercised internally with human review; not customer/production promoted |
 | Production database writes | **NOT READY** | Outside the implementation and authorization boundary |
 | Geographic calibration | **NOT READY** | No authorized geographic model signal in the unified estimator |
@@ -15,13 +35,12 @@
 
 - Insurance, Faster Freedom, K5, and RealBooks now feed one
   `canonical-pricing-evidence.v1` table and one
-  `unified-source-aware-pricing-hierarchy.v1` estimator artifact. They are
+  `unified-source-aware-pricing-hierarchy.v2` estimator artifact. They are
   provenance sources, not competing applications. Financially incompatible
   targets remain internal heads rather than being averaged together.
-- The build preserves 13,520 source records as 53,079 target-aware evidence
-  rows: Insurance 11,649/51,208, Faster Freedom 56/56, K5 1,202/1,202, and
-  RealBooks 613/613. The estimator firewall admits 19,449 and retains 33,630
-  as explicit exclusions; every row has a deterministic disposition.
+- The generated release-truth block is the sole aggregate population and
+  product-head status statement in this document. Every canonical row still
+  has a deterministic, hash-bound disposition.
 - The source-input manifest pins every immediate input hash, row count, schema,
   and upstream lineage before canonicalization. Missing sources, hash/schema
   drift, or synthetic substitution fail closed.
@@ -40,19 +59,21 @@
   non-crew head remain unchanged. Units and target grains cannot fall back
   across heads; prior anchors and allowances are not evaluation truth;
   synthetic rows have zero admissions.
-- The unified Streamlit calculator v4 is implemented at
-  `app/unified_pricing_calculator.py`. It requires the exact fingerprinted local
-  model, evidence table, and precomputed disposition ledger plus the tracked
-  release manifest that binds all three hashes. It loads only selected evidence
-  columns and caches by the exact hash tuple. Public deployment instead uses
+- The unified Streamlit calculator v7 is implemented at
+  `app/unified_pricing_calculator.py`. Explicit `private_local` mode requires the
+  exact fingerprinted local model, evidence table, precomputed disposition
+  ledger, evaluation artifact, governance policy, state table, and tracked
+  release manifest. Public
+  deployment cannot fall back to those inputs; it requires
   the authorized derived serving bundle, which excludes private row tables and
   identifiers. The simple flow is category, searchable human work, optional
   variant, quantity, automatic unit, state/ZIP, and one Calculate action; a
   changed pricing input blocks the stale result and its in-memory CSV/PDF
   exports. It reports final allowance first, an itemized reconciliation, actual
   lookup-cell sources, hierarchy, version, fallback, and applied state factor
-  with one optional plain-language lineage expander. Only the promoted base
-  unit-cost head is served. The 50-state
+  with one optional plain-language lineage expander. The rejected base-unit head
+  and prior-only scope head abstain in governed mode; internal research labels
+  them `Candidate estimate` and `Planning prior`. The 50-state
   factor is a separately governed provisional benchmark applied after the
   geography-neutral lookup; it is not a learned local-market effect. The app
   has no legacy/synthetic fallback and fails closed on drift or unsupported requests. It is a public demo candidate,
@@ -66,18 +87,17 @@
   physical/logical links, approved UID mappings, and RehabProperty-derived
   units.
 - Read-only VPN connectivity is restored. The private development-database
-  reconstruction reproduces the 613-item/116-calculation count gate; the
-  current active linked cohort is 652/124. The 613 cohort cannot prove identical
-  August 16 membership and is not a production point-in-time snapshot.
-- Strict RealBooks reconciliation remains 607 rejected and 6 unmatched, with
-  zero admitted/estimator-eligible rows. The 474 name-only candidates and 139
-  unmatched items remain review-only. Costbook-to-system-allowance calibration
-  is still blocked by graph failures, no approved granular bridge, and missing
-  unit/quantity evidence.
+  reconstruction cannot prove historical membership or production
+  point-in-time identity; current cohort and disposition counts belong only in
+  the generated release truth and hash-bound release manifest.
+- Strict RealBooks reconciliation and costbook-to-system-allowance calibration
+  remain blocked by graph failures, no approved granular bridge, and missing
+  unit/quantity evidence. Review-only candidates are not silently admitted.
 - Clean clones validate the source-input contract, aggregate unified release,
   data snapshot, contracts, and tests without private files. Authorized local
   preflight additionally verifies canonical/model/evaluation/disposition hashes.
-  See [the generated unified release](../reports/unified_pricing_release.md) and
+  See [the operator runbook](operations/UNIFIED_PRICING_RUNBOOK.md),
+  [the generated unified release](../reports/unified_pricing_release.md), and
   [the 2026-08-18 integration audit](reports/authoritative_costbook_integration_audit_2026-08-18.md).
 
 ## 2026-08-03 property estimator and operational-learning contract

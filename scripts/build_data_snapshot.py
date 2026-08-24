@@ -45,6 +45,28 @@ SNAPSHOT_OUTPUT_PATHS: Final = frozenset(
     {MANIFEST_PATH.as_posix(), LEGACY_PATH.as_posix(), MARKDOWN_PATH.as_posix()}
 )
 REPOSITORY_STATE: Final = "base_commit_plus_content_bound_tracked_worktree"
+TRACKED_ADDITIONS_PATH: Final = Path(
+    "data/manifests/data_snapshot_tracked_additions.v1.json"
+)
+UNIFIED_PRICING_RELEASE_PATH: Final = Path(
+    "data/manifests/unified_pricing_release.v2.json"
+)
+UNIFIED_PRICING_RELEASE_DATASETS: Final = {
+    "canonical_evidence": "canonical_pricing_evidence_v1",
+    "model": "unified_pricing_estimator_v1",
+    "evaluation": "unified_pricing_evaluation_v1",
+    "dispositions": "unified_pricing_dispositions_v1",
+}
+UNIFIED_PRICING_IDENTITY_FIELDS: Final = (
+    "row_count",
+    "column_count",
+    "file_size",
+    "sha256",
+    "privacy_classification",
+    "required_private_input",
+    "schema_version",
+    "tracked_in_git",
+)
 
 AVAILABILITY: Final = (
     "tracked_and_immediately_available",
@@ -831,9 +853,9 @@ DECLARATIONS: Final[tuple[DatasetDeclaration, ...]] = (
             "may reproduce exact source values; the model is private-derived, "
             "ignored, and not safe to publish."
         ),
-        expected_file_size=10_509_679,
+        expected_file_size=10_511_060,
         expected_sha256=(
-            "3dfd0e1f21028f9f52ca616cd8599d1a4d266bb5e45cb51a3b687c55b4aa5771"
+            "a2a5179b159ee5ac59509831c0a9e1a5eb4299888356179821b5cb2dc1880c4e"
         ),
     ),
     DatasetDeclaration(
@@ -870,9 +892,9 @@ DECLARATIONS: Final[tuple[DatasetDeclaration, ...]] = (
             "audit; not a contractor-bid, final-paid, geographic, or production-"
             "accuracy validation."
         ),
-        expected_file_size=445_622,
+        expected_file_size=446_827,
         expected_sha256=(
-            "24e2c6e87e3a393be3c2513ac99596721a3a9a9c363c7df37236103ffd49d807"
+            "bac6c79ba587bc1513df91894cf4ec5500e0fd78e09008ff57c50607b03e7857"
         ),
     ),
     DatasetDeclaration(
@@ -984,9 +1006,9 @@ DECLARATIONS: Final[tuple[DatasetDeclaration, ...]] = (
     DatasetDeclaration(
         dataset_id="unified_pricing_release_v1",
         dataset_path="data/manifests/unified_pricing_release.v1.json",
-        availability="tracked_and_immediately_available",
+        availability="deprecated",
         privacy_classification="privacy_safe_governance_manifest",
-        source_role="unified_pricing_release_aggregate",
+        source_role="historical_unified_pricing_release_aggregate",
         authority="RealBooks_governed_multi_source_pipeline",
         schema_version="unified-pricing-release-manifest.v1",
         eligible_for_training=False,
@@ -996,10 +1018,10 @@ DECLARATIONS: Final[tuple[DatasetDeclaration, ...]] = (
         tracked_in_git=True,
         reconstructable_from_clean_clone=True,
         required_private_input=False,
-        generator_command="python scripts/build_unified_pricing_release.py --check",
+        generator_command=None,
         notes=(
-            "Tracked privacy-safe aggregate counts, versions, controls, metrics, "
-            "and hashes. It contains no canonical rows or model lookup cells."
+            "Deprecated historical v1 record retained for lineage only. It is not "
+            "the current release, and the v2 builder does not reproduce or check it."
         ),
         inspect_tracked=True,
     ),
@@ -1220,8 +1242,30 @@ def git_head(repo_root: Path = REPO) -> str:
     return commit
 
 
+def is_git_worktree(repo_root: Path = REPO) -> bool:
+    """Return whether Git can resolve ``repo_root`` as an ordinary worktree."""
+
+    try:
+        result = subprocess.run(
+            ["git", "rev-parse", "--is-inside-work-tree"],
+            cwd=repo_root,
+            check=False,
+            capture_output=True,
+            text=True,
+        )
+    except OSError:
+        return False
+    return result.returncode == 0 and result.stdout.strip() == "true"
+
+
 def tracked_repository_fingerprint(repo_root: Path = REPO) -> str:
-    """Hash every tracked worktree file except the self-referential outputs."""
+    """Hash tracked files plus declared checkpoint additions.
+
+    New files cannot enter Git's tracked set until checkpoint staging, which is
+    intentionally after independent review. The additions manifest makes those
+    exact intended paths content-bound before staging; after commit, set union
+    preserves the same fingerprint.
+    """
 
     try:
         result = subprocess.run(
@@ -1232,8 +1276,26 @@ def tracked_repository_fingerprint(repo_root: Path = REPO) -> str:
         )
     except (OSError, subprocess.CalledProcessError) as exc:
         raise SnapshotError("cannot enumerate tracked repository files") from exc
+    raw_paths = {item for item in result.stdout.split(b"\0") if item}
+    additions_path = repo_root / TRACKED_ADDITIONS_PATH
+    if additions_path.is_file():
+        try:
+            additions = json.loads(additions_path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError) as exc:
+            raise SnapshotError("tracked-additions manifest is unreadable") from exc
+        if (
+            not isinstance(additions, Mapping)
+            or additions.get("schema_version")
+            != "data-snapshot-tracked-additions.v1"
+            or not isinstance(additions.get("paths"), list)
+        ):
+            raise SnapshotError("tracked-additions manifest is malformed")
+        for value in additions["paths"]:
+            if not isinstance(value, str) or not value:
+                raise SnapshotError("tracked-additions manifest contains an invalid path")
+            raw_paths.add(value.encode("utf-8"))
     digest = hashlib.sha256()
-    for raw_path in sorted(item for item in result.stdout.split(b"\0") if item):
+    for raw_path in sorted(raw_paths):
         try:
             relative = raw_path.decode("utf-8")
         except UnicodeDecodeError as exc:
@@ -1599,6 +1661,64 @@ def validate_manifest_files(
                 )
 
 
+def validate_unified_pricing_release_alignment(
+    manifest: Mapping[str, Any], release: Mapping[str, Any]
+) -> None:
+    """Bind canonical pricing declarations to the tracked release identities.
+
+    This comparison uses metadata only, so a clean clone or source archive can
+    reject contradictory model lineage without reading any private artifact.
+    """
+
+    datasets = manifest.get("datasets")
+    artifacts = release.get("artifacts")
+    if not isinstance(datasets, list) or not isinstance(artifacts, Mapping):
+        raise SnapshotError("unified pricing release alignment input is malformed")
+    by_id = {
+        entry.get("dataset_id"): entry
+        for entry in datasets
+        if isinstance(entry, Mapping)
+        and isinstance(entry.get("dataset_id"), str)
+    }
+    for artifact_id, dataset_id in UNIFIED_PRICING_RELEASE_DATASETS.items():
+        entry = by_id.get(dataset_id)
+        artifact = artifacts.get(artifact_id)
+        if not isinstance(entry, Mapping) or not isinstance(artifact, Mapping):
+            raise SnapshotError(
+                "unified pricing release alignment is missing "
+                f"dataset={dataset_id!r} or artifact={artifact_id!r}"
+            )
+        comparisons = {"dataset_path": "path"}
+        comparisons.update(
+            {field: field for field in UNIFIED_PRICING_IDENTITY_FIELDS}
+        )
+        for dataset_field, artifact_field in comparisons.items():
+            declared = entry.get(dataset_field)
+            released = artifact.get(artifact_field)
+            if declared != released:
+                raise SnapshotError(
+                    "unified pricing release mismatch for "
+                    f"{dataset_id} {dataset_field}: "
+                    f"snapshot={declared!r}, release={released!r}"
+                )
+
+
+def _unified_pricing_release(repo_root: Path) -> dict[str, Any]:
+    path = repo_root / UNIFIED_PRICING_RELEASE_PATH
+    if not path.is_file():
+        raise SnapshotError(
+            "unified pricing release manifest is missing: "
+            f"{UNIFIED_PRICING_RELEASE_PATH}"
+        )
+    try:
+        payload = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        raise SnapshotError(f"cannot read unified pricing release manifest: {path}") from exc
+    if not isinstance(payload, dict):
+        raise SnapshotError("unified pricing release manifest must be a JSON object")
+    return payload
+
+
 def require_private_source(
     dataset_id: str,
     source_path: Path | None,
@@ -1658,8 +1778,22 @@ def expected_outputs(manifest: Mapping[str, Any]) -> dict[Path, str]:
     }
 
 
-def check_outputs(*, repo_root: Path = REPO) -> None:
-    """Rebuild with pinned metadata and compare all committed representations."""
+def check_outputs(
+    *, repo_root: Path = REPO, source_archive: bool = False
+) -> None:
+    """Compare committed representations, with an explicit Git-less mode.
+
+    A source archive cannot prove commit ancestry or enumerate Git's tracked-file
+    set. ``source_archive=True`` skips only that repository-provenance assertion;
+    pinned dataset hashes, shapes, declarations, and all generated
+    representations remain mandatory.
+    """
+
+    if source_archive and is_git_worktree(repo_root):
+        raise SnapshotError(
+            "source archive check requires a Git-less directory; use --check "
+            "inside a Git worktree"
+        )
 
     existing = _existing_manifest(repo_root)
     generated_at = existing.get("generated_at")
@@ -1673,7 +1807,8 @@ def check_outputs(*, repo_root: Path = REPO) -> None:
         raise SnapshotError(
             "snapshot manifest lacks pinned workspace-provenance metadata"
         )
-    validate_repository_provenance(existing, repo_root=repo_root)
+    if not source_archive:
+        validate_repository_provenance(existing, repo_root=repo_root)
     candidate = build_snapshot(
         repo_root=repo_root,
         generated_at=generated_at,
@@ -1681,6 +1816,9 @@ def check_outputs(*, repo_root: Path = REPO) -> None:
         tracked_worktree_sha256=tracked_worktree_sha256,
     )
     validate_manifest_files(candidate, repo_root=repo_root)
+    validate_unified_pricing_release_alignment(
+        candidate, _unified_pricing_release(repo_root)
+    )
     for relative_path, expected in expected_outputs(candidate).items():
         path = repo_root / relative_path
         if not path.is_file():
@@ -1697,6 +1835,9 @@ def write_outputs(manifest: Mapping[str, Any], *, repo_root: Path = REPO) -> Non
     """Write all generated representations from one in-memory manifest."""
 
     validate_manifest_files(manifest, repo_root=repo_root)
+    validate_unified_pricing_release_alignment(
+        manifest, _unified_pricing_release(repo_root)
+    )
     for relative_path, payload in expected_outputs(manifest).items():
         path = repo_root / relative_path
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -1712,6 +1853,14 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         help="verify committed snapshot outputs without reading private inputs",
     )
     parser.add_argument(
+        "--source-archive-check",
+        action="store_true",
+        help=(
+            "validate a documented Git-less source archive while explicitly "
+            "skipping only Git ancestry/tracked-file enumeration"
+        ),
+    )
+    parser.add_argument(
         "--private-rebuild",
         metavar="DATASET_ID",
         help="run fail-closed preflight for an explicitly supplied private input",
@@ -1722,8 +1871,14 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         help="authorized source path used only with --private-rebuild",
     )
     args = parser.parse_args(argv)
-    if args.check and args.private_rebuild:
-        parser.error("--check and --private-rebuild are mutually exclusive")
+    selected = sum(
+        bool(value)
+        for value in (args.check, args.source_archive_check, args.private_rebuild)
+    )
+    if selected > 1:
+        parser.error(
+            "--check, --source-archive-check, and --private-rebuild are mutually exclusive"
+        )
     if args.source_path and not args.private_rebuild:
         parser.error("--source-path requires --private-rebuild")
     return args
@@ -1739,9 +1894,10 @@ def main(argv: list[str] | None = None) -> int:
                 f"approved generator: {declaration.generator_command or 'none'}"
             )
             return 0
-        if args.check:
-            check_outputs()
-            print("data snapshot v2 is current")
+        if args.check or args.source_archive_check:
+            check_outputs(source_archive=args.source_archive_check)
+            suffix = " for a Git-less source archive" if args.source_archive_check else ""
+            print(f"data snapshot v2 is current{suffix}")
             return 0
         manifest = build_snapshot()
         write_outputs(manifest)

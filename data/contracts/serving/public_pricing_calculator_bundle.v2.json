@@ -10,6 +10,7 @@
     "bundle_version",
     "generator_version",
     "effective_at",
+    "disclosure_policy",
     "publication",
     "calculator_contract",
     "lineage",
@@ -23,6 +24,7 @@
     "bundle_version": { "const": "realbooks-public-pricing-calculator.2026-08-19.v2" },
     "generator_version": { "const": "public-pricing-calculator-bundle-builder.v2" },
     "effective_at": { "type": "string", "format": "date" },
+    "disclosure_policy": { "$ref": "#/$defs/disclosurePolicy" },
     "publication": { "$ref": "#/$defs/publication" },
     "calculator_contract": { "$ref": "#/$defs/calculatorContract" },
     "lineage": { "$ref": "#/$defs/bundleLineage" },
@@ -61,6 +63,83 @@
     }
   },
   "$defs": {
+    "disclosurePolicy": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "policy_version",
+        "minimum_row_count",
+        "minimum_family_count",
+        "singleton_cells_allowed",
+        "suppression_method",
+        "published_lookup_levels",
+        "complementary_suppression_policy",
+        "aggregate_head_support_counts",
+        "choice_policy_version",
+        "choice_minimum_row_count",
+        "choice_minimum_family_count",
+        "singleton_choice_projections_allowed",
+        "choice_suppression_method",
+        "choice_description_policy",
+        "choice_identifier_policy",
+        "choice_projection_fields",
+        "choices_without_disclosed_fallback",
+        "value_policy_version",
+        "monetary_bucket_width",
+        "labor_productivity_bucket_width",
+        "candidate_offsets",
+        "collision_policy",
+        "private_target_value_reproduction_allowed"
+      ],
+      "properties": {
+        "schema_version": { "const": "public-pricing-lookup-disclosure-policy.v1" },
+        "policy_version": { "const": "public-pricing-lookup-disclosure.v1" },
+        "minimum_row_count": { "const": 3 },
+        "minimum_family_count": { "const": 3 },
+        "singleton_cells_allowed": { "const": false },
+        "suppression_method": { "const": "omit_cell_before_bundle_serialization" },
+        "published_lookup_levels": { "const": ["namespace_action_unit"] },
+        "complementary_suppression_policy": { "const": "single_non_overlapping_hierarchy_level_only" },
+        "aggregate_head_support_counts": { "const": "redacted_to_zero" },
+        "choice_policy_version": { "const": "public-pricing-choice-disclosure.v1" },
+        "choice_minimum_row_count": { "const": 3 },
+        "choice_minimum_family_count": { "const": 3 },
+        "singleton_choice_projections_allowed": { "const": false },
+        "choice_suppression_method": { "const": "omit_projection_before_bundle_serialization" },
+        "choice_description_policy": { "const": "omit_row_descriptions" },
+        "choice_identifier_policy": { "const": "sha256_of_sanitized_public_projection" },
+        "choice_projection_fields": {
+          "const": [
+            "canonical_scope_key",
+            "category_normalized",
+            "compatibility_partition",
+            "currency",
+            "description_normalized",
+            "finish_tier",
+            "material_class",
+            "normalized_unit",
+            "scope_catalog_version",
+            "scope_id",
+            "scope_namespace",
+            "source_role",
+            "source_scope_key",
+            "source_system",
+            "target_kind",
+            "work_action"
+          ]
+        },
+        "choices_without_disclosed_fallback": { "const": "omit" },
+        "value_policy_version": { "const": "public-pricing-value-coarsening.v1" },
+        "monetary_bucket_width": { "const": "5.00" },
+        "labor_productivity_bucket_width": { "const": "0.25" },
+        "candidate_offsets": {
+          "const": ["0.5", "0.25", "0.75", "0.125", "0.375", "0.625", "0.875"]
+        },
+        "collision_policy": { "const": "omit_cell_if_all_bucket_candidates_collide" },
+        "private_target_value_reproduction_allowed": { "const": false }
+      }
+    },
     "sha256": {
       "type": "string",
       "pattern": "^[0-9a-f]{64}$"
@@ -222,6 +301,8 @@
         "dispositions_sha256",
         "release_manifest_sha256",
         "state_multipliers_sha256",
+        "governance_policy_sha256",
+        "public_bundle_contract_sha256",
         "source_release_schema_version",
         "source_release_version",
         "model_version",
@@ -236,6 +317,8 @@
         "dispositions_sha256": { "$ref": "#/$defs/sha256" },
         "release_manifest_sha256": { "$ref": "#/$defs/sha256" },
         "state_multipliers_sha256": { "$ref": "#/$defs/sha256" },
+        "governance_policy_sha256": { "$ref": "#/$defs/sha256" },
+        "public_bundle_contract_sha256": { "$ref": "#/$defs/sha256" },
         "source_release_schema_version": { "$ref": "#/$defs/version" },
         "source_release_version": { "$ref": "#/$defs/version" },
         "model_version": { "$ref": "#/$defs/version" },
@@ -252,11 +335,13 @@
         "canonical_evidence_contract_version",
         "evidence_frame_sha256",
         "excluded_prediction_features",
+        "fit_support_policy",
         "head_prediction_features",
         "prediction_features",
         "scope_identity_role",
         "source_identity_role",
         "split_policy_version",
+        "training_governance_controls",
         "weighting_policy_version",
         "head_status",
         "heads"
@@ -270,6 +355,13 @@
           "type": "array",
           "items": { "type": "string" },
           "uniqueItems": true
+        },
+        "fit_support_policy": {
+          "const": {
+            "version": "unified-pricing-fit-support.v1",
+            "minimum_rows": 2,
+            "minimum_independent_leakage_groups": 2
+          }
         },
         "head_prediction_features": {
           "type": "object",
@@ -288,6 +380,38 @@
         "scope_identity_role": { "$ref": "#/$defs/version" },
         "source_identity_role": { "$ref": "#/$defs/version" },
         "split_policy_version": { "$ref": "#/$defs/version" },
+        "training_governance_controls": {
+          "const": {
+            "governance_policy_version": "unified-pricing-governance.2026-08-23.v2",
+            "fit_support_policy_version": "unified-pricing-fit-support.v1",
+            "policy_versions": {
+              "weighting": "source-family-credibility-weighting.v1",
+              "split": "cross-source-leakage-group-hash-split.v1",
+              "evaluation": "unified-pricing-evidence-holdout.v1",
+              "head_readiness": "unified-pricing-head-readiness.v1",
+              "fit_support": "unified-pricing-fit-support.v1"
+            },
+            "evaluation_fraction": 0.2,
+            "minimum_fit_rows": 2,
+            "minimum_fit_independent_leakage_groups": 2,
+            "source_mass_factors": {
+              "supervised_target": 1.0,
+              "calibration_target": 0.5,
+              "prior_anchor": 0.25
+            },
+            "readiness": {
+              "minimum_training_families": 100,
+              "minimum_holdout_families": 30,
+              "minimum_holdout_leakage_groups": 30,
+              "minimum_identical_holdout_coverage": 0.8,
+              "maximum_underestimation_rate": 0.6,
+              "important_segment_minimum_rows": 20,
+              "maximum_important_scope_relative_mae_regression": 0.25,
+              "required_metric_direction": "positive_mae_and_weighted_mae_improvement_and_p90_p95_not_worse"
+            },
+            "automatic_change_allowed": false
+          }
+        },
         "weighting_policy_version": { "$ref": "#/$defs/version" },
         "head_status": {
           "type": "object",
@@ -312,14 +436,14 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "calibration_rows": { "type": "integer", "minimum": 0 },
-        "family_count": { "type": "integer", "minimum": 0 },
-        "leakage_group_count": { "type": "integer", "minimum": 0 },
-        "prior_anchor_rows": { "type": "integer", "minimum": 0 },
-        "row_count": { "type": "integer", "minimum": 0 },
-        "source_count": { "type": "integer", "minimum": 0 },
+        "calibration_rows": { "const": 0 },
+        "family_count": { "const": 0 },
+        "leakage_group_count": { "const": 0 },
+        "prior_anchor_rows": { "const": 0 },
+        "row_count": { "const": 0 },
+        "source_count": { "const": 0 },
         "status": { "type": "string", "minLength": 1 },
-        "supervised_rows": { "type": "integer", "minimum": 0 },
+        "supervised_rows": { "const": 0 },
         "source_mass": { "$ref": "#/$defs/publicSourceMass" }
       }
     },
@@ -379,10 +503,10 @@
       ],
       "properties": {
         "compatibility_partition": { "type": "string", "pattern": "^[a-z][a-z0-9_]{2,63}$" },
-        "fit_family_count": { "type": "integer", "minimum": 0 },
-        "fit_leakage_group_count": { "type": "integer", "minimum": 0 },
-        "fit_row_count": { "type": "integer", "minimum": 0 },
-        "fit_source_count": { "type": "integer", "minimum": 0 },
+        "fit_family_count": { "const": 0 },
+        "fit_leakage_group_count": { "const": 0 },
+        "fit_row_count": { "const": 0 },
+        "fit_source_count": { "const": 0 },
         "known_units": {
           "type": "array",
           "items": { "type": "string", "minLength": 1 },
@@ -432,9 +556,9 @@
       "additionalProperties": false,
       "required": ["family_count", "key", "row_count", "source_count", "source_systems", "weighted_median"],
       "properties": {
-        "family_count": { "type": "integer", "minimum": 0 },
+        "family_count": { "type": "integer", "minimum": 3 },
         "key": { "$ref": "#/$defs/lookupKey" },
-        "row_count": { "type": "integer", "minimum": 0 },
+        "row_count": { "type": "integer", "minimum": 3 },
         "source_count": { "type": "integer", "minimum": 0 },
         "source_systems": {
           "type": "array",
@@ -613,10 +737,10 @@
         "canonical_scope_key": { "type": "string", "pattern": "^public_scope:[0-9a-f]{64}$" },
         "category_normalized": { "type": ["string", "null"] },
         "compatibility_partition": { "type": "string", "pattern": "^[a-z][a-z0-9_]{2,63}$" },
-        "controlled_scope_key": { "type": "string", "minLength": 1 },
+        "controlled_scope_key": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
         "controlled_scope_label": { "type": "string", "minLength": 1 },
         "currency": { "const": "USD" },
-        "description_normalized": { "type": ["string", "null"] },
+        "description_normalized": { "const": null },
         "finish_tier": { "type": ["string", "null"] },
         "material_class": { "type": ["string", "null"] },
         "normalized_unit": { "type": "string", "minLength": 1 },

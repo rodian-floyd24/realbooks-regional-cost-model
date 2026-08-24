@@ -14,6 +14,7 @@ DEFAULT_DOCUMENTS = (
     "data/reference/README.md",
     "docs/CURRENT_STATE.md",
     "docs/MODEL_CARD.md",
+    "docs/operations/UNIFIED_PRICING_RUNBOOK.md",
     "docs/PROPERTY_ESTIMATOR_WORKFLOW.md",
     "docs/architecture/realbooks_rehab_integration.md",
     "docs/architecture/unified_pricing_estimator.md",

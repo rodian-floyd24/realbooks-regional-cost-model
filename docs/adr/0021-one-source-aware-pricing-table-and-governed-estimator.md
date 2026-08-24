@@ -1,8 +1,31 @@
 # ADR 0021: One source-aware pricing table and governed estimator
 
+<!-- BEGIN GENERATED UNIFIED PRICING RELEASE TRUTH -->
+## Unified pricing release truth (generated)
+
+- Release: `unified-pricing-release.2026-08-19.v2` (effective `2026-08-19`).
+- Governance policy: `unified-pricing-governance.2026-08-23.v2`; current release facts remain authoritative in the hash-bound release manifest.
+- Model: `unified-source-aware-pricing-hierarchy.v2`; canonical evidence contract `canonical-pricing-evidence.v1`; evaluation `unified-pricing-head-evaluation.v1`.
+- Private-local required assets: model `artifacts/unified_pricing_estimator.v1.json` via `REALBOOKS_UNIFIED_PRICING_MODEL`; evidence `data/processed/pricing/canonical_pricing_evidence.v1.csv` via `REALBOOKS_CANONICAL_PRICING_EVIDENCE`; dispositions `data/processed/pricing/unified_pricing_dispositions.v1.csv` via `REALBOOKS_UNIFIED_PRICING_DISPOSITIONS`; evaluation `data/processed/pricing/unified_pricing_evaluation.v1.json` via `REALBOOKS_UNIFIED_PRICING_EVALUATION`; release `data/manifests/unified_pricing_release.v2.json` via `REALBOOKS_UNIFIED_PRICING_RELEASE` with digest `REALBOOKS_UNIFIED_PRICING_RELEASE_SHA256`; state multipliers `data/reference/florida_rebased_state_multipliers.v1.csv` via `REALBOOKS_STATE_MULTIPLIERS`; governance policy `data/policies/unified_pricing_governance.v1.json`.
+- Population: 13,520 source records, 53,191 target-aware evidence records, 19,552 estimator-admitted, and 33,639 excluded.
+- Source populations (source/evidence): Insurance 11,649/51,208; Faster Freedom 56/168; K5 1,202/1,202; RealBooks 613/613.
+- Insurance scope mapping: 11,518 families; 3 rule-approved; 11,515 quarantined; 0 human-reviewed decisions; 0 human-reviewed approvals.
+- Calculator: `unified-pricing-calculator.v7`; allowance calculation `unified-pricing-allowance.v5`; contingency `0.10`; default trust mode `governed_recommendation`.
+- Public lookup disclosure: `public-pricing-lookup-disclosure.v1`; minimum 3 rows and 3 independent families; singleton cells `forbidden`; published levels `namespace_action_unit`; complementary suppression `single_non_overlapping_hierarchy_level_only`.
+- Public choice disclosure: `public-pricing-choice-disclosure.v1`; minimum 3 rows and 3 independent families on the exact sanitized projection; singleton projections `forbidden`; descriptions `omit_row_descriptions`; identifiers `sha256_of_sanitized_public_projection`.
+- Public value coarsening: `public-pricing-value-coarsening.v1`; monetary bucket `5.00`; labor-productivity bucket `0.25`; private-target reproduction `forbidden`.
+- `base_unit_cost`: class `rejected`, evaluation `not_promoted`, production promotion `absent`; internal-research label `Candidate estimate`.
+- `scope_job_cost`: class `prior_only`, evaluation `not_promoted`, production promotion `absent`; internal-research label `Planning prior`.
+- Production-promoted heads: none.
+- Governed recommendation mode fails closed for the current product heads; it returns no recommended monetary result without a valid reviewer-approved, versioned, hash-bound promotion record.
+<!-- END GENERATED UNIFIED PRICING RELEASE TRUTH -->
+
 - Status: Accepted
 - Date: 2026-08-18
 - Decision owner: RealBooks product direction supplied by Raymond
+- Historical boundary: this ADR preserves the architectural decision; the
+  generated release-truth block and linked v2 manifest are authoritative for
+  current populations, versions, head status, and operational controls.
 
 ## Context
 
@@ -19,7 +42,7 @@ RealBooks system allowance are not interchangeable outcomes.
    retained in at least one target-aware evidence row with source, authority,
    financial stage, unit, scope namespace, adjustment, eligibility, and
    disposition lineage.
-2. Build one `unified-source-aware-pricing-hierarchy.v1` estimator artifact.
+2. Build one `unified-source-aware-pricing-hierarchy` estimator artifact family.
    Incompatible grains remain internal compatibility heads; they are not
    separate applications and never silently pool across targets or units.
 3. Raw `source_system`, `source_role`, and `authority` control authorization,
@@ -56,15 +79,13 @@ RealBooks system allowance are not interchangeable outcomes.
 
 ## Consequences
 
-The governed local build contains 13,520 source records expanded to 53,079
-target-aware evidence records. The 613 RealBooks rows are preserved but have
-zero estimator admissions. They came from a development-database
-reconstruction of the 116-calculation count gate, not a verified production
-point-in-time snapshot. This prevents RealBooks allowance calibration while
-still making the missing evidence explicit.
+The governed local build preserves every source in target-aware evidence and
+keeps the development-database RealBooks reconstruction explicit without
+claiming it is a verified production point-in-time snapshot. Current admission
+counts and head consequences belong only to the generated release truth.
 
 The candidate artifact and calculator are available for internal testing, but
 they are not production-promoted and establish no contractor-bid, final-paid,
 geographic, tax-advice, or production-accuracy claim. Production database writes
 remain outside the decision. The privacy-safe aggregate release record is
-`data/manifests/unified_pricing_release.v1.json`.
+`data/manifests/unified_pricing_release.v2.json`.

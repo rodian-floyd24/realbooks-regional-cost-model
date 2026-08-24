@@ -1,18 +1,36 @@
 # Model Card — RealBooks Regional Cost Model (current state)
 
-Last updated: 2026-08-18. Regenerate the numbers cited here from
-`reports/` and `data/DATA_SNAPSHOT.md`; do not hand-edit them elsewhere.
+<!-- BEGIN GENERATED UNIFIED PRICING RELEASE TRUTH -->
+## Unified pricing release truth (generated)
+
+- Release: `unified-pricing-release.2026-08-19.v2` (effective `2026-08-19`).
+- Governance policy: `unified-pricing-governance.2026-08-23.v2`; current release facts remain authoritative in the hash-bound release manifest.
+- Model: `unified-source-aware-pricing-hierarchy.v2`; canonical evidence contract `canonical-pricing-evidence.v1`; evaluation `unified-pricing-head-evaluation.v1`.
+- Private-local required assets: model `artifacts/unified_pricing_estimator.v1.json` via `REALBOOKS_UNIFIED_PRICING_MODEL`; evidence `data/processed/pricing/canonical_pricing_evidence.v1.csv` via `REALBOOKS_CANONICAL_PRICING_EVIDENCE`; dispositions `data/processed/pricing/unified_pricing_dispositions.v1.csv` via `REALBOOKS_UNIFIED_PRICING_DISPOSITIONS`; evaluation `data/processed/pricing/unified_pricing_evaluation.v1.json` via `REALBOOKS_UNIFIED_PRICING_EVALUATION`; release `data/manifests/unified_pricing_release.v2.json` via `REALBOOKS_UNIFIED_PRICING_RELEASE` with digest `REALBOOKS_UNIFIED_PRICING_RELEASE_SHA256`; state multipliers `data/reference/florida_rebased_state_multipliers.v1.csv` via `REALBOOKS_STATE_MULTIPLIERS`; governance policy `data/policies/unified_pricing_governance.v1.json`.
+- Population: 13,520 source records, 53,191 target-aware evidence records, 19,552 estimator-admitted, and 33,639 excluded.
+- Source populations (source/evidence): Insurance 11,649/51,208; Faster Freedom 56/168; K5 1,202/1,202; RealBooks 613/613.
+- Insurance scope mapping: 11,518 families; 3 rule-approved; 11,515 quarantined; 0 human-reviewed decisions; 0 human-reviewed approvals.
+- Calculator: `unified-pricing-calculator.v7`; allowance calculation `unified-pricing-allowance.v5`; contingency `0.10`; default trust mode `governed_recommendation`.
+- Public lookup disclosure: `public-pricing-lookup-disclosure.v1`; minimum 3 rows and 3 independent families; singleton cells `forbidden`; published levels `namespace_action_unit`; complementary suppression `single_non_overlapping_hierarchy_level_only`.
+- Public choice disclosure: `public-pricing-choice-disclosure.v1`; minimum 3 rows and 3 independent families on the exact sanitized projection; singleton projections `forbidden`; descriptions `omit_row_descriptions`; identifiers `sha256_of_sanitized_public_projection`.
+- Public value coarsening: `public-pricing-value-coarsening.v1`; monetary bucket `5.00`; labor-productivity bucket `0.25`; private-target reproduction `forbidden`.
+- `base_unit_cost`: class `rejected`, evaluation `not_promoted`, production promotion `absent`; internal-research label `Candidate estimate`.
+- `scope_job_cost`: class `prior_only`, evaluation `not_promoted`, production promotion `absent`; internal-research label `Planning prior`.
+- Production-promoted heads: none.
+- Governed recommendation mode fails closed for the current product heads; it returns no recommended monetary result without a valid reviewer-approved, versioned, hash-bound promotion record.
+<!-- END GENERATED UNIFIED PRICING RELEASE TRUTH -->
+
+Last updated: 2026-08-23. The generated release-truth block is the sole source
+for mutable aggregate population, calculator-version, and product-head facts.
 
 ## Unified source-aware pricing candidate
 
-The current candidate is one `unified-source-aware-pricing-hierarchy.v1`
+The current candidate is one `unified-source-aware-pricing-hierarchy.v2`
 artifact over one `canonical-pricing-evidence.v1` table. Insurance, Faster
 Freedom, K5, and RealBooks are evidence provenance—not separate applications.
 Incompatible financial meanings remain target-aware heads inside the artifact;
 they are never pooled into one label.
 
-The governed population has 13,520 source records and 53,079 evidence records;
-19,449 are estimator-admitted and 33,630 remain explicit exclusions.
 Insurance contributes authoritative unit/component/crew targets; Faster Freedom
 contributes CPI-adjusted native-scope prior anchors; K5 contributes historical
 transaction and line-item totals in native heads; RealBooks contributes only
@@ -47,18 +65,20 @@ Faster Freedom's St. Louis history defines the BLS CPI restatement, not a market
 effect. No raw source-system/role/authority field or geography field is an
 unconstrained predictor.
 
-The authorized private read-only development reconstruction reproduces the
-613-item/116-calculation count gate but cannot prove identical August 16
-membership or production point-in-time identity. All 613 rows remain outside
-estimator fit: 607 fail graph/activity gates and 6 are unmatched; all 474
-name-only candidates are unreviewed, 139 items are unmatched, and the six rows
-that reach the mapping gate lack quantity. No system-allowance calibration or
-RealBooks accuracy result is claimed.
+The authorized private read-only development reconstruction cannot prove
+historical membership or production point-in-time identity. Source-graph,
+reviewed mapping, unit, and quantity gates remain mandatory; review-only rows
+are not silently admitted. The hash-bound release manifest is the sole source
+for current disposition counts. No system-allowance calibration or RealBooks
+accuracy result is claimed.
 
-The unified Streamlit calculator is a public demonstration candidate. It requires the
-tracked unified release manifest and verifies both the local model and
-canonical-table fingerprints plus the precomputed disposition-ledger hash
-recorded there. A nondefault release path also
+The unified Streamlit calculator is a public-deployment candidate and an
+internal research tool. Public deployment requires an authorized derived bundle,
+manifest, independent manifest trust anchor, governed state table, closed bundle
+contract, and governance policy; it never falls back to private inputs. Explicit
+private-local mode requires the tracked unified release manifest and verifies the
+local model, canonical-table, disposition-ledger, state-table, and governance-policy
+fingerprints recorded there. A nondefault release path also
 requires an independent expected SHA-256. It has no legacy or synthetic
 fallback, and the state table is separately hash/version bound. It is not
 production-promoted, makes no contractor-bid, final-paid, local-geographic,
@@ -68,10 +88,11 @@ performs no database write. Aggregate model results and hashes are generated in
 
 The calculator exposes a plain category, searchable human work label, optional
 variant, quantity, automatically resolved unit, and one state/ZIP pair before a
-single Calculate action. It uses `unified-pricing-allowance.v2` to apply the
-selected state factor after base-price lookup and a fixed 10% contingency after
-extension. It displays final allowance first, itemized reconciliation, exact
-lookup-cell sources, state benchmark and matching hierarchy, and hides prior
+single Calculate action. It uses the release-governed allowance calculation to
+apply the selected state factor after base-price lookup and a fixed 10%
+contingency after extension. It displays final allowance first, itemized
+reconciliation, exact lookup-cell sources, state benchmark and matching
+hierarchy, and hides prior
 output and exports whenever any pricing input becomes stale. Demo requests are
 never written to training or prospective evaluation.
 

@@ -18,7 +18,7 @@ deterministic canonical table plus a quarantine table with reason codes.
 
 The Insurance adapter is one source adapter for
 `canonical-pricing-evidence.v1`; it is not a separate pricing application. Its
-eligible targets enter the single `unified-source-aware-pricing-hierarchy.v1`
+eligible targets enter the single `unified-source-aware-pricing-hierarchy.v2`
 artifact alongside compatible Faster Freedom prior anchors and native K5
 billing-total evidence. Financially incompatible targets remain internal heads.
 RealBooks allowances can join only their calibration head after full admission.

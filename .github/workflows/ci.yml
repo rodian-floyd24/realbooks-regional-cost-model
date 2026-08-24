@@ -37,6 +37,12 @@ jobs:
         # content, then stamp via scripts/refresh_current_state.py.
         run: python scripts/refresh_current_state.py --check --max-age-days 30
 
+      - name: Unified pricing release and documentation truth
+        # Ordinary CI validates tracked/public-safe inputs only. Authorized
+        # private local preflight, bundle construction, and publication remain
+        # separate release-lane actions.
+        run: python scripts/check_source_archive.py
+
       - name: Run tests
         # Tests that need gitignored private data (processed K5 CSVs, OEWS
         # index, canonical expense store) self-skip on a clean checkout.

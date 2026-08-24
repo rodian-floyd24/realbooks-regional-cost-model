@@ -1,12 +1,45 @@
 from __future__ import annotations
 
+import copy
+import importlib.util
 import json
 from pathlib import Path
 import subprocess
 import sys
 
+import pytest
+
 
 ROOT = Path(__file__).resolve().parents[1]
+SCRIPT = ROOT / "scripts/build_authoritative_costbook_lineage.py"
+
+
+def _load_builder():
+    spec = importlib.util.spec_from_file_location(
+        "build_authoritative_costbook_lineage", SCRIPT
+    )
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+builder = _load_builder()
+
+
+def _payloads() -> tuple[dict, dict]:
+    lineage = json.loads(
+        (
+            ROOT / "data/manifests/authoritative_costbook_version_lineage.v1.json"
+        ).read_text(encoding="utf-8")
+    )
+    release = json.loads(
+        (ROOT / "data/manifests/unified_pricing_release.v2.json").read_text(
+            encoding="utf-8"
+        )
+    )
+    return lineage, release
 
 
 def test_authoritative_costbook_lineage_is_current() -> None:
@@ -91,3 +124,24 @@ def test_authoritative_costbook_lineage_has_one_target_aware_candidate() -> None
         "src/realbooks_cost_model/evaluation/geographic_production_readiness.py"
         in input_paths
     )
+
+
+def test_shared_release_lineage_path_hash_and_version_agree() -> None:
+    lineage, release = _payloads()
+
+    builder.validate_shared_release_lineage(lineage, release)
+
+
+def test_shared_release_lineage_rejects_version_mismatch() -> None:
+    lineage, release = _payloads()
+    mismatched = copy.deepcopy(lineage)
+    model_record = next(
+        record
+        for record in mismatched["input_fingerprint"]
+        if record["path"]
+        == "src/realbooks_cost_model/training/unified_pricing.py"
+    )
+    model_record["version"] = "contradictory-model-version"
+
+    with pytest.raises(ValueError, match="lineage/release mismatch.*version"):
+        builder.validate_shared_release_lineage(mismatched, release)

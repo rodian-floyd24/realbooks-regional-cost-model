@@ -23,6 +23,7 @@ from realbooks_cost_model.training.unified_pricing import (
     assert_no_family_leakage,
     assign_leakage_safe_partitions,
     audit_source_split_overlap,
+    build_release_training_controls,
     govern_canonical_evidence,
     head_evaluation_summary_frame,
     render_head_evaluation_markdown,
@@ -590,6 +591,11 @@ def test_one_estimator_trains_target_aware_heads_without_cross_grain_fallback() 
     assert "raw_scope_labels_never_pool_cross_namespace" in model["scope_identity_role"]
     assert "source_system" not in model["prediction_features"]
     assert "zip_code" in model["excluded_prediction_features"]
+    expected_training_controls = build_release_training_controls()
+    assert model["training_governance_controls"] == expected_training_controls
+    assert result.evaluation_artifact[
+        "training_governance_controls"
+    ] == expected_training_controls
     controls = result.evaluation_artifact["controls"]
     assert controls["one_estimator_artifact"] is True
     assert controls["cross_partition_pooling"] is False
@@ -598,6 +604,22 @@ def test_one_estimator_trains_target_aware_heads_without_cross_grain_fallback() 
     assert controls["governed_namespace_key_role"] == (
         "scope_identity_compatibility_firewall_and_fallback"
     )
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("evaluation_fraction", 0.30),
+        ("min_fit_rows", 1),
+        ("min_fit_leakage_groups", 1),
+    ],
+)
+def test_release_training_rejects_ungoverned_split_or_fit_control(
+    field: str,
+    value: float | int,
+) -> None:
+    with pytest.raises(ValueError, match="closed governance policy"):
+        build_release_training_controls(**{field: value})
 
 
 def test_evaluation_uses_only_supervised_truth_and_is_deterministic() -> None:

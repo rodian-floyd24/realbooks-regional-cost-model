@@ -21,7 +21,26 @@
       "production_promoted_heads": [],
       "status": "no_production_heads_promoted"
     },
+    "public_choice_description_policy": "omit_row_descriptions",
+    "public_choice_disclosure_policy_version": "public-pricing-choice-disclosure.v1",
+    "public_choice_identifier_policy": "sha256_of_sanitized_public_projection",
+    "public_choice_minimum_family_count": 3,
+    "public_choice_minimum_row_count": 3,
+    "public_choice_singleton_projections_allowed": false,
+    "public_lookup_complementary_suppression_policy": "single_non_overlapping_hierarchy_level_only",
+    "public_lookup_disclosure_policy_version": "public-pricing-lookup-disclosure.v1",
+    "public_lookup_minimum_family_count": 3,
+    "public_lookup_minimum_row_count": 3,
+    "public_lookup_monetary_bucket_width": "5.00",
+    "public_lookup_private_target_value_reproduction_allowed": false,
+    "public_lookup_productivity_bucket_width": "0.25",
+    "public_lookup_published_levels": [
+      "namespace_action_unit"
+    ],
+    "public_lookup_singleton_cells_allowed": false,
+    "public_lookup_value_policy_version": "public-pricing-value-coarsening.v1",
     "raw_source_metadata_unconstrained_prediction_allowed": false,
+    "release_governance_policy_version": "unified-pricing-governance.2026-08-23.v2",
     "source_systems": [
       "faster_freedom",
       "insurance_2026_q2",
@@ -33,24 +52,32 @@
     "state_adjustment_validation_status": "provisional_benchmark_adjustment",
     "state_adjustment_version": "florida-rebased-state-multipliers.v1",
     "streamlit_allowance_calculation_version": "unified-pricing-allowance.v5",
+    "streamlit_asset_mode_environment_variable": "REALBOOKS_PRICING_ASSET_MODE",
     "streamlit_available_serving_modes": [
       "governed_recommendation",
       "internal_research"
     ],
     "streamlit_calculator_version": "unified-pricing-calculator.v7",
     "streamlit_contingency_rate": "0.10",
+    "streamlit_default_asset_mode": "public_deployment",
     "streamlit_default_dispositions_path": "data/processed/pricing/unified_pricing_dispositions.v1.csv",
+    "streamlit_default_evaluation_path": "data/processed/pricing/unified_pricing_evaluation.v1.json",
     "streamlit_default_evidence_path": "data/processed/pricing/canonical_pricing_evidence.v1.csv",
     "streamlit_default_model_path": "artifacts/unified_pricing_estimator.v1.json",
     "streamlit_default_release_path": "data/manifests/unified_pricing_release.v2.json",
     "streamlit_default_serving_mode": "governed_recommendation",
     "streamlit_default_state_multipliers_path": "data/reference/florida_rebased_state_multipliers.v1.csv",
+    "streamlit_deployment_entrypoint": "scripts/run_unified_pricing_app.py",
+    "streamlit_direct_launch_supported": false,
     "streamlit_dispositions_path_environment_variable": "REALBOOKS_UNIFIED_PRICING_DISPOSITIONS",
     "streamlit_entrypoint": "app/unified_pricing_calculator.py",
+    "streamlit_evaluation_path_environment_variable": "REALBOOKS_UNIFIED_PRICING_EVALUATION",
     "streamlit_evidence_path_environment_variable": "REALBOOKS_CANONICAL_PRICING_EVIDENCE",
     "streamlit_flow": "plain category; searchable human work and optional variant; quantity and automatic unit; state and ZIP; calculate; policy-labeled result or explicit abstention with itemized arithmetic reconciliation",
+    "streamlit_launcher_preflight_attestation_version": "unified-pricing-launcher-preflight-attestation.v1",
     "streamlit_model_path_environment_variable": "REALBOOKS_UNIFIED_PRICING_MODEL",
     "streamlit_multi_scope_project_enabled": true,
+    "streamlit_private_local_mode_requires_explicit_selection": true,
     "streamlit_product_head_roles": [
       "all_in_unit_cost_predictive",
       "job_scope_planning_prior"
@@ -103,13 +130,13 @@
     "evaluation": {
       "column_count": null,
       "contains_or_may_reproduce_private_row_values": false,
-      "file_size": 445622,
+      "file_size": 446827,
       "path": "data/processed/pricing/unified_pricing_evaluation.v1.json",
       "privacy_classification": "privacy_safe_aggregate_local_artifact",
       "required_private_input": true,
       "row_count": null,
       "schema_version": "unified-pricing-evaluation-artifact.v1",
-      "sha256": "24e2c6e87e3a393be3c2513ac99596721a3a9a9c363c7df37236103ffd49d807",
+      "sha256": "bac6c79ba587bc1513df91894cf4ec5500e0fd78e09008ff57c50607b03e7857",
       "tracked_in_git": false
     },
     "insurance_scope_mapping": {
@@ -127,13 +154,13 @@
     "model": {
       "column_count": null,
       "contains_or_may_reproduce_private_row_values": true,
-      "file_size": 10509679,
+      "file_size": 10511060,
       "path": "artifacts/unified_pricing_estimator.v1.json",
       "privacy_classification": "authorized_private_derived_model_may_reproduce_source_values",
       "required_private_input": true,
       "row_count": null,
       "schema_version": "unified-pricing-estimator-artifact.v1",
-      "sha256": "3dfd0e1f21028f9f52ca616cd8599d1a4d266bb5e45cb51a3b687c55b4aa5771",
+      "sha256": "a2a5179b159ee5ac59509831c0a9e1a5eb4299888356179821b5cb2dc1880c4e",
       "tracked_in_git": false
     }
   },
@@ -141,6 +168,13 @@
   "effective_at_semantic": "release_candidate_business_effective_date_not_generation_timestamp",
   "evaluation_version": "unified-pricing-head-evaluation.v1",
   "generator_version": "unified-pricing-release-builder.v2",
+  "governance_policy": {
+    "authority": "procedural_rules_only_current_release_facts_remain_in_this_manifest",
+    "path": "data/policies/unified_pricing_governance.v1.json",
+    "schema_version": "unified-pricing-governance-policy.v1",
+    "sha256": "f645813e273b77c6a4100036e503a921920511101803767957a394f564530a72",
+    "version": "unified-pricing-governance.2026-08-23.v2"
+  },
   "head_serving_policies": {
     "adjustment_unit_cost": {
       "artifact_hash_bindings": {
@@ -154,11 +188,11 @@
         },
         "evaluation": {
           "requirement": "required",
-          "sha256": "24e2c6e87e3a393be3c2513ac99596721a3a9a9c363c7df37236103ffd49d807"
+          "sha256": "bac6c79ba587bc1513df91894cf4ec5500e0fd78e09008ff57c50607b03e7857"
         },
         "model": {
           "requirement": "required",
-          "sha256": "3dfd0e1f21028f9f52ca616cd8599d1a4d266bb5e45cb51a3b687c55b4aa5771"
+          "sha256": "a2a5179b159ee5ac59509831c0a9e1a5eb4299888356179821b5cb2dc1880c4e"
         },
         "state_adjustment": {
           "requirement": "not_applicable",
@@ -195,11 +229,11 @@
         },
         "evaluation": {
           "requirement": "required",
-          "sha256": "24e2c6e87e3a393be3c2513ac99596721a3a9a9c363c7df37236103ffd49d807"
+          "sha256": "bac6c79ba587bc1513df91894cf4ec5500e0fd78e09008ff57c50607b03e7857"
         },
         "model": {
           "requirement": "required",
-          "sha256": "3dfd0e1f21028f9f52ca616cd8599d1a4d266bb5e45cb51a3b687c55b4aa5771"
+          "sha256": "a2a5179b159ee5ac59509831c0a9e1a5eb4299888356179821b5cb2dc1880c4e"
         },
         "state_adjustment": {
           "requirement": "required",
@@ -237,11 +271,11 @@
         },
         "evaluation": {
           "requirement": "required",
-          "sha256": "24e2c6e87e3a393be3c2513ac99596721a3a9a9c363c7df37236103ffd49d807"
+          "sha256": "bac6c79ba587bc1513df91894cf4ec5500e0fd78e09008ff57c50607b03e7857"
         },
         "model": {
           "requirement": "required",
-          "sha256": "3dfd0e1f21028f9f52ca616cd8599d1a4d266bb5e45cb51a3b687c55b4aa5771"
+          "sha256": "a2a5179b159ee5ac59509831c0a9e1a5eb4299888356179821b5cb2dc1880c4e"
         },
         "state_adjustment": {
           "requirement": "not_applicable",
@@ -282,11 +316,11 @@
         },
         "evaluation": {
           "requirement": "required",
-          "sha256": "24e2c6e87e3a393be3c2513ac99596721a3a9a9c363c7df37236103ffd49d807"
+          "sha256": "bac6c79ba587bc1513df91894cf4ec5500e0fd78e09008ff57c50607b03e7857"
         },
         "model": {
           "requirement": "required",
-          "sha256": "3dfd0e1f21028f9f52ca616cd8599d1a4d266bb5e45cb51a3b687c55b4aa5771"
+          "sha256": "a2a5179b159ee5ac59509831c0a9e1a5eb4299888356179821b5cb2dc1880c4e"
         },
         "state_adjustment": {
           "requirement": "not_applicable",
@@ -329,11 +363,11 @@
         },
         "evaluation": {
           "requirement": "required",
-          "sha256": "24e2c6e87e3a393be3c2513ac99596721a3a9a9c363c7df37236103ffd49d807"
+          "sha256": "bac6c79ba587bc1513df91894cf4ec5500e0fd78e09008ff57c50607b03e7857"
         },
         "model": {
           "requirement": "required",
-          "sha256": "3dfd0e1f21028f9f52ca616cd8599d1a4d266bb5e45cb51a3b687c55b4aa5771"
+          "sha256": "a2a5179b159ee5ac59509831c0a9e1a5eb4299888356179821b5cb2dc1880c4e"
         },
         "state_adjustment": {
           "requirement": "required",
@@ -372,11 +406,11 @@
         },
         "evaluation": {
           "requirement": "required",
-          "sha256": "24e2c6e87e3a393be3c2513ac99596721a3a9a9c363c7df37236103ffd49d807"
+          "sha256": "bac6c79ba587bc1513df91894cf4ec5500e0fd78e09008ff57c50607b03e7857"
         },
         "model": {
           "requirement": "required",
-          "sha256": "3dfd0e1f21028f9f52ca616cd8599d1a4d266bb5e45cb51a3b687c55b4aa5771"
+          "sha256": "a2a5179b159ee5ac59509831c0a9e1a5eb4299888356179821b5cb2dc1880c4e"
         },
         "state_adjustment": {
           "requirement": "not_applicable",
@@ -413,11 +447,11 @@
         },
         "evaluation": {
           "requirement": "required",
-          "sha256": "24e2c6e87e3a393be3c2513ac99596721a3a9a9c363c7df37236103ffd49d807"
+          "sha256": "bac6c79ba587bc1513df91894cf4ec5500e0fd78e09008ff57c50607b03e7857"
         },
         "model": {
           "requirement": "required",
-          "sha256": "3dfd0e1f21028f9f52ca616cd8599d1a4d266bb5e45cb51a3b687c55b4aa5771"
+          "sha256": "a2a5179b159ee5ac59509831c0a9e1a5eb4299888356179821b5cb2dc1880c4e"
         },
         "state_adjustment": {
           "requirement": "not_applicable",
@@ -462,11 +496,11 @@
         },
         "evaluation": {
           "requirement": "required",
-          "sha256": "24e2c6e87e3a393be3c2513ac99596721a3a9a9c363c7df37236103ffd49d807"
+          "sha256": "bac6c79ba587bc1513df91894cf4ec5500e0fd78e09008ff57c50607b03e7857"
         },
         "model": {
           "requirement": "required",
-          "sha256": "3dfd0e1f21028f9f52ca616cd8599d1a4d266bb5e45cb51a3b687c55b4aa5771"
+          "sha256": "a2a5179b159ee5ac59509831c0a9e1a5eb4299888356179821b5cb2dc1880c4e"
         },
         "state_adjustment": {
           "requirement": "required",
@@ -508,11 +542,11 @@
         },
         "evaluation": {
           "requirement": "required",
-          "sha256": "24e2c6e87e3a393be3c2513ac99596721a3a9a9c363c7df37236103ffd49d807"
+          "sha256": "bac6c79ba587bc1513df91894cf4ec5500e0fd78e09008ff57c50607b03e7857"
         },
         "model": {
           "requirement": "required",
-          "sha256": "3dfd0e1f21028f9f52ca616cd8599d1a4d266bb5e45cb51a3b687c55b4aa5771"
+          "sha256": "a2a5179b159ee5ac59509831c0a9e1a5eb4299888356179821b5cb2dc1880c4e"
         },
         "state_adjustment": {
           "requirement": "required",
@@ -554,11 +588,11 @@
         },
         "evaluation": {
           "requirement": "required",
-          "sha256": "24e2c6e87e3a393be3c2513ac99596721a3a9a9c363c7df37236103ffd49d807"
+          "sha256": "bac6c79ba587bc1513df91894cf4ec5500e0fd78e09008ff57c50607b03e7857"
         },
         "model": {
           "requirement": "required",
-          "sha256": "3dfd0e1f21028f9f52ca616cd8599d1a4d266bb5e45cb51a3b687c55b4aa5771"
+          "sha256": "a2a5179b159ee5ac59509831c0a9e1a5eb4299888356179821b5cb2dc1880c4e"
         },
         "state_adjustment": {
           "requirement": "required",
@@ -596,11 +630,11 @@
         },
         "evaluation": {
           "requirement": "required",
-          "sha256": "24e2c6e87e3a393be3c2513ac99596721a3a9a9c363c7df37236103ffd49d807"
+          "sha256": "bac6c79ba587bc1513df91894cf4ec5500e0fd78e09008ff57c50607b03e7857"
         },
         "model": {
           "requirement": "required",
-          "sha256": "3dfd0e1f21028f9f52ca616cd8599d1a4d266bb5e45cb51a3b687c55b4aa5771"
+          "sha256": "a2a5179b159ee5ac59509831c0a9e1a5eb4299888356179821b5cb2dc1880c4e"
         },
         "state_adjustment": {
           "requirement": "not_applicable",
@@ -628,6 +662,61 @@
   },
   "input_fingerprint": [
     {
+      "path": "data/policies/unified_pricing_governance.v1.json",
+      "sha256": "f645813e273b77c6a4100036e503a921920511101803767957a394f564530a72",
+      "version": "unified-pricing-governance.2026-08-23.v2"
+    },
+    {
+      "path": "src/realbooks_cost_model/pricing/release_governance.py",
+      "sha256": "e7de068158aa4ed0f43c697c0a2fd736bde9b37d5fee823afc4a5d04c083a3d9",
+      "version": "unified-pricing-governance-policy.v1"
+    },
+    {
+      "path": "docs/operations/UNIFIED_PRICING_RUNBOOK.md",
+      "sha256": "9f953590f651e17cd66d3304076216356729519b3bce68024e064360a6413460",
+      "version": "unified-pricing-operator-runbook.v1"
+    },
+    {
+      "path": "scripts/preflight_unified_pricing_deployment.py",
+      "sha256": "6cb6f8f0fa8abb584e5036494c73506eaa6fc50ec67ec8d450ffeb6308be3d34",
+      "version": "unified-pricing-deployment-preflight.v1"
+    },
+    {
+      "path": "scripts/stage_public_pricing_deployment.py",
+      "sha256": "332a4d2cf53f3fa676ea8b7427f3b80d404ab3939c1c22c9201110f6326cc758",
+      "version": "public-pricing-deployment-stager.v1"
+    },
+    {
+      "path": "scripts/run_unified_pricing_app.py",
+      "sha256": "da84d7d7bcd8adf5ea051131062f24ffa0e4785eb4b69b72534d3b1a8ebca574",
+      "version": "unified-pricing-fail-closed-entrypoint.v1"
+    },
+    {
+      "path": "scripts/check_unified_pricing_documentation.py",
+      "sha256": "ee93b1883e67b217ce9ab2a02c844a9f7199296e6875c0bac524558d19131d7f",
+      "version": "unified-pricing-documentation-truth.v1"
+    },
+    {
+      "path": "scripts/check_source_archive.py",
+      "sha256": "de8f1cf53e6fd5a906d73cfc7177dce27ecb262fe3ef082d1052596063e81b32",
+      "version": "unified-pricing-portability-check.v1"
+    },
+    {
+      "path": ".github/workflows/ci.yml",
+      "sha256": "5fa5cdad888a53c9f81bd8f5c49dfea85429b5220ec14da55ca87531e054a7d8",
+      "version": "ordinary-ci.v1"
+    },
+    {
+      "path": "pyproject.toml",
+      "sha256": "f0165ff722f0279de9e950ea507d17d3b86f2bf1b0f7bb5f07f70884ec6e0ca9",
+      "version": "python-project-dependencies.v1"
+    },
+    {
+      "path": "requirements.txt",
+      "sha256": "2653a249decd0774fd4ac53f41a394db95afc0fdf4fc34af66081209cc35482e",
+      "version": "generated-python-requirements.v1"
+    },
+    {
       "path": "data/manifests/unified_pricing_source_inputs.v1.json",
       "sha256": "ce07fee90d5f535a480ecc9dee50ad07edd6d5d9fddb8c582c45d8bafbe551da",
       "version": "unified-pricing-source-inputs.v1"
@@ -639,12 +728,12 @@
     },
     {
       "path": "data/contracts/training/unified_pricing_estimator.v1.json",
-      "sha256": "e70fda40f55c594413c1c4684ad702e7033df77cadacf057f7827f7e6f87dcac",
+      "sha256": "a885d27e9a00a8d277de714fb4e26545a18ea0119882014ed2232c3e25aa34db",
       "version": "unified-pricing-estimator.v1"
     },
     {
       "path": "data/contracts/serving/public_pricing_calculator_bundle.v2.json",
-      "sha256": "8ed2b1b6fbdd27516828409127c6b71c5d15ec7711ca9d2f8669c961ff1b1187",
+      "sha256": "c4c7ee6fdcb499d764bd70487e557408340986f3f210fde2274272b6e54955f3",
       "version": "public-pricing-calculator-bundle.v2"
     },
     {
@@ -704,7 +793,7 @@
     },
     {
       "path": "src/realbooks_cost_model/training/unified_pricing.py",
-      "sha256": "2b1dcb9cd484301fc5e2789f6ad5eb464761df6e6aa76d84866bf2bfd101d246",
+      "sha256": "30081c83337363f61175812c9079ef304936d2f51d0a909d5f0ae208def376c9",
       "version": "unified-source-aware-pricing-hierarchy.v2"
     },
     {
@@ -724,22 +813,22 @@
     },
     {
       "path": "scripts/train_unified_pricing_estimator.py",
-      "sha256": "9fe62eb0a1f6c04fabf96306c981230a70c67235aa35b39ededff957dd7dae5e",
+      "sha256": "30cec4e939e64ab52341f668c702cc18e552428d3e4ae5357fc62c7e234c2a87",
       "version": "unified-pricing-training-cli.v1"
     },
     {
       "path": "scripts/build_unified_pricing_release.py",
-      "sha256": "c3ead21d3e6357f89642b48f83cc779311e523a0bb8cd807cc55188c3a256862",
+      "sha256": "c9b9ef38f85de417a8653e8b01b62b0133bdd0f0184d01ecfdf373258d4ca582",
       "version": "unified-pricing-release-builder.v2"
     },
     {
       "path": "scripts/build_public_pricing_calculator_bundle.py",
-      "sha256": "9bc7df9bb4bacb5ce0fda4a256886af8e7adf4622a86ab3bf2a95154c633cb3a",
+      "sha256": "76b9f142bee866f2761ee039555e08150c350efd91523bd0236d07768b8774d0",
       "version": "public-pricing-calculator-bundle-builder.v2"
     },
     {
       "path": "app/unified_pricing_calculator.py",
-      "sha256": "54b31c71c82c6961a54248d3364e7e1f1315e62b1fcdff88d8078ca04406d757",
+      "sha256": "cb901b59c169f941d8a400b483de51f4b87771e1f199e39c847ff9a71ea1bcd5",
       "version": "unified-pricing-calculator.v7"
     }
   ],
@@ -750,7 +839,7 @@
     "Labor, material, and equipment are explanatory allocations reconciled inside the governed all-in price. The labor and material heads are not promoted accuracy claims, and Faster Freedom component shares are engineering planning priors.",
     "Evidence-holdout diagnostics are not contractor-bid, final-paid, geographic, or production-accuracy validation.",
     "The unified Streamlit calculator is an internal candidate. Its geography-neutral base lookup has no legacy or synthetic fallback; the separately governed state factor is a provisional benchmark, not local observed truth.",
-    "The serialized estimator is private-derived: singleton-support lookup cells can reproduce exact source values, so the model must remain ignored and must not be published as a privacy-safe aggregate.",
+    "The serialized estimator is private-derived: lookup aggregates can reproduce exact source values, so the full model must remain ignored and must not be published. Only an independently authorized derived bundle may cross the public boundary, and only after exact evidence-based model reconstruction, three-row/three-family suppression, and versioned bucket coarsening that forbids reproduction of every admitted private target value.",
     "No production database write is implemented or authorized by this release."
   ],
   "model": {
@@ -1552,6 +1641,36 @@
     },
     "split_policy_version": "cross-source-leakage-group-hash-split.v1",
     "trained_head_count": 9,
+    "training_governance_controls": {
+      "automatic_change_allowed": false,
+      "evaluation_fraction": 0.2,
+      "fit_support_policy_version": "unified-pricing-fit-support.v1",
+      "governance_policy_version": "unified-pricing-governance.2026-08-23.v2",
+      "minimum_fit_independent_leakage_groups": 2,
+      "minimum_fit_rows": 2,
+      "policy_versions": {
+        "evaluation": "unified-pricing-evidence-holdout.v1",
+        "fit_support": "unified-pricing-fit-support.v1",
+        "head_readiness": "unified-pricing-head-readiness.v1",
+        "split": "cross-source-leakage-group-hash-split.v1",
+        "weighting": "source-family-credibility-weighting.v1"
+      },
+      "readiness": {
+        "important_segment_minimum_rows": 20,
+        "maximum_important_scope_relative_mae_regression": 0.25,
+        "maximum_underestimation_rate": 0.6,
+        "minimum_holdout_families": 30,
+        "minimum_holdout_leakage_groups": 30,
+        "minimum_identical_holdout_coverage": 0.8,
+        "minimum_training_families": 100,
+        "required_metric_direction": "positive_mae_and_weighted_mae_improvement_and_p90_p95_not_worse"
+      },
+      "source_mass_factors": {
+        "calibration_target": 0.5,
+        "prior_anchor": 0.25,
+        "supervised_target": 1.0
+      }
+    },
     "weighting_policy_version": "source-family-credibility-weighting.v1"
   },
   "population": {

@@ -6,7 +6,7 @@ import argparse
 import hashlib
 import json
 from pathlib import Path
-from typing import Any
+from typing import Any, Mapping
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -28,6 +28,44 @@ def tracked_input(path: str, version: str) -> dict[str, Any]:
     if not absolute.is_file():
         raise FileNotFoundError(f"required tracked lineage input is missing: {path}")
     return {"path": path, "sha256": sha256_file(absolute), "version": version}
+
+
+def validate_shared_release_lineage(
+    lineage: Mapping[str, Any], release: Mapping[str, Any]
+) -> None:
+    """Require shared tracked inputs to have one path/hash/version identity."""
+
+    def by_path(payload: Mapping[str, Any], label: str) -> dict[str, Mapping[str, Any]]:
+        records = payload.get("input_fingerprint")
+        if not isinstance(records, list):
+            raise ValueError(f"{label} input_fingerprint must be a list")
+        result: dict[str, Mapping[str, Any]] = {}
+        for record in records:
+            if not isinstance(record, Mapping):
+                raise ValueError(f"{label} input fingerprint record is malformed")
+            path = record.get("path")
+            if not isinstance(path, str) or not path:
+                raise ValueError(f"{label} input fingerprint path is malformed")
+            if path in result:
+                raise ValueError(f"{label} input fingerprint path is duplicated: {path}")
+            result[path] = record
+        return result
+
+    lineage_by_path = by_path(lineage, "authoritative lineage")
+    release_by_path = by_path(release, "unified pricing release")
+    shared_paths = sorted(lineage_by_path.keys() & release_by_path.keys())
+    if not shared_paths:
+        raise ValueError("authoritative lineage and release have no shared inputs")
+    for path in shared_paths:
+        for field in ("path", "sha256", "version"):
+            lineage_value = lineage_by_path[path].get(field)
+            release_value = release_by_path[path].get(field)
+            if lineage_value != release_value:
+                raise ValueError(
+                    "authoritative lineage/release mismatch for "
+                    f"{path} {field}: lineage={lineage_value!r}, "
+                    f"release={release_value!r}"
+                )
 
 
 def build_payload() -> dict[str, Any]:
@@ -60,7 +98,7 @@ def build_payload() -> dict[str, Any]:
         raise ValueError(
             "unified release lacks valid Insurance mapping review counts"
         )
-    return {
+    payload = {
         "schema_version": "authoritative-costbook-version-lineage.v1",
         "generator_version": GENERATOR_VERSION,
         "generated_at": GENERATED_AT,
@@ -262,7 +300,7 @@ def build_payload() -> dict[str, Any]:
             ),
             tracked_input(
                 "src/realbooks_cost_model/training/unified_pricing.py",
-                "unified-source-aware-pricing-hierarchy.v1",
+                "unified-source-aware-pricing-hierarchy.v2",
             ),
             tracked_input(
                 "src/realbooks_cost_model/pricing/unified_serving.py",
@@ -318,6 +356,8 @@ def build_payload() -> dict[str, Any]:
             "production_database_writes_authorized": False,
         },
     }
+    validate_shared_release_lineage(payload, release)
+    return payload
 
 
 def serialize(payload: dict[str, Any]) -> str:

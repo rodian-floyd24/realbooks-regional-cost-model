@@ -17,7 +17,9 @@ if str(SRC) not in sys.path:
     sys.path.insert(0, str(SRC))
 
 from realbooks_cost_model.training.unified_pricing import (  # noqa: E402
+    DEFAULT_EVALUATION_FRACTION,
     artifact_json,
+    build_release_training_controls,
     head_evaluation_summary_frame,
     render_head_evaluation_markdown,
     train_and_evaluate_unified_estimator,
@@ -62,7 +64,15 @@ def main() -> int:
         type=Path,
         help="Optional versioned Markdown head evaluation report.",
     )
-    parser.add_argument("--evaluation-fraction", type=float, default=0.20)
+    parser.add_argument(
+        "--evaluation-fraction",
+        type=float,
+        default=DEFAULT_EVALUATION_FRACTION,
+        help=(
+            "Governed deterministic holdout fraction; values other than the "
+            "machine policy are rejected."
+        ),
+    )
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument(
         "--overwrite",
@@ -76,6 +86,13 @@ def main() -> int:
     )
     args = parser.parse_args()
 
+    try:
+        build_release_training_controls(
+            evaluation_fraction=args.evaluation_fraction
+        )
+    except ValueError as exc:
+        parser.error(str(exc))
+
     if bool(args.head_summary_output) != bool(args.head_report_output):
         parser.error(
             "--head-summary-output and --head-report-output must be supplied together"
@@ -88,11 +105,14 @@ def main() -> int:
         )
     evidence_hash = sha256_file(args.input)
     frame = pd.read_csv(args.input, dtype="string")
-    result = train_and_evaluate_unified_estimator(
-        frame,
-        evaluation_fraction=args.evaluation_fraction,
-        evidence_frame_sha256=evidence_hash,
-    )
+    try:
+        result = train_and_evaluate_unified_estimator(
+            frame,
+            evaluation_fraction=args.evaluation_fraction,
+            evidence_frame_sha256=evidence_hash,
+        )
+    except ValueError as exc:
+        parser.error(str(exc))
 
     model_artifact = {
         **result.model_artifact,

@@ -8,22 +8,24 @@ stale, or unsupported inputs cause an explicit abstention; there is no legacy
 or synthetic fallback.  A separately governed provisional state benchmark is
 applied after the geography-neutral model lookup.
 
-Run: ``streamlit run app/unified_pricing_calculator.py``
+Run only through: ``python scripts/run_unified_pricing_app.py``
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass, replace
 from datetime import datetime
-from decimal import Decimal, ROUND_HALF_UP
+from decimal import Decimal, ROUND_FLOOR, ROUND_HALF_UP
 import csv
 import hashlib
+import hmac
 import io
 import json
 import math
 import os
 from pathlib import Path
 import re
+import stat
 import sys
 from typing import Mapping, Sequence
 
@@ -62,6 +64,12 @@ from realbooks_cost_model.pricing.regional_adjustment import (  # noqa: E402
     STATE_MULTIPLIER_VERSION,
     StateMultiplierRecord,
 )
+from realbooks_cost_model.pricing.release_governance import (  # noqa: E402
+    GOVERNANCE_POLICY_RELATIVE_PATH,
+    GOVERNANCE_POLICY_SCHEMA_VERSION,
+    GOVERNANCE_POLICY_VERSION,
+    validate_governance_policy,
+)
 from realbooks_cost_model.training.unified_pricing import (  # noqa: E402
     MODEL_ARTIFACT_VERSION,
 )
@@ -70,6 +78,7 @@ from realbooks_cost_model.training.unified_pricing import (  # noqa: E402
 MODEL_PATH_ENV = "REALBOOKS_UNIFIED_PRICING_MODEL"
 EVIDENCE_PATH_ENV = "REALBOOKS_CANONICAL_PRICING_EVIDENCE"
 DISPOSITIONS_PATH_ENV = "REALBOOKS_UNIFIED_PRICING_DISPOSITIONS"
+EVALUATION_PATH_ENV = "REALBOOKS_UNIFIED_PRICING_EVALUATION"
 RELEASE_PATH_ENV = "REALBOOKS_UNIFIED_PRICING_RELEASE"
 RELEASE_SHA256_ENV = "REALBOOKS_UNIFIED_PRICING_RELEASE_SHA256"
 STATE_MULTIPLIERS_PATH_ENV = "REALBOOKS_STATE_MULTIPLIERS"
@@ -78,6 +87,17 @@ PUBLIC_BUNDLE_MANIFEST_PATH_ENV = "REALBOOKS_PUBLIC_PRICING_BUNDLE_MANIFEST"
 PUBLIC_BUNDLE_MANIFEST_SHA256_ENV = (
     "REALBOOKS_PUBLIC_PRICING_BUNDLE_MANIFEST_SHA256"
 )
+SERVING_ASSET_MODE_ENV = "REALBOOKS_PRICING_ASSET_MODE"
+LAUNCHER_PREFLIGHT_ATTESTATION_VERSION = (
+    "unified-pricing-launcher-preflight-attestation.v1"
+)
+LAUNCHER_PREFLIGHT_TOKEN_ENV = "REALBOOKS_PRICING_PREFLIGHT_TOKEN"
+LAUNCHER_PREFLIGHT_FD_ENV = "REALBOOKS_PRICING_PREFLIGHT_FD"
+PUBLIC_DEPLOYMENT_ASSET_MODE = "public_deployment"
+PRIVATE_LOCAL_ASSET_MODE = "private_local"
+SERVING_ASSET_MODES = frozenset(
+    {PUBLIC_DEPLOYMENT_ASSET_MODE, PRIVATE_LOCAL_ASSET_MODE}
+)
 DEFAULT_MODEL_PATH = PROJECT_ROOT / "artifacts/unified_pricing_estimator.v1.json"
 DEFAULT_EVIDENCE_PATH = (
     PROJECT_ROOT
@@ -85,6 +105,9 @@ DEFAULT_EVIDENCE_PATH = (
 )
 DEFAULT_DISPOSITIONS_PATH = (
     PROJECT_ROOT / "data/processed/pricing/unified_pricing_dispositions.v1.csv"
+)
+DEFAULT_EVALUATION_PATH = (
+    PROJECT_ROOT / "data/processed/pricing/unified_pricing_evaluation.v1.json"
 )
 DEFAULT_RELEASE_PATH = (
     PROJECT_ROOT / "data/manifests/unified_pricing_release.v2.json"
@@ -103,6 +126,7 @@ DEFAULT_PUBLIC_BUNDLE_CONTRACT_PATH = (
     PROJECT_ROOT
     / "data/contracts/serving/public_pricing_calculator_bundle.v2.json"
 )
+DEFAULT_GOVERNANCE_POLICY_PATH = PROJECT_ROOT / GOVERNANCE_POLICY_RELATIVE_PATH
 RELEASE_MANIFEST_VERSION = "unified-pricing-release-manifest.v2"
 RELEASE_VERSION = "unified-pricing-release.2026-08-19.v2"
 PUBLIC_BUNDLE_VERSION = "public-pricing-calculator-bundle.v2"
@@ -112,6 +136,25 @@ PUBLIC_BUNDLE_RELEASE_VERSION = (
     "realbooks-public-pricing-calculator.2026-08-19.v2"
 )
 PUBLIC_BUNDLE_EFFECTIVE_AT = "2026-08-19"
+PUBLIC_LOOKUP_DISCLOSURE_POLICY_VERSION = (
+    "public-pricing-lookup-disclosure.v1"
+)
+PUBLIC_LOOKUP_MINIMUM_ROW_COUNT = 3
+PUBLIC_LOOKUP_MINIMUM_FAMILY_COUNT = 3
+PUBLIC_LOOKUP_PUBLISHED_LEVELS = ("namespace_action_unit",)
+PUBLIC_LOOKUP_COMPLEMENTARY_SUPPRESSION_POLICY = (
+    "single_non_overlapping_hierarchy_level_only"
+)
+PUBLIC_CHOICE_DISCLOSURE_POLICY_VERSION = (
+    "public-pricing-choice-disclosure.v1"
+)
+PUBLIC_CHOICE_MINIMUM_ROW_COUNT = 3
+PUBLIC_CHOICE_MINIMUM_FAMILY_COUNT = 3
+PUBLIC_CHOICE_DESCRIPTION_POLICY = "omit_row_descriptions"
+PUBLIC_CHOICE_IDENTIFIER_POLICY = "sha256_of_sanitized_public_projection"
+PUBLIC_LOOKUP_VALUE_POLICY_VERSION = "public-pricing-value-coarsening.v1"
+PUBLIC_LOOKUP_MONETARY_BUCKET_WIDTH = Decimal("5.00")
+PUBLIC_LOOKUP_PRODUCTIVITY_BUCKET_WIDTH = Decimal("0.25")
 PUBLICATION_AUTHORIZATION_VERSION = (
     "public-pricing-publication-authorization.v1"
 )
@@ -284,9 +327,20 @@ PUBLIC_CHOICE_COLUMNS = frozenset(
         "controlled_scope_label",
     }
 )
+PUBLIC_CHOICE_PROJECTION_FIELDS = tuple(
+    sorted(
+        PUBLIC_CHOICE_COLUMNS
+        - {"controlled_scope_key", "controlled_scope_label"}
+    )
+)
+PUBLIC_CHOICE_CATALOG_ALIAS = (
+    "public_catalog:"
+    + hashlib.sha256(b"public-pricing-choice-catalog.v1").hexdigest()
+)
 FORBIDDEN_PUBLIC_CHOICE_COLUMNS = frozenset(
     {
         "evidence_record_id",
+        "evidence_family_id",
         "source_record_id",
         "source_excel_row",
         "project_id",
@@ -309,6 +363,8 @@ PUBLIC_BUNDLE_LINEAGE_FIELDS = frozenset(
         "dispositions_sha256",
         "release_manifest_sha256",
         "state_multipliers_sha256",
+        "governance_policy_sha256",
+        "public_bundle_contract_sha256",
         "source_release_schema_version",
         "source_release_version",
         "model_version",
@@ -340,6 +396,43 @@ _GEOGRAPHIC_FIELDS = frozenset(
 
 class CalculatorSetupError(ValueError):
     """Raised when the calculator cannot prove its serving inputs are current."""
+
+
+def launcher_preflight_attestation_bytes(token: str) -> bytes:
+    """Return the versioned bytes passed only by the successful launcher gate."""
+
+    if not re.fullmatch(r"[0-9a-f]{64}", token):
+        raise CalculatorSetupError("launcher preflight attestation is malformed")
+    return f"{LAUNCHER_PREFLIGHT_ATTESTATION_VERSION}:{token}\n".encode("ascii")
+
+
+def validate_launcher_preflight_attestation(
+    environment: Mapping[str, str] | None = None,
+) -> None:
+    """Require the inherited one-process proof created after launcher smoke."""
+
+    values = os.environ if environment is None else environment
+    token = str(values.get(LAUNCHER_PREFLIGHT_TOKEN_ENV, "")).strip().casefold()
+    raw_fd = str(values.get(LAUNCHER_PREFLIGHT_FD_ENV, "")).strip()
+    try:
+        expected = launcher_preflight_attestation_bytes(token)
+        fd = int(raw_fd)
+        if fd < 3 or not stat.S_ISREG(os.fstat(fd).st_mode):
+            raise ValueError
+        position = os.lseek(fd, 0, os.SEEK_CUR)
+        os.lseek(fd, 0, os.SEEK_SET)
+        actual = os.read(fd, len(expected) + 1)
+        os.lseek(fd, position, os.SEEK_SET)
+    except (CalculatorSetupError, OSError, TypeError, ValueError) as exc:
+        raise CalculatorSetupError(
+            "application startup requires the successful fail-closed launcher "
+            "preflight attestation"
+        ) from exc
+    if not hmac.compare_digest(actual, expected):
+        raise CalculatorSetupError(
+            "application startup requires the successful fail-closed launcher "
+            "preflight attestation"
+        )
 
 
 def _validate_public_bundle_privacy(
@@ -417,8 +510,10 @@ class CalculatorPaths:
     model: Path
     evidence: Path
     dispositions: Path
+    evaluation: Path
     release: Path
     state_multipliers: Path
+    governance_policy: Path = DEFAULT_GOVERNANCE_POLICY_PATH
     expected_release_sha256: str | None = None
 
 
@@ -432,11 +527,15 @@ class CalculatorAssets:
     paths: CalculatorPaths
     evidence_sha256: str
     dispositions_sha256: str
+    evaluation_sha256: str
     model_sha256: str
     release_manifest_sha256: str
     state_multipliers_sha256: str
+    governance_policy_sha256: str
     state_multipliers: Mapping[str, StateMultiplierRecord]
-    private_source_bytes: tuple[bytes, bytes, bytes, bytes, bytes] | None
+    private_source_bytes: (
+        tuple[bytes, bytes, bytes, bytes, bytes, bytes, bytes] | None
+    )
 
 
 @dataclass(frozen=True)
@@ -466,6 +565,7 @@ class PublicCalculatorPaths:
     bundle: Path
     manifest: Path
     state_multipliers: Path
+    governance_policy: Path = DEFAULT_GOVERNANCE_POLICY_PATH
     expected_manifest_sha256: str | None = None
 
 
@@ -805,6 +905,9 @@ def configured_paths(environ: Mapping[str, str] | None = None) -> CalculatorPath
     dispositions = Path(
         values.get(DISPOSITIONS_PATH_ENV, str(DEFAULT_DISPOSITIONS_PATH))
     ).expanduser()
+    evaluation = Path(
+        values.get(EVALUATION_PATH_ENV, str(DEFAULT_EVALUATION_PATH))
+    ).expanduser()
     release_override = values.get(RELEASE_PATH_ENV)
     release = Path(release_override or str(DEFAULT_RELEASE_PATH)).expanduser()
     state_multipliers = Path(
@@ -818,8 +921,10 @@ def configured_paths(environ: Mapping[str, str] | None = None) -> CalculatorPath
         model=model,
         evidence=evidence,
         dispositions=dispositions,
+        evaluation=evaluation,
         release=release,
         state_multipliers=state_multipliers,
+        governance_policy=DEFAULT_GOVERNANCE_POLICY_PATH,
         expected_release_sha256=expected_release_sha256,
     )
 
@@ -846,10 +951,27 @@ def configured_public_paths(
                 str(DEFAULT_STATE_MULTIPLIERS_PATH),
             )
         ).expanduser(),
+        governance_policy=DEFAULT_GOVERNANCE_POLICY_PATH,
         expected_manifest_sha256=values.get(
             PUBLIC_BUNDLE_MANIFEST_SHA256_ENV
         ),
     )
+
+
+def configured_serving_asset_mode(
+    environ: Mapping[str, str] | None = None,
+) -> str:
+    """Return the explicit serving boundary, defaulting deployments to public."""
+
+    values = os.environ if environ is None else environ
+    mode = _text(
+        values.get(SERVING_ASSET_MODE_ENV, PUBLIC_DEPLOYMENT_ASSET_MODE)
+    ).casefold()
+    if mode not in SERVING_ASSET_MODES:
+        raise CalculatorSetupError(
+            f"{SERVING_ASSET_MODE_ENV} must be one of {sorted(SERVING_ASSET_MODES)}"
+        )
+    return mode
 
 
 def sha256_file(path: Path) -> str:
@@ -875,6 +997,17 @@ def _read_artifact_bytes(path: Path, *, label: str) -> bytes:
         return path.read_bytes()
     except OSError as exc:
         raise CalculatorSetupError(f"{label} is unreadable: {exc}") from exc
+
+
+def _read_public_artifact_bytes(path: Path, *, label: str) -> bytes:
+    """Read a public-lane input without disclosing its filesystem location."""
+
+    try:
+        return path.read_bytes()
+    except OSError as exc:
+        raise CalculatorSetupError(
+            f"required public deployment input is unreadable: {label}"
+        ) from exc
 
 
 def _json_object_from_bytes(
@@ -977,7 +1110,9 @@ def _validate_release_payload(
     model_sha256: str,
     evidence_sha256: str,
     dispositions_sha256: str,
+    evaluation_sha256: str,
     state_multipliers_sha256: str,
+    governance_policy_sha256: str,
 ) -> dict[str, Mapping[str, object]]:
     """Bind both local serving artifacts to the tracked release decision."""
 
@@ -1014,6 +1149,47 @@ def _validate_release_payload(
             INTERNAL_RESEARCH,
         ],
         "head_serving_policy_version": HEAD_SERVING_POLICY_VERSION,
+        "release_governance_policy_version": GOVERNANCE_POLICY_VERSION,
+        "streamlit_asset_mode_environment_variable": SERVING_ASSET_MODE_ENV,
+        "streamlit_default_asset_mode": PUBLIC_DEPLOYMENT_ASSET_MODE,
+        "streamlit_private_local_mode_requires_explicit_selection": True,
+        "streamlit_deployment_entrypoint": "scripts/run_unified_pricing_app.py",
+        "streamlit_direct_launch_supported": False,
+        "streamlit_launcher_preflight_attestation_version": (
+            LAUNCHER_PREFLIGHT_ATTESTATION_VERSION
+        ),
+        "streamlit_default_evaluation_path": (
+            "data/processed/pricing/unified_pricing_evaluation.v1.json"
+        ),
+        "streamlit_evaluation_path_environment_variable": EVALUATION_PATH_ENV,
+        "public_lookup_disclosure_policy_version": (
+            PUBLIC_LOOKUP_DISCLOSURE_POLICY_VERSION
+        ),
+        "public_lookup_minimum_row_count": PUBLIC_LOOKUP_MINIMUM_ROW_COUNT,
+        "public_lookup_minimum_family_count": (
+            PUBLIC_LOOKUP_MINIMUM_FAMILY_COUNT
+        ),
+        "public_lookup_singleton_cells_allowed": False,
+        "public_lookup_published_levels": list(PUBLIC_LOOKUP_PUBLISHED_LEVELS),
+        "public_lookup_complementary_suppression_policy": (
+            PUBLIC_LOOKUP_COMPLEMENTARY_SUPPRESSION_POLICY
+        ),
+        "public_choice_disclosure_policy_version": (
+            PUBLIC_CHOICE_DISCLOSURE_POLICY_VERSION
+        ),
+        "public_choice_minimum_row_count": PUBLIC_CHOICE_MINIMUM_ROW_COUNT,
+        "public_choice_minimum_family_count": PUBLIC_CHOICE_MINIMUM_FAMILY_COUNT,
+        "public_choice_singleton_projections_allowed": False,
+        "public_choice_description_policy": PUBLIC_CHOICE_DESCRIPTION_POLICY,
+        "public_choice_identifier_policy": PUBLIC_CHOICE_IDENTIFIER_POLICY,
+        "public_lookup_value_policy_version": PUBLIC_LOOKUP_VALUE_POLICY_VERSION,
+        "public_lookup_monetary_bucket_width": str(
+            PUBLIC_LOOKUP_MONETARY_BUCKET_WIDTH
+        ),
+        "public_lookup_productivity_bucket_width": str(
+            PUBLIC_LOOKUP_PRODUCTIVITY_BUCKET_WIDTH
+        ),
+        "public_lookup_private_target_value_reproduction_allowed": False,
         "streamlit_product_head_roles": sorted(PRODUCT_HEAD_ROLES),
         "streamlit_release_hash_binding": (
             "artifacts.model.sha256, artifacts.evaluation.sha256, "
@@ -1028,6 +1204,19 @@ def _validate_release_payload(
             raise CalculatorSetupError(
                 f"the unified pricing release has an invalid {field} control"
             )
+    governance_policy = payload.get("governance_policy")
+    if governance_policy != {
+        "path": GOVERNANCE_POLICY_RELATIVE_PATH,
+        "schema_version": GOVERNANCE_POLICY_SCHEMA_VERSION,
+        "version": GOVERNANCE_POLICY_VERSION,
+        "sha256": governance_policy_sha256,
+        "authority": (
+            "procedural_rules_only_current_release_facts_remain_in_this_manifest"
+        ),
+    }:
+        raise CalculatorSetupError(
+            "the unified pricing release has stale governance-policy lineage"
+        )
     if payload.get("generator_version") != "unified-pricing-release-builder.v2":
         raise CalculatorSetupError("the unified pricing release generator is unsupported")
     artifacts = payload.get("artifacts")
@@ -1035,6 +1224,7 @@ def _validate_release_payload(
         raise CalculatorSetupError("the unified pricing release lacks artifact lineage")
     expected = {
         "model": model_sha256,
+        "evaluation": evaluation_sha256,
         "canonical_evidence": evidence_sha256,
         "dispositions": dispositions_sha256,
     }
@@ -1095,7 +1285,7 @@ def _validate_release_payload(
         raise CalculatorSetupError(f"invalid head serving policy: {exc}") from exc
     current_hashes = {
         "model": model_sha256,
-        "evaluation": _text(artifacts.get("evaluation", {}).get("sha256")),
+        "evaluation": evaluation_sha256,
         "canonical_evidence": evidence_sha256,
         "dispositions": dispositions_sha256,
         "state_adjustment": state_multipliers_sha256,
@@ -1213,18 +1403,51 @@ def _controlled_scope_key(row: pd.Series) -> str:
     return hashlib.sha256(serialized.encode("utf-8")).hexdigest()
 
 
+def _public_choice_projection_sha256(row: pd.Series) -> str:
+    """Bind a public choice identifier only to its sanitized public fields."""
+
+    projection: dict[str, object] = {}
+    for field in PUBLIC_CHOICE_PROJECTION_FIELDS:
+        value = row.get(field)
+        try:
+            missing = value is None or bool(pd.isna(value))
+        except (TypeError, ValueError):
+            missing = value is None
+        if missing:
+            projection[field] = None
+        elif hasattr(value, "item"):
+            projection[field] = value.item()
+        else:
+            projection[field] = value
+    serialized = json.dumps(
+        projection,
+        sort_keys=True,
+        separators=(",", ":"),
+        ensure_ascii=False,
+        allow_nan=False,
+    )
+    return hashlib.sha256(serialized.encode("utf-8")).hexdigest()
+
+
 def build_governed_choices(
     evidence: pd.DataFrame,
     model_payload: Mapping[str, object],
     *,
     admitted_evidence_ids: frozenset[str],
     head_policies: Mapping[str, Mapping[str, object]],
+    include_support_lineage: bool = False,
 ) -> pd.DataFrame:
-    """Build requests from the exact precomputed estimator dispositions."""
+    """Build requests from the exact precomputed estimator dispositions.
 
-    missing = (REQUIRED_CHOICE_COLUMNS | {"evidence_record_id"}).difference(
-        evidence.columns
-    )
+    ``include_support_lineage`` is reserved for the in-memory public-bundle
+    disclosure check.  Those identifiers are consumed before serialization and
+    remain forbidden in every public choice record.
+    """
+
+    required_lineage = {"evidence_record_id"}
+    if include_support_lineage:
+        required_lineage.add("evidence_family_id")
+    missing = (REQUIRED_CHOICE_COLUMNS | required_lineage).difference(evidence.columns)
     if missing:
         raise CalculatorSetupError(
             f"canonical evidence is missing calculator fields: {sorted(missing)}"
@@ -1269,7 +1492,10 @@ def build_governed_choices(
         & (source_scope.ne("") | canonical_scope.ne(""))
         & ~source_identity.str.contains(_FORBIDDEN_SOURCE_PATTERN, na=False)
     )
-    choices = governed.loc[mask, sorted(REQUIRED_CHOICE_COLUMNS)].copy()
+    selected_columns = set(REQUIRED_CHOICE_COLUMNS)
+    if include_support_lineage:
+        selected_columns.update({"evidence_record_id", "evidence_family_id"})
+    choices = governed.loc[mask, sorted(selected_columns)].copy()
 
     # A prior is shown only if the exact table records an approved adjustment.
     prior = choices["source_role"].astype("string").str.casefold().eq(
@@ -1297,6 +1523,11 @@ def build_governed_choices(
         _controlled_scope_label, axis=1
     )
     feature_columns = [
+        *(
+            ["evidence_record_id", "evidence_family_id"]
+            if include_support_lineage
+            else []
+        ),
         "compatibility_partition",
         "target_kind",
         "currency",
@@ -1337,20 +1568,25 @@ def _load_calculator_assets_from_bytes(
     model_path: str,
     evidence_path: str,
     dispositions_path: str,
+    evaluation_path: str,
     release_path: str,
     state_multipliers_path: str,
     model_sha256: str,
     evidence_sha256: str,
     dispositions_sha256: str,
+    evaluation_sha256: str,
     state_multipliers_sha256: str,
+    governance_policy_sha256: str,
     release_manifest_sha256: str,
     expected_admitted_count: int,
     head_policies_json: str,
     _model_bytes: bytes,
     _evidence_bytes: bytes,
     _dispositions_bytes: bytes,
+    _evaluation_bytes: bytes,
     _release_bytes: bytes,
     _state_multipliers_bytes: bytes,
+    _governance_policy_bytes: bytes,
 ) -> CalculatorAssets:
     """Load expensive table state once for an exact content-hash tuple."""
 
@@ -1358,16 +1594,20 @@ def _load_calculator_assets_from_bytes(
         model=Path(model_path),
         evidence=Path(evidence_path),
         dispositions=Path(dispositions_path),
+        evaluation=Path(evaluation_path),
         release=Path(release_path),
         state_multipliers=Path(state_multipliers_path),
+        governance_policy=DEFAULT_GOVERNANCE_POLICY_PATH,
         expected_release_sha256=release_manifest_sha256,
     )
     exact_artifacts = (
         ("model", _model_bytes, model_sha256),
         ("evidence", _evidence_bytes, evidence_sha256),
         ("dispositions", _dispositions_bytes, dispositions_sha256),
+        ("evaluation", _evaluation_bytes, evaluation_sha256),
         ("release", _release_bytes, release_manifest_sha256),
         ("state multipliers", _state_multipliers_bytes, state_multipliers_sha256),
+        ("governance policy", _governance_policy_bytes, governance_policy_sha256),
     )
     for label, artifact_bytes, expected_sha256 in exact_artifacts:
         if sha256_bytes(artifact_bytes) != expected_sha256:
@@ -1382,7 +1622,39 @@ def _load_calculator_assets_from_bytes(
         _release_bytes,
         label="unified pricing release manifest",
     )
+    evaluation_payload = _json_object_from_bytes(
+        _evaluation_bytes,
+        label="unified pricing evaluation artifact",
+    )
+    governance_policy = _json_object_from_bytes(
+        _governance_policy_bytes,
+        label="unified pricing governance policy",
+    )
+    try:
+        validate_governance_policy(governance_policy)
+    except ValueError as exc:
+        raise CalculatorSetupError(f"invalid governance policy: {exc}") from exc
     _validate_model_payload(payload)
+    if evaluation_payload.get("evidence_frame_sha256") != evidence_sha256:
+        raise CalculatorSetupError(
+            "evaluation fingerprint does not match canonical evidence"
+        )
+    if evaluation_payload.get("model_version") != payload.get("model_version"):
+        raise CalculatorSetupError(
+            "evaluation model version does not match the governed model"
+        )
+    if evaluation_payload.get("training_governance_controls") != payload.get(
+        "training_governance_controls"
+    ):
+        raise CalculatorSetupError(
+            "evaluation training controls do not match the governed model"
+        )
+    if evaluation_payload.get("head_evaluation_report_version") != (
+        release_payload.get("evaluation_version")
+    ):
+        raise CalculatorSetupError(
+            "evaluation report version does not match the tracked release"
+        )
     try:
         raw_head_policies = json.loads(head_policies_json)
     except json.JSONDecodeError as exc:  # pragma: no cover - caller serializes this
@@ -1482,16 +1754,20 @@ def _load_calculator_assets_from_bytes(
         paths=resolved,
         evidence_sha256=evidence_sha256,
         dispositions_sha256=dispositions_sha256,
+        evaluation_sha256=evaluation_sha256,
         model_sha256=model_sha256,
         release_manifest_sha256=release_manifest_sha256,
         state_multipliers_sha256=state_multipliers_sha256,
+        governance_policy_sha256=governance_policy_sha256,
         state_multipliers=state_multipliers,
         private_source_bytes=(
             _model_bytes,
             _evidence_bytes,
             _dispositions_bytes,
+            _evaluation_bytes,
             _release_bytes,
             _state_multipliers_bytes,
+            _governance_policy_bytes,
         ),
     )
 
@@ -1523,7 +1799,7 @@ def revalidate_calculator_assets_for_publication(
     source_bytes = assets.private_source_bytes
     if (
         not isinstance(source_bytes, tuple)
-        or len(source_bytes) != 5
+        or len(source_bytes) != 7
         or any(not isinstance(value, bytes) for value in source_bytes)
     ):
         raise CalculatorSetupError(
@@ -1533,14 +1809,18 @@ def revalidate_calculator_assets_for_publication(
         model_bytes,
         evidence_bytes,
         dispositions_bytes,
+        evaluation_bytes,
         release_bytes,
         state_multipliers_bytes,
+        governance_policy_bytes,
     ) = source_bytes
     model_sha256 = sha256_bytes(model_bytes)
     evidence_sha256 = sha256_bytes(evidence_bytes)
     dispositions_sha256 = sha256_bytes(dispositions_bytes)
+    evaluation_sha256 = sha256_bytes(evaluation_bytes)
     release_manifest_sha256 = sha256_bytes(release_bytes)
     state_multipliers_sha256 = sha256_bytes(state_multipliers_bytes)
+    governance_policy_sha256 = sha256_bytes(governance_policy_bytes)
     release_payload = _json_object_from_bytes(
         release_bytes,
         label="retained unified pricing release manifest",
@@ -1550,7 +1830,9 @@ def revalidate_calculator_assets_for_publication(
         model_sha256=model_sha256,
         evidence_sha256=evidence_sha256,
         dispositions_sha256=dispositions_sha256,
+        evaluation_sha256=evaluation_sha256,
         state_multipliers_sha256=state_multipliers_sha256,
+        governance_policy_sha256=governance_policy_sha256,
     )
     population = release_payload.get("population")
     expected_admitted_count = (
@@ -1568,12 +1850,15 @@ def revalidate_calculator_assets_for_publication(
         model_path=str(assets.paths.model),
         evidence_path=str(assets.paths.evidence),
         dispositions_path=str(assets.paths.dispositions),
+        evaluation_path=str(assets.paths.evaluation),
         release_path=str(assets.paths.release),
         state_multipliers_path=str(assets.paths.state_multipliers),
         model_sha256=model_sha256,
         evidence_sha256=evidence_sha256,
         dispositions_sha256=dispositions_sha256,
+        evaluation_sha256=evaluation_sha256,
         state_multipliers_sha256=state_multipliers_sha256,
+        governance_policy_sha256=governance_policy_sha256,
         release_manifest_sha256=release_manifest_sha256,
         expected_admitted_count=expected_admitted_count,
         head_policies_json=json.dumps(
@@ -1584,8 +1869,10 @@ def revalidate_calculator_assets_for_publication(
         _model_bytes=model_bytes,
         _evidence_bytes=evidence_bytes,
         _dispositions_bytes=dispositions_bytes,
+        _evaluation_bytes=evaluation_bytes,
         _release_bytes=release_bytes,
         _state_multipliers_bytes=state_multipliers_bytes,
+        _governance_policy_bytes=governance_policy_bytes,
     )
 
 
@@ -1597,8 +1884,10 @@ def load_calculator_assets(paths: CalculatorPaths | None = None) -> CalculatorAs
         ("governed unified model artifact", resolved.model),
         ("canonical pricing evidence table", resolved.evidence),
         ("unified pricing disposition table", resolved.dispositions),
+        ("unified pricing evaluation artifact", resolved.evaluation),
         ("tracked unified pricing release manifest", resolved.release),
         ("governed state multiplier table", resolved.state_multipliers),
+        ("unified pricing governance policy", resolved.governance_policy),
     ]
     for label, path in missing:
         if not path.is_file():
@@ -1616,6 +1905,10 @@ def load_calculator_assets(paths: CalculatorPaths | None = None) -> CalculatorAs
         resolved.dispositions,
         label="unified pricing disposition table",
     )
+    evaluation_bytes = _read_artifact_bytes(
+        resolved.evaluation,
+        label="unified pricing evaluation artifact",
+    )
     release_bytes = _read_artifact_bytes(
         resolved.release,
         label="tracked unified pricing release manifest",
@@ -1624,11 +1917,17 @@ def load_calculator_assets(paths: CalculatorPaths | None = None) -> CalculatorAs
         resolved.state_multipliers,
         label="governed state multiplier table",
     )
+    governance_policy_bytes = _read_artifact_bytes(
+        resolved.governance_policy,
+        label="unified pricing governance policy",
+    )
     model_sha256 = sha256_bytes(model_bytes)
     evidence_sha256 = sha256_bytes(evidence_bytes)
     dispositions_sha256 = sha256_bytes(dispositions_bytes)
+    evaluation_sha256 = sha256_bytes(evaluation_bytes)
     release_manifest_sha256 = sha256_bytes(release_bytes)
     state_multipliers_sha256 = sha256_bytes(state_multipliers_bytes)
+    governance_policy_sha256 = sha256_bytes(governance_policy_bytes)
     expected_release_hash = _text(resolved.expected_release_sha256).casefold()
     uses_default_release = resolved.release.resolve() == DEFAULT_RELEASE_PATH.resolve()
     if not uses_default_release and not expected_release_hash:
@@ -1652,7 +1951,9 @@ def load_calculator_assets(paths: CalculatorPaths | None = None) -> CalculatorAs
         model_sha256=model_sha256,
         evidence_sha256=evidence_sha256,
         dispositions_sha256=dispositions_sha256,
+        evaluation_sha256=evaluation_sha256,
         state_multipliers_sha256=state_multipliers_sha256,
+        governance_policy_sha256=governance_policy_sha256,
     )
     population = release_payload.get("population")
     expected_admitted_count = (
@@ -1670,12 +1971,15 @@ def load_calculator_assets(paths: CalculatorPaths | None = None) -> CalculatorAs
         model_path=str(resolved.model.resolve()),
         evidence_path=str(resolved.evidence.resolve()),
         dispositions_path=str(resolved.dispositions.resolve()),
+        evaluation_path=str(resolved.evaluation.resolve()),
         release_path=str(resolved.release.resolve()),
         state_multipliers_path=str(resolved.state_multipliers.resolve()),
         model_sha256=model_sha256,
         evidence_sha256=evidence_sha256,
         dispositions_sha256=dispositions_sha256,
+        evaluation_sha256=evaluation_sha256,
         state_multipliers_sha256=state_multipliers_sha256,
+        governance_policy_sha256=governance_policy_sha256,
         release_manifest_sha256=release_manifest_sha256,
         expected_admitted_count=expected_admitted_count,
         head_policies_json=json.dumps(
@@ -1686,8 +1990,10 @@ def load_calculator_assets(paths: CalculatorPaths | None = None) -> CalculatorAs
         _model_bytes=model_bytes,
         _evidence_bytes=evidence_bytes,
         _dispositions_bytes=dispositions_bytes,
+        _evaluation_bytes=evaluation_bytes,
         _release_bytes=release_bytes,
         _state_multipliers_bytes=state_multipliers_bytes,
+        _governance_policy_bytes=governance_policy_bytes,
     )
 
 
@@ -1786,6 +2092,8 @@ def _validate_public_bundle_manifest(
     bundle_sha256: str,
     bundle_file_size: int,
     state_multipliers_sha256: str,
+    governance_policy_sha256: str,
+    public_bundle_contract_sha256: str,
 ) -> tuple[str, str, str, dict[str, object]]:
     """Validate the public bundle against its compact deployment manifest."""
 
@@ -1855,7 +2163,14 @@ def _validate_public_bundle_manifest(
             "choice_count",
             "model_version",
             "source_model_sha256",
+            "source_evaluation_sha256",
             "source_release_manifest_sha256",
+            "fit_support_policy_version",
+            "training_governance_policy_version",
+            "governance_policy_sha256",
+            "public_bundle_contract_sha256",
+            "disclosure_policy_version",
+            "value_policy_version",
             "contains_public_derived_values",
             "contains_private_row_records",
         },
@@ -1878,6 +2193,12 @@ def _validate_public_bundle_manifest(
         "project_export_version": PROJECT_EXPORT_VERSION,
         "contains_public_derived_values": True,
         "contains_private_row_records": False,
+        "governance_policy_sha256": governance_policy_sha256,
+        "public_bundle_contract_sha256": public_bundle_contract_sha256,
+        "disclosure_policy_version": PUBLIC_LOOKUP_DISCLOSURE_POLICY_VERSION,
+        "value_policy_version": PUBLIC_LOOKUP_VALUE_POLICY_VERSION,
+        "fit_support_policy_version": "unified-pricing-fit-support.v1",
+        "training_governance_policy_version": GOVERNANCE_POLICY_VERSION,
     }
     for field, expected in required_bundle.items():
         if bundle.get(field) != expected:
@@ -1942,6 +2263,61 @@ def _validate_public_bundle_manifest(
     return (*authorization_identity, dict(bundle))
 
 
+def _validate_public_coarsened_values(model_payload: Mapping[str, object]) -> None:
+    """Fail closed unless every public lookup value is on a governed bucket point."""
+
+    allowed_offsets = {
+        Decimal("0.5"),
+        Decimal("0.25"),
+        Decimal("0.75"),
+        Decimal("0.125"),
+        Decimal("0.375"),
+        Decimal("0.625"),
+        Decimal("0.875"),
+    }
+    heads = model_payload.get("heads")
+    if not isinstance(heads, Mapping):
+        raise CalculatorSetupError("the public model lacks governed heads")
+    for partition, raw_head in heads.items():
+        if not isinstance(raw_head, Mapping):
+            raise CalculatorSetupError("the public model has a malformed head")
+        width = (
+            PUBLIC_LOOKUP_PRODUCTIVITY_BUCKET_WIDTH
+            if str(partition) == "crew_manhours_per_unit"
+            else PUBLIC_LOOKUP_MONETARY_BUCKET_WIDTH
+        )
+        levels = raw_head.get("lookup_levels")
+        if not isinstance(levels, list):
+            raise CalculatorSetupError("the public model has malformed lookup levels")
+        for level in levels:
+            cells = level.get("cells") if isinstance(level, Mapping) else None
+            if not isinstance(cells, list):
+                raise CalculatorSetupError("the public model has malformed lookup cells")
+            for cell in cells:
+                value = cell.get("weighted_median") if isinstance(cell, Mapping) else None
+                if isinstance(value, bool):
+                    raise CalculatorSetupError(
+                        "the public model contains an uncoarsened lookup value"
+                    )
+                try:
+                    numeric = Decimal(str(value))
+                except (ArithmeticError, ValueError) as exc:
+                    raise CalculatorSetupError(
+                        "the public model contains an uncoarsened lookup value"
+                    ) from exc
+                if not numeric.is_finite() or numeric < 0:
+                    raise CalculatorSetupError(
+                        "the public model contains an uncoarsened lookup value"
+                    )
+                bucket_start = (
+                    numeric / width
+                ).to_integral_value(rounding=ROUND_FLOOR) * width
+                if (numeric - bucket_start) / width not in allowed_offsets:
+                    raise CalculatorSetupError(
+                        "the public model contains an uncoarsened lookup value"
+                    )
+
+
 @st.cache_resource(
     show_spinner="Loading the public governed pricing bundle…",
     max_entries=8,
@@ -1955,6 +2331,7 @@ def _load_public_calculator_assets_cached(
     manifest_sha256: str,
     state_multipliers_sha256: str,
     bundle_contract_sha256: str,
+    governance_policy_sha256: str,
     manifest_bundle_controls_json: str,
     expected_authorization_id: str,
     expected_authorization_record_sha256: str,
@@ -1964,6 +2341,7 @@ def _load_public_calculator_assets_cached(
     _manifest_bytes: bytes,
     _state_multipliers_bytes: bytes,
     _bundle_contract_bytes: bytes,
+    _governance_policy_bytes: bytes,
 ) -> CalculatorAssets:
     """Load only public derived lookup values and controlled serving choices."""
 
@@ -1976,6 +2354,7 @@ def _load_public_calculator_assets_cached(
             state_multipliers_sha256,
         ),
         ("public bundle contract", _bundle_contract_bytes, bundle_contract_sha256),
+        ("governance policy", _governance_policy_bytes, governance_policy_sha256),
     )
     for label, artifact_bytes, expected_sha256 in exact_artifacts:
         if sha256_bytes(artifact_bytes) != expected_sha256:
@@ -1989,6 +2368,14 @@ def _load_public_calculator_assets_cached(
     if payload.get("schema_version") != PUBLIC_BUNDLE_VERSION:
         raise CalculatorSetupError("the public pricing bundle is unsupported")
     _validate_public_bundle_contract(payload, _bundle_contract_bytes)
+    governance_policy = _json_object_from_bytes(
+        _governance_policy_bytes,
+        label="unified pricing governance policy",
+    )
+    try:
+        validate_governance_policy(governance_policy)
+    except ValueError as exc:
+        raise CalculatorSetupError(f"invalid governance policy: {exc}") from exc
     try:
         expected_bundle_controls = json.loads(manifest_bundle_controls_json)
     except json.JSONDecodeError as exc:  # internal cache argument; defensive
@@ -2040,10 +2427,74 @@ def _load_public_calculator_assets_cached(
         raise CalculatorSetupError(
             "the public bundle effective date contradicts its trusted manifest"
         )
+    expected_disclosure_policy = {
+        "schema_version": "public-pricing-lookup-disclosure-policy.v1",
+        "policy_version": PUBLIC_LOOKUP_DISCLOSURE_POLICY_VERSION,
+        "minimum_row_count": PUBLIC_LOOKUP_MINIMUM_ROW_COUNT,
+        "minimum_family_count": PUBLIC_LOOKUP_MINIMUM_FAMILY_COUNT,
+        "singleton_cells_allowed": False,
+        "suppression_method": "omit_cell_before_bundle_serialization",
+        "published_lookup_levels": list(PUBLIC_LOOKUP_PUBLISHED_LEVELS),
+        "complementary_suppression_policy": (
+            PUBLIC_LOOKUP_COMPLEMENTARY_SUPPRESSION_POLICY
+        ),
+        "aggregate_head_support_counts": "redacted_to_zero",
+        "choice_policy_version": PUBLIC_CHOICE_DISCLOSURE_POLICY_VERSION,
+        "choice_minimum_row_count": PUBLIC_CHOICE_MINIMUM_ROW_COUNT,
+        "choice_minimum_family_count": PUBLIC_CHOICE_MINIMUM_FAMILY_COUNT,
+        "singleton_choice_projections_allowed": False,
+        "choice_suppression_method": "omit_projection_before_bundle_serialization",
+        "choice_description_policy": PUBLIC_CHOICE_DESCRIPTION_POLICY,
+        "choice_identifier_policy": PUBLIC_CHOICE_IDENTIFIER_POLICY,
+        "choice_projection_fields": list(PUBLIC_CHOICE_PROJECTION_FIELDS),
+        "choices_without_disclosed_fallback": "omit",
+        "value_policy_version": PUBLIC_LOOKUP_VALUE_POLICY_VERSION,
+        "monetary_bucket_width": str(PUBLIC_LOOKUP_MONETARY_BUCKET_WIDTH),
+        "labor_productivity_bucket_width": str(
+            PUBLIC_LOOKUP_PRODUCTIVITY_BUCKET_WIDTH
+        ),
+        "candidate_offsets": [
+            "0.5",
+            "0.25",
+            "0.75",
+            "0.125",
+            "0.375",
+            "0.625",
+            "0.875",
+        ],
+        "collision_policy": "omit_cell_if_all_bucket_candidates_collide",
+        "private_target_value_reproduction_allowed": False,
+    }
+    if payload.get("disclosure_policy") != expected_disclosure_policy:
+        raise CalculatorSetupError(
+            "the public bundle disclosure policy is missing or unsupported"
+        )
     model_payload = payload.get("model")
     if not isinstance(model_payload, Mapping):
         raise CalculatorSetupError("the public pricing bundle lacks a governed model")
     _validate_model_payload(model_payload)
+    _validate_public_coarsened_values(model_payload)
+    expected_level_columns = [
+        "governed_namespace_key",
+        "work_action",
+        "normalized_unit",
+    ]
+    for partition, raw_head in model_payload["heads"].items():
+        levels = raw_head.get("lookup_levels") if isinstance(raw_head, Mapping) else None
+        if not isinstance(levels, list) or [
+            level.get("name") for level in levels if isinstance(level, Mapping)
+        ] != list(PUBLIC_LOOKUP_PUBLISHED_LEVELS):
+            raise CalculatorSetupError(
+                f"public model head {partition!r} violates complementary suppression"
+            )
+        if any(
+            not isinstance(level, Mapping)
+            or level.get("columns") != expected_level_columns
+            for level in levels
+        ):
+            raise CalculatorSetupError(
+                f"public model head {partition!r} has an unsupported public lookup grain"
+            )
     lineage = payload.get("lineage")
     raw_choices = payload.get("choices")
     cross_bound_controls = {
@@ -2053,9 +2504,44 @@ def _load_public_calculator_assets_cached(
         "source_model_sha256": (
             lineage.get("model_sha256") if isinstance(lineage, Mapping) else None
         ),
+        "source_evaluation_sha256": (
+            lineage.get("evaluation_sha256")
+            if isinstance(lineage, Mapping)
+            else None
+        ),
         "source_release_manifest_sha256": (
             lineage.get("release_manifest_sha256")
             if isinstance(lineage, Mapping)
+            else None
+        ),
+        "governance_policy_sha256": (
+            lineage.get("governance_policy_sha256")
+            if isinstance(lineage, Mapping)
+            else None
+        ),
+        "public_bundle_contract_sha256": (
+            lineage.get("public_bundle_contract_sha256")
+            if isinstance(lineage, Mapping)
+            else None
+        ),
+        "disclosure_policy_version": expected_disclosure_policy[
+            "policy_version"
+        ],
+        "value_policy_version": expected_disclosure_policy[
+            "value_policy_version"
+        ],
+        "fit_support_policy_version": (
+            model_payload.get("fit_support_policy", {}).get("version")
+            if isinstance(model_payload.get("fit_support_policy"), Mapping)
+            else None
+        ),
+        "training_governance_policy_version": (
+            model_payload.get("training_governance_controls", {}).get(
+                "governance_policy_version"
+            )
+            if isinstance(
+                model_payload.get("training_governance_controls"), Mapping
+            )
             else None
         ),
     }
@@ -2150,6 +2636,37 @@ def _load_public_calculator_assets_cached(
         raise CalculatorSetupError(
             "the public pricing bundle contains a non-public scope key"
         )
+    if not choices["scope_namespace"].fillna("").astype(str).str.fullmatch(
+        r"public_namespace:[0-9a-f]{64}"
+    ).all():
+        raise CalculatorSetupError(
+            "the public pricing bundle contains a non-public namespace key"
+        )
+    if not choices["scope_id"].equals(choices["canonical_scope_key"]):
+        raise CalculatorSetupError(
+            "the public pricing bundle choice scope identity is not sanitized"
+        )
+    if not choices["scope_catalog_version"].eq(
+        PUBLIC_CHOICE_CATALOG_ALIAS
+    ).all():
+        raise CalculatorSetupError(
+            "the public pricing bundle choice catalog identity is unsupported"
+        )
+    if choices["description_normalized"].notna().any():
+        raise CalculatorSetupError(
+            "the public pricing bundle exposes row-derived choice descriptions"
+        )
+    expected_choice_keys = choices.apply(
+        _public_choice_projection_sha256,
+        axis=1,
+    )
+    if not choices["controlled_scope_key"].astype(str).eq(
+        expected_choice_keys
+    ).all():
+        raise CalculatorSetupError(
+            "the public pricing bundle choice identifier is not bound to its "
+            "sanitized public projection"
+        )
     if choices["source_scope_key"].notna().any():
         raise CalculatorSetupError(
             "the public pricing bundle exposes internal source scope keys"
@@ -2211,6 +2728,21 @@ def _load_public_calculator_assets_cached(
                     f"public head policy {partition!r} has inconsistent optional "
                     f"{name} hash"
                 )
+    disclosure_adapter = UnifiedPricingServingAdapter(
+        model_payload,
+        head_policies=head_policies,
+        serving_mode=INTERNAL_RESEARCH,
+    )
+    for _, choice in choices.iterrows():
+        disclosed = disclosure_adapter.estimate(
+            request_from_choice(choice, quantity=1.0),
+            serving_mode=INTERNAL_RESEARCH,
+        )
+        if disclosed.status != "estimated":
+            raise CalculatorSetupError(
+                "the public pricing bundle contains a choice without a "
+                "disclosure-safe lookup fallback"
+            )
     state_multipliers = _state_multipliers_from_bytes(_state_multipliers_bytes)
     if set(state_multipliers) != set(STATE_NAMES):
         raise CalculatorSetupError(
@@ -2229,15 +2761,19 @@ def _load_public_calculator_assets_cached(
             model=Path(bundle_path),
             evidence=Path(bundle_path),
             dispositions=Path(bundle_path),
+            evaluation=Path(bundle_path),
             release=Path(manifest_path),
             state_multipliers=Path(state_multipliers_path),
+            governance_policy=DEFAULT_GOVERNANCE_POLICY_PATH,
             expected_release_sha256=manifest_sha256,
         ),
         evidence_sha256=_text(lineage.get("canonical_evidence_sha256")),
         dispositions_sha256=_text(lineage.get("dispositions_sha256")),
+        evaluation_sha256=_text(lineage.get("evaluation_sha256")),
         model_sha256=_text(lineage.get("model_sha256")),
         release_manifest_sha256=_text(lineage.get("release_manifest_sha256")),
         state_multipliers_sha256=state_multipliers_sha256,
+        governance_policy_sha256=governance_policy_sha256,
         state_multipliers=state_multipliers,
         private_source_bytes=None,
     )
@@ -2253,26 +2789,33 @@ def load_public_calculator_assets(
         ("public pricing bundle", resolved.bundle),
         ("public pricing bundle manifest", resolved.manifest),
         ("governed state multiplier table", resolved.state_multipliers),
+        ("unified pricing governance policy", resolved.governance_policy),
     ):
         if not path.is_file():
-            raise CalculatorSetupError(f"{label} is missing: {path}")
-    bundle_bytes = _read_artifact_bytes(
+            raise CalculatorSetupError(
+                f"required public deployment input is missing: {label}"
+            )
+    bundle_bytes = _read_public_artifact_bytes(
         resolved.bundle,
         label="public pricing bundle",
     )
-    manifest_bytes = _read_artifact_bytes(
+    manifest_bytes = _read_public_artifact_bytes(
         resolved.manifest,
         label="public pricing bundle manifest",
     )
-    state_multipliers_bytes = _read_artifact_bytes(
+    state_multipliers_bytes = _read_public_artifact_bytes(
         resolved.state_multipliers,
         label="governed state multiplier table",
+    )
+    governance_policy_bytes = _read_public_artifact_bytes(
+        resolved.governance_policy,
+        label="unified pricing governance policy",
     )
     if not DEFAULT_PUBLIC_BUNDLE_CONTRACT_PATH.is_file():
         raise CalculatorSetupError(
             "the closed public pricing bundle contract is unavailable"
         )
-    bundle_contract_bytes = _read_artifact_bytes(
+    bundle_contract_bytes = _read_public_artifact_bytes(
         DEFAULT_PUBLIC_BUNDLE_CONTRACT_PATH,
         label="closed public pricing bundle contract",
     )
@@ -2281,6 +2824,7 @@ def load_public_calculator_assets(
     manifest_sha256 = sha256_bytes(manifest_bytes)
     state_multipliers_sha256 = sha256_bytes(state_multipliers_bytes)
     bundle_contract_sha256 = sha256_bytes(bundle_contract_bytes)
+    governance_policy_sha256 = sha256_bytes(governance_policy_bytes)
     expected_manifest_hash = _text(resolved.expected_manifest_sha256).casefold()
     if not expected_manifest_hash:
         raise CalculatorSetupError(
@@ -2307,6 +2851,8 @@ def load_public_calculator_assets(
         bundle_sha256=bundle_sha256,
         bundle_file_size=bundle_file_size,
         state_multipliers_sha256=state_multipliers_sha256,
+        governance_policy_sha256=governance_policy_sha256,
+        public_bundle_contract_sha256=bundle_contract_sha256,
     )
     return _load_public_calculator_assets_cached(
         bundle_path=str(resolved.bundle.resolve()),
@@ -2316,6 +2862,7 @@ def load_public_calculator_assets(
         manifest_sha256=manifest_sha256,
         state_multipliers_sha256=state_multipliers_sha256,
         bundle_contract_sha256=bundle_contract_sha256,
+        governance_policy_sha256=governance_policy_sha256,
         manifest_bundle_controls_json=json.dumps(
             manifest_bundle_controls,
             sort_keys=True,
@@ -2329,36 +2876,39 @@ def load_public_calculator_assets(
         _manifest_bytes=manifest_bytes,
         _state_multipliers_bytes=state_multipliers_bytes,
         _bundle_contract_bytes=bundle_contract_bytes,
+        _governance_policy_bytes=governance_policy_bytes,
     )
 
 
 def load_serving_assets() -> CalculatorAssets:
-    """Prefer the public deployment bundle; retain private local validation."""
+    """Load exactly one explicit asset lane without public/private fallback."""
 
-    private_override_requested = any(
-        os.environ.get(name)
-        for name in (
-            MODEL_PATH_ENV,
-            EVIDENCE_PATH_ENV,
-            DISPOSITIONS_PATH_ENV,
-            RELEASE_PATH_ENV,
-        )
+    mode = configured_serving_asset_mode()
+    private_names = (
+        MODEL_PATH_ENV,
+        EVIDENCE_PATH_ENV,
+        DISPOSITIONS_PATH_ENV,
+        EVALUATION_PATH_ENV,
+        RELEASE_PATH_ENV,
+        RELEASE_SHA256_ENV,
     )
-    if private_override_requested:
-        return load_calculator_assets(configured_paths())
-    public_paths = configured_public_paths()
-    public_override_requested = any(
-        os.environ.get(name)
-        for name in (PUBLIC_BUNDLE_PATH_ENV, PUBLIC_BUNDLE_MANIFEST_PATH_ENV)
+    public_names = (
+        PUBLIC_BUNDLE_PATH_ENV,
+        PUBLIC_BUNDLE_MANIFEST_PATH_ENV,
+        PUBLIC_BUNDLE_MANIFEST_SHA256_ENV,
     )
-    bundle_exists = public_paths.bundle.is_file()
-    manifest_exists = public_paths.manifest.is_file()
-    if public_override_requested or bundle_exists or manifest_exists:
-        if not bundle_exists or not manifest_exists:
+    if mode == PUBLIC_DEPLOYMENT_ASSET_MODE:
+        conflicting = sorted(name for name in private_names if os.environ.get(name))
+        if conflicting:
             raise CalculatorSetupError(
-                "the public deployment bundle and manifest must be present together"
+                "public deployment mode rejects private serving overrides"
             )
-        return load_public_calculator_assets(public_paths)
+        return load_public_calculator_assets(configured_public_paths())
+    conflicting = sorted(name for name in public_names if os.environ.get(name))
+    if conflicting:
+        raise CalculatorSetupError(
+            "private local mode rejects public serving overrides"
+        )
     return load_calculator_assets(configured_paths())
 
 
@@ -2995,6 +3545,7 @@ def pricing_request_fingerprint(
                 "dispositions": assets.dispositions_sha256,
                 "release_manifest": assets.release_manifest_sha256,
                 "state_multipliers": assets.state_multipliers_sha256,
+                "governance_policy": assets.governance_policy_sha256,
             },
             "head_policies": _policy_registry_identity(assets),
         }
@@ -3525,12 +4076,12 @@ def _show_setup_abstention(error: CalculatorSetupError) -> None:
     )
     with st.expander("Expected deployment artifacts"):
         st.code(
-            f"{PUBLIC_BUNDLE_PATH_ENV}={DEFAULT_PUBLIC_BUNDLE_PATH}\n"
-            f"{PUBLIC_BUNDLE_MANIFEST_PATH_ENV}={DEFAULT_PUBLIC_BUNDLE_MANIFEST_PATH}\n"
+            f"{SERVING_ASSET_MODE_ENV}=public_deployment\n"
+            f"{PUBLIC_BUNDLE_PATH_ENV}=<authorized-bundle>\n"
+            f"{PUBLIC_BUNDLE_MANIFEST_PATH_ENV}=<authorized-manifest>\n"
             f"{PUBLIC_BUNDLE_MANIFEST_SHA256_ENV}=<deployment-trust-anchor>\n"
-            f"{STATE_MULTIPLIERS_PATH_ENV}={DEFAULT_STATE_MULTIPLIERS_PATH}\n\n"
-            "Private local verification may instead provide the governed model, "
-            "evidence, dispositions, and release manifest."
+            f"{STATE_MULTIPLIERS_PATH_ENV}=<governed-state-table>\n\n"
+            "Run the documented deployment preflight before application startup."
         )
 
 
@@ -3716,6 +4267,7 @@ def _render_project_mode(
 
 
 def main() -> None:
+    validate_launcher_preflight_attestation()
     st.set_page_config(
         page_title="RealBooks rehab allowance",
         page_icon="↗",

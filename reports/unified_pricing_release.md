@@ -2,6 +2,8 @@
 
 This report is generated from `data/manifests/unified_pricing_release.v2.json`. It describes one canonical, source-aware pricing table and one governed estimator artifact with target-aware heads. Source systems are provenance and financial semantics—not competing applications.
 
+Governed model identity: `unified-source-aware-pricing-hierarchy.v2`; canonical evidence contract: `canonical-pricing-evidence.v1`; evaluation: `unified-pricing-head-evaluation.v1`.
+
 ## Candidate verdict
 
 The pipeline and local Streamlit calculator are internal candidates. They are not production-promoted, do not authorize database writes, and make no contractor-bid, final-paid, local-geographic, or production-accuracy claim.
@@ -9,6 +11,8 @@ The pipeline and local Streamlit calculator are internal candidates. They are no
 The calculator defaults to governed recommendation mode. The current `base_unit_cost` head is rejected and `scope_job_cost` is prior-only, so neither can return a recommended allowance. Explicit internal research mode labels them `Candidate estimate` and `Planning prior` respectively.
 
 Head evaluation decisions are automated governance evidence, not human production approvals. The current release has no production-promotion record for any head. A future production promotion must be separately reviewer-approved, versioned, and hash-bound. Hash validation detects missing, stale, inconsistent, or dependency-tampered artifacts, but cannot prove authenticity against a coherent rewrite of both a trusted manifest and its hashes without an external signature or attestation.
+
+Procedural release rules are versioned in `data/policies/unified_pricing_governance.v1.json` and hash-bound here as `unified-pricing-governance.2026-08-23.v2`. Current counts and head decisions remain authoritative only in this release manifest.
 
 ## Population
 
@@ -49,19 +53,20 @@ The artifact contains **9** trained target-aware heads. The table below reports 
 Controls: leakage-group hashing plus source-specific overlap audits prevent declared duplicate/assembly leakage; evidence-family weighting prevents row-volume domination without becoming a blanket split key; raw source metadata and geography are excluded as unconstrained predictors; governed namespace remains a scope-identity/compatibility fallback firewall; preserved crew code/trade condition only the crew-rate head before its unchanged broader fallbacks; units and financial grains never fall back across compatibility heads; priors and calibration targets are not scored as outcomes.
 K5 or RealBooks weighting-family labels may appear in both partitions when their records belong to distinct source-native leakage groups. That condition is explicitly audited and allowed; every source must still have zero `leakage_group_id` overlap. Insurance and Faster Freedom must also have zero weighting-family overlap.
 
-## Run the internal calculator
+## Run the internal calculator through the fail-closed entrypoint
 
-The local model, canonical table, and precomputed disposition ledger are required and are intentionally not bundled in a clean clone:
+The local model, canonical table, precomputed disposition ledger, and evaluation artifact are required and are intentionally not bundled in a clean clone:
 
 ```bash
-streamlit run app/unified_pricing_calculator.py
+export REALBOOKS_PRICING_ASSET_MODE=private_local
+python scripts/run_unified_pricing_app.py -- --server.headless true
 ```
 
 The calculator exposes controlled-scope and state selectors, governed unit and quantity inputs, and a single Calculate action. It applies the provisional state benchmark after the geography-neutral model lookup, then applies the versioned 10% contingency, shows the lookup-cell and state-benchmark sources plus matching hierarchy, and hides a result immediately when any input becomes stale.
 The 50-state table is version `florida-rebased-state-multipliers.v1`, rebased to Florida/Sarasota at 1.0000. It is a Cost To Renovate benchmark prior, not a learned state effect, contractor outcome, or county/ZIP precision claim.
 
-Optional paths can be supplied with `REALBOOKS_UNIFIED_PRICING_MODEL`, `REALBOOKS_CANONICAL_PRICING_EVIDENCE`, and `REALBOOKS_UNIFIED_PRICING_DISPOSITIONS`; the required release manifest defaults to `data/manifests/unified_pricing_release.v2.json` and may be overridden with `REALBOOKS_UNIFIED_PRICING_RELEASE` only when its independent expected digest is supplied in `REALBOOKS_UNIFIED_PRICING_RELEASE_SHA256`. The app verifies the model, table, disposition, and state-multiplier hashes against their records in that release and fails closed on stale hashes, missing artifacts, unsupported targets, or synthetic evidence. The state path may be set with `REALBOOKS_STATE_MULTIPLIERS`; unapproved geography still cannot enter model prediction features, and the state adjustment remains a post-model policy layer.
-The local serialized model is private-derived. Singleton-support lookup cells may reproduce exact source values, so the model remains ignored and is not a privacy-safe artifact to publish.
+Private-local defaults are `artifacts/unified_pricing_estimator.v1.json` (`REALBOOKS_UNIFIED_PRICING_MODEL`), `data/processed/pricing/canonical_pricing_evidence.v1.csv` (`REALBOOKS_CANONICAL_PRICING_EVIDENCE`), `data/processed/pricing/unified_pricing_dispositions.v1.csv` (`REALBOOKS_UNIFIED_PRICING_DISPOSITIONS`), and `data/processed/pricing/unified_pricing_evaluation.v1.json` (`REALBOOKS_UNIFIED_PRICING_EVALUATION`). The required release manifest defaults to `data/manifests/unified_pricing_release.v2.json` and may be overridden with `REALBOOKS_UNIFIED_PRICING_RELEASE` only when its independent expected digest is supplied in `REALBOOKS_UNIFIED_PRICING_RELEASE_SHA256`. The app verifies the model, table, disposition, evaluation, and state-multiplier hashes against their records in that release and fails closed on stale hashes, missing artifacts, unsupported targets, or synthetic evidence. The state table defaults to `data/reference/florida_rebased_state_multipliers.v1.csv` and may be overridden with `REALBOOKS_STATE_MULTIPLIERS`; unapproved geography still cannot enter model prediction features, and the state adjustment remains a post-model policy layer.
+The local serialized model is private-derived. Singleton-support lookup cells may reproduce exact source values, so the model remains ignored and is not a privacy-safe artifact to publish. The authorized public derivation must first reconstruct the model exactly from retained admitted evidence, suppress cells below three rows or families, and apply the versioned bucket policy so no serialized lookup value equals any admitted private target.
 
 ## Reproducibility
 

@@ -1,0 +1,212 @@
+{
+  "schema_version": "unified-pricing-governance-policy.v1",
+  "policy_version": "unified-pricing-governance.2026-08-23.v2",
+  "effective_at": "2026-08-23",
+  "authority_boundary": "procedural_rules_only_current_release_facts_remain_in_the_hash_bound_release_manifest",
+  "category_quorum": {
+    "minimum_distinct_human_reviewers": 1,
+    "all_in_scope_families_require_deterministic_disposition": true,
+    "rule_approved_mappings_are_not_human_approved": true,
+    "unreviewed_or_unknown_mapping_fails_closed": true,
+    "production_use_requires_versioned_hash_bound_review_decision": true,
+    "category_evidence_quorum_status": "undefined_deferred_to_prompt_5",
+    "minimum_evidence_rows_per_category": null,
+    "minimum_distinct_evidence_families_per_category": null,
+    "minimum_distinct_sources_per_category": null,
+    "category_addition_without_defined_evidence_quorum_allowed": false,
+    "deferred_stage": "Prompt 5 - Scope coverage and category strategy",
+    "deferred_rule": "block_new_category_addition_until_a_versioned_evidence_quorum_is_defined"
+  },
+  "head_promotion": {
+    "required_record_schema": "unified-pricing-production-promotion.v1",
+    "required_decision": "production_promoted",
+    "requires_human_reviewer": true,
+    "requires_version_binding": true,
+    "requires_artifact_hash_binding": true,
+    "automatic_promotion_allowed": false,
+    "eligible_or_internal_candidate_is_not_production_promotion": true,
+    "external_signature_or_attestation_required_for_authentication_claim": true
+  },
+  "tunable_parameters": [
+    {
+      "name": "contingency_rate",
+      "current_value": "0.10",
+      "version": "unified-pricing-allowance.v5",
+      "production_change_requires_review": true,
+      "automatic_change_allowed": false
+    },
+    {
+      "name": "state_adjustment",
+      "current_value": "florida-rebased-state-multipliers.v1",
+      "version": "state-multiplier-governance.v1",
+      "production_change_requires_review": true,
+      "automatic_change_allowed": false
+    },
+    {
+      "name": "evaluation_fraction",
+      "current_value": "0.20",
+      "version": "cross-source-leakage-group-hash-split.v1",
+      "production_change_requires_review": true,
+      "automatic_change_allowed": false
+    },
+    {
+      "name": "minimum_fit_rows",
+      "current_value": "2",
+      "version": "unified-pricing-fit-support.v1",
+      "production_change_requires_review": true,
+      "automatic_change_allowed": false
+    },
+    {
+      "name": "minimum_fit_independent_leakage_groups",
+      "current_value": "2",
+      "version": "unified-pricing-fit-support.v1",
+      "production_change_requires_review": true,
+      "automatic_change_allowed": false
+    },
+    {
+      "name": "supervised_target_source_mass_factor",
+      "current_value": "1.00",
+      "version": "source-family-credibility-weighting.v1",
+      "production_change_requires_review": true,
+      "automatic_change_allowed": false
+    },
+    {
+      "name": "calibration_target_source_mass_factor",
+      "current_value": "0.50",
+      "version": "source-family-credibility-weighting.v1",
+      "production_change_requires_review": true,
+      "automatic_change_allowed": false
+    },
+    {
+      "name": "prior_anchor_source_mass_factor",
+      "current_value": "0.25",
+      "version": "source-family-credibility-weighting.v1",
+      "production_change_requires_review": true,
+      "automatic_change_allowed": false
+    },
+    {
+      "name": "source_family_weighting_rule",
+      "current_value": "normalize_by_source_then_equal_family_mass_then_equal_row_share",
+      "version": "source-family-credibility-weighting.v1",
+      "production_change_requires_review": true,
+      "automatic_change_allowed": false
+    },
+    {
+      "name": "evaluation_truth_use",
+      "current_value": "supervised_target_only",
+      "version": "unified-pricing-evidence-holdout.v1",
+      "production_change_requires_review": true,
+      "automatic_change_allowed": false
+    },
+    {
+      "name": "minimum_training_families_for_internal_candidate",
+      "current_value": "100",
+      "version": "unified-pricing-head-readiness.v1",
+      "production_change_requires_review": true,
+      "automatic_change_allowed": false
+    },
+    {
+      "name": "minimum_holdout_families_for_internal_candidate",
+      "current_value": "30",
+      "version": "unified-pricing-head-readiness.v1",
+      "production_change_requires_review": true,
+      "automatic_change_allowed": false
+    },
+    {
+      "name": "minimum_holdout_leakage_groups_for_internal_candidate",
+      "current_value": "30",
+      "version": "unified-pricing-head-readiness.v1",
+      "production_change_requires_review": true,
+      "automatic_change_allowed": false
+    },
+    {
+      "name": "minimum_identical_holdout_coverage",
+      "current_value": "0.80",
+      "version": "unified-pricing-head-readiness.v1",
+      "production_change_requires_review": true,
+      "automatic_change_allowed": false
+    },
+    {
+      "name": "maximum_internal_candidate_underestimation_rate",
+      "current_value": "0.60",
+      "version": "unified-pricing-head-readiness.v1",
+      "production_change_requires_review": true,
+      "automatic_change_allowed": false
+    },
+    {
+      "name": "important_segment_minimum_rows",
+      "current_value": "20",
+      "version": "unified-pricing-head-readiness.v1",
+      "production_change_requires_review": true,
+      "automatic_change_allowed": false
+    },
+    {
+      "name": "maximum_important_scope_relative_mae_regression",
+      "current_value": "0.25",
+      "version": "unified-pricing-head-readiness.v1",
+      "production_change_requires_review": true,
+      "automatic_change_allowed": false
+    },
+    {
+      "name": "required_internal_candidate_metric_direction",
+      "current_value": "positive_mae_and_weighted_mae_improvement_and_p90_p95_not_worse",
+      "version": "unified-pricing-head-readiness.v1",
+      "production_change_requires_review": true,
+      "automatic_change_allowed": false
+    }
+  ],
+  "reviewer_roles": {
+    "pricing_governance_reviewer": [
+      "approve_or_reject_hash_bound_head_promotion",
+      "approve_or_reject_hash_bound_rollback"
+    ],
+    "scope_mapping_reviewer": [
+      "approve_quarantine_or_reject_scope_mapping"
+    ],
+    "release_operator": [
+      "execute_already_authorized_release",
+      "cannot_create_approval"
+    ],
+    "independent_code_reviewer": [
+      "review_checkpoint_correctness",
+      "cannot_approve_pricing_or_release"
+    ]
+  },
+  "decision_binding": {
+    "required_artifacts": [
+      "model",
+      "evaluation"
+    ],
+    "conditional_artifacts": [
+      "canonical_evidence",
+      "dispositions",
+      "state_adjustment"
+    ],
+    "required_versions": [
+      "release_version",
+      "evaluation_version",
+      "compatibility_partition"
+    ],
+    "missing_required_binding_fails_closed": true,
+    "hash_validation_is_authentication": false
+  },
+  "rollback": {
+    "automatic_fallback_to_previous_release": false,
+    "stale_or_mismatched_release_fails_closed": true,
+    "requires_reviewer_approved_versioned_hash_bound_record": true,
+    "incident_actions_never_rewrite_historical_decisions": true
+  },
+  "execution_lanes": {
+    "ordinary_ci": {
+      "may_validate_tracked_release_without_private_inputs": true,
+      "may_publish_or_promote": false,
+      "missing_authorized_release_inputs_result": "BLOCKED"
+    },
+    "authorized_release": {
+      "requires_authorized_private_inputs": true,
+      "requires_independent_publication_authorization": true,
+      "requires_deployment_manifest_trust_anchor": true,
+      "may_create_human_decision": false
+    }
+  }
+}

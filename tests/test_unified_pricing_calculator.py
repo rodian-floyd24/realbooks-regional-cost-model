@@ -4,10 +4,14 @@ from __future__ import annotations
 
 from copy import deepcopy
 from decimal import Decimal
+import hashlib
 import importlib.util
 import json
+import os
 from pathlib import Path
+import subprocess
 import sys
+import tempfile
 
 import pandas as pd
 import pytest
@@ -18,6 +22,7 @@ from realbooks_cost_model.training.unified_pricing import (
     UnifiedPricingEstimator,
     artifact_json,
     govern_canonical_evidence,
+    train_and_evaluate_unified_estimator,
 )
 from realbooks_cost_model.pricing.unified_serving import (
     HEAD_ARTIFACT_DEPENDENCIES,
@@ -40,6 +45,28 @@ assert PUBLIC_SPEC is not None and PUBLIC_SPEC.loader is not None
 PUBLIC_BUILDER = importlib.util.module_from_spec(PUBLIC_SPEC)
 sys.modules[PUBLIC_SPEC.name] = PUBLIC_BUILDER
 PUBLIC_SPEC.loader.exec_module(PUBLIC_BUILDER)
+STAGING_SCRIPT = REPO / "scripts/stage_public_pricing_deployment.py"
+STAGING_SPEC = importlib.util.spec_from_file_location(
+    "stage_public_pricing_deployment", STAGING_SCRIPT
+)
+assert STAGING_SPEC is not None and STAGING_SPEC.loader is not None
+STAGING = importlib.util.module_from_spec(STAGING_SPEC)
+sys.modules[STAGING_SPEC.name] = STAGING
+STAGING_SPEC.loader.exec_module(STAGING)
+_ATTESTATION_HANDLES: list[object] = []
+
+
+def _attest_app(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Emulate the launcher's inherited descriptor after a successful smoke."""
+
+    token = "a" * 64
+    handle = tempfile.TemporaryFile()
+    handle.write(CALCULATOR.launcher_preflight_attestation_bytes(token))
+    handle.flush()
+    handle.seek(0)
+    monkeypatch.setenv(CALCULATOR.LAUNCHER_PREFLIGHT_TOKEN_ENV, token)
+    monkeypatch.setenv(CALCULATOR.LAUNCHER_PREFLIGHT_FD_ENV, str(handle.fileno()))
+    _ATTESTATION_HANDLES.append(handle)
 
 
 def _row(index: int, **overrides: object) -> dict[str, object]:
@@ -114,7 +141,7 @@ def _assets(
     extra_rows: list[dict[str, object]] | None = None,
     promoted_heads: frozenset[str] | None = None,
 ) -> tuple[object, pd.DataFrame, dict[str, object]]:
-    rows = [_row(0), _row(1)]
+    rows = [_row(0), _row(1), _row(4, target_value=10)]
     rows.append(
         _row(
             2,
@@ -148,10 +175,13 @@ def _assets(
     evidence.to_csv(evidence_path, index=False, lineterminator="\n")
     evidence_sha = CALCULATOR.sha256_file(evidence_path)
 
-    admitted = govern_canonical_evidence(evidence).admitted
-    dispositions = govern_canonical_evidence(evidence).dispositions
-    estimator = UnifiedPricingEstimator().fit_admitted(admitted)
-    artifact = estimator.to_artifact(evidence_frame_sha256=evidence_sha)
+    result = train_and_evaluate_unified_estimator(
+        evidence,
+        evidence_frame_sha256=evidence_sha,
+    )
+    admitted = result.admitted
+    dispositions = result.dispositions
+    artifact = result.model_artifact
     artifact["evidence_table"] = {
         "file_name": evidence_path.name,
         "sha256": evidence_sha,
@@ -159,13 +189,26 @@ def _assets(
     }
     model_path = tmp_path / "unified_pricing_estimator.v1.json"
     model_path.write_text(artifact_json(artifact), encoding="utf-8")
+    evaluation = {
+        **result.evaluation_artifact,
+        "evidence_table": {
+            "file_name": evidence_path.name,
+            "sha256": evidence_sha,
+            "row_count": len(evidence),
+        },
+    }
+    evaluation_path = tmp_path / "unified_pricing_evaluation.v1.json"
+    evaluation_path.write_text(artifact_json(evaluation), encoding="utf-8")
     dispositions_path = tmp_path / "unified_pricing_dispositions.v1.csv"
     dispositions.to_csv(dispositions_path, index=False, lineterminator="\n")
     state_path = tmp_path / "florida_rebased_state_multipliers.v1.csv"
     state_path.write_bytes(CALCULATOR.DEFAULT_STATE_MULTIPLIERS_PATH.read_bytes())
+    governance_policy_sha256 = CALCULATOR.sha256_file(
+        CALCULATOR.DEFAULT_GOVERNANCE_POLICY_PATH
+    )
     current_hashes = {
         "model": CALCULATOR.sha256_file(model_path),
-        "evaluation": "9" * 64,
+        "evaluation": CALCULATOR.sha256_file(evaluation_path),
         "canonical_evidence": evidence_sha,
         "dispositions": CALCULATOR.sha256_file(dispositions_path),
         "state_adjustment": CALCULATOR.sha256_file(state_path),
@@ -256,6 +299,15 @@ def _assets(
                 "release_version": CALCULATOR.RELEASE_VERSION,
                 "evaluation_version": "unified-pricing-head-evaluation.v1",
                 "generator_version": "unified-pricing-release-builder.v2",
+                "governance_policy": {
+                    "path": CALCULATOR.GOVERNANCE_POLICY_RELATIVE_PATH,
+                    "schema_version": CALCULATOR.GOVERNANCE_POLICY_SCHEMA_VERSION,
+                    "version": CALCULATOR.GOVERNANCE_POLICY_VERSION,
+                    "sha256": governance_policy_sha256,
+                    "authority": (
+                        "procedural_rules_only_current_release_facts_remain_in_this_manifest"
+                    ),
+                },
                 "architecture": {
                     "application_count": 1,
                     "estimator_artifact_count": 1,
@@ -290,6 +342,71 @@ def _assets(
                     "head_serving_policy_version": (
                         CALCULATOR.HEAD_SERVING_POLICY_VERSION
                     ),
+                    "release_governance_policy_version": (
+                        CALCULATOR.GOVERNANCE_POLICY_VERSION
+                    ),
+                    "streamlit_asset_mode_environment_variable": (
+                        CALCULATOR.SERVING_ASSET_MODE_ENV
+                    ),
+                    "streamlit_default_asset_mode": (
+                        CALCULATOR.PUBLIC_DEPLOYMENT_ASSET_MODE
+                    ),
+                    "streamlit_private_local_mode_requires_explicit_selection": True,
+                    "streamlit_deployment_entrypoint": (
+                        "scripts/run_unified_pricing_app.py"
+                    ),
+                    "streamlit_direct_launch_supported": False,
+                    "streamlit_launcher_preflight_attestation_version": (
+                        CALCULATOR.LAUNCHER_PREFLIGHT_ATTESTATION_VERSION
+                    ),
+                    "streamlit_default_evaluation_path": (
+                        "data/processed/pricing/unified_pricing_evaluation.v1.json"
+                    ),
+                    "streamlit_evaluation_path_environment_variable": (
+                        CALCULATOR.EVALUATION_PATH_ENV
+                    ),
+                    "public_lookup_disclosure_policy_version": (
+                        CALCULATOR.PUBLIC_LOOKUP_DISCLOSURE_POLICY_VERSION
+                    ),
+                    "public_lookup_minimum_row_count": (
+                        CALCULATOR.PUBLIC_LOOKUP_MINIMUM_ROW_COUNT
+                    ),
+                    "public_lookup_minimum_family_count": (
+                        CALCULATOR.PUBLIC_LOOKUP_MINIMUM_FAMILY_COUNT
+                    ),
+                    "public_lookup_singleton_cells_allowed": False,
+                    "public_lookup_published_levels": list(
+                        CALCULATOR.PUBLIC_LOOKUP_PUBLISHED_LEVELS
+                    ),
+                    "public_lookup_complementary_suppression_policy": (
+                        CALCULATOR.PUBLIC_LOOKUP_COMPLEMENTARY_SUPPRESSION_POLICY
+                    ),
+                    "public_choice_disclosure_policy_version": (
+                        CALCULATOR.PUBLIC_CHOICE_DISCLOSURE_POLICY_VERSION
+                    ),
+                    "public_choice_minimum_row_count": (
+                        CALCULATOR.PUBLIC_CHOICE_MINIMUM_ROW_COUNT
+                    ),
+                    "public_choice_minimum_family_count": (
+                        CALCULATOR.PUBLIC_CHOICE_MINIMUM_FAMILY_COUNT
+                    ),
+                    "public_choice_singleton_projections_allowed": False,
+                    "public_choice_description_policy": (
+                        CALCULATOR.PUBLIC_CHOICE_DESCRIPTION_POLICY
+                    ),
+                    "public_choice_identifier_policy": (
+                        CALCULATOR.PUBLIC_CHOICE_IDENTIFIER_POLICY
+                    ),
+                    "public_lookup_value_policy_version": (
+                        CALCULATOR.PUBLIC_LOOKUP_VALUE_POLICY_VERSION
+                    ),
+                    "public_lookup_monetary_bucket_width": str(
+                        CALCULATOR.PUBLIC_LOOKUP_MONETARY_BUCKET_WIDTH
+                    ),
+                    "public_lookup_productivity_bucket_width": str(
+                        CALCULATOR.PUBLIC_LOOKUP_PRODUCTIVITY_BUCKET_WIDTH
+                    ),
+                    "public_lookup_private_target_value_reproduction_allowed": False,
                     "streamlit_product_head_roles": sorted(
                         CALCULATOR.PRODUCT_HEAD_ROLES
                     ),
@@ -347,6 +464,7 @@ def _assets(
         model=model_path,
         evidence=evidence_path,
         dispositions=dispositions_path,
+        evaluation=evaluation_path,
         release=release_path,
         state_multipliers=state_path,
         expected_release_sha256=CALCULATOR.sha256_file(release_path),
@@ -426,16 +544,49 @@ def _component_rows() -> list[dict[str, object]]:
     return rows
 
 
+def _public_bucket_collision_rows() -> list[dict[str, object]]:
+    """Return admitted targets covering every public candidate in the 10-15 bucket."""
+
+    candidates = (12.5, 11.25, 13.75, 10.625, 11.875, 13.125, 14.375)
+    return [
+        _row(
+            60 + offset,
+            source_system="k5",
+            source_role="first_party_historical_billing_record",
+            authority="RealBooks",
+            financial_stage="historical_billing_line_item",
+            target_kind="line_item_total",
+            compatibility_partition="historical_line_item_total",
+            target_value=value,
+            scope_id="historical_line_item",
+            scope_namespace="k5",
+            scope_catalog_version="k5-billing.v1",
+            source_scope_key="k5:k5-billing.v1:historical_line_item",
+            category_normalized="historical billing",
+            description_normalized="Historical line item",
+            normalized_unit="line_item",
+            raw_unit="line_item",
+        )
+        for offset, value in enumerate(candidates)
+    ]
+
+
 def _configure_app(
     paths: object,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    _attest_app(monkeypatch)
+    monkeypatch.setenv(
+        CALCULATOR.SERVING_ASSET_MODE_ENV,
+        CALCULATOR.PRIVATE_LOCAL_ASSET_MODE,
+    )
     monkeypatch.setenv(CALCULATOR.MODEL_PATH_ENV, str(paths.model))
     monkeypatch.setenv(CALCULATOR.EVIDENCE_PATH_ENV, str(paths.evidence))
     monkeypatch.setenv(
         CALCULATOR.DISPOSITIONS_PATH_ENV,
         str(paths.dispositions),
     )
+    monkeypatch.setenv(CALCULATOR.EVALUATION_PATH_ENV, str(paths.evaluation))
     monkeypatch.setenv(CALCULATOR.RELEASE_PATH_ENV, str(paths.release))
     monkeypatch.setenv(
         CALCULATOR.STATE_MULTIPLIERS_PATH_ENV,
@@ -461,6 +612,7 @@ def _repin_model(paths: object) -> object:
         model=paths.model,
         evidence=paths.evidence,
         dispositions=paths.dispositions,
+        evaluation=paths.evaluation,
         release=paths.release,
         state_multipliers=paths.state_multipliers,
         expected_release_sha256=CALCULATOR.sha256_file(paths.release),
@@ -474,7 +626,59 @@ def _load_rewritten_model(paths: object, payload: dict[str, object]) -> object:
     return CALCULATOR.load_calculator_assets(_repin_model(paths))
 
 
-def _publication_authorization(assets: object) -> tuple[dict[str, object], str]:
+def _repin_dispositions(paths: object) -> object:
+    """Rebind a synthetic disposition mutation without changing its row count."""
+
+    release = json.loads(paths.release.read_text(encoding="utf-8"))
+    digest = CALCULATOR.sha256_file(paths.dispositions)
+    release["artifacts"]["dispositions"]["sha256"] = digest
+    for policy in release["head_serving_policies"].values():
+        binding = policy["artifact_hash_bindings"]["dispositions"]
+        if binding["requirement"] != "not_applicable":
+            binding["sha256"] = digest
+        promotion = policy.get("production_promotion")
+        if promotion is not None and "dispositions" in promotion["artifact_hashes"]:
+            promotion["artifact_hashes"]["dispositions"] = digest
+    paths.release.write_text(json.dumps(release), encoding="utf-8")
+    return CALCULATOR.CalculatorPaths(
+        model=paths.model,
+        evidence=paths.evidence,
+        dispositions=paths.dispositions,
+        evaluation=paths.evaluation,
+        release=paths.release,
+        state_multipliers=paths.state_multipliers,
+        expected_release_sha256=CALCULATOR.sha256_file(paths.release),
+    )
+
+
+def _repin_evaluation(paths: object) -> object:
+    """Rebind a synthetic evaluation mutation for reconstruction tests."""
+
+    release = json.loads(paths.release.read_text(encoding="utf-8"))
+    digest = CALCULATOR.sha256_file(paths.evaluation)
+    release["artifacts"]["evaluation"]["sha256"] = digest
+    for policy in release["head_serving_policies"].values():
+        binding = policy["artifact_hash_bindings"]["evaluation"]
+        if binding["requirement"] != "not_applicable":
+            binding["sha256"] = digest
+        promotion = policy.get("production_promotion")
+        if promotion is not None and "evaluation" in promotion["artifact_hashes"]:
+            promotion["artifact_hashes"]["evaluation"] = digest
+    paths.release.write_text(json.dumps(release), encoding="utf-8")
+    return CALCULATOR.CalculatorPaths(
+        model=paths.model,
+        evidence=paths.evidence,
+        dispositions=paths.dispositions,
+        evaluation=paths.evaluation,
+        release=paths.release,
+        state_multipliers=paths.state_multipliers,
+        expected_release_sha256=CALCULATOR.sha256_file(paths.release),
+    )
+
+
+def _publication_authorization(
+    assets: object,
+) -> tuple[dict[str, object], bytes, str]:
     release = assets.release_payload
     assert isinstance(release, dict)
     record: dict[str, object] = {
@@ -496,18 +700,17 @@ def _publication_authorization(assets: object) -> tuple[dict[str, object], str]:
             "state_adjustment": assets.state_multipliers_sha256,
         },
     }
-    return record, PUBLIC_BUILDER._sha256_bytes(
-        PUBLIC_BUILDER._stable_json_bytes(record)
-    )
+    record_bytes = PUBLIC_BUILDER._stable_json_bytes(record)
+    return record, record_bytes, PUBLIC_BUILDER._sha256_bytes(record_bytes)
 
 
 def _authorized_public_payloads(
     assets: object,
 ) -> tuple[dict[str, object], dict[str, object]]:
-    authorization, expected_sha256 = _publication_authorization(assets)
+    _, authorization_bytes, expected_sha256 = _publication_authorization(assets)
     return PUBLIC_BUILDER.build_payloads_from_assets(
         assets,
-        publication_authorization=authorization,
+        publication_authorization_bytes=authorization_bytes,
         expected_authorization_sha256=expected_sha256,
     )
 
@@ -518,6 +721,7 @@ def test_configured_paths_use_explicit_overrides() -> None:
             CALCULATOR.MODEL_PATH_ENV: "/tmp/governed-model.json",
             CALCULATOR.EVIDENCE_PATH_ENV: "/tmp/governed-evidence.csv",
             CALCULATOR.DISPOSITIONS_PATH_ENV: "/tmp/governed-dispositions.csv",
+            CALCULATOR.EVALUATION_PATH_ENV: "/tmp/governed-evaluation.json",
             CALCULATOR.RELEASE_PATH_ENV: "/tmp/governed-release.json",
             CALCULATOR.STATE_MULTIPLIERS_PATH_ENV: "/tmp/governed-states.csv",
             CALCULATOR.RELEASE_SHA256_ENV: "d" * 64,
@@ -526,6 +730,7 @@ def test_configured_paths_use_explicit_overrides() -> None:
     assert paths.model == Path("/tmp/governed-model.json")
     assert paths.evidence == Path("/tmp/governed-evidence.csv")
     assert paths.dispositions == Path("/tmp/governed-dispositions.csv")
+    assert paths.evaluation == Path("/tmp/governed-evaluation.json")
     assert paths.release == Path("/tmp/governed-release.json")
     assert paths.state_multipliers == Path("/tmp/governed-states.csv")
     assert paths.expected_release_sha256 == "d" * 64
@@ -544,6 +749,342 @@ def test_public_paths_use_explicit_overrides() -> None:
     assert paths.manifest == Path("/tmp/public-manifest.json")
     assert paths.state_multipliers == Path("/tmp/states.csv")
     assert paths.expected_manifest_sha256 == "e" * 64
+
+
+def test_deployment_asset_selection_never_falls_back_to_private_inputs(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A deployment with no public bundle must abstain before private loading."""
+
+    monkeypatch.delenv(CALCULATOR.MODEL_PATH_ENV, raising=False)
+    monkeypatch.delenv(CALCULATOR.EVIDENCE_PATH_ENV, raising=False)
+    monkeypatch.delenv(CALCULATOR.DISPOSITIONS_PATH_ENV, raising=False)
+    monkeypatch.delenv(CALCULATOR.EVALUATION_PATH_ENV, raising=False)
+    monkeypatch.delenv(CALCULATOR.RELEASE_PATH_ENV, raising=False)
+    monkeypatch.delenv(CALCULATOR.PUBLIC_BUNDLE_PATH_ENV, raising=False)
+    monkeypatch.delenv(
+        CALCULATOR.PUBLIC_BUNDLE_MANIFEST_PATH_ENV,
+        raising=False,
+    )
+    monkeypatch.setattr(
+        CALCULATOR,
+        "configured_public_paths",
+        lambda: CALCULATOR.PublicCalculatorPaths(
+            bundle=Path("missing-public-bundle.json"),
+            manifest=Path("missing-public-manifest.json"),
+            state_multipliers=CALCULATOR.DEFAULT_STATE_MULTIPLIERS_PATH,
+        ),
+    )
+    private_loader_called = False
+
+    def unexpected_private_load(*args: object, **kwargs: object) -> object:
+        nonlocal private_loader_called
+        private_loader_called = True
+        raise AssertionError("deployment attempted a private fallback")
+
+    monkeypatch.setattr(CALCULATOR, "load_calculator_assets", unexpected_private_load)
+
+    with pytest.raises(CALCULATOR.CalculatorSetupError, match="public"):
+        CALCULATOR.load_serving_assets()
+    assert private_loader_called is False
+
+
+def test_public_mode_rejects_private_evaluation_override(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv(
+        CALCULATOR.SERVING_ASSET_MODE_ENV,
+        CALCULATOR.PUBLIC_DEPLOYMENT_ASSET_MODE,
+    )
+    monkeypatch.setenv(
+        CALCULATOR.EVALUATION_PATH_ENV,
+        "/tmp/private-evaluation.json",
+    )
+
+    with pytest.raises(
+        CALCULATOR.CalculatorSetupError,
+        match="rejects private serving overrides",
+    ):
+        CALCULATOR.load_serving_assets()
+
+
+def test_public_loader_does_not_disclose_configured_missing_path(
+    tmp_path: Path,
+) -> None:
+    private_path = tmp_path / "customer-secret" / "missing-public-bundle.json"
+    paths = CALCULATOR.PublicCalculatorPaths(
+        bundle=private_path,
+        manifest=tmp_path / "manifest.json",
+        state_multipliers=CALCULATOR.DEFAULT_STATE_MULTIPLIERS_PATH,
+    )
+
+    with pytest.raises(CALCULATOR.CalculatorSetupError) as caught:
+        CALCULATOR.load_public_calculator_assets(paths)
+
+    assert str(private_path) not in str(caught.value)
+
+
+def test_ui_neutral_smoke_proves_research_label_governed_abstention_and_staleness(
+    tmp_path: Path,
+) -> None:
+    paths, _, _ = _assets(tmp_path, promoted_heads=frozenset())
+    assets = CALCULATOR.load_calculator_assets(paths)
+    script = REPO / "scripts/preflight_unified_pricing_deployment.py"
+    spec = importlib.util.spec_from_file_location("pricing_deployment_preflight", script)
+    assert spec is not None and spec.loader is not None
+    preflight = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = preflight
+    spec.loader.exec_module(preflight)
+
+    result = preflight.smoke_calculator_assets(assets)
+
+    assert result["research"]["status"] == "estimated"
+    assert result["research"]["trust_label"] == "Candidate estimate"
+    assert result["governed"]["status"] == "abstained"
+    assert result["governed"]["monetary_result_exposed"] is False
+    assert result["governed"]["production_blockers"]
+    assert result["stale_result_invalidation"] is True
+
+
+def test_public_deployment_smoke_and_headless_app_use_staged_exact_bundle(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    private_paths, _, _ = _assets(tmp_path, promoted_heads=frozenset())
+    private_assets = CALCULATOR.load_calculator_assets(private_paths)
+    bundle, manifest = _authorized_public_payloads(private_assets)
+    store = tmp_path / "authorized-store"
+    store.mkdir()
+    source_bundle = store / STAGING.BUNDLE_NAME
+    source_manifest = store / STAGING.MANIFEST_NAME
+    source_bundle.write_bytes(PUBLIC_BUILDER._stable_json_bytes(bundle))
+    source_manifest.write_bytes(PUBLIC_BUILDER._stable_json_bytes(manifest))
+    manifest_sha256 = CALCULATOR.sha256_file(source_manifest)
+    deployment = tmp_path / "deployment-assets"
+
+    staged = STAGING.stage_public_assets(
+        source_bundle=source_bundle,
+        source_manifest=source_manifest,
+        expected_manifest_sha256=manifest_sha256,
+        destination_dir=deployment,
+        state_multipliers=private_paths.state_multipliers,
+    )
+
+    environment = dict(os.environ)
+    for name in (
+        CALCULATOR.MODEL_PATH_ENV,
+        CALCULATOR.EVIDENCE_PATH_ENV,
+        CALCULATOR.DISPOSITIONS_PATH_ENV,
+        CALCULATOR.EVALUATION_PATH_ENV,
+        CALCULATOR.RELEASE_PATH_ENV,
+        CALCULATOR.RELEASE_SHA256_ENV,
+    ):
+        environment.pop(name, None)
+    environment.update(
+        {
+            CALCULATOR.SERVING_ASSET_MODE_ENV: (
+                CALCULATOR.PUBLIC_DEPLOYMENT_ASSET_MODE
+            ),
+            CALCULATOR.PUBLIC_BUNDLE_PATH_ENV: staged["bundle"],
+            CALCULATOR.PUBLIC_BUNDLE_MANIFEST_PATH_ENV: staged["manifest"],
+            CALCULATOR.PUBLIC_BUNDLE_MANIFEST_SHA256_ENV: manifest_sha256,
+            CALCULATOR.STATE_MULTIPLIERS_PATH_ENV: str(
+                private_paths.state_multipliers
+            ),
+        }
+    )
+    result = subprocess.run(
+        [
+            sys.executable,
+            "scripts/preflight_unified_pricing_deployment.py",
+            "--smoke",
+        ],
+        cwd=REPO,
+        env=environment,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr
+    payload = json.loads(result.stdout)
+    assert payload["asset_mode"] == CALCULATOR.PUBLIC_DEPLOYMENT_ASSET_MODE
+    assert payload["smoke"]["research"]["status"] == "estimated"
+    assert payload["smoke"]["governed"]["status"] == "abstained"
+    assert payload["smoke"]["governed"]["monetary_result_exposed"] is False
+
+    for name in (
+        CALCULATOR.MODEL_PATH_ENV,
+        CALCULATOR.EVIDENCE_PATH_ENV,
+        CALCULATOR.DISPOSITIONS_PATH_ENV,
+        CALCULATOR.EVALUATION_PATH_ENV,
+        CALCULATOR.RELEASE_PATH_ENV,
+        CALCULATOR.RELEASE_SHA256_ENV,
+    ):
+        monkeypatch.delenv(name, raising=False)
+    for name, value in environment.items():
+        if name.startswith("REALBOOKS_"):
+            monkeypatch.setenv(name, value)
+    _attest_app(monkeypatch)
+    app = AppTest.from_file(str(APP)).run(timeout=15)
+    assert not app.exception
+
+    launcher_path = REPO / "scripts/run_unified_pricing_app.py"
+    spec = importlib.util.spec_from_file_location(
+        "run_unified_pricing_app_success", launcher_path
+    )
+    assert spec is not None and spec.loader is not None
+    launcher = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = launcher
+    spec.loader.exec_module(launcher)
+    launched: list[str] = []
+
+    class StreamlitLaunched(RuntimeError):
+        pass
+
+    def capture_exec(
+        executable: str,
+        command: list[str],
+        environment: dict[str, str],
+    ) -> None:
+        del executable
+        CALCULATOR.validate_launcher_preflight_attestation(environment)
+        launched.extend(command)
+        raise StreamlitLaunched
+
+    monkeypatch.setattr(launcher.os, "execvpe", capture_exec)
+    with pytest.raises(StreamlitLaunched):
+        launcher.main(["--", "--server.headless", "true"])
+    assert launched[1:4] == ["-m", "streamlit", "run"]
+    assert str(APP) in launched
+
+
+def test_public_staging_restores_pair_when_manifest_install_fails(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    first_dir = tmp_path / "first"
+    second_dir = tmp_path / "second"
+    first_dir.mkdir()
+    second_dir.mkdir()
+    first_paths, _, _ = _assets(first_dir)
+    second_rows = [
+        _row(
+            200 + index,
+            scope_id="floor__safe_each",
+            source_scope_key=(
+                "insurance_controlled_taxonomy:insurance-costbook-taxonomy.v1:"
+                "floor__safe_each"
+            ),
+            category_normalized="floor",
+            description_normalized="Safe floor scope",
+            normalized_unit="each",
+            raw_unit="each",
+            target_value=100 + index * 5,
+        )
+        for index in range(3)
+    ]
+    second_paths, _, _ = _assets(second_dir, extra_rows=second_rows)
+
+    def source_pair(
+        directory: Path,
+        paths: object,
+    ) -> tuple[Path, Path, str]:
+        bundle, manifest = _authorized_public_payloads(
+            CALCULATOR.load_calculator_assets(paths)
+        )
+        bundle_path = directory / STAGING.BUNDLE_NAME
+        manifest_path = directory / STAGING.MANIFEST_NAME
+        bundle_path.write_bytes(PUBLIC_BUILDER._stable_json_bytes(bundle))
+        manifest_path.write_bytes(PUBLIC_BUILDER._stable_json_bytes(manifest))
+        return bundle_path, manifest_path, CALCULATOR.sha256_file(manifest_path)
+
+    first_bundle, first_manifest, first_manifest_hash = source_pair(
+        first_dir, first_paths
+    )
+    second_bundle, second_manifest, second_manifest_hash = source_pair(
+        second_dir, second_paths
+    )
+    destination = tmp_path / "deployment"
+    STAGING.stage_public_assets(
+        source_bundle=first_bundle,
+        source_manifest=first_manifest,
+        expected_manifest_sha256=first_manifest_hash,
+        destination_dir=destination,
+        state_multipliers=first_paths.state_multipliers,
+    )
+    installed_bundle = destination / STAGING.BUNDLE_NAME
+    installed_manifest = destination / STAGING.MANIFEST_NAME
+    first_bundle_bytes = installed_bundle.read_bytes()
+    first_manifest_bytes = installed_manifest.read_bytes()
+    real_replace = STAGING.os.replace
+    injected = False
+
+    def fail_manifest_install(source: object, target: object) -> None:
+        nonlocal injected
+        if not injected and Path(target) == installed_manifest:
+            injected = True
+            raise OSError("injected second replacement failure")
+        real_replace(source, target)
+
+    monkeypatch.setattr(STAGING.os, "replace", fail_manifest_install)
+    with pytest.raises(
+        STAGING.DeploymentStagingError,
+        match="previous assets restored",
+    ):
+        STAGING.stage_public_assets(
+            source_bundle=second_bundle,
+            source_manifest=second_manifest,
+            expected_manifest_sha256=second_manifest_hash,
+            destination_dir=destination,
+            state_multipliers=second_paths.state_multipliers,
+            overwrite=True,
+        )
+
+    assert injected is True
+    assert installed_bundle.read_bytes() == first_bundle_bytes
+    assert installed_manifest.read_bytes() == first_manifest_bytes
+    loaded = CALCULATOR.load_public_calculator_assets(
+        CALCULATOR.PublicCalculatorPaths(
+            bundle=installed_bundle,
+            manifest=installed_manifest,
+            state_multipliers=first_paths.state_multipliers,
+            expected_manifest_sha256=first_manifest_hash,
+        )
+    )
+    assert loaded.choices.shape[0] == 1
+
+
+def test_fail_closed_app_entrypoint_does_not_exec_streamlit_when_bundle_missing(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    launcher_path = REPO / "scripts/run_unified_pricing_app.py"
+    spec = importlib.util.spec_from_file_location("run_unified_pricing_app", launcher_path)
+    assert spec is not None and spec.loader is not None
+    launcher = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = launcher
+    spec.loader.exec_module(launcher)
+    monkeypatch.setenv(
+        CALCULATOR.SERVING_ASSET_MODE_ENV,
+        CALCULATOR.PUBLIC_DEPLOYMENT_ASSET_MODE,
+    )
+    monkeypatch.setenv(
+        CALCULATOR.PUBLIC_BUNDLE_PATH_ENV,
+        str(tmp_path / "private-location" / "missing-bundle.json"),
+    )
+    monkeypatch.setenv(
+        CALCULATOR.PUBLIC_BUNDLE_MANIFEST_PATH_ENV,
+        str(tmp_path / "private-location" / "missing-manifest.json"),
+    )
+    executed = False
+
+    def unexpected_exec(*args: object, **kwargs: object) -> None:
+        nonlocal executed
+        executed = True
+
+    monkeypatch.setattr(launcher.os, "execvpe", unexpected_exec)
+    assert launcher.main([]) == 2
+    assert executed is False
 
 
 def test_private_loader_parses_the_exact_state_bytes_it_hashes(
@@ -591,25 +1132,53 @@ def test_public_bundle_builder_requires_independently_anchored_authorization(
     with pytest.raises(ValueError, match="publication is blocked"):
         PUBLIC_BUILDER.build_payloads_from_assets(private_assets)
 
-    authorization, expected_sha256 = _publication_authorization(private_assets)
+    authorization, _, expected_sha256 = _publication_authorization(private_assets)
     authorization["reviewed_at"] = "2026-08-24T00:00:00+00:00"
+    authorization_bytes = PUBLIC_BUILDER._stable_json_bytes(authorization)
     with pytest.raises(ValueError, match="independent trust anchor"):
         PUBLIC_BUILDER.build_payloads_from_assets(
             private_assets,
-            publication_authorization=authorization,
+            publication_authorization_bytes=authorization_bytes,
             expected_authorization_sha256=expected_sha256,
         )
 
-    authorization, _ = _publication_authorization(private_assets)
+    authorization, _, _ = _publication_authorization(private_assets)
     authorization["artifact_hashes"]["model"] = "0" * 64
-    tampered_sha256 = PUBLIC_BUILDER._sha256_bytes(
-        PUBLIC_BUILDER._stable_json_bytes(authorization)
-    )
+    tampered_bytes = PUBLIC_BUILDER._stable_json_bytes(authorization)
+    tampered_sha256 = PUBLIC_BUILDER._sha256_bytes(tampered_bytes)
     with pytest.raises(ValueError, match="artifact bindings are stale"):
         PUBLIC_BUILDER.build_payloads_from_assets(
             private_assets,
-            publication_authorization=authorization,
+            publication_authorization_bytes=tampered_bytes,
             expected_authorization_sha256=tampered_sha256,
+        )
+
+
+def test_publication_authorization_hash_binds_exact_json_file_bytes(
+    tmp_path: Path,
+) -> None:
+    private_paths, _, _ = _assets(tmp_path)
+    assets = CALCULATOR.load_calculator_assets(private_paths)
+    authorization, compact_bytes, _ = _publication_authorization(assets)
+    pretty_bytes = (json.dumps(authorization, indent=2) + "\n").encode("utf-8")
+    assert compact_bytes != pretty_bytes
+
+    for record_bytes in (compact_bytes, pretty_bytes):
+        expected_sha256 = PUBLIC_BUILDER._sha256_bytes(record_bytes)
+        validated = PUBLIC_BUILDER._validated_publication_authorization(
+            assets,
+            assets.release_payload,
+            record_bytes,
+            expected_sha256,
+        )
+        assert validated["authorization_record_sha256"] == expected_sha256
+
+    with pytest.raises(ValueError, match="independent trust anchor"):
+        PUBLIC_BUILDER._validated_publication_authorization(
+            assets,
+            assets.release_payload,
+            pretty_bytes,
+            PUBLIC_BUILDER._sha256_bytes(compact_bytes),
         )
 
 
@@ -621,7 +1190,9 @@ def test_public_bundle_builder_uses_retained_validated_release_payload(
     retained_release = private_assets.release_payload
     assert isinstance(retained_release, dict)
     original_schema_version = retained_release["schema_version"]
-    authorization, expected_sha256 = _publication_authorization(private_assets)
+    _, authorization_bytes, expected_sha256 = _publication_authorization(
+        private_assets
+    )
 
     replaced_release = deepcopy(retained_release)
     replaced_release["schema_version"] = "forged-release-schema.v9"
@@ -632,7 +1203,7 @@ def test_public_bundle_builder_uses_retained_validated_release_payload(
 
     bundle, _ = PUBLIC_BUILDER.build_payloads_from_assets(
         private_assets,
-        publication_authorization=authorization,
+        publication_authorization_bytes=authorization_bytes,
         expected_authorization_sha256=expected_sha256,
     )
 
@@ -642,6 +1213,38 @@ def test_public_bundle_builder_uses_retained_validated_release_payload(
     assert json.loads(private_paths.release.read_text(encoding="utf-8"))[
         "schema_version"
     ] == "forged-release-schema.v9"
+
+
+def test_private_assets_require_exact_evaluation_artifact(tmp_path: Path) -> None:
+    paths, _, _ = _assets(tmp_path)
+    paths.evaluation.unlink()
+
+    with pytest.raises(CALCULATOR.CalculatorSetupError, match="evaluation artifact"):
+        CALCULATOR.load_calculator_assets(paths)
+
+
+def test_private_assets_reject_tampered_evaluation_hash(tmp_path: Path) -> None:
+    paths, _, _ = _assets(tmp_path)
+    paths.evaluation.write_bytes(paths.evaluation.read_bytes() + b"\n")
+
+    with pytest.raises(
+        CALCULATOR.CalculatorSetupError,
+        match="evaluation artifact does not match the tracked release",
+    ):
+        CALCULATOR.load_calculator_assets(paths)
+
+
+def test_public_bundle_rejects_rebound_evaluation_not_reconstructed_from_evidence(
+    tmp_path: Path,
+) -> None:
+    paths, _, _ = _assets(tmp_path)
+    evaluation = json.loads(paths.evaluation.read_text(encoding="utf-8"))
+    evaluation["input_row_count"] = int(evaluation["input_row_count"]) + 1
+    paths.evaluation.write_text(json.dumps(evaluation), encoding="utf-8")
+    assets = CALCULATOR.load_calculator_assets(_repin_evaluation(paths))
+
+    with pytest.raises(ValueError, match="evaluation artifact.*reconstruction"):
+        _authorized_public_payloads(assets)
 
 
 @pytest.mark.parametrize(
@@ -654,10 +1257,12 @@ def test_public_bundle_builder_ignores_mutated_parsed_asset_views(
 ) -> None:
     private_paths, _, _ = _assets(tmp_path)
     private_assets = CALCULATOR.load_calculator_assets(private_paths)
-    authorization, expected_sha256 = _publication_authorization(private_assets)
+    _, authorization_bytes, expected_sha256 = _publication_authorization(
+        private_assets
+    )
     expected = PUBLIC_BUILDER.build_payloads_from_assets(
         private_assets,
-        publication_authorization=authorization,
+        publication_authorization_bytes=authorization_bytes,
         expected_authorization_sha256=expected_sha256,
     )
 
@@ -684,7 +1289,7 @@ def test_public_bundle_builder_ignores_mutated_parsed_asset_views(
 
     actual = PUBLIC_BUILDER.build_payloads_from_assets(
         private_assets,
-        publication_authorization=authorization,
+        publication_authorization_bytes=authorization_bytes,
         expected_authorization_sha256=expected_sha256,
     )
 
@@ -707,6 +1312,47 @@ def test_public_bundle_cli_cannot_write_without_authorization(tmp_path: Path) ->
 
     assert not bundle_path.exists()
     assert not manifest_path.exists()
+
+
+def test_authorization_only_verifier_is_portable_and_needs_no_private_assets(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    record = tmp_path / "publication-authorization.json"
+    record.write_bytes(b'{"exact":"bytes"}\n')
+    expected_sha256 = PUBLIC_BUILDER._sha256_bytes(record.read_bytes())
+    monkeypatch.setattr(
+        PUBLIC_BUILDER,
+        "load_calculator_assets",
+        lambda: pytest.fail("verification-only mode loaded private assets"),
+    )
+
+    result = PUBLIC_BUILDER.main(
+        [
+            "--verify-authorization-only",
+            "--authorization-record",
+            str(record),
+            "--authorization-record-sha256",
+            expected_sha256,
+        ]
+    )
+
+    assert result == 0
+    assert "exact-byte SHA-256 verified" in capsys.readouterr().out
+    with pytest.raises(
+        SystemExit,
+        match="authorization verification BLOCKED:.*independent trust anchor",
+    ):
+        PUBLIC_BUILDER.main(
+            [
+                "--verify-authorization-only",
+                "--authorization-record",
+                str(record),
+                "--authorization-record-sha256",
+                "0" * 64,
+            ]
+        )
 
 
 def test_public_bundle_loader_always_requires_deployment_trust_anchor(
@@ -868,15 +1514,18 @@ def test_public_loader_parses_the_exact_bundle_bytes_it_hashes(
     manifest_path = tmp_path / "public-bundle.manifest.json"
     bundle_path.write_bytes(PUBLIC_BUILDER._stable_json_bytes(bundle))
     manifest_path.write_bytes(PUBLIC_BUILDER._stable_json_bytes(manifest))
-    original_read = CALCULATOR._read_artifact_bytes
+    original_read = CALCULATOR._read_public_artifact_bytes
+    swapped = False
 
     def swap_after_read(path: Path, *, label: str) -> bytes:
+        nonlocal swapped
         exact_bytes = original_read(path, label=label)
         if path == bundle_path:
             path.write_bytes(PUBLIC_BUILDER._stable_json_bytes(replacement))
+            swapped = True
         return exact_bytes
 
-    monkeypatch.setattr(CALCULATOR, "_read_artifact_bytes", swap_after_read)
+    monkeypatch.setattr(CALCULATOR, "_read_public_artifact_bytes", swap_after_read)
     assets = CALCULATOR.load_public_calculator_assets(
         CALCULATOR.PublicCalculatorPaths(
             bundle=bundle_path,
@@ -892,6 +1541,7 @@ def test_public_loader_parses_the_exact_bundle_bytes_it_hashes(
         for cell in level["cells"]
     )
 
+    assert swapped is True
     assert float(loaded_cell["weighted_median"]) == pytest.approx(original_median)
     assert replacement_cell["weighted_median"] == 999_999.0
 
@@ -929,7 +1579,18 @@ def test_public_bundle_loader_rejects_undeclared_manifest_fields(
         ("bundle", "choice_count", 999_999),
         ("bundle", "model_version", "false-model-version"),
         ("bundle", "source_model_sha256", "0" * 64),
+        ("bundle", "source_evaluation_sha256", "0" * 64),
         ("bundle", "source_release_manifest_sha256", "0" * 64),
+        ("bundle", "governance_policy_sha256", "0" * 64),
+        ("bundle", "public_bundle_contract_sha256", "0" * 64),
+        ("bundle", "disclosure_policy_version", "false-disclosure-policy"),
+        ("bundle", "value_policy_version", "false-value-policy"),
+        ("bundle", "fit_support_policy_version", "false-fit-policy"),
+        (
+            "bundle",
+            "training_governance_policy_version",
+            "false-governance-policy",
+        ),
         ("bundle", "contains_private_row_records", True),
         ("bundle", "contains_public_derived_values", False),
         ("state_adjustment", "cost_role", "observed_transaction_truth"),
@@ -983,6 +1644,20 @@ def test_public_bundle_schema_closes_model_policy_and_privacy_fields(
     )
 
     assert not list(validator.iter_errors(bundle))
+    assert bundle["model"]["fit_support_policy"] == {
+        "version": "unified-pricing-fit-support.v1",
+        "minimum_rows": 2,
+        "minimum_independent_leakage_groups": 2,
+    }
+    assert bundle["model"]["training_governance_controls"][
+        "governance_policy_version"
+    ] == CALCULATOR.GOVERNANCE_POLICY_VERSION
+
+    drifted_training = deepcopy(bundle)
+    drifted_training["model"]["training_governance_controls"][
+        "evaluation_fraction"
+    ] = 0.30
+    assert list(validator.iter_errors(drifted_training))
 
     private_model = deepcopy(bundle)
     private_model["model"]["private_row_records"] = [{"property_id": "private"}]
@@ -1034,6 +1709,23 @@ def test_public_bundle_serves_without_private_row_tables(tmp_path: Path) -> None
         and row["source_scope_key"] is None
         for row in bundle["choices"]
     )
+    assert all(row["description_normalized"] is None for row in bundle["choices"])
+    private_scope = (
+        "insurance_controlled_taxonomy:insurance-costbook-taxonomy.v1:"
+        "paint__interior"
+    )
+    directly_guessable_alias = "public_scope:" + hashlib.sha256(
+        f"scope|{private_scope}".encode("utf-8")
+    ).hexdigest()
+    assert all(
+        row["canonical_scope_key"] != directly_guessable_alias
+        for row in bundle["choices"]
+    )
+    assert all(
+        row["controlled_scope_key"]
+        == CALCULATOR._public_choice_projection_sha256(pd.Series(row))
+        for row in bundle["choices"]
+    )
     bundle_path = tmp_path / "public-bundle.json"
     manifest_path = tmp_path / "public-bundle.manifest.json"
     bundle_path.write_bytes(PUBLIC_BUILDER._stable_json_bytes(bundle))
@@ -1056,7 +1748,7 @@ def test_public_bundle_serves_without_private_row_tables(tmp_path: Path) -> None
         assets, assets.choices.iloc[0], quantity=3
     )
     assert response.status == "estimated"
-    assert response.extended_estimate == pytest.approx(30)
+    assert response.extended_estimate == pytest.approx(37.5)
 
 
 def test_public_bundle_rejects_private_identity_column(tmp_path: Path) -> None:
@@ -1083,18 +1775,455 @@ def test_public_bundle_rejects_private_identity_column(tmp_path: Path) -> None:
         )
 
 
-def test_v1_public_manifest_is_rejected_under_v2_trust_semantics() -> None:
-    manifest_path = (
-        REPO
-        / "artifacts/public/unified_pricing_calculator_bundle.v1.manifest.json"
+def test_public_bundle_suppresses_every_low_support_lookup_cell(
+    tmp_path: Path,
+) -> None:
+    singleton = _row(
+        50,
+        scope_id="paint__exterior",
+        source_scope_key=(
+            "insurance_controlled_taxonomy:insurance-costbook-taxonomy.v1:"
+            "paint__exterior"
+        ),
+        category_normalized="exterior paint",
+        description_normalized="Exterior paint",
+        target_value=40,
     )
-    payload = json.loads(manifest_path.read_text(encoding="utf-8"))
+    private_paths, _, _ = _assets(tmp_path, extra_rows=[singleton])
+    private_assets = CALCULATOR.load_calculator_assets(private_paths)
+    source_cells = [
+        cell
+        for head in private_assets.model_payload["heads"].values()
+        for level in head["lookup_levels"]
+        for cell in level["cells"]
+    ]
+    assert any(
+        cell["row_count"] < CALCULATOR.PUBLIC_LOOKUP_MINIMUM_ROW_COUNT
+        or cell["family_count"] < CALCULATOR.PUBLIC_LOOKUP_MINIMUM_FAMILY_COUNT
+        for cell in source_cells
+    )
+
+    bundle, _ = _authorized_public_payloads(private_assets)
+    public_cells = [
+        cell
+        for head in bundle["model"]["heads"].values()
+        for level in head["lookup_levels"]
+        for cell in level["cells"]
+    ]
+
+    assert public_cells
+    assert len(public_cells) < len(source_cells)
+    assert all(
+        cell["row_count"] >= CALCULATOR.PUBLIC_LOOKUP_MINIMUM_ROW_COUNT
+        and cell["family_count"] >= CALCULATOR.PUBLIC_LOOKUP_MINIMUM_FAMILY_COUNT
+        for cell in public_cells
+    )
+    assert {choice["category_normalized"] for choice in bundle["choices"]} == {
+        "paint"
+    }
+    assert all(
+        choice["description_normalized"] is None for choice in bundle["choices"]
+    )
+    assert bundle["disclosure_policy"] == {
+        "schema_version": "public-pricing-lookup-disclosure-policy.v1",
+        "policy_version": CALCULATOR.PUBLIC_LOOKUP_DISCLOSURE_POLICY_VERSION,
+        "minimum_row_count": CALCULATOR.PUBLIC_LOOKUP_MINIMUM_ROW_COUNT,
+        "minimum_family_count": CALCULATOR.PUBLIC_LOOKUP_MINIMUM_FAMILY_COUNT,
+        "singleton_cells_allowed": False,
+        "suppression_method": "omit_cell_before_bundle_serialization",
+        "published_lookup_levels": list(
+            CALCULATOR.PUBLIC_LOOKUP_PUBLISHED_LEVELS
+        ),
+        "complementary_suppression_policy": (
+            CALCULATOR.PUBLIC_LOOKUP_COMPLEMENTARY_SUPPRESSION_POLICY
+        ),
+        "aggregate_head_support_counts": "redacted_to_zero",
+        "choice_policy_version": (
+            CALCULATOR.PUBLIC_CHOICE_DISCLOSURE_POLICY_VERSION
+        ),
+        "choice_minimum_row_count": CALCULATOR.PUBLIC_CHOICE_MINIMUM_ROW_COUNT,
+        "choice_minimum_family_count": (
+            CALCULATOR.PUBLIC_CHOICE_MINIMUM_FAMILY_COUNT
+        ),
+        "singleton_choice_projections_allowed": False,
+        "choice_suppression_method": (
+            "omit_projection_before_bundle_serialization"
+        ),
+        "choice_description_policy": (
+            CALCULATOR.PUBLIC_CHOICE_DESCRIPTION_POLICY
+        ),
+        "choice_identifier_policy": (
+            CALCULATOR.PUBLIC_CHOICE_IDENTIFIER_POLICY
+        ),
+        "choice_projection_fields": list(
+            CALCULATOR.PUBLIC_CHOICE_PROJECTION_FIELDS
+        ),
+        "choices_without_disclosed_fallback": "omit",
+        "value_policy_version": CALCULATOR.PUBLIC_LOOKUP_VALUE_POLICY_VERSION,
+        "monetary_bucket_width": str(
+            CALCULATOR.PUBLIC_LOOKUP_MONETARY_BUCKET_WIDTH
+        ),
+        "labor_productivity_bucket_width": str(
+            CALCULATOR.PUBLIC_LOOKUP_PRODUCTIVITY_BUCKET_WIDTH
+        ),
+        "candidate_offsets": [
+            "0.5",
+            "0.25",
+            "0.75",
+            "0.125",
+            "0.375",
+            "0.625",
+            "0.875",
+        ],
+        "collision_policy": "omit_cell_if_all_bucket_candidates_collide",
+        "private_target_value_reproduction_allowed": False,
+    }
+
+
+def test_public_choice_builder_blocks_all_singleton_public_projections(
+    tmp_path: Path,
+) -> None:
+    private_paths, _, _ = _assets(tmp_path)
+    private_assets = CALCULATOR.load_calculator_assets(private_paths)
+    _, _, choices = PUBLIC_BUILDER._reconstructed_private_model(private_assets)
+    assert len(choices) == 3
+    choices = choices.copy()
+    for offset, index in enumerate(choices.index):
+        choices.at[index, "category_normalized"] = f"singleton category {offset}"
+        choices.at[index, "canonical_scope_key"] = ""
+        choices.at[index, "source_scope_key"] = f"private-singleton-scope-{offset}"
+    with pytest.raises(ValueError, match="exact-projection disclosure threshold"):
+        PUBLIC_BUILDER._public_choice_records(choices)
+
+
+def test_suppressed_singleton_does_not_shift_public_identifiers(
+    tmp_path: Path,
+) -> None:
+    baseline_dir = tmp_path / "baseline"
+    singleton_dir = tmp_path / "with-singleton"
+    baseline_dir.mkdir()
+    singleton_dir.mkdir()
+    baseline_paths, _, _ = _assets(baseline_dir)
+    singleton = _row(
+        90,
+        scope_id="private_singleton_scope",
+        source_scope_key="private-namespace:private-singleton-scope",
+        category_normalized="private singleton category",
+        description_normalized="Private singleton description",
+        target_value=40,
+    )
+    singleton_paths, _, _ = _assets(singleton_dir, extra_rows=[singleton])
+    baseline_bundle, _ = _authorized_public_payloads(
+        CALCULATOR.load_calculator_assets(baseline_paths)
+    )
+    singleton_bundle, _ = _authorized_public_payloads(
+        CALCULATOR.load_calculator_assets(singleton_paths)
+    )
+
+    identity_fields = {
+        "canonical_scope_key",
+        "controlled_scope_key",
+        "scope_namespace",
+    }
+    assert [
+        {field: row[field] for field in identity_fields}
+        for row in singleton_bundle["choices"]
+    ] == [
+        {field: row[field] for field in identity_fields}
+        for row in baseline_bundle["choices"]
+    ]
+    assert {
+        cell["key"]["governed_namespace_key"]
+        for head in singleton_bundle["model"]["heads"].values()
+        for level in head["lookup_levels"]
+        for cell in level["cells"]
+    } == {
+        cell["key"]["governed_namespace_key"]
+        for head in baseline_bundle["model"]["heads"].values()
+        for level in head["lookup_levels"]
+        for cell in level["cells"]
+    }
+
+
+def test_public_model_uses_one_non_overlapping_level_for_12_11_1_support(
+    tmp_path: Path,
+) -> None:
+    same_scope_rows = [_row(100 + index) for index in range(8)]
+    singleton_child = _row(
+        120,
+        scope_id="paint__singleton_child",
+        source_scope_key=(
+            "insurance_controlled_taxonomy:insurance-costbook-taxonomy.v1:"
+            "paint__singleton_child"
+        ),
+    )
+    private_paths, _, _ = _assets(
+        tmp_path,
+        extra_rows=[*same_scope_rows, singleton_child],
+    )
+    private_assets = CALCULATOR.load_calculator_assets(private_paths)
+    private_base = private_assets.model_payload["heads"]["base_unit_cost"]
+    private_counts = {
+        (level["name"], cell["row_count"])
+        for level in private_base["lookup_levels"]
+        for cell in level["cells"]
+    }
+    assert ("scope_action_unit", 11) in private_counts
+    assert ("scope_action_unit", 1) in private_counts
+    assert ("namespace_action_unit", 12) in private_counts
+
+    bundle, _ = _authorized_public_payloads(private_assets)
+    for head in bundle["model"]["heads"].values():
+        assert [level["name"] for level in head["lookup_levels"]] == list(
+            CALCULATOR.PUBLIC_LOOKUP_PUBLISHED_LEVELS
+        )
+        assert head["fit_row_count"] == 0
+        assert head["fit_family_count"] == 0
+    public_base = bundle["model"]["heads"]["base_unit_cost"]
+    public_counts = {
+        cell["row_count"]
+        for level in public_base["lookup_levels"]
+        for cell in level["cells"]
+    }
+    assert 12 in public_counts
+    assert 11 not in public_counts
+    assert 1 not in public_counts
+
+
+def test_public_bundle_reconstructs_cells_and_never_reproduces_private_targets(
+    tmp_path: Path,
+) -> None:
+    private_paths, evidence, _ = _assets(tmp_path)
+    private_assets = CALCULATOR.load_calculator_assets(private_paths)
+
+    bundle, _ = _authorized_public_payloads(private_assets)
+    private_targets = {
+        Decimal(str(value))
+        for value in govern_canonical_evidence(evidence).admitted["target_value"]
+    }
+    public_values = {
+        Decimal(str(cell["weighted_median"]))
+        for head in bundle["model"]["heads"].values()
+        for level in head["lookup_levels"]
+        for cell in level["cells"]
+    }
+
+    assert public_values
+    assert public_values.isdisjoint(private_targets)
+
+
+def test_public_bundle_omits_colliding_cells_and_their_unsafe_choices(
+    tmp_path: Path,
+) -> None:
+    safe_rows = [
+        _row(
+            80 + offset,
+            scope_id="paint__safe_each",
+            source_scope_key=(
+                "insurance_controlled_taxonomy:insurance-costbook-taxonomy.v1:"
+                "paint__safe_each"
+            ),
+            description_normalized="Safe each-priced scope",
+            normalized_unit="each",
+            raw_unit="each",
+            target_value=100,
+        )
+        for offset in range(3)
+    ]
+    private_paths, _, _ = _assets(
+        tmp_path,
+        extra_rows=_public_bucket_collision_rows() + safe_rows,
+    )
+    private_assets = CALCULATOR.load_calculator_assets(private_paths)
+
+    bundle, _ = _authorized_public_payloads(private_assets)
+    base_cells = [
+        cell
+        for level in bundle["model"]["heads"]["base_unit_cost"]["lookup_levels"]
+        for cell in level["cells"]
+    ]
+
+    assert base_cells
+    assert all(cell["key"].get("normalized_unit") != "square_foot" for cell in base_cells)
+    assert bundle["choices"]
+    assert {choice["normalized_unit"] for choice in bundle["choices"]} == {"each"}
+
+
+def test_public_bundle_blocks_when_every_bucket_candidate_collides(
+    tmp_path: Path,
+) -> None:
+    private_paths, _, _ = _assets(
+        tmp_path,
+        extra_rows=_public_bucket_collision_rows(),
+    )
+    private_assets = CALCULATOR.load_calculator_assets(private_paths)
+
+    assert PUBLIC_BUILDER._coarsened_public_value(
+        10,
+        partition="base_unit_cost",
+        private_target_values=frozenset(
+            Decimal(str(row["target_value"]))
+            for row in _public_bucket_collision_rows()
+        ),
+    ) is None
+    with pytest.raises(ValueError, match="no lookup cell"):
+        _authorized_public_payloads(private_assets)
+
+
+def test_public_bundle_rejects_fabricated_rebound_cell_support_and_value(
+    tmp_path: Path,
+) -> None:
+    private_paths, _, _ = _assets(tmp_path)
+    model_payload = json.loads(private_paths.model.read_text(encoding="utf-8"))
+    cell = next(
+        cell
+        for head in model_payload["heads"].values()
+        for level in head["lookup_levels"]
+        for cell in level["cells"]
+    )
+    cell["row_count"] = 999
+    cell["family_count"] = 999
+    cell["weighted_median"] = 987654.0
+    private_assets = _load_rewritten_model(private_paths, model_payload)
+
+    with pytest.raises(ValueError, match="deterministic reconstruction"):
+        _authorized_public_payloads(private_assets)
+
+
+def test_public_bundle_rejects_same_count_admitted_disposition_swap(
+    tmp_path: Path,
+) -> None:
+    private_paths, _, _ = _assets(tmp_path)
+    ledger = pd.read_csv(
+        private_paths.dispositions,
+        dtype="string",
+        keep_default_na=False,
+    )
+    admitted_index = ledger.index[ledger["governed_disposition"].eq("admitted")][0]
+    excluded_index = ledger.index[ledger["governed_disposition"].eq("excluded")][0]
+    ledger.loc[admitted_index, "governed_disposition"] = "excluded"
+    ledger.loc[excluded_index, "governed_disposition"] = "admitted"
+    ledger.to_csv(private_paths.dispositions, index=False, lineterminator="\n")
+    private_assets = CALCULATOR.load_calculator_assets(
+        _repin_dispositions(private_paths)
+    )
+
+    with pytest.raises(ValueError, match="disposition ledger.*reconstruction"):
+        _authorized_public_payloads(private_assets)
+
+
+def test_public_loader_rejects_reintroduced_singleton_lookup_cell(
+    tmp_path: Path,
+) -> None:
+    private_paths, _, _ = _assets(tmp_path)
+    private_assets = CALCULATOR.load_calculator_assets(private_paths)
+    bundle, manifest = _authorized_public_payloads(private_assets)
+    cell = next(
+        cell
+        for head in bundle["model"]["heads"].values()
+        for level in head["lookup_levels"]
+        for cell in level["cells"]
+    )
+    cell["row_count"] = 1
+    cell["family_count"] = 1
+    bundle_bytes = PUBLIC_BUILDER._stable_json_bytes(bundle)
+    manifest["bundle"]["sha256"] = PUBLIC_BUILDER._sha256_bytes(bundle_bytes)
+    manifest["bundle"]["file_size"] = len(bundle_bytes)
+    bundle_path = tmp_path / "public-bundle.json"
+    manifest_path = tmp_path / "public-bundle.manifest.json"
+    bundle_path.write_bytes(bundle_bytes)
+    manifest_path.write_bytes(PUBLIC_BUILDER._stable_json_bytes(manifest))
+
+    with pytest.raises(CALCULATOR.CalculatorSetupError, match="closed schema"):
+        CALCULATOR.load_public_calculator_assets(
+            CALCULATOR.PublicCalculatorPaths(
+                bundle=bundle_path,
+                manifest=manifest_path,
+                state_multipliers=private_paths.state_multipliers,
+                expected_manifest_sha256=CALCULATOR.sha256_file(manifest_path),
+            )
+        )
+
+
+def test_public_loader_rejects_rehashed_uncoarsened_lookup_value(
+    tmp_path: Path,
+) -> None:
+    private_paths, _, _ = _assets(tmp_path)
+    private_assets = CALCULATOR.load_calculator_assets(private_paths)
+    bundle, manifest = _authorized_public_payloads(private_assets)
+    cell = next(
+        cell
+        for head in bundle["model"]["heads"].values()
+        for level in head["lookup_levels"]
+        for cell in level["cells"]
+    )
+    cell["weighted_median"] = 3.44
+    bundle_bytes = PUBLIC_BUILDER._stable_json_bytes(bundle)
+    manifest["bundle"]["sha256"] = PUBLIC_BUILDER._sha256_bytes(bundle_bytes)
+    manifest["bundle"]["file_size"] = len(bundle_bytes)
+    bundle_path = tmp_path / "public-bundle.json"
+    manifest_path = tmp_path / "public-bundle.manifest.json"
+    bundle_path.write_bytes(bundle_bytes)
+    manifest_path.write_bytes(PUBLIC_BUILDER._stable_json_bytes(manifest))
+
+    with pytest.raises(CALCULATOR.CalculatorSetupError, match="uncoarsened"):
+        CALCULATOR.load_public_calculator_assets(
+            CALCULATOR.PublicCalculatorPaths(
+                bundle=bundle_path,
+                manifest=manifest_path,
+                state_multipliers=private_paths.state_multipliers,
+                expected_manifest_sha256=CALCULATOR.sha256_file(manifest_path),
+            )
+        )
+
+
+def test_public_loader_rejects_choice_without_disclosed_fallback(
+    tmp_path: Path,
+) -> None:
+    private_paths, _, _ = _assets(tmp_path)
+    private_assets = CALCULATOR.load_calculator_assets(private_paths)
+    bundle, manifest = _authorized_public_payloads(private_assets)
+    bundle["choices"][0]["normalized_unit"] = "unsupported_disclosed_unit"
+    bundle["choices"][0]["controlled_scope_key"] = (
+        CALCULATOR._public_choice_projection_sha256(
+            pd.Series(bundle["choices"][0])
+        )
+    )
+    bundle_bytes = PUBLIC_BUILDER._stable_json_bytes(bundle)
+    manifest["bundle"]["sha256"] = PUBLIC_BUILDER._sha256_bytes(bundle_bytes)
+    manifest["bundle"]["file_size"] = len(bundle_bytes)
+    bundle_path = tmp_path / "public-bundle.json"
+    manifest_path = tmp_path / "public-bundle.manifest.json"
+    bundle_path.write_bytes(bundle_bytes)
+    manifest_path.write_bytes(PUBLIC_BUILDER._stable_json_bytes(manifest))
+
+    with pytest.raises(CALCULATOR.CalculatorSetupError, match="disclosure-safe"):
+        CALCULATOR.load_public_calculator_assets(
+            CALCULATOR.PublicCalculatorPaths(
+                bundle=bundle_path,
+                manifest=manifest_path,
+                state_multipliers=private_paths.state_multipliers,
+                expected_manifest_sha256=CALCULATOR.sha256_file(manifest_path),
+            )
+        )
+
+
+def test_v1_public_manifest_is_rejected_under_v2_trust_semantics() -> None:
+    payload = {
+        "schema_version": "public-pricing-calculator-bundle-manifest.v1",
+    }
     with pytest.raises(CALCULATOR.CalculatorSetupError, match="unsupported"):
         CALCULATOR._validate_public_bundle_manifest(
             payload,
-            bundle_sha256=payload["bundle"]["sha256"],
-            bundle_file_size=payload["bundle"]["file_size"],
-            state_multipliers_sha256=payload["state_adjustment"]["sha256"],
+            bundle_sha256="a" * 64,
+            bundle_file_size=1,
+            state_multipliers_sha256="b" * 64,
+            governance_policy_sha256=CALCULATOR.sha256_file(
+                CALCULATOR.DEFAULT_GOVERNANCE_POLICY_PATH
+            ),
+            public_bundle_contract_sha256=CALCULATOR.sha256_file(
+                CALCULATOR.DEFAULT_PUBLIC_BUNDLE_CONTRACT_PATH
+            ),
         )
 
 
@@ -1271,7 +2400,7 @@ def test_choice_estimate_extends_quantity_and_returns_lineage(tmp_path: Path) ->
     assert response.extended_estimate == 30
     assert response.quantity == 3
     assert response.fallback_level == "scope_action_unit_tier_material"
-    assert response.support_count == 2
+    assert response.support_count == 3
     assert response.source_count == 1
     assert response.evidence_sources_used == ("Insurance Q2 costbook",)
     assert response.lineage["evidence_sources_used"] == ["Insurance Q2 costbook"]
@@ -1550,6 +2679,7 @@ def test_overridden_release_requires_independent_trust_anchor(tmp_path: Path) ->
         model=paths.model,
         evidence=paths.evidence,
         dispositions=paths.dispositions,
+        evaluation=paths.evaluation,
         release=paths.release,
         state_multipliers=paths.state_multipliers,
     )
@@ -1591,6 +2721,11 @@ def test_model_with_geographic_prediction_feature_is_rejected(tmp_path: Path) ->
 def test_missing_artifacts_render_explicit_streamlit_abstention(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    _attest_app(monkeypatch)
+    monkeypatch.setenv(
+        CALCULATOR.SERVING_ASSET_MODE_ENV,
+        CALCULATOR.PRIVATE_LOCAL_ASSET_MODE,
+    )
     monkeypatch.setenv(
         CALCULATOR.MODEL_PATH_ENV, str(tmp_path / "missing-model.json")
     )
@@ -1615,6 +2750,27 @@ def test_missing_artifacts_render_explicit_streamlit_abstention(
     assert app.error
     assert "Estimator abstained" in app.error[0].value
     assert any("never falls back" in item.value for item in app.caption)
+
+
+@pytest.mark.parametrize("token_only", [False, True])
+def test_direct_streamlit_entrypoint_stops_without_launcher_descriptor(
+    monkeypatch: pytest.MonkeyPatch,
+    token_only: bool,
+) -> None:
+    if token_only:
+        monkeypatch.setenv(CALCULATOR.LAUNCHER_PREFLIGHT_TOKEN_ENV, "a" * 64)
+    else:
+        monkeypatch.delenv(CALCULATOR.LAUNCHER_PREFLIGHT_TOKEN_ENV, raising=False)
+    monkeypatch.delenv(CALCULATOR.LAUNCHER_PREFLIGHT_FD_ENV, raising=False)
+
+    app = AppTest.from_file(str(APP)).run(timeout=15)
+
+    assert app.exception
+    assert not app.title
+    assert any(
+        "successful fail-closed launcher preflight attestation" in item.value
+        for item in app.exception
+    )
 
 
 def test_governed_ui_keeps_inputs_but_abstains_for_current_rejected_head(

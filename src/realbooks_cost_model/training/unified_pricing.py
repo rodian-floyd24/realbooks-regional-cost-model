@@ -25,6 +25,11 @@ from typing import Any, Iterable, Mapping, Sequence
 import numpy as np
 import pandas as pd
 
+from realbooks_cost_model.pricing.release_governance import (
+    FIT_SUPPORT_POLICY_VERSION,
+    governed_training_controls,
+)
+
 
 CANONICAL_EVIDENCE_CONTRACT_VERSION = "canonical-pricing-evidence.v1"
 UNIFIED_MODEL_VERSION = "unified-source-aware-pricing-hierarchy.v2"
@@ -35,6 +40,12 @@ MODEL_ARTIFACT_VERSION = "unified-pricing-estimator-artifact.v1"
 EVALUATION_ARTIFACT_VERSION = "unified-pricing-evaluation-artifact.v1"
 HEAD_EVALUATION_REPORT_VERSION = "unified-pricing-head-evaluation.v1"
 HEAD_READINESS_POLICY_VERSION = "unified-pricing-head-readiness.v1"
+DEFAULT_EVALUATION_FRACTION = 0.20
+DEFAULT_MIN_FIT_ROWS = 2
+DEFAULT_MIN_FIT_LEAKAGE_GROUPS = 2
+READINESS_REQUIRED_METRIC_DIRECTION = (
+    "positive_mae_and_weighted_mae_improvement_and_p90_p95_not_worse"
+)
 
 MIN_ELIGIBLE_TRAINING_FAMILIES = 100
 MIN_ELIGIBLE_HOLDOUT_FAMILIES = 30
@@ -578,7 +589,7 @@ def source_family_credibility_weights(frame: pd.DataFrame) -> pd.Series:
 def assign_leakage_safe_partitions(
     frame: pd.DataFrame,
     *,
-    evaluation_fraction: float = 0.20,
+    evaluation_fraction: float = DEFAULT_EVALUATION_FRACTION,
 ) -> pd.DataFrame:
     """Assign cross-source families to deterministic training/evaluation sets."""
 
@@ -1091,8 +1102,8 @@ class UnifiedPricingEstimator:
     def __init__(
         self,
         *,
-        min_fit_rows: int = 2,
-        min_fit_leakage_groups: int = 2,
+        min_fit_rows: int = DEFAULT_MIN_FIT_ROWS,
+        min_fit_leakage_groups: int = DEFAULT_MIN_FIT_LEAKAGE_GROUPS,
     ) -> None:
         if min_fit_rows < 1 or min_fit_leakage_groups < 1:
             raise ValueError("minimum fit support must be positive")
@@ -1186,6 +1197,13 @@ class UnifiedPricingEstimator:
             "model_version": UNIFIED_MODEL_VERSION,
             "weighting_policy_version": WEIGHTING_POLICY_VERSION,
             "split_policy_version": SPLIT_POLICY_VERSION,
+            "fit_support_policy": {
+                "version": FIT_SUPPORT_POLICY_VERSION,
+                "minimum_rows": self.min_fit_rows,
+                "minimum_independent_leakage_groups": (
+                    self.min_fit_leakage_groups
+                ),
+            },
             "evidence_frame_sha256": evidence_frame_sha256,
             "prediction_features": sorted(
                 {
@@ -1241,7 +1259,24 @@ class UnifiedPricingEstimator:
             raise UnifiedPricingSafetyError("unsupported unified estimator artifact schema")
         if payload.get("model_version") != UNIFIED_MODEL_VERSION:
             raise UnifiedPricingSafetyError("unsupported unified estimator model version")
-        estimator = cls()
+        fit_support = payload.get("fit_support_policy")
+        if not isinstance(fit_support, Mapping) or fit_support.get(
+            "version"
+        ) != FIT_SUPPORT_POLICY_VERSION:
+            raise UnifiedPricingSafetyError(
+                "unsupported or missing fit-support policy"
+            )
+        try:
+            estimator = cls(
+                min_fit_rows=int(fit_support["minimum_rows"]),
+                min_fit_leakage_groups=int(
+                    fit_support["minimum_independent_leakage_groups"]
+                ),
+            )
+        except (KeyError, TypeError, ValueError) as exc:
+            raise UnifiedPricingSafetyError(
+                "model artifact has invalid fit-support controls"
+            ) from exc
         estimator.head_status = {
             str(key): dict(value) for key, value in dict(payload["head_status"]).items()
         }
@@ -1850,15 +1885,53 @@ class UnifiedTrainingResult:
     dispositions: pd.DataFrame
 
 
+def build_release_training_controls(
+    *,
+    evaluation_fraction: float = DEFAULT_EVALUATION_FRACTION,
+    min_fit_rows: int = DEFAULT_MIN_FIT_ROWS,
+    min_fit_leakage_groups: int = DEFAULT_MIN_FIT_LEAKAGE_GROUPS,
+) -> dict[str, Any]:
+    """Return the validated controls for the governed release-training lane."""
+
+    return governed_training_controls(
+        evaluation_fraction=evaluation_fraction,
+        min_fit_rows=min_fit_rows,
+        min_fit_leakage_groups=min_fit_leakage_groups,
+        evidence_use_source_mass=EVIDENCE_USE_SOURCE_MASS,
+        weighting_policy_version=WEIGHTING_POLICY_VERSION,
+        split_policy_version=SPLIT_POLICY_VERSION,
+        evaluation_policy_version=EVALUATION_POLICY_VERSION,
+        head_readiness_policy_version=HEAD_READINESS_POLICY_VERSION,
+        minimum_training_families=MIN_ELIGIBLE_TRAINING_FAMILIES,
+        minimum_holdout_families=MIN_ELIGIBLE_HOLDOUT_FAMILIES,
+        minimum_holdout_leakage_groups=(
+            MIN_ELIGIBLE_HOLDOUT_LEAKAGE_GROUPS
+        ),
+        minimum_identical_holdout_coverage=MIN_IDENTICAL_HOLDOUT_COVERAGE,
+        maximum_underestimation_rate=MAX_ELIGIBLE_UNDERESTIMATION_RATE,
+        important_segment_minimum_rows=IMPORTANT_SEGMENT_MIN_ROWS,
+        maximum_important_scope_relative_mae_regression=(
+            MAX_IMPORTANT_SCOPE_RELATIVE_MAE_REGRESSION
+        ),
+        required_metric_direction=READINESS_REQUIRED_METRIC_DIRECTION,
+    )
+
+
 def train_and_evaluate_unified_estimator(
     frame: pd.DataFrame,
     *,
-    evaluation_fraction: float = 0.20,
+    evaluation_fraction: float = DEFAULT_EVALUATION_FRACTION,
     evidence_frame_sha256: str | None = None,
-    min_fit_rows: int = 2,
-    min_fit_leakage_groups: int = 2,
+    min_fit_rows: int = DEFAULT_MIN_FIT_ROWS,
+    min_fit_leakage_groups: int = DEFAULT_MIN_FIT_LEAKAGE_GROUPS,
 ) -> UnifiedTrainingResult:
-    """Fit one target-aware estimator and run leakage-safe evidence holdouts."""
+    """Fit and evaluate the estimator under the closed release control surface."""
+
+    training_controls = build_release_training_controls(
+        evaluation_fraction=evaluation_fraction,
+        min_fit_rows=min_fit_rows,
+        min_fit_leakage_groups=min_fit_leakage_groups,
+    )
 
     admission = govern_canonical_evidence(frame)
     if admission.admitted.empty:
@@ -1873,6 +1946,7 @@ def train_and_evaluate_unified_estimator(
         min_fit_leakage_groups=min_fit_leakage_groups,
     ).fit_admitted(admitted)
     model_artifact = final_estimator.to_artifact(evidence_frame_sha256=fingerprint)
+    model_artifact["training_governance_controls"] = training_controls
 
     evaluations: dict[str, dict[str, object]] = {}
     for partition_name in sorted(PARTITION_TARGET_KINDS):
@@ -2079,6 +2153,7 @@ def train_and_evaluate_unified_estimator(
         "split_policy_version": SPLIT_POLICY_VERSION,
         "weighting_policy_version": WEIGHTING_POLICY_VERSION,
         "head_evaluation_report_version": HEAD_EVALUATION_REPORT_VERSION,
+        "training_governance_controls": training_controls,
         "head_readiness_policy": {
             "version": HEAD_READINESS_POLICY_VERSION,
             "classifications": ["eligible", "diagnostic", "prior_only", "rejected"],
@@ -2096,8 +2171,7 @@ def train_and_evaluate_unified_estimator(
                 MAX_IMPORTANT_SCOPE_RELATIVE_MAE_REGRESSION
             ),
             "required_metric_direction": (
-                "positive MAE and weighted-MAE improvement; p90 and p95 no worse "
-                "than the train-only baseline"
+                READINESS_REQUIRED_METRIC_DIRECTION
             ),
             "production_promotion_is_automatic": False,
         },
