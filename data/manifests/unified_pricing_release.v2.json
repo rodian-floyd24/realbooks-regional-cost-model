@@ -172,7 +172,7 @@
     "authority": "procedural_rules_only_current_release_facts_remain_in_this_manifest",
     "path": "data/policies/unified_pricing_governance.v1.json",
     "schema_version": "unified-pricing-governance-policy.v1",
-    "sha256": "f645813e273b77c6a4100036e503a921920511101803767957a394f564530a72",
+    "sha256": "7b786ad90a03157b1b88bce0b4aa7934f45f322be27679d82bbd2be0f3559626",
     "version": "unified-pricing-governance.2026-08-23.v2"
   },
   "head_serving_policies": {
@@ -663,12 +663,12 @@
   "input_fingerprint": [
     {
       "path": "data/policies/unified_pricing_governance.v1.json",
-      "sha256": "f645813e273b77c6a4100036e503a921920511101803767957a394f564530a72",
+      "sha256": "7b786ad90a03157b1b88bce0b4aa7934f45f322be27679d82bbd2be0f3559626",
       "version": "unified-pricing-governance.2026-08-23.v2"
     },
     {
       "path": "src/realbooks_cost_model/pricing/release_governance.py",
-      "sha256": "e7de068158aa4ed0f43c697c0a2fd736bde9b37d5fee823afc4a5d04c083a3d9",
+      "sha256": "00dd2e1f9367e6dcaca06014d907810181af6767806caf97cb7dce9ba08da158",
       "version": "unified-pricing-governance-policy.v1"
     },
     {
@@ -767,13 +767,33 @@
       "version": "florida-rebased-state-multipliers.v1"
     },
     {
+      "path": "data/reference/calculator_presentation_taxonomy.v1.json",
+      "sha256": "5fc84e9c868705c8c6d53b4900c5d1309af309dde7749e7c9ac771fb1018457d",
+      "version": "realbooks-calculator-presentation.2026-08.v1"
+    },
+    {
+      "path": "data/reference/pricing_evidence_quorum_policy.v1.json",
+      "sha256": "fb3c278ff2ca3f34017bd04e40136f96052a157d50abdc043eadef8c49da3ac5",
+      "version": "pricing-evidence-quorum-policy.2026-08.v1"
+    },
+    {
+      "path": "data/contracts/governance/scope_mapping_governance.v2.json",
+      "sha256": "a5214241032b63f3bbc61b894294a26767771fe8ac5f114967c159dcd241da3d",
+      "version": "scope-mapping-governance-contract.v2"
+    },
+    {
+      "path": "data/manifests/scope_mapping_governance_state.v2.json",
+      "sha256": "fe7b411a51b64c33c66b76c620f23b32dce85a75f3522afe824f916e4126bb51",
+      "version": "scope-mapping-governance-state.v2"
+    },
+    {
       "path": "src/realbooks_cost_model/pricing/regional_adjustment.py",
       "sha256": "e472103b19ae8af12c558e2555f817ec307e9ca45dd4de3d58e6f8d3b3b4f680",
       "version": "state-multiplier-governance.v1"
     },
     {
       "path": "src/realbooks_cost_model/pricing/canonical_evidence.py",
-      "sha256": "6fa775bc1688af0b47710c4cf7ecbf0b0ae6028851c3f1d9840a98b2ddf14ad7",
+      "sha256": "4285a6b09fc04db97e2b80d421a152c7a8337a76fac34aab35b543387cbdf983",
       "version": "canonical-pricing-evidence-builder.v1"
     },
     {
@@ -792,6 +812,11 @@
       "version": "pricing-component-breakdown.v2"
     },
     {
+      "path": "src/realbooks_cost_model/pricing/presentation_taxonomy.py",
+      "sha256": "4f8d394c441bccf2d39905d9cc49b6920c4f456324b6042bc0153f31db736b1c",
+      "version": "calculator-presentation-taxonomy.v1"
+    },
+    {
       "path": "src/realbooks_cost_model/training/unified_pricing.py",
       "sha256": "30081c83337363f61175812c9079ef304936d2f51d0a909d5f0ae208def376c9",
       "version": "unified-source-aware-pricing-hierarchy.v2"
@@ -803,12 +828,12 @@
     },
     {
       "path": "scripts/build_canonical_pricing_evidence.py",
-      "sha256": "84b208074560778d31a91b32d12c1c6112dcf506f79a1448d49a5b4f0748753c",
+      "sha256": "d4dce2ac21417f785fe3138ff91f4b0c52cecbe4b5ee5059e8aed986b2519d61",
       "version": "canonical-pricing-evidence-cli.v1"
     },
     {
       "path": "scripts/build_insurance_scope_mapping.py",
-      "sha256": "86b6a74fbb307a5951a422dbe642c9c330f1585db113c72e58d3106ca8a8e7b0",
+      "sha256": "b1e05f3e19a977a8dc4415f915610cab45bfcc6f8d8056db7859422cc144a6ce",
       "version": "insurance-job-scope-crosswalk-cli.v1"
     },
     {
@@ -818,7 +843,7 @@
     },
     {
       "path": "scripts/build_unified_pricing_release.py",
-      "sha256": "c9b9ef38f85de417a8653e8b01b62b0133bdd0f0184d01ecfdf373258d4ca582",
+      "sha256": "d0643660a7ecd6dfa3209e74131b1c4211cff64a6cba74e45f49ab3c96c3e20e",
       "version": "unified-pricing-release-builder.v2"
     },
     {
@@ -828,7 +853,7 @@
     },
     {
       "path": "app/unified_pricing_calculator.py",
-      "sha256": "cb901b59c169f941d8a400b483de51f4b87771e1f199e39c847ff9a71ea1bcd5",
+      "sha256": "06d409819dcb7a3588668dabbe5daf47cf5bf4925f5c440ad7aef3708f7d5f38",
       "version": "unified-pricing-calculator.v7"
     }
   ],

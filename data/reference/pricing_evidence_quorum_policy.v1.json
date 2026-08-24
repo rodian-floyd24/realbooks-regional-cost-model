@@ -1,0 +1,37 @@
+{
+  "schema_version": "pricing-evidence-quorum-policy.v1",
+  "policy_version": "pricing-evidence-quorum-policy.2026-08.v1",
+  "evidence_unit": "independent_identifiers_not_rows",
+  "component_children_count_as_independent_support": false,
+  "repeated_snapshots_count_as_independent_support": false,
+  "uses": {
+    "display_only": {
+      "minimum_source_families": 1,
+      "minimum_properties": 0,
+      "minimum_projects": 0,
+      "minimum_markets": 0,
+      "automatic_approval": false
+    },
+    "planning_prior": {
+      "minimum_source_families": 2,
+      "minimum_properties": 0,
+      "minimum_projects": 0,
+      "minimum_markets": 1,
+      "automatic_approval": false
+    },
+    "internal_candidate": {
+      "minimum_source_families": 3,
+      "minimum_properties": 3,
+      "minimum_projects": 3,
+      "minimum_markets": 2,
+      "automatic_approval": false
+    },
+    "production_promotion_review": {
+      "minimum_source_families": 5,
+      "minimum_properties": 30,
+      "minimum_projects": 20,
+      "minimum_markets": 3,
+      "automatic_approval": false
+    }
+  }
+}

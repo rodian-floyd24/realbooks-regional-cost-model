@@ -21,6 +21,11 @@ from realbooks_cost_model.pricing.canonical_evidence import (
     build_canonical_pricing_evidence_from_paths,
     write_canonical_pricing_evidence,
 )
+from realbooks_cost_model.pricing.scope_governance_v2 import (
+    DEFAULT_SCOPE_DECISION_LEDGER_PATH,
+    ScopeGovernanceError,
+    validate_scope_state_ledger_binding_v2,
+)
 
 
 DEFAULT_INSURANCE = (
@@ -65,6 +70,9 @@ DEFAULT_REALBOOKS_SCOPE_CATALOG = (
 )
 DEFAULT_SOURCE_INPUT_MANIFEST = (
     REPOSITORY_ROOT / "data/manifests/unified_pricing_source_inputs.v1.json"
+)
+DEFAULT_SCOPE_GOVERNANCE_STATE = (
+    REPOSITORY_ROOT / "data/manifests/scope_mapping_governance_state.v2.json"
 )
 DEFAULT_OUTPUT = (
     REPOSITORY_ROOT
@@ -180,12 +188,51 @@ def _parser() -> argparse.ArgumentParser:
     return parser
 
 
+def _validate_scope_governance_state() -> None:
+    """Refuse canonical rebuilds after any unintegrated v2 mapping decision."""
+
+    try:
+        state = json.loads(
+            DEFAULT_SCOPE_GOVERNANCE_STATE.read_text(encoding="utf-8")
+        )
+    except (OSError, json.JSONDecodeError) as exc:
+        raise CanonicalEvidenceError(
+            "scope mapping governance state is missing or unreadable"
+        ) from exc
+    if state.get("schema_version") != "scope-mapping-governance-state.v2":
+        raise CanonicalEvidenceError("scope mapping governance state is unsupported")
+    try:
+        validate_scope_state_ledger_binding_v2(
+            state,
+            ledger_path=DEFAULT_SCOPE_DECISION_LEDGER_PATH,
+        )
+    except ScopeGovernanceError as exc:
+        raise CanonicalEvidenceError(str(exc)) from exc
+    ledger = state.get("decision_ledger")
+    queue = state.get("queue")
+    compiled = state.get("compiled_candidate")
+    if not all(isinstance(value, dict) for value in (ledger, queue, compiled)):
+        raise CanonicalEvidenceError("scope mapping governance state is malformed")
+    if queue.get("unseen_or_stale_binding_count") != 0:
+        raise CanonicalEvidenceError(
+            "source mapping drift must be reviewed before canonical rebuild"
+        )
+    if ledger.get("decision_count") != 0 or compiled.get(
+        "canonical_rebuild_allowed"
+    ) is not True:
+        raise CanonicalEvidenceError(
+            "v2 scope decisions require an exact materialized active crosswalk "
+            "and complete downstream invalidation before canonical rebuild"
+        )
+
+
 def main() -> int:
     args = _parser().parse_args()
     if args.allow_partial and not args.check:
         print("ERROR: --allow-partial is diagnostic-only and requires --check", file=sys.stderr)
         return 2
     try:
+        _validate_scope_governance_state()
         result = build_canonical_pricing_evidence_from_paths(
             insurance_path=args.insurance,
             insurance_scope_mapping_path=args.insurance_scope_mapping,

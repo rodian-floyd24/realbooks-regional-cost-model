@@ -152,6 +152,148 @@ class DatasetDeclaration:
 
 DECLARATIONS: Final[tuple[DatasetDeclaration, ...]] = (
     DatasetDeclaration(
+        dataset_id="scope_mapping_governance_contract_v2",
+        dataset_path=(
+            "data/contracts/governance/scope_mapping_governance.v2.json"
+        ),
+        availability="tracked_and_immediately_available",
+        privacy_classification="approved_governance_contract",
+        source_role="scope_mapping_decision_governance",
+        authority="RealBooks_governed_multi_source_pipeline",
+        schema_version="scope-mapping-governance-contract.v2",
+        eligible_for_training=False,
+        eligible_for_evaluation=False,
+        eligible_for_reporting=False,
+        eligible_for_geographic_validation=False,
+        tracked_in_git=True,
+        reconstructable_from_clean_clone=True,
+        required_private_input=False,
+        generator_command=None,
+        notes=(
+            "Append-only decision ownership, exact binding, relationship, "
+            "invalidation, privacy, and no-auto-promotion contract."
+        ),
+        inspect_tracked=True,
+    ),
+    DatasetDeclaration(
+        dataset_id="calculator_presentation_taxonomy_v1",
+        dataset_path=(
+            "data/reference/calculator_presentation_taxonomy.v1.json"
+        ),
+        availability="tracked_and_immediately_available",
+        privacy_classification="approved_governance_reference",
+        source_role="display_only_calculator_taxonomy",
+        authority="RealBooks_governed_multi_source_pipeline",
+        schema_version="calculator-presentation-taxonomy.v1",
+        eligible_for_training=False,
+        eligible_for_evaluation=False,
+        eligible_for_reporting=False,
+        eligible_for_geographic_validation=False,
+        tracked_in_git=True,
+        reconstructable_from_clean_clone=True,
+        required_private_input=False,
+        generator_command=None,
+        notes=(
+            "Validated labels, ordering, stable-scope presentation rules, and "
+            "allowlisted display metadata; never pricing semantics."
+        ),
+        inspect_tracked=True,
+    ),
+    DatasetDeclaration(
+        dataset_id="pricing_evidence_quorum_policy_v1",
+        dataset_path="data/reference/pricing_evidence_quorum_policy.v1.json",
+        availability="tracked_and_immediately_available",
+        privacy_classification="approved_governance_reference",
+        source_role="pricing_evidence_independence_quorum_policy",
+        authority="RealBooks_governed_multi_source_pipeline",
+        schema_version="pricing-evidence-quorum-policy.v1",
+        eligible_for_training=False,
+        eligible_for_evaluation=False,
+        eligible_for_reporting=False,
+        eligible_for_geographic_validation=False,
+        tracked_in_git=True,
+        reconstructable_from_clean_clone=True,
+        required_private_input=False,
+        generator_command=None,
+        notes=(
+            "Separate display, planning, internal, and production-review "
+            "thresholds based on independent identifiers; never auto-approval."
+        ),
+        inspect_tracked=True,
+    ),
+    DatasetDeclaration(
+        dataset_id="scope_mapping_governance_state_v2",
+        dataset_path="data/manifests/scope_mapping_governance_state.v2.json",
+        availability="tracked_and_immediately_available",
+        privacy_classification="privacy_safe_aggregate_governance_state",
+        source_role="scope_mapping_release_binding_state",
+        authority="RealBooks_governed_multi_source_pipeline",
+        schema_version="scope-mapping-governance-state.v2",
+        eligible_for_training=False,
+        eligible_for_evaluation=False,
+        eligible_for_reporting=True,
+        eligible_for_geographic_validation=False,
+        tracked_in_git=True,
+        reconstructable_from_clean_clone=False,
+        required_private_input=True,
+        generator_command=(
+            "python scripts/build_scope_mapping_governance_v2_report.py --check"
+        ),
+        notes=(
+            "Aggregate append-only decision and queue binding state consumed by "
+            "canonical and release builders; no private rows or reviewer IDs."
+        ),
+        inspect_tracked=True,
+    ),
+    DatasetDeclaration(
+        dataset_id="scope_mapping_governance_report_v2",
+        dataset_path="reports/scope_mapping_governance.v2.json",
+        availability="tracked_and_immediately_available",
+        privacy_classification="privacy_safe_aggregate_governance_report",
+        source_role="scope_mapping_governance_progress",
+        authority="RealBooks_governed_multi_source_pipeline",
+        schema_version="scope-mapping-governance-report.v2",
+        eligible_for_training=False,
+        eligible_for_evaluation=False,
+        eligible_for_reporting=True,
+        eligible_for_geographic_validation=False,
+        tracked_in_git=True,
+        reconstructable_from_clean_clone=False,
+        required_private_input=True,
+        generator_command=(
+            "python scripts/build_scope_mapping_governance_v2_report.py --check"
+        ),
+        notes=(
+            "Deterministic aggregate counts bound to authorized local mapping "
+            "hashes; contains no row examples or reviewer identifiers."
+        ),
+        inspect_tracked=True,
+    ),
+    DatasetDeclaration(
+        dataset_id="scope_mapping_governance_markdown_v2",
+        dataset_path="reports/scope_mapping_governance.md",
+        availability="tracked_and_immediately_available",
+        privacy_classification="privacy_safe_aggregate_governance_report",
+        source_role="scope_mapping_governance_progress_summary",
+        authority="RealBooks_governed_multi_source_pipeline",
+        schema_version="scope-mapping-governance-report.v2",
+        eligible_for_training=False,
+        eligible_for_evaluation=False,
+        eligible_for_reporting=True,
+        eligible_for_geographic_validation=False,
+        tracked_in_git=True,
+        reconstructable_from_clean_clone=False,
+        required_private_input=True,
+        generator_command=(
+            "python scripts/build_scope_mapping_governance_v2_report.py --check"
+        ),
+        notes=(
+            "Human-readable aggregate companion; proposals remain explicitly "
+            "separate from human-reviewed and active production states."
+        ),
+        inspect_tracked=True,
+    ),
+    DatasetDeclaration(
         dataset_id="realbooks_data_role_registry_v1",
         dataset_path="data/reference/realbooks_data_role_registry.v1.csv",
         availability="tracked_and_immediately_available",

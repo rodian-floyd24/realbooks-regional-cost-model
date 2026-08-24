@@ -501,6 +501,16 @@ def test_review_outputs_are_constrained_to_private_or_processed_roots() -> None:
         )
 
 
+def test_legacy_v1_review_ledger_cli_path_is_retired_fail_closed(
+    tmp_path: Path,
+) -> None:
+    ledger = tmp_path / "legacy-decisions.csv"
+    ledger.write_text("review_decision\napprove\n", encoding="utf-8")
+
+    with pytest.raises(ValueError, match="v1 review-ledger mutation path is retired"):
+        SCRIPT_MODULE.main(["--review-ledger", str(ledger)])
+
+
 def test_cli_protects_ledger_paths_and_existing_reviewer_work(
     tmp_path: Path,
 ) -> None:

@@ -45,6 +45,11 @@ from realbooks_cost_model.integration.realbooks_reviewed_sidecar import (
     load_reviewed_item_sidecar,
     overlay_reviewed_item_sidecar,
 )
+from realbooks_cost_model.pricing.scope_governance_v2 import (
+    DEFAULT_SCOPE_DECISION_LEDGER_PATH,
+    ScopeGovernanceError,
+    validate_scope_state_ledger_binding_v2,
+)
 
 
 CONTRACT_VERSION = "canonical-pricing-evidence.v1"
@@ -64,6 +69,9 @@ DEFAULT_MACHINE_CONTRACT_PATH = (
 )
 DEFAULT_REALBOOKS_SCOPE_CATALOG_PATH = (
     REPOSITORY_ROOT / "data/reference/faster_freedom_scope_catalog.csv"
+)
+DEFAULT_SCOPE_GOVERNANCE_STATE_PATH = (
+    REPOSITORY_ROOT / "data/manifests/scope_mapping_governance_state.v2.json"
 )
 
 SOURCE_INSURANCE = "insurance_2026_q2"
@@ -2198,6 +2206,8 @@ def build_canonical_pricing_evidence_from_paths(
     realbooks_scope_catalog_path: str | Path = DEFAULT_REALBOOKS_SCOPE_CATALOG_PATH,
     required_sources: Iterable[str] = (),
     source_input_manifest_path: str | Path | None = None,
+    scope_governance_state_path: str | Path = DEFAULT_SCOPE_GOVERNANCE_STATE_PATH,
+    scope_decision_ledger_path: str | Path = DEFAULT_SCOPE_DECISION_LEDGER_PATH,
     allow_partial_sources: bool = False,
 ) -> CanonicalEvidenceBuildResult:
     """Load available artifacts and report optional private inputs cleanly.
@@ -2208,6 +2218,43 @@ def build_canonical_pricing_evidence_from_paths(
     build. Present but invalid sources always raise; partial mode never weakens
     hash, shape, schema, or source-role integrity checks.
     """
+
+    try:
+        scope_state = json.loads(
+            Path(scope_governance_state_path).read_text(encoding="utf-8")
+        )
+    except (OSError, json.JSONDecodeError) as exc:
+        raise CanonicalEvidenceError(
+            "scope mapping governance state is missing or unreadable"
+        ) from exc
+    if scope_state.get("schema_version") != "scope-mapping-governance-state.v2":
+        raise CanonicalEvidenceError("scope mapping governance state is unsupported")
+    try:
+        validate_scope_state_ledger_binding_v2(
+            scope_state,
+            ledger_path=scope_decision_ledger_path,
+        )
+    except ScopeGovernanceError as exc:
+        raise CanonicalEvidenceError(str(exc)) from exc
+    ledger = scope_state.get("decision_ledger")
+    queue_state = scope_state.get("queue")
+    compiled_state = scope_state.get("compiled_candidate")
+    if not all(
+        isinstance(value, Mapping)
+        for value in (ledger, queue_state, compiled_state)
+    ):
+        raise CanonicalEvidenceError("scope mapping governance state is malformed")
+    if queue_state.get("unseen_or_stale_binding_count") != 0:
+        raise CanonicalEvidenceError(
+            "source mapping drift must be reviewed before canonical rebuild"
+        )
+    if ledger.get("decision_count") != 0 or compiled_state.get(
+        "canonical_rebuild_allowed"
+    ) is not True:
+        raise CanonicalEvidenceError(
+            "v2 scope decisions require a materialized exact active crosswalk "
+            "before canonical evidence can rebuild"
+        )
 
     source_input_manifest = (
         load_source_input_manifest(source_input_manifest_path)

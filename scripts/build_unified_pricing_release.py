@@ -51,6 +51,11 @@ from realbooks_cost_model.pricing.release_governance import (  # noqa: E402
     GOVERNANCE_POLICY_VERSION,
     load_governance_policy,
 )
+from realbooks_cost_model.pricing.scope_governance_v2 import (  # noqa: E402
+    DEFAULT_SCOPE_DECISION_LEDGER_PATH,
+    ScopeGovernanceError,
+    validate_scope_state_ledger_binding_v2,
+)
 from realbooks_cost_model.training.unified_pricing import (  # noqa: E402
     build_release_training_controls,
 )
@@ -91,6 +96,9 @@ STATE_MULTIPLIER_PATH = (
     ROOT / "data/reference/florida_rebased_state_multipliers.v1.csv"
 )
 GOVERNANCE_POLICY_PATH = ROOT / GOVERNANCE_POLICY_RELATIVE_PATH
+SCOPE_GOVERNANCE_STATE_PATH = (
+    ROOT / "data/manifests/scope_mapping_governance_state.v2.json"
+)
 
 CANONICAL_PATH = ROOT / "data/processed/pricing/canonical_pricing_evidence.v1.csv"
 SUMMARY_PATH = (
@@ -199,6 +207,22 @@ TRACKED_INPUTS: tuple[tuple[str, str], ...] = (
         STATE_MULTIPLIER_VERSION,
     ),
     (
+        "data/reference/calculator_presentation_taxonomy.v1.json",
+        "realbooks-calculator-presentation.2026-08.v1",
+    ),
+    (
+        "data/reference/pricing_evidence_quorum_policy.v1.json",
+        "pricing-evidence-quorum-policy.2026-08.v1",
+    ),
+    (
+        "data/contracts/governance/scope_mapping_governance.v2.json",
+        "scope-mapping-governance-contract.v2",
+    ),
+    (
+        "data/manifests/scope_mapping_governance_state.v2.json",
+        "scope-mapping-governance-state.v2",
+    ),
+    (
         "src/realbooks_cost_model/pricing/regional_adjustment.py",
         "state-multiplier-governance.v1",
     ),
@@ -217,6 +241,10 @@ TRACKED_INPUTS: tuple[tuple[str, str], ...] = (
     (
         "src/realbooks_cost_model/pricing/component_breakdown.py",
         "pricing-component-breakdown.v2",
+    ),
+    (
+        "src/realbooks_cost_model/pricing/presentation_taxonomy.py",
+        "calculator-presentation-taxonomy.v1",
     ),
     (
         "src/realbooks_cost_model/training/unified_pricing.py",
@@ -335,6 +363,7 @@ def _artifact_record(
 
 
 def _tracked_input_fingerprint() -> list[dict[str, str]]:
+    _validate_scope_governance_state()
     result: list[dict[str, str]] = []
     for raw_path, version in TRACKED_INPUTS:
         path = ROOT / raw_path
@@ -346,6 +375,39 @@ def _tracked_input_fingerprint() -> list[dict[str, str]]:
             {"path": raw_path, "sha256": sha256_file(path), "version": version}
         )
     return result
+
+
+def _validate_scope_governance_state() -> None:
+    """Block release re-fingerprinting after any unintegrated v2 decision."""
+
+    state = _json(SCOPE_GOVERNANCE_STATE_PATH)
+    if state.get("schema_version") != "scope-mapping-governance-state.v2":
+        raise UnifiedPricingReleaseError("scope governance state schema is unsupported")
+    try:
+        validate_scope_state_ledger_binding_v2(
+            state,
+            ledger_path=DEFAULT_SCOPE_DECISION_LEDGER_PATH,
+        )
+    except ScopeGovernanceError as exc:
+        raise UnifiedPricingReleaseError(str(exc)) from exc
+    ledger = state.get("decision_ledger")
+    compiled = state.get("compiled_candidate")
+    if not isinstance(ledger, Mapping) or not isinstance(compiled, Mapping):
+        raise UnifiedPricingReleaseError("scope governance state is malformed")
+    if compiled.get("automatic_rebuild_allowed") is not False or compiled.get(
+        "automatic_production_promotion_allowed"
+    ) is not False:
+        raise UnifiedPricingReleaseError(
+            "scope governance state cannot authorize automatic rebuild or promotion"
+        )
+    decision_count = ledger.get("decision_count")
+    if not isinstance(decision_count, int) or decision_count < 0:
+        raise UnifiedPricingReleaseError("scope governance decision count is invalid")
+    if decision_count:
+        raise UnifiedPricingReleaseError(
+            "v2 scope decisions invalidate canonical/evaluation/release artifacts; "
+            "materialize and validate the exact active crosswalk before release rebuild"
+        )
 
 
 def _insurance_scope_mapping_review_counts() -> dict[str, int | bool]:

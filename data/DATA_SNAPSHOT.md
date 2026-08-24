@@ -1,6 +1,6 @@
 # Data Snapshot Manifest
 
-Generated from `data/manifests/data_snapshot.v2.json` by `scripts/build_data_snapshot.py` (`data-snapshot-builder.v2`) at `2026-08-24T06:57:26Z` from tracked workspace content based on commit `5789ea88ee463b6c46ebcd2f9581be9e5179095f` and bound by SHA-256 `456e66b3c5baf7a77737eea50a5b6a7e7ec5b037ed8613ff7ac969bfc661cca1`. This is base-plus-worktree provenance, not a claim that the base commit contains the generated artifacts. Do not hand-edit this file.
+Generated from `data/manifests/data_snapshot.v2.json` by `scripts/build_data_snapshot.py` (`data-snapshot-builder.v2`) at `2026-08-24T09:17:43Z` from tracked workspace content based on commit `f684e2b2acfd5e1eb0446d8e03575d39d1dae44a` and bound by SHA-256 `990d6cda8421cbcaeb5c2d133ef4018095ce0f093705fdf185fd5a46dbfecedc`. This is base-plus-worktree provenance, not a claim that the base commit contains the generated artifacts. Do not hand-edit this file.
 
 ## Availability semantics
 
@@ -16,6 +16,12 @@ Generated from `data/manifests/data_snapshot.v2.json` by `scripts/build_data_sna
 
 | Dataset | Availability | Rows × columns | Source role | Train / eval / report / geo | Clean clone | Private input |
 |---|---|---:|---|---|---:|---:|
+| `data/contracts/governance/scope_mapping_governance.v2.json` | `tracked_and_immediately_available` | — | `scope_mapping_decision_governance` | no / no / no / no | yes | no |
+| `data/reference/calculator_presentation_taxonomy.v1.json` | `tracked_and_immediately_available` | — | `display_only_calculator_taxonomy` | no / no / no / no | yes | no |
+| `data/reference/pricing_evidence_quorum_policy.v1.json` | `tracked_and_immediately_available` | — | `pricing_evidence_independence_quorum_policy` | no / no / no / no | yes | no |
+| `data/manifests/scope_mapping_governance_state.v2.json` | `tracked_and_immediately_available` | — | `scope_mapping_release_binding_state` | no / no / yes / no | no | yes |
+| `reports/scope_mapping_governance.v2.json` | `tracked_and_immediately_available` | — | `scope_mapping_governance_progress` | no / no / yes / no | no | yes |
+| `reports/scope_mapping_governance.md` | `tracked_and_immediately_available` | 66 × 1 | `scope_mapping_governance_progress_summary` | no / no / yes / no | no | yes |
 | `data/reference/realbooks_data_role_registry.v1.csv` | `tracked_and_immediately_available` | 12 × 14 | `governance_registry` | no / no / no / no | yes | no |
 | `data/reference/faster_freedom_scope_catalog.csv` | `tracked_and_immediately_available` | 56 × 34 | `static_catalog_prior` | no / no / no / no | yes | no |
 | `data/reference/faster_freedom_scope_catalog_cpi_2026_06.v1.csv` | `generated_from_tracked_inputs` | 56 × 78 | `static_catalog_prior` | no / no / no / no | yes | no |
@@ -55,6 +61,9 @@ Generated from `data/manifests/data_snapshot.v2.json` by `scripts/build_data_sna
 
 ## Authoritative private inputs
 
+- `scope_mapping_governance_state_v2`: `tracked_and_immediately_available`; expected SHA-256 `fe7b411a51b64c33c66b76c620f23b32dce85a75f3522afe824f916e4126bb51`. Aggregate append-only decision and queue binding state consumed by canonical and release builders; no private rows or reviewer IDs.
+- `scope_mapping_governance_report_v2`: `tracked_and_immediately_available`; expected SHA-256 `970b7ce73810053813262c7eae7032130b2cf8eee824b477e429ea2d9127ee11`. Deterministic aggregate counts bound to authorized local mapping hashes; contains no row examples or reviewer identifiers.
+- `scope_mapping_governance_markdown_v2`: `tracked_and_immediately_available`; expected SHA-256 `7fdb51c5501bd12b5de84fd8ab6d40fa8e6e86bf4ed06c9b82436036b9361645`. Human-readable aggregate companion; proposals remain explicitly separate from human-reviewed and active production states.
 - `insurance_2026_q2_costbook`: `requires_authorized_private_input`; expected SHA-256 `6076ef5ac258d1cea816d93fc9f90a4b23cb6f441b5a507a7d0a6c19bde0f08b`. Aaron-authorized RealBooks costbook for approved training and reporting. Not an observed bid, invoice, transaction, or final-paid outcome. Geography is unknown and no geographic effect is eligible.
 - `insurance_2026_q2_all_rows_v1`: `local_only_artifact`; expected SHA-256 `9e9d2a8bfb098f4d1109ac40ef2ff197217310fabc0aca780d68c54a168be989`. All 11,649 preserved source rows with mixed training/quarantine dispositions; consumers must use the explicit partition artifacts.
 - `insurance_2026_q2_training_v1`: `local_only_artifact`; expected SHA-256 `86eaed4b55da864a55629dd4936b4f64c4af905b5ecc3d0360743422ff4d785d`. Row-gated costbook truth; not an observed bid, invoice, transaction, final-paid outcome, or geographic observation.

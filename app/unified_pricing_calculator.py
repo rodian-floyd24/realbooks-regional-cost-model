@@ -64,6 +64,10 @@ from realbooks_cost_model.pricing.regional_adjustment import (  # noqa: E402
     STATE_MULTIPLIER_VERSION,
     StateMultiplierRecord,
 )
+from realbooks_cost_model.pricing.presentation_taxonomy import (  # noqa: E402
+    CalculatorPresentationTaxonomy,
+    load_presentation_taxonomy,
+)
 from realbooks_cost_model.pricing.release_governance import (  # noqa: E402
     GOVERNANCE_POLICY_RELATIVE_PATH,
     GOVERNANCE_POLICY_SCHEMA_VERSION,
@@ -232,68 +236,14 @@ STATE_NAMES: Mapping[str, str] = {
 PRODUCT_HEAD_ROLES = frozenset(
     {"all_in_unit_cost_predictive", "job_scope_planning_prior"}
 )
-HEAD_DISPLAY_LABELS: Mapping[str, str] = {
-    "base_unit_cost": "Unit cost",
-    "scope_job_cost": "Job cost (planning prior)",
-}
-
-CATEGORY_ORDER = (
-    "Kitchen",
-    "Bathroom",
-    "Painting",
-    "Flooring",
-    "Roofing",
-    "Electrical",
-    "Plumbing",
-    "HVAC",
-    "Windows and Doors",
-    "Exterior",
-    "Other",
+PRESENTATION_TAXONOMY = load_presentation_taxonomy()
+HEAD_DISPLAY_LABELS: Mapping[str, str] = dict(
+    PRESENTATION_TAXONOMY.head_display_labels
 )
-
-_SCOPE_CATEGORY: Mapping[str, str] = {
-    "kitchen": "Kitchen",
-    "cabinets_countertops": "Kitchen",
-    "appliances_fixtures": "Kitchen",
-    "bathroom": "Bathroom",
-    "painting": "Painting",
-    "drywall_plaster": "Painting",
-    "flooring": "Flooring",
-    "roofing": "Roofing",
-    "gutters_drainage": "Roofing",
-    "electrical": "Electrical",
-    "safety_security": "Electrical",
-    "plumbing": "Plumbing",
-    "water_heater": "Plumbing",
-    "septic_sewer": "Plumbing",
-    "hvac": "HVAC",
-    "windows_doors": "Windows and Doors",
-    "trim_doors_finish_carpentry": "Windows and Doors",
-    "siding_exterior": "Exterior",
-    "fencing_deck_patio": "Exterior",
-    "driveway_concrete_pavers": "Exterior",
-    "garage_carport": "Exterior",
-    "outdoor_living": "Exterior",
-    "pool_spa": "Exterior",
-}
-
-_ACTION_VERBS: Mapping[str, str] = {
-    "installation": "Install",
-    "new_installation": "Install",
-    "replacement": "Replace",
-    "full_replacement": "Replace",
-    "partial_replacement": "Partially replace",
-    "removal_plus_replacement": "Remove and replace",
-    "remove_then_reinstall": "Remove and reinstall",
-    "removal_or_demolition": "Remove",
-    "repair": "Repair",
-    "cleaning": "Clean",
-    "maintenance": "Maintain",
-    "refinishing": "Refinish",
-    "add_or_upgrade": "Upgrade",
-    "minimum_charge": "Minimum charge for",
-    "not_applicable": "",
-}
+CATEGORY_ORDER = PRESENTATION_TAXONOMY.category_labels_in_order
+_ACTION_VERBS: Mapping[str, str] = dict(
+    PRESENTATION_TAXONOMY.action_display_labels
+)
 
 _SOURCE_PRIORITY: Mapping[str, int] = {
     "authoritative_costbook_training_truth": 0,
@@ -3116,25 +3066,13 @@ def _sentence(value: object) -> str:
     return text
 
 
-def _presentation_category(row: pd.Series) -> str:
-    """Map controlled scopes to eleven plain-language demo categories."""
+def _presentation_category(
+    row: pd.Series,
+    taxonomy: CalculatorPresentationTaxonomy = PRESENTATION_TAXONOMY,
+) -> str:
+    """Resolve display category from validated configuration only."""
 
-    scope_id = _text(row.get("scope_id")).casefold()
-    if scope_id in _SCOPE_CATEGORY:
-        return _SCOPE_CATEGORY[scope_id]
-    prefix = scope_id.split("__", 1)[0]
-    prefix_category = {
-        "kitchen": "Kitchen",
-        "bathroom": "Bathroom",
-        "paint": "Painting",
-        "flooring": "Flooring",
-        "electrical": "Electrical",
-        "mechanical": "HVAC",
-        "exterior": "Exterior",
-        "garage": "Exterior",
-        "millwork_and_trim": "Windows and Doors",
-    }
-    return prefix_category.get(prefix, "Other")
+    return taxonomy.category_label_for_scope(row.get("scope_id"))
 
 
 _LEADING_ACTION = re.compile(
@@ -3178,43 +3116,66 @@ def _work_subject(row: pd.Series) -> str:
     return re.sub(r"\s+", " ", subject).strip(" .,-")
 
 
-def _base_work_label(row: pd.Series) -> str:
+def _base_work_label(
+    row: pd.Series,
+    taxonomy: CalculatorPresentationTaxonomy = PRESENTATION_TAXONOMY,
+) -> str:
     subject = _work_subject(row)
     action_key = _text(row.get("work_action")).casefold()
     if action_key == "cleaning":
         subject = re.sub(r"\s+cleaning$", "", subject, flags=re.IGNORECASE)
     elif action_key == "removal_or_demolition":
         subject = re.sub(r"^demolition\s+", "", subject, flags=re.IGNORECASE)
-    action = _ACTION_VERBS.get(
+    action = taxonomy.action_display_labels.get(
         action_key,
         _human(row.get("work_action")),
     )
     return _sentence(f"{action} {subject}" if action else subject)
 
 
-def _variant_label(row: pd.Series) -> str:
+def _variant_label(
+    row: pd.Series,
+    taxonomy: CalculatorPresentationTaxonomy = PRESENTATION_TAXONOMY,
+) -> str:
     """Describe only the technical detail needed to choose one priced variant."""
 
     candidates: list[str] = []
-    category = _text(row.get("category_normalized"))
-    description = _text(row.get("description_normalized"))
     subject = _work_subject(row).casefold()
-    for value in (description, category):
-        if value and value.casefold() != subject and value.casefold() not in {
+    presentation = taxonomy.variant_presentation
+    for rule in sorted(presentation.fields, key=lambda item: item.order):
+        value = _text(row.get(rule.field_id))
+        normalized = value.casefold()
+        if (
+            not value
+            or normalized in rule.suppressed_values
+            or (rule.compare_to_work_subject and normalized == subject)
+        ):
+            continue
+        display_value = (
+            value
+            if rule.field_id in {"description_normalized", "category_normalized"}
+            else _human(value)
+        )
+        if rule.include_field_label:
+            display_value = f"{rule.label}: {display_value}"
+        if display_value.casefold() not in {
             item.casefold() for item in candidates
         }:
-            candidates.append(value)
-    for field in ("material_class", "finish_tier"):
-        value = _text(row.get(field))
-        if value and value.casefold() not in {"unknown", "unspecified", "none"}:
-            candidates.append(_human(value))
+            candidates.append(display_value)
     if not candidates:
-        return "Standard"
-    label = " · ".join(_sentence(value) for value in candidates[:3])
-    return label if len(label) <= 110 else label[:107].rstrip() + "…"
+        return presentation.default_label
+    label = presentation.separator.join(
+        _sentence(value) for value in candidates[: presentation.maximum_items]
+    )
+    limit = presentation.maximum_label_length
+    return label if len(label) <= limit else label[: limit - 3].rstrip() + "…"
 
 
-def build_presentation_choices(choices: pd.DataFrame) -> pd.DataFrame:
+def build_presentation_choices(
+    choices: pd.DataFrame,
+    *,
+    taxonomy: CalculatorPresentationTaxonomy = PRESENTATION_TAXONOMY,
+) -> pd.DataFrame:
     """Create searchable work groups without changing governed request rows."""
 
     if choices.empty:
@@ -3223,9 +3184,11 @@ def build_presentation_choices(choices: pd.DataFrame) -> pd.DataFrame:
     if presented.empty:
         raise CalculatorSetupError("the calculator has no compatible product head")
     presented["presentation_category"] = presented.apply(
-        _presentation_category, axis=1
+        lambda row: _presentation_category(row, taxonomy), axis=1
     )
-    presented["base_work_label"] = presented.apply(_base_work_label, axis=1)
+    presented["base_work_label"] = presented.apply(
+        lambda row: _base_work_label(row, taxonomy), axis=1
+    )
     unit_counts = presented.groupby(
         ["presentation_category", "base_work_label"], dropna=False
     )["normalized_unit"].transform("nunique")
@@ -3250,7 +3213,9 @@ def build_presentation_choices(choices: pd.DataFrame) -> pd.DataFrame:
         ).hexdigest(),
         axis=1,
     )
-    presented["variant_label"] = presented.apply(_variant_label, axis=1)
+    presented["variant_label"] = presented.apply(
+        lambda row: _variant_label(row, taxonomy), axis=1
+    )
     presented["source_priority"] = presented["source_role"].map(
         lambda value: _SOURCE_PRIORITY.get(_text(value).casefold(), 99)
     )

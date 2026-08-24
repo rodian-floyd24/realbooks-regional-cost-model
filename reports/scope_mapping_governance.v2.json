@@ -1,0 +1,127 @@
+{
+  "as_of": "2026-08-24T00:00:00Z",
+  "builder_version": "scope-mapping-governance-report-builder.v2",
+  "downstream_invalidation": {
+    "automatic_production_promotion_allowed": false,
+    "automatic_rebuild_allowed": false,
+    "decision_change_requires_invalidation": true,
+    "dependency_graph": {
+      "artifacts/unified_pricing_estimator.v1.json": [
+        "data/manifests/unified_pricing_release.v2.json"
+      ],
+      "data/manifests/scope_mapping_governance_state.v2.json": [],
+      "data/manifests/unified_pricing_release.v2.json": [
+        "artifacts/public/unified_pricing_calculator_bundle.v2.json",
+        "artifacts/public/unified_pricing_calculator_bundle.v2.manifest.json",
+        "deployment/preflight_attestation"
+      ],
+      "data/processed/insurance_costbook/insurance_scope_active_mapping.v2.json": [
+        "data/processed/pricing/canonical_pricing_evidence.v1.csv"
+      ],
+      "data/processed/pricing/canonical_pricing_evidence.v1.csv": [
+        "data/processed/pricing/canonical_pricing_evidence_summary.v1.json",
+        "artifacts/unified_pricing_estimator.v1.json",
+        "data/processed/pricing/unified_pricing_evaluation.v1.json",
+        "data/processed/pricing/unified_pricing_dispositions.v1.csv",
+        "data/processed/pricing/unified_pricing_head_evaluation.v1.csv",
+        "reports/unified_pricing_head_evaluation.v1.md"
+      ],
+      "data/processed/pricing/canonical_pricing_evidence_summary.v1.json": [
+        "data/manifests/unified_pricing_release.v2.json"
+      ],
+      "data/processed/pricing/unified_pricing_dispositions.v1.csv": [
+        "data/manifests/unified_pricing_release.v2.json"
+      ],
+      "data/processed/pricing/unified_pricing_evaluation.v1.json": [
+        "data/manifests/unified_pricing_release.v2.json"
+      ],
+      "data/processed/pricing/unified_pricing_head_evaluation.v1.csv": [
+        "data/manifests/unified_pricing_release.v2.json"
+      ],
+      "reports/scope_mapping_governance.v2.json": [],
+      "reports/unified_pricing_head_evaluation.v1.md": [
+        "data/manifests/unified_pricing_release.v2.json"
+      ],
+      "scope_decisions_v2": [
+        "data/processed/insurance_costbook/insurance_scope_active_mapping.v2.json",
+        "data/manifests/scope_mapping_governance_state.v2.json",
+        "reports/scope_mapping_governance.v2.json"
+      ]
+    }
+  },
+  "input_artifacts": {
+    "data/contracts/governance/scope_mapping_governance.v2.json": "a5214241032b63f3bbc61b894294a26767771fe8ac5f114967c159dcd241da3d",
+    "data/manifests/authoritative_costbook_version_lineage.v1.json": "3c5cd3cad63455f16f127cd6033e32b1b64626a62d969f94e9b239d4363762bc",
+    "data/manifests/scope_mapping_governance_state.v2.json": "fe7b411a51b64c33c66b76c620f23b32dce85a75f3522afe824f916e4126bb51",
+    "data/manifests/unified_pricing_release.v2.json": "0962e7e8507c1adad52943745ddfab26bc240903a8e2fe1b06b9a3f2646d7b42",
+    "data/manifests/unified_pricing_source_inputs.v1.json": "ce07fee90d5f535a480ecc9dee50ad07edd6d5d9fddb8c582c45d8bafbe551da",
+    "data/processed/insurance_costbook/insurance_2026_q2_job_scope_mapping.v1.csv": "295d6ae672db31ae99a0eb418deb2491e654879743c54eaa02d78e1ac8b48f67",
+    "data/processed/insurance_costbook/insurance_scope_decision_compilation.v1/candidate_mapping.v1.csv": "389273d56ce4cb836859658f16af103d99b4cffae74c2f892010eb000450fb01",
+    "data/reference/calculator_presentation_taxonomy.v1.json": "5fc84e9c868705c8c6d53b4900c5d1309af309dde7749e7c9ac771fb1018457d",
+    "data/reference/pricing_evidence_quorum_policy.v1.json": "fb3c278ff2ca3f34017bd04e40136f96052a157d50abdc043eadef8c49da3ac5",
+    "data/reference/rehab_priority_scope_registry.v1.csv": "568c6340466568f00abb1d6717564e35b5563af3803a328721dd1e94dd5c140e"
+  },
+  "priority_scope_effects": {
+    "active_decision_affected_scope_count": 0,
+    "active_decision_affected_scope_ids": [],
+    "reason": "no_final_v2_decision_set_exists"
+  },
+  "privacy": {
+    "aggregate_only": true,
+    "contains_local_absolute_paths": false,
+    "contains_private_rows": false,
+    "contains_reviewer_identifiers": false,
+    "contains_source_family_labels": false
+  },
+  "progress": {
+    "action_compatibility_blockers": 9625,
+    "active_human_deferred": 0,
+    "active_human_rejected": 0,
+    "distinct_candidate_target_scopes": 44,
+    "expired_final_v2_decisions": 0,
+    "future_final_v2_decisions": 0,
+    "grain_relationship_blockers": 3571,
+    "historical_rule_approved_exact": 3,
+    "human_reviewed_approved_exact": 0,
+    "human_reviewed_decisions": 0,
+    "pending_human_signoff": 110,
+    "production_priority_scopes_changed": 0,
+    "proposed_assembly_candidates": 8,
+    "proposed_component_relationships": 1,
+    "proposed_deferred": 1,
+    "proposed_rejected": 100,
+    "quarantined_families": 11515,
+    "source_family_count": 11518,
+    "source_row_count": 11649,
+    "stale_hash_final_v2_decisions": 0,
+    "unit_compatibility_blockers": 10581,
+    "unreviewed_families": 11405
+  },
+  "quorum_notice": {
+    "automatic_approval": false,
+    "component_children_count_as_independent_support": false,
+    "independent_identifiers_not_rows": true,
+    "necessary_not_sufficient": true
+  },
+  "schema_version": "scope-mapping-governance-report.v2",
+  "state_separation": {
+    "calculator_presentation_configuration_changed": true,
+    "compiled_v2_active_crosswalk_exists": false,
+    "generated_mapping_is_human_decision": false,
+    "historical_v1_mapping_rewritten": false,
+    "lineage_human_reviewed_decisions": 0,
+    "production_model_or_head_promotion_changed": false,
+    "production_pricing_semantics_changed": false,
+    "release_manifest_refingerprinted_for_display_configuration": true,
+    "release_version": "unified-pricing-release.2026-08-19.v2",
+    "scope_decision_set_changed": false,
+    "semantic_candidate_compilation_is_human_signoff": false
+  },
+  "versions": {
+    "base_crosswalk": "insurance-job-scope-crosswalk.v1",
+    "candidate_mapping": "insurance-job-scope-candidate-mapping.v1",
+    "presentation_taxonomy": "realbooks-calculator-presentation.2026-08.v1",
+    "quorum_policy": "pricing-evidence-quorum-policy.2026-08.v1",
+    "scope_governance_contract": "scope-mapping-governance-contract.v2"
+  }
+}

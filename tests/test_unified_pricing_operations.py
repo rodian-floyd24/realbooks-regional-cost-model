@@ -107,14 +107,24 @@ def test_release_has_versioned_machine_readable_governance_policy() -> None:
     )
     category_quorum = policy["category_quorum"]
     assert category_quorum["category_evidence_quorum_status"] == (
-        "undefined_deferred_to_prompt_5"
+        "defined_by_versioned_independent_identifier_policy"
     )
+    assert category_quorum["evidence_quorum_policy_path"] == (
+        "data/reference/pricing_evidence_quorum_policy.v1.json"
+    )
+    assert category_quorum["evidence_quorum_policy_version"] == (
+        "pricing-evidence-quorum-policy.2026-08.v1"
+    )
+    assert category_quorum["quorum_is_automatic_approval"] is False
     assert category_quorum[
         "category_addition_without_defined_evidence_quorum_allowed"
     ] is False
-    assert category_quorum["minimum_evidence_rows_per_category"] is None
-    assert category_quorum["minimum_distinct_evidence_families_per_category"] is None
-    assert category_quorum["minimum_distinct_sources_per_category"] is None
+    assert category_quorum["governed_uses"] == [
+        "display_only",
+        "planning_prior",
+        "internal_candidate",
+        "production_promotion_review",
+    ]
 
 
 @pytest.mark.parametrize(
@@ -172,8 +182,8 @@ def test_governance_policy_rejects_tunable_value_or_version_drift(
             True,
         ),
         (
-            ("category_quorum", "minimum_evidence_rows_per_category"),
-            1,
+            ("category_quorum", "quorum_is_automatic_approval"),
+            True,
         ),
         (("head_promotion", "requires_human_reviewer"), False),
         (("reviewer_roles", "pricing_governance_reviewer"), []),

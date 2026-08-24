@@ -180,14 +180,29 @@ _EXPECTED_GOVERNANCE_POLICY: dict[str, Any] = {
         "rule_approved_mappings_are_not_human_approved": True,
         "unreviewed_or_unknown_mapping_fails_closed": True,
         "production_use_requires_versioned_hash_bound_review_decision": True,
-        "category_evidence_quorum_status": "undefined_deferred_to_prompt_5",
-        "minimum_evidence_rows_per_category": None,
-        "minimum_distinct_evidence_families_per_category": None,
-        "minimum_distinct_sources_per_category": None,
+        "category_evidence_quorum_status": (
+            "defined_by_versioned_independent_identifier_policy"
+        ),
+        "evidence_quorum_policy_path": (
+            "data/reference/pricing_evidence_quorum_policy.v1.json"
+        ),
+        "evidence_quorum_policy_version": (
+            "pricing-evidence-quorum-policy.2026-08.v1"
+        ),
+        "evidence_units": (
+            "independent_source_families_properties_projects_and_markets_not_rows"
+        ),
+        "governed_uses": [
+            "display_only",
+            "planning_prior",
+            "internal_candidate",
+            "production_promotion_review",
+        ],
+        "quorum_is_automatic_approval": False,
         "category_addition_without_defined_evidence_quorum_allowed": False,
-        "deferred_stage": "Prompt 5 - Scope coverage and category strategy",
-        "deferred_rule": (
-            "block_new_category_addition_until_a_versioned_evidence_quorum_is_defined"
+        "category_addition_rule": (
+            "validate_the_requested_use_against_the_bound_policy_then_require_"
+            "separate_governed_approval"
         ),
     },
     "head_promotion": {

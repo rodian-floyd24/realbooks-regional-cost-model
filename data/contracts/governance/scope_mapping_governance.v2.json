@@ -1,0 +1,109 @@
+{
+  "contract_version": "scope-mapping-governance-contract.v2",
+  "review_record_schema_version": "scope-family-review-record.v2",
+  "decision_schema_version": "scope-family-decision.v2",
+  "compilation_schema_version": "scope-decision-compilation.v2",
+  "record_ownership": {
+    "generated_source_and_queue_records": "immutable_deterministic_build_outputs",
+    "reviewer_decisions": "separate_append_only_private_input",
+    "compiled_mapping": "derived_candidate_not_production_truth",
+    "historical_v1_mapping_mutation_allowed": false
+  },
+  "allowed_dispositions": [
+    "approve",
+    "reject",
+    "component_of",
+    "assembly_candidate",
+    "defer",
+    "create_new_controlled_scope"
+  ],
+  "exact_binding_fields": [
+    "source_family_key",
+    "source_variant_key",
+    "queue_record_sha256",
+    "source_costbook_version",
+    "source_artifact_sha256",
+    "source_adapter_sha256",
+    "target_catalog_version",
+    "target_catalog_sha256",
+    "effective_from",
+    "effective_to"
+  ],
+  "fail_closed_reason_dimensions": [
+    "unseen_source_family",
+    "unseen_source_variant",
+    "unseen_source_action",
+    "unseen_source_unit",
+    "unseen_source_version",
+    "stale_source_hash",
+    "conflicting_active_decision",
+    "expired_decision",
+    "future_effective_decision",
+    "incompatible_unit",
+    "incompatible_grain",
+    "incompatible_action",
+    "incompatible_component"
+  ],
+  "relationship_semantics": {
+    "component_of_is_pricing_permission": false,
+    "assembly_candidate_is_pricing_permission": false,
+    "relationship_implies_unit_conversion": false,
+    "relationship_implies_all_in_sum": false
+  },
+  "supersession_policy": {
+    "historical_decisions_mutated_in_place": false,
+    "overlapping_active_decision_requires_supersedes_id": true,
+    "rollback_requires_rollback_of_and_matching_supersedes_id": true
+  },
+  "downstream_dependency_graph": {
+    "scope_decisions_v2": [
+      "data/processed/insurance_costbook/insurance_scope_active_mapping.v2.json",
+      "data/manifests/scope_mapping_governance_state.v2.json",
+      "reports/scope_mapping_governance.v2.json"
+    ],
+    "data/processed/insurance_costbook/insurance_scope_active_mapping.v2.json": [
+      "data/processed/pricing/canonical_pricing_evidence.v1.csv"
+    ],
+    "data/processed/pricing/canonical_pricing_evidence.v1.csv": [
+      "data/processed/pricing/canonical_pricing_evidence_summary.v1.json",
+      "artifacts/unified_pricing_estimator.v1.json",
+      "data/processed/pricing/unified_pricing_evaluation.v1.json",
+      "data/processed/pricing/unified_pricing_dispositions.v1.csv",
+      "data/processed/pricing/unified_pricing_head_evaluation.v1.csv",
+      "reports/unified_pricing_head_evaluation.v1.md"
+    ],
+    "data/processed/pricing/canonical_pricing_evidence_summary.v1.json": [
+      "data/manifests/unified_pricing_release.v2.json"
+    ],
+    "artifacts/unified_pricing_estimator.v1.json": [
+      "data/manifests/unified_pricing_release.v2.json"
+    ],
+    "data/processed/pricing/unified_pricing_evaluation.v1.json": [
+      "data/manifests/unified_pricing_release.v2.json"
+    ],
+    "data/processed/pricing/unified_pricing_dispositions.v1.csv": [
+      "data/manifests/unified_pricing_release.v2.json"
+    ],
+    "data/processed/pricing/unified_pricing_head_evaluation.v1.csv": [
+      "data/manifests/unified_pricing_release.v2.json"
+    ],
+    "reports/unified_pricing_head_evaluation.v1.md": [
+      "data/manifests/unified_pricing_release.v2.json"
+    ],
+    "data/manifests/unified_pricing_release.v2.json": [
+      "artifacts/public/unified_pricing_calculator_bundle.v2.json",
+      "artifacts/public/unified_pricing_calculator_bundle.v2.manifest.json",
+      "deployment/preflight_attestation"
+    ],
+    "data/manifests/scope_mapping_governance_state.v2.json": [],
+    "reports/scope_mapping_governance.v2.json": []
+  },
+  "automatic_rebuild_allowed": false,
+  "automatic_production_promotion_allowed": false,
+  "public_metadata_policy": {
+    "aggregate_counts_allowed": true,
+    "source_family_labels_allowed": false,
+    "private_row_examples_allowed": false,
+    "reviewer_personal_identifiers_allowed": false
+  }
+}

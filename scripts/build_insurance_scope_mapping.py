@@ -9,14 +9,14 @@ grain rules remain quarantined; the script never creates a target category.
 Usage:
     python scripts/build_insurance_scope_mapping.py
     python scripts/build_insurance_scope_mapping.py --check
-    # Copy the generated decision template, edit the copy, then apply the copy:
-    python scripts/build_insurance_scope_mapping.py --review-ledger decisions-copy.csv
+
+The historical v1 review-ledger mutation path is retired. New decisions use
+the additive scope-family-decision.v2 workflow and never rewrite this mapping.
 """
 
 from __future__ import annotations
 
 import argparse
-import hashlib
 import os
 from pathlib import Path
 import stat
@@ -32,20 +32,14 @@ from realbooks_cost_model.pricing.insurance_scope_mapping import (  # noqa: E402
     EXPECTED_SOURCE_FAMILIES,
     EXPECTED_SOURCE_ROWS,
     SOURCE_ADAPTER_SHA256,
-    build_mapping_summary,
     load_scope_catalog,
     load_source_csv,
-    mapping_csv_bytes,
     render_mapping_artifacts,
     sha256_path,
-    summary_json_bytes,
 )
 from realbooks_cost_model.pricing.insurance_scope_review import (  # noqa: E402
-    apply_review_decisions,
     build_review_decision_template,
     build_review_queue,
-    decision_counts,
-    load_review_decisions,
     review_decisions_csv_bytes,
     review_queue_csv_bytes,
 )
@@ -93,10 +87,8 @@ def build_parser() -> argparse.ArgumentParser:
         "--review-ledger",
         type=Path,
         help=(
-            "Optional hash-bound human decision ledger. When omitted, mapping "
-            "and summary bytes remain the deterministic base artifacts. Use a "
-            "reviewer-edited copy of the generated ledger template, never the "
-            "template itself."
+            "Retired fail-closed option retained only to explain that v1 "
+            "decisions cannot rewrite the accepted historical mapping."
         ),
     )
     parser.add_argument(
@@ -230,6 +222,11 @@ def main(argv: list[str] | None = None) -> int:
     """Generate or byte-check the mapping CSV and aggregate summary JSON."""
 
     args = build_parser().parse_args(argv)
+    if args.review_ledger is not None:
+        raise ValueError(
+            "the v1 review-ledger mutation path is retired; create an append-only "
+            "scope-family-decision.v2 record and compile a separate v2 candidate"
+        )
     source_path = _resolved(args.source)
     catalog_path = _resolved(args.catalog)
     output_path = _resolved(args.output)
@@ -281,24 +278,10 @@ def main(argv: list[str] | None = None) -> int:
         source_rows=int(review_queue["source_row_count"].astype(int).sum()),
     )
 
-    decisions = None
-    if review_ledger_path is None:
-        mapping = base_mapping
-        mapping_bytes = base_mapping_bytes
-        summary = base_summary
-        summary_bytes = base_summary_bytes
-    else:
-        decisions = load_review_decisions(review_ledger_path)
-        mapping = apply_review_decisions(base_mapping, decisions)
-        mapping_bytes = mapping_csv_bytes(mapping)
-        summary = build_mapping_summary(
-            mapping,
-            source_row_count=len(source),
-            source_adapter_sha256=source_adapter_sha256,
-            target_catalog_sha256=catalog_sha256,
-            mapping_sha256=hashlib.sha256(mapping_bytes).hexdigest(),
-        )
-        summary_bytes = summary_json_bytes(summary)
+    mapping = base_mapping
+    mapping_bytes = base_mapping_bytes
+    summary = base_summary
+    summary_bytes = base_summary_bytes
     _assert_expected_snapshot(
         source_rows=int(mapping["source_row_count"].astype(int).sum()),
         source_families=len(mapping),
@@ -353,14 +336,6 @@ def main(argv: list[str] | None = None) -> int:
         f"families={len(review_queue):,}, "
         f"source_rows={review_queue['source_row_count'].astype(int).sum():,}"
     )
-    if decisions is not None:
-        counts = decision_counts(decisions)
-        print(
-            "review decisions: "
-            f"approve={counts['approve']:,}, "
-            f"reject={counts['reject']:,}, "
-            f"defer={counts['defer']:,}"
-        )
     return 0
 
 

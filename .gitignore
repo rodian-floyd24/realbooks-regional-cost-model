@@ -88,6 +88,7 @@ reports/*
 !reports/.gitkeep
 !reports/*.md
 !reports/temporal_normalization_experiment.v2.json
+!reports/scope_mapping_governance.v2.json
 !reports/operational_feedback_lane_audit.json
 !reports/outcome_followup_queue.json
 !reports/scope_intake_coverage.json

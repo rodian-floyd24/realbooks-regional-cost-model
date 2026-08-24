@@ -598,7 +598,15 @@ def _semantic_contract(
         errors.extend(_exact_financial_grain_errors(row))
         if signoff_required != "false":
             errors.append("exact_mapping_requires_governed_human_signoff")
-        return errors, "exact_mapping", "approved", "true", "1", governance_status
+        errors.append("legacy_v1_exact_approval_requires_append_only_v2_decision")
+        return (
+            errors,
+            "legacy_exact_candidate_non_executable",
+            "quarantined",
+            "false",
+            "",
+            "legacy_v1_review_retired",
+        )
     if disposition == "approve_component_relationship":
         if _token(row.get("complete_job_vs_component", "")) in _COMPLETE_SCOPE_GRAINS:
             errors.append("component_relationship_claims_complete_job")

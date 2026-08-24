@@ -299,6 +299,26 @@ def build_payload() -> dict[str, Any]:
                 "pricing-component-breakdown.v2",
             ),
             tracked_input(
+                "data/reference/calculator_presentation_taxonomy.v1.json",
+                "realbooks-calculator-presentation.2026-08.v1",
+            ),
+            tracked_input(
+                "src/realbooks_cost_model/pricing/presentation_taxonomy.py",
+                "calculator-presentation-taxonomy.v1",
+            ),
+            tracked_input(
+                "data/reference/pricing_evidence_quorum_policy.v1.json",
+                "pricing-evidence-quorum-policy.2026-08.v1",
+            ),
+            tracked_input(
+                "data/contracts/governance/scope_mapping_governance.v2.json",
+                "scope-mapping-governance-contract.v2",
+            ),
+            tracked_input(
+                "data/manifests/scope_mapping_governance_state.v2.json",
+                "scope-mapping-governance-state.v2",
+            ),
+            tracked_input(
                 "src/realbooks_cost_model/training/unified_pricing.py",
                 "unified-source-aware-pricing-hierarchy.v2",
             ),

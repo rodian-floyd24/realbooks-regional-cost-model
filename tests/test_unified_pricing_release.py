@@ -163,6 +163,10 @@ def test_unified_release_pins_private_artifacts_without_row_values() -> None:
     assert "data/reference/florida_rebased_state_multipliers.v1.csv" in input_paths
     assert "src/realbooks_cost_model/pricing/regional_adjustment.py" in input_paths
     assert "src/realbooks_cost_model/pricing/insurance_scope_review.py" in input_paths
+    assert "data/reference/calculator_presentation_taxonomy.v1.json" in input_paths
+    assert "data/reference/pricing_evidence_quorum_policy.v1.json" in input_paths
+    assert "data/contracts/governance/scope_mapping_governance.v2.json" in input_paths
+    assert "data/manifests/scope_mapping_governance_state.v2.json" in input_paths
     assert len(payload["artifacts"]) == 6
     for artifact in payload["artifacts"].values():
         assert len(artifact["sha256"]) == 64

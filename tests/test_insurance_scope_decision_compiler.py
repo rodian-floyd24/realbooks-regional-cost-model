@@ -266,23 +266,23 @@ def test_valid_decisions_compile_into_lossless_non_overwriting_partitions(
 ) -> None:
     artifacts = _compile(tmp_path)
 
-    assert len(artifacts.approved_exact) == 1
+    assert artifacts.approved_exact.empty
     assert len(artifacts.approved_components) == 1
     assert len(artifacts.assemblies) == 1
     assert len(artifacts.rejected) == 1
     assert len(artifacts.deferred) == 1
-    assert artifacts.invalid.empty
+    assert len(artifacts.invalid) == 1
     assert tuple(artifacts.candidate_mapping.columns) == CANDIDATE_MAPPING_COLUMNS
-    assert artifacts.summary["accepted"] is True
+    assert artifacts.summary["accepted"] is False
     assert artifacts.summary["counts"] == {
         "rows_in_decision_file": 5,
-        "rows_reviewed": 5,
-        "exact_mappings_approved": 1,
+        "rows_reviewed": 4,
+        "exact_mappings_approved": 0,
         "component_relationships_approved": 1,
         "assemblies_required": 1,
         "rejected": 1,
         "deferred": 1,
-        "invalid": 0,
+        "invalid": 1,
         "previously_approved_mappings_retained": 1,
         "candidate_mapping_rows": 6,
         "reviewed_family_count": 5,
@@ -292,6 +292,11 @@ def test_valid_decisions_compile_into_lossless_non_overwriting_partitions(
         "unexplained_decision_loss": 0,
         "human_signoff_still_required": 4,
     }
+    invalid = artifacts.invalid.iloc[0]
+    assert invalid["duplicate_family_id"] == "family1"
+    assert "legacy_v1_exact_approval_requires_append_only_v2_decision" in json.loads(
+        invalid["compiler_reason_codes_json"]
+    )
 
     component = artifacts.approved_components.iloc[0]
     assert component["compiled_mapping_status"] == "quarantined_component"
@@ -336,7 +341,7 @@ def test_duplicate_and_conflicting_family_decisions_are_invalid(
         base_mapping_sha256=BASE_HASH,
     )
 
-    assert len(artifacts.invalid) == 2
+    assert len(artifacts.invalid) == 3
     reasons = " ".join(artifacts.invalid["compiler_reason_codes_json"])
     assert "conflicting_duplicate_decisions" in reasons
     assert artifacts.summary["accepted"] is False
@@ -475,10 +480,10 @@ def test_xlsx_loader_finds_governed_review_sheet_and_header(tmp_path: Path) -> N
     )
 
 
-def test_empty_output_partitions_retain_machine_readable_headers(
+def test_empty_exact_output_partition_retains_machine_readable_headers(
     tmp_path: Path,
 ) -> None:
     payloads = artifact_bytes(_compile(tmp_path))
 
-    header = payloads["invalid_or_conflicting_decisions.v1.csv"].decode().strip()
+    header = payloads["approved_exact_mappings.v1.csv"].decode().strip()
     assert header == ",".join(DECISION_OUTPUT_COLUMNS)

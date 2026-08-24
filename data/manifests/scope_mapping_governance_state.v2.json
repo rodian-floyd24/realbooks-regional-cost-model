@@ -1,0 +1,50 @@
+{
+  "as_of": "2026-08-24T00:00:00Z",
+  "as_of_basis": "explicit_cli_or_existing_governance_state",
+  "builder_version": "scope-mapping-governance-report-builder.v2",
+  "compiled_candidate": {
+    "active_assembly_candidate_count": 0,
+    "active_component_relationship_count": 0,
+    "active_exact_mapping_count": 0,
+    "active_mapping_materialized": false,
+    "active_target_scope_ids": [],
+    "automatic_production_promotion_allowed": false,
+    "automatic_rebuild_allowed": false,
+    "canonical_rebuild_allowed": true,
+    "compilation_sha256": "a7b9d88e52d3c22aad27671448e498c7d14b8ee4488b5996a717d0ba950fcd99",
+    "status": "compiled_candidate_not_materialized"
+  },
+  "decision_ledger": {
+    "active_disposition_counts": {},
+    "byte_count": 0,
+    "decision_count": 0,
+    "decision_set_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "stale_binding_count": 0,
+    "stale_binding_reason_counts": {},
+    "status": "absent_no_final_v2_decisions",
+    "status_counts": {}
+  },
+  "historical_v1": {
+    "human_reviewed_decision_count": 0,
+    "mapping_sha256": "295d6ae672db31ae99a0eb418deb2491e654879743c54eaa02d78e1ac8b48f67",
+    "mutation_allowed": false,
+    "rule_approved_exact_count": 3
+  },
+  "input_artifacts": {
+    "base_mapping_sha256": "295d6ae672db31ae99a0eb418deb2491e654879743c54eaa02d78e1ac8b48f67",
+    "decision_ledger_sha256": null,
+    "governance_contract_sha256": "a5214241032b63f3bbc61b894294a26767771fe8ac5f114967c159dcd241da3d",
+    "presentation_taxonomy_sha256": "5fc84e9c868705c8c6d53b4900c5d1309af309dde7749e7c9ac771fb1018457d",
+    "quorum_policy_sha256": "fb3c278ff2ca3f34017bd04e40136f96052a157d50abdc043eadef8c49da3ac5",
+    "source_manifest_sha256": "ce07fee90d5f535a480ecc9dee50ad07edd6d5d9fddb8c582c45d8bafbe551da",
+    "source_rows_sha256": "9e9d2a8bfb098f4d1109ac40ef2ff197217310fabc0aca780d68c54a168be989",
+    "target_catalog_sha256": "ac0d11f9d3868be1ed4c6669313a9a6dbfe7565844d203936658a3f7f1745697"
+  },
+  "queue": {
+    "queue_sha256": "c4724ebee844d0c549df619472c1cbd43df01b061f4997c494e8a8c35e8a2dc7",
+    "record_count": 11518,
+    "source_family_count": 11518,
+    "unseen_or_stale_binding_count": 0
+  },
+  "schema_version": "scope-mapping-governance-state.v2"
+}

@@ -615,6 +615,43 @@ def test_required_private_input_fails_cleanly_and_optional_input_is_reported(
         )
 
 
+@pytest.mark.parametrize(
+    ("state_mutation", "message"),
+    [
+        ({"queue.unseen_or_stale_binding_count": 1}, "mapping drift"),
+        ({"decision_ledger.decision_count": 1}, "stale relative to private v2 ledger"),
+    ],
+)
+def test_path_builder_is_bound_to_scope_governance_state(
+    tmp_path: Path,
+    state_mutation: dict[str, int],
+    message: str,
+) -> None:
+    state = json.loads(
+        (
+            Path(__file__).resolve().parents[1]
+            / "data/manifests/scope_mapping_governance_state.v2.json"
+        ).read_text(encoding="utf-8")
+    )
+    dotted_path, value = next(iter(state_mutation.items()))
+    section, field = dotted_path.split(".")
+    state[section][field] = value
+    if section == "decision_ledger":
+        state["compiled_candidate"]["canonical_rebuild_allowed"] = False
+    state_path = tmp_path / "scope-state.json"
+    state_path.write_text(json.dumps(state), encoding="utf-8")
+
+    with pytest.raises(CanonicalEvidenceError, match=message):
+        build_canonical_pricing_evidence_from_paths(
+            insurance_path=None,
+            faster_freedom_path=None,
+            k5_path=None,
+            realbooks_export_path=None,
+            realbooks_crosswalk_path=None,
+            scope_governance_state_path=state_path,
+        )
+
+
 def test_path_builder_fails_closed_on_source_manifest_hash_mismatch(
     tmp_path: Path,
 ) -> None:
