@@ -740,20 +740,14 @@ def test_portable_matrix_runs_in_gitless_source_archive(tmp_path: Path) -> None:
         check=True,
     ).stdout.split(b"\0")
     paths = {raw.decode("utf-8") for raw in listed if raw}
-    paths.update(
-        {
-            "data/manifests/data_snapshot_tracked_additions.v1.json",
-            "data/policies/unified_pricing_governance.v1.json",
-            "docs/operations/UNIFIED_PRICING_RUNBOOK.md",
-            "scripts/check_source_archive.py",
-            "scripts/check_unified_pricing_documentation.py",
-            "scripts/preflight_unified_pricing_deployment.py",
-            "scripts/run_unified_pricing_app.py",
-            "scripts/stage_public_pricing_deployment.py",
-            "src/realbooks_cost_model/pricing/release_governance.py",
-            "tests/test_unified_pricing_operations.py",
-        }
+    additions = json.loads(
+        (
+            ROOT
+            / "data/manifests/data_snapshot_tracked_additions.v1.json"
+        ).read_text(encoding="utf-8")
     )
+    assert additions["schema_version"] == "data-snapshot-tracked-additions.v1"
+    paths.update(additions["paths"])
     archive = tmp_path / "source-archive"
     for relative in sorted(paths):
         source = ROOT / relative

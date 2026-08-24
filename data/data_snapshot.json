@@ -3,10 +3,10 @@
   "manifest_path": "data/manifests/data_snapshot.v2.json",
   "generator_version": "data-snapshot-builder.v2",
   "generated": "2026-08-24",
-  "commit": "607987a",
+  "commit": "5789ea8",
   "commit_semantic": "repository_base_commit",
   "repository_state": "base_commit_plus_content_bound_tracked_worktree",
-  "tracked_worktree_sha256": "075a7525488a731646d0258d4e9992eb6e6869d981f16386e333681402961a31",
+  "tracked_worktree_sha256": "456e66b3c5baf7a77737eea50a5b6a7e7ec5b037ed8613ff7ac969bfc661cca1",
   "datasets": {
     "data/reference/realbooks_data_role_registry.v1.csv": 12,
     "data/reference/faster_freedom_scope_catalog.csv": 56,

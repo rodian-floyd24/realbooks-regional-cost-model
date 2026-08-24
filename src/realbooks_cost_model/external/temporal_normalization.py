@@ -1,10 +1,9 @@
-"""Temporal normalization using BLS PPI construction-material indices.
+"""Legacy scalar temporal-normalization helpers.
 
-PPI series are admitted strictly as ``temporal_price_adjustment_factor`` — they
-normalize historical costs to a reference period. They are never a project-cost
-prediction target and never enter the target ``y``. This module is deliberately
-small, deterministic, and free of any model-prediction logic so that
-normalization stays cleanly separated from estimation.
+These float-returning functions remain for backwards compatibility. New
+auditable work must use :mod:`realbooks_cost_model.external.normalization_v2`,
+which preserves raw nominal values, uses Decimal arithmetic, binds publication
+vintages and effective time, and separates market identity from price effects.
 """
 
 from __future__ import annotations

@@ -1,15 +1,23 @@
 {
   "schema_version": "data-snapshot-tracked-additions.v1",
   "paths": [
+    "data/contracts/training/pricing_normalization.v2.json",
     "data/manifests/data_snapshot_tracked_additions.v1.json",
     "data/policies/unified_pricing_governance.v1.json",
     "docs/operations/UNIFIED_PRICING_RUNBOOK.md",
+    "reports/temporal_normalization_experiment.v2.json",
+    "scripts/build_temporal_normalization_v2_report.py",
     "scripts/check_source_archive.py",
     "scripts/check_unified_pricing_documentation.py",
     "scripts/preflight_unified_pricing_deployment.py",
     "scripts/run_unified_pricing_app.py",
     "scripts/stage_public_pricing_deployment.py",
+    "src/realbooks_cost_model/evaluation/normalization_v2.py",
+    "src/realbooks_cost_model/external/normalization_v2.py",
     "src/realbooks_cost_model/pricing/release_governance.py",
+    "tests/test_normalization_v2.py",
+    "tests/test_normalization_v2_artifacts.py",
+    "tests/test_normalization_v2_evaluation.py",
     "tests/test_unified_pricing_operations.py"
   ]
 }

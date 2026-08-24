@@ -1,0 +1,471 @@
+{
+  "builder_version": "temporal-normalization-v2-report-builder.v1",
+  "evaluation": {
+    "arm_definitions": {
+      "market_only_prediction": "market_only",
+      "nominal_prediction": "nominal",
+      "time_market_prediction": "time_plus_market",
+      "time_only_prediction": "time_only"
+    },
+    "conclusion": "NOT_READY_NO_IDENTICAL_FOUR_ARM_ELIGIBLE_EVIDENCE",
+    "evidence_universe": {
+      "candidate_rows": 0,
+      "identical_four_arm_eligible_rows": 0,
+      "independent_families": 0,
+      "independent_markets": 0,
+      "independent_properties": 0,
+      "pre_evaluation_ineligibility_rate": 1.0,
+      "pre_evaluation_ineligible_records": 13520,
+      "private_rows_emitted": 0,
+      "source_records_considered": 13520
+    },
+    "future_cutoff": "2024-01-01",
+    "group_holdout_fraction": 0.2,
+    "promotion": {
+      "automatic_promotion_allowed": false,
+      "blockers": [
+        "insufficient_identical_four_arm_holdout_evidence",
+        "normalization_candidates_not_bound_to_a_reviewed_promotion_record",
+        "normalization_stage_cannot_promote_production_serving"
+      ],
+      "decision": "not_promoted",
+      "production_serving_changed": false
+    },
+    "rolling_future_cutoffs": [
+      "2023-01-01",
+      "2023-07-01"
+    ],
+    "schema_version": "normalization-v2-evaluation.v2",
+    "split_policy_version": "normalization-connected-identities-and-future-time.v2",
+    "splits": {
+      "future_time": {
+        "abstained_or_incomplete_rows": 0,
+        "abstention_rate": null,
+        "arms": {
+          "market_only": {
+            "central_mae": null,
+            "interval_calibration_provenance": null,
+            "interval_coverage": null,
+            "interval_status": "not_available_not_imputed",
+            "mae": null,
+            "n": 0,
+            "p90_absolute_error": null,
+            "p90_tail_mae": null,
+            "p95_absolute_error": null,
+            "p95_tail_mae": null,
+            "signed_bias": null,
+            "underestimation_rate": null,
+            "weighted_mae": null
+          },
+          "nominal": {
+            "central_mae": null,
+            "interval_calibration_provenance": null,
+            "interval_coverage": null,
+            "interval_status": "not_available_not_imputed",
+            "mae": null,
+            "n": 0,
+            "p90_absolute_error": null,
+            "p90_tail_mae": null,
+            "p95_absolute_error": null,
+            "p95_tail_mae": null,
+            "signed_bias": null,
+            "underestimation_rate": null,
+            "weighted_mae": null
+          },
+          "time_only": {
+            "central_mae": null,
+            "interval_calibration_provenance": null,
+            "interval_coverage": null,
+            "interval_status": "not_available_not_imputed",
+            "mae": null,
+            "n": 0,
+            "p90_absolute_error": null,
+            "p90_tail_mae": null,
+            "p95_absolute_error": null,
+            "p95_tail_mae": null,
+            "signed_bias": null,
+            "underestimation_rate": null,
+            "weighted_mae": null
+          },
+          "time_plus_market": {
+            "central_mae": null,
+            "interval_calibration_provenance": null,
+            "interval_coverage": null,
+            "interval_status": "not_available_not_imputed",
+            "mae": null,
+            "n": 0,
+            "p90_absolute_error": null,
+            "p90_tail_mae": null,
+            "p95_absolute_error": null,
+            "p95_tail_mae": null,
+            "signed_bias": null,
+            "underestimation_rate": null,
+            "weighted_mae": null
+          }
+        },
+        "candidate_rows": 0,
+        "excluded_group_leakage_rows": 0,
+        "identical_eligible_rows": 0,
+        "membership_sha256_by_arm": {
+          "market_only_prediction": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "nominal_prediction": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "time_market_prediction": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "time_only_prediction": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "missingness_by_arm": {
+          "market_only_prediction": 0,
+          "nominal_prediction": 0,
+          "time_market_prediction": 0,
+          "time_only_prediction": 0
+        },
+        "split_assignment_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "support": {
+          "independent_families": 0,
+          "independent_markets": 0,
+          "independent_properties": 0,
+          "rows": 0
+        }
+      },
+      "group_holdout": {
+        "abstained_or_incomplete_rows": 0,
+        "abstention_rate": null,
+        "arms": {
+          "market_only": {
+            "central_mae": null,
+            "interval_calibration_provenance": null,
+            "interval_coverage": null,
+            "interval_status": "not_available_not_imputed",
+            "mae": null,
+            "n": 0,
+            "p90_absolute_error": null,
+            "p90_tail_mae": null,
+            "p95_absolute_error": null,
+            "p95_tail_mae": null,
+            "signed_bias": null,
+            "underestimation_rate": null,
+            "weighted_mae": null
+          },
+          "nominal": {
+            "central_mae": null,
+            "interval_calibration_provenance": null,
+            "interval_coverage": null,
+            "interval_status": "not_available_not_imputed",
+            "mae": null,
+            "n": 0,
+            "p90_absolute_error": null,
+            "p90_tail_mae": null,
+            "p95_absolute_error": null,
+            "p95_tail_mae": null,
+            "signed_bias": null,
+            "underestimation_rate": null,
+            "weighted_mae": null
+          },
+          "time_only": {
+            "central_mae": null,
+            "interval_calibration_provenance": null,
+            "interval_coverage": null,
+            "interval_status": "not_available_not_imputed",
+            "mae": null,
+            "n": 0,
+            "p90_absolute_error": null,
+            "p90_tail_mae": null,
+            "p95_absolute_error": null,
+            "p95_tail_mae": null,
+            "signed_bias": null,
+            "underestimation_rate": null,
+            "weighted_mae": null
+          },
+          "time_plus_market": {
+            "central_mae": null,
+            "interval_calibration_provenance": null,
+            "interval_coverage": null,
+            "interval_status": "not_available_not_imputed",
+            "mae": null,
+            "n": 0,
+            "p90_absolute_error": null,
+            "p90_tail_mae": null,
+            "p95_absolute_error": null,
+            "p95_tail_mae": null,
+            "signed_bias": null,
+            "underestimation_rate": null,
+            "weighted_mae": null
+          }
+        },
+        "candidate_rows": 0,
+        "excluded_group_leakage_rows": 0,
+        "identical_eligible_rows": 0,
+        "membership_sha256_by_arm": {
+          "market_only_prediction": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "nominal_prediction": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "time_market_prediction": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "time_only_prediction": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "missingness_by_arm": {
+          "market_only_prediction": 0,
+          "nominal_prediction": 0,
+          "time_market_prediction": 0,
+          "time_only_prediction": 0
+        },
+        "split_assignment_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "support": {
+          "independent_families": 0,
+          "independent_markets": 0,
+          "independent_properties": 0,
+          "rows": 0
+        }
+      },
+      "rolling_future_2023-01-01": {
+        "abstained_or_incomplete_rows": 0,
+        "abstention_rate": null,
+        "arms": {
+          "market_only": {
+            "central_mae": null,
+            "interval_calibration_provenance": null,
+            "interval_coverage": null,
+            "interval_status": "not_available_not_imputed",
+            "mae": null,
+            "n": 0,
+            "p90_absolute_error": null,
+            "p90_tail_mae": null,
+            "p95_absolute_error": null,
+            "p95_tail_mae": null,
+            "signed_bias": null,
+            "underestimation_rate": null,
+            "weighted_mae": null
+          },
+          "nominal": {
+            "central_mae": null,
+            "interval_calibration_provenance": null,
+            "interval_coverage": null,
+            "interval_status": "not_available_not_imputed",
+            "mae": null,
+            "n": 0,
+            "p90_absolute_error": null,
+            "p90_tail_mae": null,
+            "p95_absolute_error": null,
+            "p95_tail_mae": null,
+            "signed_bias": null,
+            "underestimation_rate": null,
+            "weighted_mae": null
+          },
+          "time_only": {
+            "central_mae": null,
+            "interval_calibration_provenance": null,
+            "interval_coverage": null,
+            "interval_status": "not_available_not_imputed",
+            "mae": null,
+            "n": 0,
+            "p90_absolute_error": null,
+            "p90_tail_mae": null,
+            "p95_absolute_error": null,
+            "p95_tail_mae": null,
+            "signed_bias": null,
+            "underestimation_rate": null,
+            "weighted_mae": null
+          },
+          "time_plus_market": {
+            "central_mae": null,
+            "interval_calibration_provenance": null,
+            "interval_coverage": null,
+            "interval_status": "not_available_not_imputed",
+            "mae": null,
+            "n": 0,
+            "p90_absolute_error": null,
+            "p90_tail_mae": null,
+            "p95_absolute_error": null,
+            "p95_tail_mae": null,
+            "signed_bias": null,
+            "underestimation_rate": null,
+            "weighted_mae": null
+          }
+        },
+        "candidate_rows": 0,
+        "excluded_group_leakage_rows": 0,
+        "identical_eligible_rows": 0,
+        "membership_sha256_by_arm": {
+          "market_only_prediction": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "nominal_prediction": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "time_market_prediction": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "time_only_prediction": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "missingness_by_arm": {
+          "market_only_prediction": 0,
+          "nominal_prediction": 0,
+          "time_market_prediction": 0,
+          "time_only_prediction": 0
+        },
+        "split_assignment_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "support": {
+          "independent_families": 0,
+          "independent_markets": 0,
+          "independent_properties": 0,
+          "rows": 0
+        }
+      },
+      "rolling_future_2023-07-01": {
+        "abstained_or_incomplete_rows": 0,
+        "abstention_rate": null,
+        "arms": {
+          "market_only": {
+            "central_mae": null,
+            "interval_calibration_provenance": null,
+            "interval_coverage": null,
+            "interval_status": "not_available_not_imputed",
+            "mae": null,
+            "n": 0,
+            "p90_absolute_error": null,
+            "p90_tail_mae": null,
+            "p95_absolute_error": null,
+            "p95_tail_mae": null,
+            "signed_bias": null,
+            "underestimation_rate": null,
+            "weighted_mae": null
+          },
+          "nominal": {
+            "central_mae": null,
+            "interval_calibration_provenance": null,
+            "interval_coverage": null,
+            "interval_status": "not_available_not_imputed",
+            "mae": null,
+            "n": 0,
+            "p90_absolute_error": null,
+            "p90_tail_mae": null,
+            "p95_absolute_error": null,
+            "p95_tail_mae": null,
+            "signed_bias": null,
+            "underestimation_rate": null,
+            "weighted_mae": null
+          },
+          "time_only": {
+            "central_mae": null,
+            "interval_calibration_provenance": null,
+            "interval_coverage": null,
+            "interval_status": "not_available_not_imputed",
+            "mae": null,
+            "n": 0,
+            "p90_absolute_error": null,
+            "p90_tail_mae": null,
+            "p95_absolute_error": null,
+            "p95_tail_mae": null,
+            "signed_bias": null,
+            "underestimation_rate": null,
+            "weighted_mae": null
+          },
+          "time_plus_market": {
+            "central_mae": null,
+            "interval_calibration_provenance": null,
+            "interval_coverage": null,
+            "interval_status": "not_available_not_imputed",
+            "mae": null,
+            "n": 0,
+            "p90_absolute_error": null,
+            "p90_tail_mae": null,
+            "p95_absolute_error": null,
+            "p95_tail_mae": null,
+            "signed_bias": null,
+            "underestimation_rate": null,
+            "weighted_mae": null
+          }
+        },
+        "candidate_rows": 0,
+        "excluded_group_leakage_rows": 0,
+        "identical_eligible_rows": 0,
+        "membership_sha256_by_arm": {
+          "market_only_prediction": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "nominal_prediction": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "time_market_prediction": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "time_only_prediction": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "missingness_by_arm": {
+          "market_only_prediction": 0,
+          "nominal_prediction": 0,
+          "time_market_prediction": 0,
+          "time_only_prediction": 0
+        },
+        "split_assignment_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "support": {
+          "independent_families": 0,
+          "independent_markets": 0,
+          "independent_properties": 0,
+          "rows": 0
+        }
+      }
+    }
+  },
+  "evaluation_as_of": "2026-08-24T00:00:00Z",
+  "formula": {
+    "calculation_precision": "decimal_unrounded",
+    "display_rounding": "USD 0.01 ROUND_HALF_UP at final display only",
+    "market_factor": "target_factor / source_factor",
+    "market_time_normalized_value": "raw_nominal_value * temporal_factor * market_factor",
+    "temporal_factor": "target_value / source_value",
+    "time_normalized_value": "raw_nominal_value * temporal_factor"
+  },
+  "input_artifacts": {
+    "data/contracts/serving/public_pricing_calculator_bundle.v2.json": "c4c7ee6fdcb499d764bd70487e557408340986f3f210fde2274272b6e54955f3",
+    "data/contracts/training/canonical_pricing_evidence.v1.json": "f3959e2b7507ecd2378e79fadbd897d5f54aafd7177bcf7e4f18b576c3eda99d",
+    "data/contracts/training/pricing_normalization.v2.json": "bc1c513f10d54f3c4492ef879f5776e36388697dd3cc200f3194f0edc66c29a7",
+    "data/manifests/unified_pricing_release.v2.json": "787cbf4445563bf72fcab2adcbac47ed233dbb1878fe8f7ad6bba6149fb3343d",
+    "data/manifests/unified_pricing_source_inputs.v1.json": "ce07fee90d5f535a480ecc9dee50ad07edd6d5d9fddb8c582c45d8bafbe551da"
+  },
+  "privacy": {
+    "aggregate_only": true,
+    "contains_local_paths": false,
+    "contains_private_rows": false,
+    "contains_property_or_tenant_identifiers": false
+  },
+  "schema_version": "temporal-normalization-experiment-report.v2",
+  "serving_invariance": {
+    "default_serving_mode": "governed_recommendation",
+    "head_serving_policy_version": "unified-pricing-head-serving-policy.v2",
+    "production_promotion_summary": {
+      "production_promoted_heads": [],
+      "status": "no_production_heads_promoted"
+    },
+    "production_serving_changed": false,
+    "release_manifest_sha256": "787cbf4445563bf72fcab2adcbac47ed233dbb1878fe8f7ad6bba6149fb3343d",
+    "release_version": "unified-pricing-release.2026-08-19.v2"
+  },
+  "source_dispositions": {
+    "faster_freedom": {
+      "four_arm_eligible": false,
+      "market_disposition": "identity_only_no_price_effect",
+      "reason_codes": [
+        "faster_freedom_source_price_effective_time_unverified",
+        "faster_freedom_cpi_u_all_items_not_construction_compatible",
+        "legacy_adjustment_not_reused_by_normalization_v2"
+      ],
+      "source_record_count": 56,
+      "time_disposition": "ineligible"
+    },
+    "insurance_2026_q2": {
+      "four_arm_eligible": false,
+      "market_disposition": "unavailable_missing_market_identity_or_factor",
+      "reason_codes": [
+        "missing_source_market_identity",
+        "compatible_market_factor_unavailable"
+      ],
+      "source_record_count": 11649,
+      "time_disposition": "documented_factor_one_inside_2026_q2_only"
+    },
+    "k5": {
+      "four_arm_eligible": false,
+      "market_disposition": "candidate_unavailable",
+      "reason_codes": [
+        "k5_no_vintage_safe_compatible_index"
+      ],
+      "source_record_count": 1202,
+      "time_disposition": "nominal_only"
+    },
+    "realbooks": {
+      "four_arm_eligible": false,
+      "market_disposition": "not_applicable_until_time_eligible",
+      "reason_codes": [
+        "realbooks_allowance_effective_time_missing",
+        "snapshot_time_rejected_as_price_effective_time"
+      ],
+      "source_record_count": 613,
+      "time_disposition": "ineligible"
+    }
+  }
+}
