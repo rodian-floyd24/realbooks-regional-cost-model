@@ -22,7 +22,7 @@
   "contract": {
     "path": "data/contracts/governance/account_personalization_research.v1.json",
     "schema_version": "account-personalization-governance.v1",
-    "sha256": "09053e14fcb3dca8edf7e3cd63a003dfb96a05896ee68ace4cdd0e432bc8edcb"
+    "sha256": "bc0d59a76088b6b6a29649be813fe0bc13c39ec9a4b72f49baaff20af90765a7"
   },
   "date_coverage": {
     "calendar_days": 0,
@@ -65,7 +65,7 @@
     "normalization_contract": "bc1c513f10d54f3c4492ef879f5776e36388697dd3cc200f3194f0edc66c29a7",
     "operational_aggregate": "a0e7b364d0ba021a422c4ed0f1dd12b91b23b61eb8121d62f900ef6ad552cf89",
     "operational_authority": "a0a759c2a1b8802cce5265e20799980606f676064879c1ed074f56ba7b0ccfa2",
-    "serving_governance": "7b786ad90a03157b1b88bce0b4aa7934f45f322be27679d82bbd2be0f3559626"
+    "serving_governance": "31188a910d5f347e76d4c8634164567dc6c1d414518c125a1778f627e9c308ae"
   },
   "local_paths_included": false,
   "private_account_identifiers_included": false,

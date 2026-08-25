@@ -43,6 +43,36 @@ def test_operator_runbook_exists_and_is_linked_from_readme() -> None:
     ).read_text(encoding="utf-8")
 
 
+def test_readme_leads_with_the_internal_calculator_handoff() -> None:
+    readme = (ROOT / "README.md").read_text(encoding="utf-8")
+    prefix = readme.split(
+        "<!-- BEGIN GENERATED UNIFIED PRICING RELEASE TRUTH -->", maxsplit=1
+    )[0]
+    required_headings = [
+        "## What the calculator does",
+        "## Launch",
+        "## Sample project",
+        "## Current limitations",
+        "## Report problems",
+    ]
+
+    positions = [prefix.index(heading) for heading in required_headings]
+    assert positions == sorted(positions)
+    assert (
+        "REALBOOKS_PRICING_ASSET_MODE=private_local "
+        "python scripts/run_unified_pricing_app.py -- --server.headless true"
+    ) in prefix
+    for scope in (
+        "Roof (tear off)",
+        "Luxury Vinyl Plank",
+        "Ceilings & Walls",
+        "Full Bathroom Replacement",
+        "Water Heater",
+    ):
+        assert scope in prefix
+    assert "planning estimates, not contractor quotes" in prefix
+
+
 def test_operator_documents_use_current_release_population_and_versions() -> None:
     release = json.loads(RELEASE.read_text(encoding="utf-8"))
     population = release["population"]
@@ -410,6 +440,182 @@ def test_documentation_semantics_reject_unmarked_controlled_head_claims(
     )
     assert result.returncode != 0
     assert "controlled" in result.stderr
+
+
+@pytest.mark.parametrize(
+    "claim",
+    [
+        "The calculator puts the final allowance first.",
+        "The calculator returns a validated estimate.",
+        "The calculator returns a promoted estimate.",
+        "The calculator returns an authoritative all-in price.",
+        "The calculator returns a validated all-in price.",
+        "The customer estimate has been validated.",
+        "This result is authoritative.",
+        "The allowance is final.",
+        "The price was promoted.",
+        "The calculator returns a validated customer estimate.",
+        "The calculator returns a final governed allowance.",
+        "This result is now authoritative.",
+        "The calculator returns a validated premium quality customer planning estimate.",
+        "This result is now unquestionably fully independently authoritative.",
+        "This estimate is not merely preliminary but is unquestionably authoritative.",
+        "This estimate is not preliminary and is authoritative.",
+        "This estimate is not preliminary; it is authoritative.",
+        "This estimate is not preliminary yet authoritative.",
+        "This estimate is not preliminary although authoritative.",
+        "This estimate is not preliminary though authoritative.",
+        "This estimate is not preliminary while authoritative.",
+        "This estimate is not preliminary despite being authoritative.",
+        "The calculator returns a validated\npremium customer estimate.",
+        "This estimate has, after product review, become authoritative.",
+        "This estimate is recommended.",
+        "This allowance is observed outcome truth.",
+        "We recommend this estimate for customers.",
+        "This estimate represents observed outcomes.",
+        "This estimate is not validated, but the price is authoritative.",
+        "This estimate is not recommended, while this price is promoted.",
+        "The estimate is not authoritative; the price is final.",
+        "This estimate is not recommended but remains authoritative.",
+        "This price is authoritative, but this estimate is not validated.",
+        "This estimate is not validated: it is authoritative.",
+        "The checker rejects invalid wording, but this estimate is authoritative.",
+        "The checker rejects invalid wording but this estimate is authoritative.",
+        "The checker rejects validated estimate wording: this price is authoritative.",
+        "This estimate remains authoritative.",
+        "This estimate reflects observed outcomes.",
+        "This estimate is not validated — it is authoritative.",
+        "The checker rejects invalid wording — this estimate is authoritative.",
+        "Authoritative: this estimate is ready.",
+        "This estimate comes recommended.",
+        "This estimate derives from observed outcomes.",
+        "This cost is authoritative.",
+        "This estimate, which customers see, qualifies as authoritative.",
+    ],
+)
+def test_documentation_semantics_rejects_unsupported_trust_phrase(
+    tmp_path: Path,
+    claim: str,
+) -> None:
+    readme = tmp_path / "README.md"
+    readme.write_text(
+        (ROOT / "README.md").read_text(encoding="utf-8")
+        + f"\n{claim}\n",
+        encoding="utf-8",
+    )
+    result = subprocess.run(
+        [
+            sys.executable,
+            "scripts/check_unified_pricing_documentation.py",
+            str(readme),
+        ],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode != 0
+    assert "unsupported pricing trust phrase" in result.stderr
+
+
+@pytest.mark.parametrize(
+    "statement",
+    [
+        "The calculator does not return a validated premium customer estimate.",
+        "This estimate is not yet authoritative.",
+        "This estimate is not considered authoritative.",
+        "System allowances are never scored as final-paid outcomes.",
+        "This estimate is not recommended.",
+        "This allowance is not observed outcome truth.",
+        "We do not recommend this estimate for customers.",
+        "This estimate does not represent observed outcomes.",
+        "This estimate is not recommended, and this price is not authoritative.",
+        "This estimate is not validated: it is not authoritative.",
+        "The checker rejects validated estimate wording, and the linter flags authoritative price claims.",
+        "This estimate isn't authoritative.",
+        "We don't recommend this estimate for customers.",
+        "This estimate does not remain authoritative.",
+        "This estimate does not reflect observed outcomes.",
+        "This estimate is not based on observed outcomes.",
+        "This estimate is not validated — it is not authoritative.",
+        "The checker rejects `validated premium customer estimate` wording.",
+        "The checker catches unsupported validated estimate claims.",
+        "The schema key is `final_governed_allowance`.",
+        "This estimate is neither validated nor authoritative.",
+        "Neither this estimate nor this price is authoritative.",
+        "This estimate is not validated or authoritative.",
+        "This estimate is not, and has never been, authoritative.",
+    ],
+)
+def test_documentation_semantics_preserves_negated_and_schema_wording(
+    tmp_path: Path,
+    statement: str,
+) -> None:
+    readme = tmp_path / "README.md"
+    readme.write_text(
+        (ROOT / "README.md").read_text(encoding="utf-8")
+        + f"\n{statement}\n",
+        encoding="utf-8",
+    )
+    result = subprocess.run(
+        [
+            sys.executable,
+            "scripts/check_unified_pricing_documentation.py",
+            str(readme),
+        ],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr
+
+
+def test_documentation_semantics_rejects_stale_shorthand_calculator_version(
+    tmp_path: Path,
+) -> None:
+    current_state = tmp_path / "CURRENT_STATE.md"
+    current_state.write_text(
+        (ROOT / "docs/CURRENT_STATE.md").read_text(encoding="utf-8")
+        + "\nThe unified Streamlit calculator v7 remains current.\n",
+        encoding="utf-8",
+    )
+    result = subprocess.run(
+        [
+            sys.executable,
+            "scripts/check_unified_pricing_documentation.py",
+            str(current_state),
+        ],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode != 0
+    assert "stale controlled version" in result.stderr
+
+
+def test_trust_only_calculator_docs_use_current_controlled_version() -> None:
+    for relative in (
+        "docs/calculator/priority_scope_project_calculator_v1.md",
+        "docs/calculator/priority_scope_project_calculator_v2.md",
+    ):
+        document = (ROOT / relative).read_text(encoding="utf-8")
+        assert "unified-pricing-calculator.v8" in document
+        assert "unified-pricing-calculator.v7" not in document
+        assert "unified-pricing-calculator.v5" not in document
+
+
+def test_release_documents_never_describe_unapplied_benchmark_as_applied() -> None:
+    readme = (ROOT / "README.md").read_text(encoding="utf-8")
+    release_report = (ROOT / "reports/unified_pricing_release.md").read_text(
+        encoding="utf-8"
+    )
+
+    assert "calculator applies a separately governed 50-state benchmark" not in readme
+    assert "It applies the provisional state benchmark" not in release_report
+    assert "unapplied" in readme
+    assert "unapplied" in release_report
 
 
 def test_documentation_semantics_reject_unmarked_aggregate_population_claim(

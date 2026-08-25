@@ -60,7 +60,7 @@
     "learned_market_effect_weight": 0.0,
     "learned_market_effect_factor": 1.0,
     "serving_governance_path": "data/policies/unified_pricing_governance.v1.json",
-    "serving_governance_sha256": "7b786ad90a03157b1b88bce0b4aa7934f45f322be27679d82bbd2be0f3559626",
+    "serving_governance_sha256": "31188a910d5f347e76d4c8634164567dc6c1d414518c125a1778f627e9c308ae",
     "serving_governance_version": "unified-pricing-governance.2026-08-23.v2"
   },
   "tenant_access": {

@@ -39,7 +39,7 @@ EXPECTED_TUNABLE_PARAMETERS: tuple[dict[str, Any], ...] = (
     {
         "name": "contingency_rate",
         "current_value": "0.10",
-        "version": "unified-pricing-allowance.v5",
+        "version": "unified-pricing-allowance.v6",
         "production_change_requires_review": True,
         "automatic_change_allowed": False,
     },

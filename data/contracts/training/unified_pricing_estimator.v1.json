@@ -228,7 +228,7 @@
     ]
   },
   "calculator_policy": {
-    "version": "unified-pricing-allowance.v5",
+    "version": "unified-pricing-allowance.v6",
     "contingency_rate": "0.10",
     "currency_rounding": "ROUND_HALF_UP to 0.01 USD",
     "stale_result_policy": "any controlled-scope, unit, quantity, model, evidence, or release fingerprint change hides the prior result until Calculate is pressed again"

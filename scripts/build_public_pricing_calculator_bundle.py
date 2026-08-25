@@ -111,6 +111,10 @@ _AUTHORIZATION_ARTIFACT_KEYS = frozenset(
         "canonical_evidence",
         "dispositions",
         "release_manifest",
+        "governed_release",
+        "geography_release",
+        "geography_contract",
+        "geography_crosswalk",
         "state_adjustment",
     }
 )
@@ -449,6 +453,10 @@ def _validated_publication_authorization(
         "canonical_evidence": assets.evidence_sha256,
         "dispositions": assets.dispositions_sha256,
         "release_manifest": assets.release_manifest_sha256,
+        "governed_release": assets.governed_release_sha256,
+        "geography_release": assets.release_manifest_sha256,
+        "geography_contract": assets.geography_identity_binding.contract_sha256,
+        "geography_crosswalk": assets.geography_identity_binding.crosswalk_sha256,
         "state_adjustment": assets.state_multipliers_sha256,
     }
     artifact_hashes = record.get("artifact_hashes")
@@ -1157,7 +1165,7 @@ def build_payloads_from_assets(
             "multi_scope_project_enabled": True,
             "contingency_rate": str(CONTINGENCY_RATE),
             "state_adjustment_version": STATE_MULTIPLIER_VERSION,
-            "state_adjustment_applied_after_model_lookup": True,
+            "state_adjustment_applied_after_model_lookup": False,
             "state_adjustment_is_model_prediction_feature": False,
             "stale_result_blocking": True,
             "default_serving_mode": GOVERNED_RECOMMENDATION,
@@ -1181,6 +1189,14 @@ def build_payloads_from_assets(
             "canonical_evidence_sha256": assets.evidence_sha256,
             "dispositions_sha256": assets.dispositions_sha256,
             "release_manifest_sha256": assets.release_manifest_sha256,
+            "governed_release_sha256": assets.governed_release_sha256,
+            "geography_release_sha256": assets.release_manifest_sha256,
+            "geography_contract_sha256": (
+                assets.geography_identity_binding.contract_sha256
+            ),
+            "geography_crosswalk_sha256": (
+                assets.geography_identity_binding.crosswalk_sha256
+            ),
             "state_multipliers_sha256": assets.state_multipliers_sha256,
             "governance_policy_sha256": assets.governance_policy_sha256,
             "public_bundle_contract_sha256": _sha256_bytes(
@@ -1237,6 +1253,14 @@ def build_payloads_from_assets(
             "source_model_sha256": assets.model_sha256,
             "source_evaluation_sha256": assets.evaluation_sha256,
             "source_release_manifest_sha256": assets.release_manifest_sha256,
+            "governed_release_sha256": assets.governed_release_sha256,
+            "geography_release_sha256": assets.release_manifest_sha256,
+            "geography_contract_sha256": (
+                assets.geography_identity_binding.contract_sha256
+            ),
+            "geography_crosswalk_sha256": (
+                assets.geography_identity_binding.crosswalk_sha256
+            ),
             "fit_support_policy_version": public_model[
                 "fit_support_policy"
             ]["version"],
@@ -1263,7 +1287,7 @@ def build_payloads_from_assets(
             "baseline_multiplier": "1.00000000",
             "validation_status": state_record.get("validation_status"),
             "cost_role": state_record.get("cost_role"),
-            "applied_after_model_lookup": True,
+            "applied_after_model_lookup": False,
             "model_prediction_feature": False,
         },
         "excluded_private_artifacts": [

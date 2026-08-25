@@ -5,8 +5,8 @@ versioned, hash-bound promotion record before returning money. It requires the
 versioned unified model artifact and the
 exact canonical evidence table fingerprinted by that artifact.  Missing,
 stale, or unsupported inputs cause an explicit abstention; there is no legacy
-or synthetic fallback.  A separately governed provisional state benchmark is
-applied after the geography-neutral model lookup.
+or synthetic fallback. A separately governed provisional state benchmark is
+shown only as a research comparison and never changes governed arithmetic.
 
 Run only through: ``python scripts/run_unified_pricing_app.py``
 """
@@ -134,6 +134,10 @@ DEFAULT_RELEASE_PATH = (
 DEFAULT_STATE_MULTIPLIERS_PATH = (
     PROJECT_ROOT / "data/reference/florida_rebased_state_multipliers.v1.csv"
 )
+DEFAULT_STATE_MULTIPLIERS_RELEASE_PATH = (
+    DEFAULT_STATE_MULTIPLIERS_PATH.relative_to(PROJECT_ROOT).as_posix()
+)
+CALCULATOR_RELEASE_PATH = Path(__file__).resolve().relative_to(PROJECT_ROOT).as_posix()
 DEFAULT_PUBLIC_BUNDLE_PATH = (
     PROJECT_ROOT / "artifacts/public/unified_pricing_calculator_bundle.v2.json"
 )
@@ -159,6 +163,7 @@ ACCOUNT_PERSONALIZATION_REPORT_VERSION = (
 )
 RELEASE_MANIFEST_VERSION = "unified-pricing-release-manifest.v2"
 RELEASE_VERSION = "unified-pricing-release.2026-08-19.v2"
+GOVERNED_RELEASE_FINGERPRINT_VERSION = "governed-pricing-release-fingerprint.v2"
 PUBLIC_BUNDLE_VERSION = "public-pricing-calculator-bundle.v2"
 PUBLIC_BUNDLE_MANIFEST_VERSION = "public-pricing-calculator-bundle-manifest.v2"
 PUBLIC_BUNDLE_GENERATOR_VERSION = "public-pricing-calculator-bundle-builder.v2"
@@ -191,14 +196,14 @@ PUBLICATION_AUTHORIZATION_VERSION = (
 PUBLICATION_AUTHORIZATION_SEMANTIC = (
     "independent_versioned_hash_bound_record"
 )
-CALCULATOR_VERSION = "unified-pricing-calculator.v7"
-ALLOWANCE_CALCULATION_VERSION = "unified-pricing-allowance.v5"
+CALCULATOR_VERSION = "unified-pricing-calculator.v8"
+ALLOWANCE_CALCULATION_VERSION = "unified-pricing-allowance.v6"
 CONTINGENCY_RATE = Decimal("0.10")
 _CENT = Decimal("0.01")
-_RESULT_STATE_KEY = "unified_pricing_current_result_v3"
-_PROJECT_RESULT_STATE_KEY = "unified_pricing_project_result_v2"
+_RESULT_STATE_KEY = "unified_pricing_current_result_v4"
+_PROJECT_RESULT_STATE_KEY = "unified_pricing_project_result_v3"
 _PROJECT_BASKET_STATE_KEY = "unified_pricing_project_basket_v1"
-PROJECT_CALCULATION_VERSION = "unified-pricing-project-calculation.v2"
+PROJECT_CALCULATION_VERSION = "unified-pricing-project-calculation.v3"
 CALCULATOR_OUTPUT_VERSION = "unified-pricing-calculator-output.v2"
 CALCULATOR_CSV_EXPORT_VERSION = "unified-pricing-calculator-csv.v2"
 PROJECT_EXPORT_VERSION = "unified-pricing-project-export.v2"
@@ -286,6 +291,238 @@ _ACTION_VERBS: Mapping[str, str] = dict(
     PRESENTATION_TAXONOMY.action_display_labels
 )
 
+
+@dataclass(frozen=True)
+class HomeownerProject:
+    """A small, display-only scope basket organized around homeowner intent."""
+
+    project_id: str
+    label: str
+    description: str
+    scope_ids: tuple[str, ...]
+
+
+# These baskets only control discovery. They do not change the governed scope,
+# unit, action, price, evidence, or calculation attached to any selected row.
+HOMEOWNER_PROJECTS: tuple[HomeownerProject, ...] = (
+    HomeownerProject(
+        "full_kitchen_remodel",
+        "Full kitchen remodel",
+        "Use the governed all-in kitchen replacement scope; do not add the "
+        "component refresh scopes on top of it.",
+        ("kitchen__full_replacement",),
+    ),
+    HomeownerProject(
+        "kitchen_refresh",
+        "Kitchen refresh",
+        "Choose only the upgrades you plan to complete, such as cabinet paint, "
+        "one countertop finish, or an appliance package.",
+        (
+            "kitchen__paint_cabinets",
+            "kitchen__countertops_sprayed",
+            "kitchen__countertops_laminate",
+            "kitchen__countertops_granite",
+            "kitchen__appliance_package",
+        ),
+    ),
+    HomeownerProject(
+        "full_bathroom_remodel",
+        "Full bathroom remodel",
+        "Use the governed all-in bathroom replacement scope; do not add the "
+        "component refresh scopes on top of it.",
+        ("bathroom__full_replacement",),
+    ),
+    HomeownerProject(
+        "bathroom_refresh",
+        "Bathroom refresh",
+        "Choose the fixtures and finishes you are actually updating.",
+        (
+            "bathroom__vanity_toilet_mirror_light",
+            "bathroom__flooring",
+            "bathroom__spray_tub",
+        ),
+    ),
+    HomeownerProject(
+        "interior_painting",
+        "Interior painting",
+        "Choose walls and ceilings, or the broader walls, ceilings, doors, and "
+        "trim package—not both.",
+        (
+            "paint__ceilings_walls",
+            "paint__ceilings_walls_doors_trim",
+        ),
+    ),
+    HomeownerProject(
+        "flooring",
+        "Flooring replacement or refinishing",
+        "Select each flooring type used in the home and enter its measured area.",
+        (
+            "flooring__luxury_vinyl_plank",
+            "flooring__laminate",
+            "flooring__carpet",
+            "flooring__refinish_hardwood",
+            "flooring__sheet_vinyl",
+        ),
+    ),
+    HomeownerProject(
+        "roofing",
+        "Roof replacement",
+        "Choose either a tear-off replacement or an overlay for the measured roof "
+        "area.",
+        ("exterior__roof_tear_off", "exterior__roof_overlay"),
+    ),
+    HomeownerProject(
+        "heating_cooling_water",
+        "Heating, cooling, and water heater",
+        "Choose the equipment being replaced or serviced; avoid combining an "
+        "all-in furnace-and-AC package with its component replacements.",
+        (
+            "mechanical__furnace_and_ac",
+            "mechanical__ac_and_ac_coil",
+            "mechanical__furnace",
+            "mechanical__service_hvac",
+            "mechanical__water_heater",
+        ),
+    ),
+    HomeownerProject(
+        "electrical_updates",
+        "Electrical updates",
+        "Select the service, panel, outlets, switches, or fixtures included in the "
+        "project.",
+        (
+            "electrical__panel",
+            "electrical__panel_service_cable",
+            "electrical__panel_service_cable_and_mast",
+            "electrical__outlets_and_switches",
+            "electrical__light_fixtures",
+        ),
+    ),
+    HomeownerProject(
+        "plumbing_stack",
+        "Plumbing stack replacement",
+        "Use this project for a full plumbing stack replacement.",
+        ("plumbing__stack_replacement",),
+    ),
+    HomeownerProject(
+        "windows_doors",
+        "Windows and doors",
+        "Select the openings and related hardware being replaced.",
+        (
+            "exterior__windows",
+            "millwork_and_trim__doors",
+            "millwork_and_trim__door_hardware",
+            "exterior__door_handles",
+        ),
+    ),
+    HomeownerProject(
+        "exterior_curb_appeal",
+        "Exterior and curb appeal",
+        "Choose the exterior surfaces, drainage, hardscape, or finish work included.",
+        (
+            "exterior__vinyl_siding",
+            "exterior__gutters",
+            "exterior__soffits",
+            "exterior__deck_replacement",
+            "exterior__concrete_driveway",
+            "exterior__concrete_porch_patio",
+            "exterior__ashphalt_drivway",
+            "exterior__light_landscaping",
+            "exterior__misc_exterior_paint",
+            "exterior__seal_driveway",
+            "exterior__powerwash",
+            "exterior__light_fixtures",
+        ),
+    ),
+    HomeownerProject(
+        "garage_door",
+        "Garage door replacement",
+        "Choose the door size and add an opener only when it is part of the work.",
+        ("garage__1_car_door", "garage__2_car_door", "garage__opener"),
+    ),
+    HomeownerProject(
+        "basement_foundation",
+        "Basement and foundation",
+        "Select the repair, drainage, or finished-space work being completed.",
+        (
+            "basement_foundation__crack_injection",
+            "basement_foundation__drain_tile_and_sump_pump",
+            "basement_foundation__rec_room",
+        ),
+    ),
+    HomeownerProject(
+        "cleanout_turnover",
+        "Cleanout and move-in preparation",
+        "Use this small basket for debris removal and final cleaning.",
+        ("miscellaneous__junk_removal_demo", "miscellaneous__cleaning"),
+    ),
+    HomeownerProject(
+        "whole_home_rehab",
+        "Whole-home rehab starter",
+        "Start with common high-level projects, then select only the work this home "
+        "actually needs. Quantities are entered before anything is added.",
+        (
+            "kitchen__full_replacement",
+            "bathroom__full_replacement",
+            "paint__ceilings_walls",
+            "flooring__luxury_vinyl_plank",
+            "exterior__roof_tear_off",
+            "exterior__windows",
+            "mechanical__furnace_and_ac",
+            "mechanical__water_heater",
+            "electrical__panel",
+            "electrical__outlets_and_switches",
+            "miscellaneous__junk_removal_demo",
+            "miscellaneous__cleaning",
+        ),
+    ),
+)
+
+_HOMEOWNER_SCOPE_CONFLICT_PAIRS: frozenset[frozenset[str]] = frozenset(
+    {
+        frozenset(pair)
+        for pair in (
+            *((
+                "kitchen__full_replacement",
+                scope_id,
+            ) for scope_id in (
+                "kitchen__paint_cabinets",
+                "kitchen__countertops_sprayed",
+                "kitchen__countertops_laminate",
+                "kitchen__countertops_granite",
+                "kitchen__appliance_package",
+            )),
+            (
+                "kitchen__countertops_sprayed",
+                "kitchen__countertops_laminate",
+            ),
+            ("kitchen__countertops_sprayed", "kitchen__countertops_granite"),
+            ("kitchen__countertops_laminate", "kitchen__countertops_granite"),
+            *((
+                "bathroom__full_replacement",
+                scope_id,
+            ) for scope_id in (
+                "bathroom__vanity_toilet_mirror_light",
+                "bathroom__flooring",
+                "bathroom__spray_tub",
+            )),
+            ("paint__ceilings_walls", "paint__ceilings_walls_doors_trim"),
+            ("exterior__roof_tear_off", "exterior__roof_overlay"),
+            ("mechanical__furnace_and_ac", "mechanical__ac_and_ac_coil"),
+            ("mechanical__furnace_and_ac", "mechanical__furnace"),
+            ("electrical__panel", "electrical__panel_service_cable"),
+            (
+                "electrical__panel",
+                "electrical__panel_service_cable_and_mast",
+            ),
+            (
+                "electrical__panel_service_cable",
+                "electrical__panel_service_cable_and_mast",
+            ),
+            ("garage__1_car_door", "garage__2_car_door"),
+        )
+    }
+)
+
 _SOURCE_PRIORITY: Mapping[str, int] = {
     "authoritative_costbook_training_truth": 0,
     "static_catalog_prior": 1,
@@ -353,6 +590,10 @@ PUBLIC_BUNDLE_LINEAGE_FIELDS = frozenset(
         "canonical_evidence_sha256",
         "dispositions_sha256",
         "release_manifest_sha256",
+        "governed_release_sha256",
+        "geography_release_sha256",
+        "geography_contract_sha256",
+        "geography_crosswalk_sha256",
         "state_multipliers_sha256",
         "governance_policy_sha256",
         "public_bundle_contract_sha256",
@@ -523,6 +764,7 @@ class CalculatorAssets:
     evaluation_sha256: str
     model_sha256: str
     release_manifest_sha256: str
+    governed_release_sha256: str
     state_multipliers_sha256: str
     governance_policy_sha256: str
     geography_identity_binding: GeographyIdentityBinding
@@ -534,7 +776,7 @@ class CalculatorAssets:
 
 @dataclass(frozen=True)
 class ComponentAllowanceAmounts:
-    """One state-adjusted allocation inside the governed all-in price."""
+    """One geography-neutral allocation inside the governed all-in price."""
 
     name: str
     availability: str
@@ -601,7 +843,7 @@ class AllowanceAmounts:
 
     @property
     def component_unit_total(self) -> Decimal:
-        """Return the cent-exact state-adjusted component unit total."""
+        """Return the cent-exact governed component unit total."""
 
         return sum(
             (component.unit_price for component in self.components), Decimal("0.00")
@@ -609,7 +851,7 @@ class AllowanceAmounts:
 
     @property
     def component_extended_total(self) -> Decimal:
-        """Return the cent-exact state-adjusted component extended total."""
+        """Return the cent-exact governed component extended total."""
 
         return sum(
             (component.extended_price for component in self.components),
@@ -737,14 +979,8 @@ def _project_line_warnings(
 ) -> tuple[tuple[str, ...], tuple[str, ...]]:
     """Return structured, policy-derived warnings for one project line."""
 
-    warnings = [
-        "Geographic adjustment is a provisional post-model state benchmark.",
-        PREDICTIVE_INTERVAL_UNAVAILABLE + ".",
-    ]
-    warning_codes = [
-        "provisional_state_benchmark",
-        "planning_interval_unavailable",
-    ]
+    warnings = [PREDICTIVE_INTERVAL_UNAVAILABLE + "."]
+    warning_codes = ["planning_interval_unavailable"]
     policy = response.policy_eligibility
     if policy is not None and policy.head_class == "prior_only":
         warnings.append(
@@ -1104,7 +1340,9 @@ def _project_output_payload_values(
                     if _text(value)
                 ],
                 "artifact_hashes": dict(
-                    line.response.lineage.get("artifact_hashes", {})
+                    _governed_export_artifact_hashes(
+                        line.response.lineage
+                    )
                 ),
                 "amounts": (
                     {
@@ -1114,25 +1352,14 @@ def _project_output_payload_values(
                         "contingency": str(line.amounts.contingency),
                         "final_allowance": str(line.amounts.final_allowance),
                         "state_code": line.amounts.state_code,
-                        "provisional_benchmark_overlay": (
-                            line.amounts.provisional_benchmark_overlay.model_dump(
-                                mode="json"
-                            )
-                        ),
                         "learned_market_effect": (
                             line.amounts.learned_market_effect.model_dump(mode="json")
-                        ),
-                        "state_validation_status": (
-                            line.amounts.state_validation_status
                         ),
                         "breakdown_availability": (
                             line.amounts.breakdown_availability
                         ),
                         "component_reconciliation_method": (
                             line.amounts.component_reconciliation_method
-                        ),
-                        "component_state_adjustment_method": (
-                            line.amounts.component_state_adjustment_method
                         ),
                         "components": [
                             {
@@ -1188,9 +1415,8 @@ def project_calculation_fingerprint(
     postal_code: str,
     serving_mode: str,
 ) -> str:
-    """Bind an ordered basket, geography, policies, and all artifact identities."""
+    """Bind governed basket inputs without the display-only state benchmark."""
 
-    multiplier = assets.state_multipliers[state_code]
     return _stable_sha256(
         {
             "fingerprint_contract": "unified-pricing-project-fingerprint.v2",
@@ -1203,7 +1429,7 @@ def project_calculation_fingerprint(
             "project_export_version": PROJECT_EXPORT_VERSION,
             "allowance_version": ALLOWANCE_CALCULATION_VERSION,
             "serving_mode": serving_mode,
-            "state_adjustment": multiplier.model_dump(mode="json"),
+            "state_code": state_code,
             "postal_code": str(postal_code),
             "geography_identity_binding": (
                 assets.geography_identity_binding.fingerprint
@@ -1235,7 +1461,7 @@ def project_output_request_signature(
     serving_mode: str,
     overrides: Mapping[str, ProjectLineOverride] | None = None,
 ) -> str:
-    """Invalidate notes/downloads for every project-output-affecting input."""
+    """Invalidate the UI for governed inputs or display-benchmark changes."""
 
     normalized_overrides = _normalize_project_overrides(overrides)
     return _stable_sha256(
@@ -1247,6 +1473,12 @@ def project_output_request_signature(
                 state_code=state_code,
                 postal_code=postal_code,
                 serving_mode=serving_mode,
+            ),
+            "display_only_state_benchmark_signature": (
+                state_benchmark_display_signature(
+                    assets,
+                    state_code=state_code,
+                )
             ),
             "overrides": [
                 {
@@ -1269,7 +1501,7 @@ def calculate_project_estimate(
     serving_mode: str = GOVERNED_RECOMMENDATION,
     overrides: Mapping[str, ProjectLineOverride] | None = None,
 ) -> ProjectEstimate:
-    """Calculate validated project lines with one post-model state adjustment."""
+    """Calculate validated geography-neutral project lines and overlay metadata."""
 
     if state_code not in assets.state_multipliers:
         raise ValueError("state_code is not governed by the loaded multiplier table")
@@ -1512,21 +1744,6 @@ def project_estimate_records(project: ProjectEstimate) -> list[dict[str, object]
                 ),
                 "market_time_coverage": "unavailable",
                 "geographic_identity_factor": "1.00",
-                "provisional_benchmark_overlay_factor": (
-                    f"{amounts.provisional_benchmark_overlay.factor:.8f}"
-                    if amounts is not None
-                    else None
-                ),
-                "provisional_benchmark_overlay_status": (
-                    amounts.provisional_benchmark_overlay.status
-                    if amounts is not None
-                    else "unavailable"
-                ),
-                "provisional_benchmark_overlay_version": (
-                    amounts.provisional_benchmark_overlay.version
-                    if amounts is not None
-                    else PROVISIONAL_BENCHMARK_OVERLAY_VERSION
-                ),
                 "learned_market_effect_status": (
                     amounts.learned_market_effect.status
                     if amounts is not None
@@ -1563,7 +1780,9 @@ def project_estimate_records(project: ProjectEstimate) -> list[dict[str, object]
                     if _text(value)
                 ),
                 "artifact_hashes": json.dumps(
-                    line.response.lineage.get("artifact_hashes", {}),
+                    _governed_export_artifact_hashes(
+                        line.response.lineage
+                    ),
                     sort_keys=True,
                     separators=(",", ":"),
                 ),
@@ -1768,10 +1987,7 @@ def project_note_payload(project: ProjectEstimate) -> dict[str, object]:
                 )
             sentence += " Component allocation: " + "; ".join(component_notes) + "."
             sentence += (
-                " Provisional benchmark overlay "
-                f"{line.amounts.provisional_benchmark_overlay.factor:.4f}x "
-                "is a research comparison, not a learned market effect. "
-                "Learned market effect is NOT_READY with weight 0.0 and "
+                " Learned market effect is NOT_READY with weight 0.0 and "
                 "labor/nonlabor factors 1.0."
             )
         blockers = [
@@ -1995,6 +2211,123 @@ def sha256_bytes(payload: bytes) -> str:
     return hashlib.sha256(payload).hexdigest()
 
 
+def governed_release_projection(payload: Mapping[str, object]) -> dict[str, object]:
+    """Return the canonical, path-free release facts that govern result bytes.
+
+    The exact source manifest remains independently pinned at both serving
+    boundaries.  This projection removes repository/deployment locations and
+    the display-only state benchmark while retaining code and artifact hashes.
+    Unknown top-level fields cannot silently create a second release identity.
+    """
+
+    try:
+        normalized = json.loads(
+            json.dumps(payload, allow_nan=False, separators=(",", ":"))
+        )
+    except (TypeError, ValueError) as exc:
+        raise CalculatorSetupError("the release manifest is not canonical JSON") from exc
+    if not isinstance(normalized, dict):
+        raise CalculatorSetupError("the release manifest must be a JSON object")
+
+    governed_top_level_fields = (
+        "architecture",
+        "artifacts",
+        "effective_at",
+        "effective_at_semantic",
+        "evaluation_version",
+        "generator_version",
+        "governance_policy",
+        "head_serving_policies",
+        "input_fingerprint",
+        "limitations",
+        "model",
+        "population",
+        "release_version",
+        "schema_version",
+        "source_governance",
+    )
+    normalized = {
+        field: normalized[field]
+        for field in governed_top_level_fields
+        if field in normalized
+    }
+
+    inputs = normalized.get("input_fingerprint")
+    if isinstance(inputs, list):
+        normalized["input_fingerprint"] = sorted(
+            [
+                {
+                    "sha256": item.get("sha256"),
+                    "version": item.get("version"),
+                }
+            for item in inputs
+            if not (
+                isinstance(item, dict)
+                and _text(item.get("path"))
+                == DEFAULT_STATE_MULTIPLIERS_RELEASE_PATH
+            )
+            if isinstance(item, dict)
+            ],
+            key=lambda item: (
+                _text(item.get("sha256")),
+                _text(item.get("version")),
+            ),
+        )
+
+    def remove_path_fields(value: object) -> object:
+        if isinstance(value, dict):
+            return {
+                key: remove_path_fields(child)
+                for key, child in value.items()
+                if "path" not in key.casefold()
+                and key
+                not in {
+                    "streamlit_deployment_entrypoint",
+                    "streamlit_entrypoint",
+                }
+            }
+        if isinstance(value, list):
+            return [remove_path_fields(child) for child in value]
+        return value
+
+    normalized = remove_path_fields(normalized)
+    assert isinstance(normalized, dict)
+    architecture = normalized.get("architecture")
+    if isinstance(architecture, dict):
+        display_only_keys = {
+            "provisional_benchmark_overlay_version",
+            "state_adjustment_accuracy_claim",
+            "state_adjustment_applied_after_model_lookup",
+            "state_adjustment_validation_status",
+            "state_adjustment_version",
+            "streamlit_default_state_multipliers_path",
+            "streamlit_state_multipliers_path_environment_variable",
+            "streamlit_release_hash_binding",
+        }
+        for key in display_only_keys:
+            architecture.pop(key, None)
+
+    return normalized
+
+
+def governed_release_fingerprint(payload: Mapping[str, object]) -> str:
+    """Hash the single canonical, path-free governed-release projection."""
+
+    normalized = governed_release_projection(payload)
+
+    serialized = json.dumps(
+        {
+            "fingerprint_version": GOVERNED_RELEASE_FINGERPRINT_VERSION,
+            "release": normalized,
+        },
+        allow_nan=False,
+        ensure_ascii=False,
+        separators=(",", ":"),
+        sort_keys=True,
+    ).encode("utf-8")
+    return sha256_bytes(serialized)
+
+
 def _read_artifact_bytes(path: Path, *, label: str) -> bytes:
     """Read one governed artifact once so validation and parsing share bytes."""
 
@@ -2052,7 +2385,10 @@ def _geography_identity_binding_from_bytes(
     geography = contract.get("geography")
     if not isinstance(architecture, Mapping) or not isinstance(geography, Mapping):
         raise CalculatorSetupError("governed geography identity inputs are invalid")
-    release_sha256 = sha256_bytes(release_bytes)
+    # Loading still verifies the exact container bytes independently.  ZIP
+    # identity binds only the governed release view so a display benchmark
+    # refresh cannot change request or output fingerprints.
+    release_sha256 = governed_release_fingerprint(release)
     contract_sha256 = sha256_bytes(contract_bytes)
     crosswalk_sha256 = sha256_bytes(crosswalk_bytes)
     contract_version = _text(contract.get("schema_version"))
@@ -2178,6 +2514,22 @@ def _text(value: object) -> str:
     except (TypeError, ValueError):
         pass
     return str(value).strip()
+
+
+def _governed_export_artifact_hashes(
+    lineage: Mapping[str, object],
+) -> dict[str, object]:
+    """Return arithmetic/evidence bindings without UI-only benchmark assets."""
+
+    raw = lineage.get("artifact_hashes", {})
+    if not isinstance(raw, Mapping):
+        return {}
+    excluded = {"release_manifest", "state_adjustment", "state_multipliers"}
+    return {
+        str(key): value
+        for key, value in raw.items()
+        if str(key) not in excluded
+    }
 
 
 def _validate_model_payload(payload: Mapping[str, object]) -> None:
@@ -2311,9 +2663,12 @@ def _validate_release_payload(
         "public_lookup_private_target_value_reproduction_allowed": False,
         "streamlit_product_head_roles": sorted(PRODUCT_HEAD_ROLES),
         "streamlit_release_hash_binding": (
-            "artifacts.model.sha256, artifacts.evaluation.sha256, "
-            "artifacts.canonical_evidence.sha256, artifacts.dispositions.sha256, "
-            "and state_adjustment.sha256"
+            "full manifest and state-adjustment hashes validate loading only; "
+            "governed response and export lineage uses the display-filtered "
+            "governed release fingerprint"
+        ),
+        "streamlit_governed_release_fingerprint_version": (
+            GOVERNED_RELEASE_FINGERPRINT_VERSION
         ),
         "component_breakdown_is_non_additive": True,
         "component_breakdown_reconciles_to_all_in_base": True,
@@ -2410,6 +2765,7 @@ def _validate_release_payload(
             "the unified pricing release lacks governed state-adjustment lineage"
         )
     required_state_controls = {
+        "path": DEFAULT_STATE_MULTIPLIERS_RELEASE_PATH,
         "version": STATE_MULTIPLIER_VERSION,
         "sha256": state_multipliers_sha256,
         "row_count": 50,
@@ -2419,7 +2775,7 @@ def _validate_release_payload(
         "validation_status": "provisional_benchmark_adjustment",
         "cost_role": "benchmark_prior",
         "eligible_for_training_truth": False,
-        "applied_after_model_lookup": True,
+        "applied_after_model_lookup": False,
         "model_prediction_feature": False,
     }
     for field, expected_value in required_state_controls.items():
@@ -2427,6 +2783,40 @@ def _validate_release_payload(
             raise CalculatorSetupError(
                 f"the unified pricing release has an invalid state-adjustment {field}"
             )
+    input_fingerprint = payload.get("input_fingerprint")
+    if not isinstance(input_fingerprint, list):
+        raise CalculatorSetupError(
+            "the unified pricing release lacks tracked input fingerprints"
+        )
+    required_input_fingerprints = {
+        CALCULATOR_RELEASE_PATH: {
+            "sha256": sha256_file(Path(__file__).resolve()),
+            "version": CALCULATOR_VERSION,
+        },
+        DEFAULT_STATE_MULTIPLIERS_RELEASE_PATH: {
+            "sha256": state_multipliers_sha256,
+            "version": STATE_MULTIPLIER_VERSION,
+        },
+    }
+    for required_path, expected_record in required_input_fingerprints.items():
+        matching_inputs = [
+            item
+            for item in input_fingerprint
+            if isinstance(item, Mapping)
+            and _text(item.get("path")) == required_path
+        ]
+        if len(matching_inputs) != 1:
+            raise CalculatorSetupError(
+                "the unified pricing release must contain exactly one tracked input "
+                f"fingerprint for {required_path}"
+            )
+        record = matching_inputs[0]
+        for field, expected_value in expected_record.items():
+            if record.get(field) != expected_value:
+                raise CalculatorSetupError(
+                    "the unified pricing release has an invalid tracked input "
+                    f"{field} for {required_path}"
+                )
     raw_policies = payload.get("head_serving_policies")
     if not isinstance(raw_policies, Mapping):
         raise CalculatorSetupError(
@@ -2941,6 +3331,7 @@ def _load_calculator_assets_from_bytes(
         evaluation_sha256=evaluation_sha256,
         model_sha256=model_sha256,
         release_manifest_sha256=release_manifest_sha256,
+        governed_release_sha256=governed_release_fingerprint(release_payload),
         state_multipliers_sha256=state_multipliers_sha256,
         governance_policy_sha256=governance_policy_sha256,
         geography_identity_binding=geography_identity_binding,
@@ -3309,6 +3700,9 @@ def _validate_public_bundle_manifest(
     state_multipliers_sha256: str,
     governance_policy_sha256: str,
     public_bundle_contract_sha256: str,
+    geography_release_sha256: str,
+    geography_contract_sha256: str,
+    geography_crosswalk_sha256: str,
 ) -> tuple[str, str, str, dict[str, object]]:
     """Validate the public bundle against its compact deployment manifest."""
 
@@ -3380,6 +3774,10 @@ def _validate_public_bundle_manifest(
             "source_model_sha256",
             "source_evaluation_sha256",
             "source_release_manifest_sha256",
+            "governed_release_sha256",
+            "geography_release_sha256",
+            "geography_contract_sha256",
+            "geography_crosswalk_sha256",
             "fit_support_policy_version",
             "training_governance_policy_version",
             "governance_policy_sha256",
@@ -3410,6 +3808,9 @@ def _validate_public_bundle_manifest(
         "contains_private_row_records": False,
         "governance_policy_sha256": governance_policy_sha256,
         "public_bundle_contract_sha256": public_bundle_contract_sha256,
+        "geography_release_sha256": geography_release_sha256,
+        "geography_contract_sha256": geography_contract_sha256,
+        "geography_crosswalk_sha256": geography_crosswalk_sha256,
         "disclosure_policy_version": PUBLIC_LOOKUP_DISCLOSURE_POLICY_VERSION,
         "value_policy_version": PUBLIC_LOOKUP_VALUE_POLICY_VERSION,
         "fit_support_policy_version": "unified-pricing-fit-support.v1",
@@ -3450,7 +3851,7 @@ def _validate_public_bundle_manifest(
         "baseline_multiplier": "1.00000000",
         "validation_status": "provisional_benchmark_adjustment",
         "cost_role": "benchmark_prior",
-        "applied_after_model_lookup": True,
+        "applied_after_model_lookup": False,
         "model_prediction_feature": False,
     }
     for field, expected in required_state.items():
@@ -3758,6 +4159,26 @@ def _load_public_calculator_assets_cached(
             if isinstance(lineage, Mapping)
             else None
         ),
+        "governed_release_sha256": (
+            lineage.get("governed_release_sha256")
+            if isinstance(lineage, Mapping)
+            else None
+        ),
+        "geography_release_sha256": (
+            lineage.get("geography_release_sha256")
+            if isinstance(lineage, Mapping)
+            else None
+        ),
+        "geography_contract_sha256": (
+            lineage.get("geography_contract_sha256")
+            if isinstance(lineage, Mapping)
+            else None
+        ),
+        "geography_crosswalk_sha256": (
+            lineage.get("geography_crosswalk_sha256")
+            if isinstance(lineage, Mapping)
+            else None
+        ),
         "governance_policy_sha256": (
             lineage.get("governance_policy_sha256")
             if isinstance(lineage, Mapping)
@@ -3936,6 +4357,37 @@ def _load_public_calculator_assets_cached(
         expected_choice_count, int
     ) or expected_choice_count != len(choices):
         raise CalculatorSetupError("the public pricing bundle choice count is invalid")
+    governed_release_sha256 = _text(
+        lineage.get("governed_release_sha256")
+    ).casefold()
+    required_geography_lineage = {
+        "geography_release_sha256": geography_release_sha256,
+        "geography_contract_sha256": geography_contract_sha256,
+        "geography_crosswalk_sha256": geography_crosswalk_sha256,
+    }
+    for field, expected_hash in required_geography_lineage.items():
+        if _text(lineage.get(field)).casefold() != expected_hash:
+            raise CalculatorSetupError(
+                f"the public pricing bundle has stale {field} lineage"
+            )
+    if _text(lineage.get("release_manifest_sha256")).casefold() != (
+        geography_release_sha256
+    ):
+        raise CalculatorSetupError(
+            "the public geography release is not the authorized source release"
+        )
+    if geography_identity_binding.release_sha256 != governed_release_sha256:
+        raise CalculatorSetupError(
+            "the public geography release has a contradictory governed identity"
+        )
+    if (
+        geography_identity_binding.contract_sha256 != geography_contract_sha256
+        or geography_identity_binding.crosswalk_sha256
+        != geography_crosswalk_sha256
+    ):
+        raise CalculatorSetupError(
+            "the public geography identity inputs contradict their authorized lineage"
+        )
     current_policy_hashes = {
         "model": _text(lineage.get("model_sha256")).casefold(),
         "evaluation": _text(lineage.get("evaluation_sha256")).casefold(),
@@ -4018,6 +4470,7 @@ def _load_public_calculator_assets_cached(
         evaluation_sha256=_text(lineage.get("evaluation_sha256")),
         model_sha256=_text(lineage.get("model_sha256")),
         release_manifest_sha256=_text(lineage.get("release_manifest_sha256")),
+        governed_release_sha256=governed_release_sha256,
         state_multipliers_sha256=state_multipliers_sha256,
         governance_policy_sha256=governance_policy_sha256,
         geography_identity_binding=geography_identity_binding,
@@ -4118,6 +4571,9 @@ def load_public_calculator_assets(
         state_multipliers_sha256=state_multipliers_sha256,
         governance_policy_sha256=governance_policy_sha256,
         public_bundle_contract_sha256=bundle_contract_sha256,
+        geography_release_sha256=geography_release_sha256,
+        geography_contract_sha256=geography_contract_sha256,
+        geography_crosswalk_sha256=geography_crosswalk_sha256,
     )
     return _load_public_calculator_assets_cached(
         bundle_path=str(resolved.bundle.resolve()),
@@ -4244,7 +4700,8 @@ def estimate_choice(
         else "unified-pricing-request-fingerprint.v2"
     )
     artifact_hashes = dict(lineage.get("artifact_hashes", {}))
-    artifact_hashes["release_manifest"] = assets.release_manifest_sha256
+    artifact_hashes.pop("release_manifest", None)
+    artifact_hashes["governed_release"] = assets.governed_release_sha256
     lineage["artifact_hashes"] = artifact_hashes
     architecture = (
         assets.release_payload.get("architecture", {})
@@ -4273,7 +4730,9 @@ def estimate_choice(
         raise CalculatorSetupError("serving response lacks typed policy eligibility")
     policy = replace(
         policy,
-        release_manifest_sha256=assets.release_manifest_sha256,
+        # This compatibility field binds the canonical governed release view,
+        # never the display-bearing container digest.
+        release_manifest_sha256=assets.governed_release_sha256,
     )
     return replace(
         response,
@@ -4376,14 +4835,15 @@ def _bind_pricing_response(
     lineage = dict(response.lineage)
     lineage["calculation_fingerprint_contract"] = calculation_fingerprint_contract
     artifact_hashes = dict(lineage.get("artifact_hashes", {}))
-    artifact_hashes["release_manifest"] = assets.release_manifest_sha256
+    artifact_hashes.pop("release_manifest", None)
+    artifact_hashes["governed_release"] = assets.governed_release_sha256
     lineage["artifact_hashes"] = artifact_hashes
     return replace(
         response,
         lineage=lineage,
         policy_eligibility=replace(
             policy,
-            release_manifest_sha256=assets.release_manifest_sha256,
+            release_manifest_sha256=assets.governed_release_sha256,
         ),
         calculation_fingerprint=calculation_fingerprint,
     )
@@ -4586,6 +5046,176 @@ def build_presentation_choices(
     ).reset_index(drop=True)
 
 
+def common_presentation_choices(choices: pd.DataFrame) -> pd.DataFrame:
+    """Return the governed priority-scope subset used by the simple UI.
+
+    The complete presentation table remains available behind the explicit
+    full-catalog control.  Synthetic and development fixtures without any
+    registered priority scope retain their complete table so the UI never
+    becomes empty merely because a fixture is intentionally small.
+    """
+
+    if choices.empty:
+        raise CalculatorSetupError("the calculator has no presentation choices")
+    required = {"scope_id", "work_key"}
+    if not required.issubset(choices.columns):
+        raise CalculatorSetupError(
+            "presentation choices lack governed priority-scope identity"
+        )
+    registry = _priority_scope_registry()
+    priority = set(registry["scope_id"])
+    common = choices.loc[
+        choices["scope_id"].astype("string").isin(priority)
+    ].copy()
+    if common.empty:
+        return choices.copy()
+    display_columns = {
+        "base_work_label",
+        "controlled_scope_key",
+        "normalized_unit",
+        "variant_label",
+        "work_label",
+    }
+    if not display_columns.issubset(common.columns):
+        return common.reset_index(drop=True)
+
+    metadata = registry.set_index("scope_id")
+    labels = metadata["display_label"].to_dict()
+    ranks = metadata["rank"].to_dict()
+    common["work_label"] = common["scope_id"].map(labels)
+    common["base_work_label"] = common["work_label"]
+    common["_priority_rank"] = common["scope_id"].map(ranks)
+    common["work_key"] = common.apply(
+        lambda row: hashlib.sha256(
+            json.dumps(
+                {
+                    "presentation_view": "priority_scope",
+                    "scope_id": _text(row["scope_id"]),
+                    "unit": _text(row["normalized_unit"]),
+                },
+                sort_keys=True,
+                separators=(",", ":"),
+            ).encode("utf-8")
+        ).hexdigest(),
+        axis=1,
+    )
+    return common.sort_values(
+        ["_priority_rank", "work_label", "variant_label", "controlled_scope_key"],
+        kind="mergesort",
+    ).drop(columns="_priority_rank").reset_index(drop=True)
+
+
+def available_homeowner_projects(
+    choices: pd.DataFrame,
+) -> tuple[HomeownerProject, ...]:
+    """Return only homeowner projects backed by a currently served scope."""
+
+    if choices.empty or "scope_id" not in choices.columns:
+        raise CalculatorSetupError(
+            "presentation choices lack homeowner-project scope identity"
+        )
+    available_scope_ids = {
+        _text(value) for value in choices["scope_id"] if _text(value)
+    }
+    projects = tuple(
+        project
+        for project in HOMEOWNER_PROJECTS
+        if available_scope_ids.intersection(project.scope_ids)
+    )
+    if projects:
+        return projects
+
+    # Small development fixtures can intentionally omit the governed homeowner
+    # registry. Keep their UI testable without changing the production baskets.
+    fallback = common_presentation_choices(choices)
+    fallback_ids = tuple(
+        dict.fromkeys(_text(value) for value in fallback["scope_id"] if _text(value))
+    )
+    return (
+        HomeownerProject(
+            "available_fixture_work",
+            "Available project work",
+            "This serving fixture does not contain the governed homeowner basket "
+            "registry; choose from its available project scopes.",
+            fallback_ids,
+        ),
+    )
+
+
+def homeowner_project_choices(
+    choices: pd.DataFrame,
+    project: HomeownerProject,
+) -> pd.DataFrame:
+    """Return a project-sized choice table in the project's intentional order."""
+
+    required = {"scope_id", "controlled_scope_key", "work_key", "work_label"}
+    if not required.issubset(choices.columns):
+        raise CalculatorSetupError(
+            "presentation choices lack homeowner-project selection fields"
+        )
+    order = {scope_id: index for index, scope_id in enumerate(project.scope_ids)}
+    selected = choices.loc[
+        choices["scope_id"].astype("string").isin(project.scope_ids)
+    ].copy()
+    selected["homeowner_project_order"] = selected["scope_id"].map(order)
+    return selected.sort_values(
+        [
+            "homeowner_project_order",
+            "work_label",
+            "variant_label",
+            "controlled_scope_key",
+        ],
+        kind="mergesort",
+    ).reset_index(drop=True)
+
+
+def _scope_id_label(scope_id: str) -> str:
+    names = _homeowner_scope_names()
+    return names.get(scope_id, _human(scope_id.split("__", 1)[-1]))
+
+
+def project_basket_addition_error(
+    basket: Sequence[Mapping[str, object]],
+    additions: Sequence[Mapping[str, object]],
+    by_key: Mapping[str, pd.Series],
+) -> str | None:
+    """Explain duplicate or likely double-counted lines before mutating a basket."""
+
+    existing_keys = {
+        _text(item.get("controlled_scope_key")) for item in basket
+    }
+    addition_keys = [
+        _text(item.get("controlled_scope_key")) for item in additions
+    ]
+    if any(not key or key not in by_key for key in addition_keys):
+        return "One or more selected scopes are no longer available. Reselect the work."
+    if len(set(addition_keys)) != len(addition_keys):
+        return "The same project scope and detail was selected more than once."
+    if existing_keys.intersection(addition_keys):
+        return "That project scope and detail is already in the basket."
+
+    all_scope_ids = [
+        _text(by_key[key].get("scope_id"))
+        for key in (
+            *(
+                _text(item.get("controlled_scope_key"))
+                for item in basket
+                if _text(item.get("controlled_scope_key")) in by_key
+            ),
+            *addition_keys,
+        )
+    ]
+    for index, left in enumerate(all_scope_ids):
+        for right in all_scope_ids[index + 1 :]:
+            if frozenset({left, right}) in _HOMEOWNER_SCOPE_CONFLICT_PAIRS:
+                return (
+                    f"{_scope_id_label(left)} and {_scope_id_label(right)} are "
+                    "overlapping alternatives and could double-count the project. "
+                    "Choose one."
+                )
+    return None
+
+
 def _money(value: float | None, currency: str | None) -> str:
     if value is None or not math.isfinite(float(value)):
         return "Unavailable"
@@ -4601,50 +5231,12 @@ def _priced_unit_label(value_unit: str | None) -> str:
     return _human(unit)
 
 
-def _state_scaled_component_axis(
-    *,
-    target: Decimal,
-    components: Sequence[ReconciledComponent],
-    field: str,
-    multiplier: Decimal,
-) -> tuple[Decimal, ...]:
-    """Apply one state factor and reconcile only sub-cent rounding drift."""
-
-    raw = tuple(
-        Decimal(str(getattr(component, field))) * multiplier
-        for component in components
-    )
-    allocated = [value.quantize(_CENT, rounding=ROUND_HALF_UP) for value in raw]
-    delta = target - sum(allocated, Decimal("0.00"))
-    while delta != Decimal("0.00"):
-        if delta > 0:
-            index = max(
-                range(len(allocated)),
-                key=lambda item: (raw[item] - allocated[item], -item),
-            )
-            allocated[index] += _CENT
-            delta -= _CENT
-        else:
-            candidates = [
-                item for item, value in enumerate(allocated) if value >= _CENT
-            ]
-            if not candidates:  # pragma: no cover - non-negative inputs protect this
-                raise ValueError("state-adjusted components could not be reconciled")
-            index = max(
-                candidates,
-                key=lambda item: (allocated[item] - raw[item], -item),
-            )
-            allocated[index] -= _CENT
-            delta += _CENT
-    return tuple(allocated)
-
-
 def calculate_allowance(
     response: UnifiedPricingResponse,
     state_multiplier: StateMultiplierRecord,
     breakdown: ComponentBreakdown | None = None,
 ) -> AllowanceAmounts:
-    """Apply one state benchmark to the all-in price and its allocations."""
+    """Keep governed arithmetic neutral and attach one research-only overlay."""
 
     if (
         response.status != "estimated"
@@ -4731,25 +5323,27 @@ def calculate_allowance(
                     "policy-ineligible component cannot contribute to governed allowance"
                 )
     multiplier = Decimal(str(state_multiplier.multiplier))
-    unit_price = (base_unit_price * multiplier).quantize(
-        _CENT, rounding=ROUND_HALF_UP
-    )
-    extended_price = (base_extended_price * multiplier).quantize(
-        _CENT, rounding=ROUND_HALF_UP
-    )
+    unit_price = base_unit_price
+    extended_price = base_extended_price
     reconciled_components = reconciled.components
-    component_unit_prices = _state_scaled_component_axis(
-        target=unit_price,
-        components=reconciled_components,
-        field="unit_estimate",
-        multiplier=multiplier,
+    component_unit_prices = tuple(
+        Decimal(str(component.unit_estimate)).quantize(
+            _CENT, rounding=ROUND_HALF_UP
+        )
+        for component in reconciled_components
     )
-    component_extended_prices = _state_scaled_component_axis(
-        target=extended_price,
-        components=reconciled_components,
-        field="extended_estimate",
-        multiplier=multiplier,
+    component_extended_prices = tuple(
+        Decimal(str(component.extended_estimate)).quantize(
+            _CENT, rounding=ROUND_HALF_UP
+        )
+        for component in reconciled_components
     )
+    if sum(component_unit_prices, Decimal("0.00")) != unit_price:
+        raise ValueError("component unit allocations do not reconcile to base price")
+    if sum(component_extended_prices, Decimal("0.00")) != extended_price:
+        raise ValueError(
+            "component extended allocations do not reconcile to base price"
+        )
     adjusted_components = tuple(
         ComponentAllowanceAmounts(
             name=component.name,
@@ -4792,9 +5386,7 @@ def calculate_allowance(
         learned_market_effect=null_learned_market_effect(),
         breakdown_availability=reconciled.availability,
         component_reconciliation_method=reconciled.reconciliation_method,
-        component_state_adjustment_method=(
-            "same_state_multiplier_with_cent_rounding_reconciliation"
-        ),
+        component_state_adjustment_method="provisional_benchmark_not_applied",
         labor=adjusted_components[0],
         material=adjusted_components[1],
         equipment=adjusted_components[2],
@@ -4859,8 +5451,6 @@ def pricing_request_fingerprint(
                 "model": assets.model_sha256,
                 "canonical_evidence": assets.evidence_sha256,
                 "dispositions": assets.dispositions_sha256,
-                "release_manifest": assets.release_manifest_sha256,
-                "state_multipliers": assets.state_multipliers_sha256,
                 "governance_policy": assets.governance_policy_sha256,
                 "geography_identity_binding": (
                     assets.geography_identity_binding.fingerprint
@@ -4876,11 +5466,10 @@ def calculation_signature(
     row: pd.Series,
     *,
     quantity: float,
-    state_multiplier: StateMultiplierRecord,
     postal_code: str = "",
     serving_mode: str = GOVERNED_RECOMMENDATION,
 ) -> str:
-    """Bind a visible result to all inputs and governed artifact identities."""
+    """Bind a governed result without display-only benchmark bytes."""
 
     payload: Mapping[str, object] = {
         "fingerprint_contract": "unified-pricing-calculation-fingerprint.v2",
@@ -4890,7 +5479,6 @@ def calculation_signature(
             quantity=quantity,
             serving_mode=serving_mode,
         ),
-        "state_adjustment": state_multiplier.model_dump(mode="json"),
         "postal_code": str(postal_code),
         "geography_identity_binding": (
             assets.geography_identity_binding.fingerprint
@@ -4901,6 +5489,26 @@ def calculation_signature(
         "contingency_rate": str(CONTINGENCY_RATE),
     }
     return _stable_sha256(payload)
+
+
+def state_benchmark_display_signature(
+    assets: CalculatorAssets,
+    *,
+    state_code: str,
+) -> str:
+    """Fingerprint the unapplied state benchmark for UI staleness only."""
+
+    try:
+        benchmark = assets.state_multipliers[state_code]
+    except KeyError as exc:
+        raise ValueError("state_code is not present in the display benchmark") from exc
+    return _stable_sha256(
+        {
+            "signature_contract": "state-benchmark-display-signature.v1",
+            "state_multipliers_sha256": assets.state_multipliers_sha256,
+            "state_benchmark": benchmark.model_dump(mode="json"),
+        }
+    )
 
 
 def _primary_hierarchy_level(
@@ -5041,16 +5649,13 @@ def _result_record(
             if _text(blocker)
         ),
         "artifact_hashes": json.dumps(
-            response.lineage.get("artifact_hashes", {}),
+            _governed_export_artifact_hashes(response.lineage),
             sort_keys=True,
             separators=(",", ":"),
         ),
         "component_breakdown_availability": amounts.breakdown_availability,
         "component_reconciliation_method": (
             amounts.component_reconciliation_method
-        ),
-        "component_state_adjustment_method": (
-            amounts.component_state_adjustment_method
         ),
         "predictive_interval": PREDICTIVE_INTERVAL_UNAVAILABLE,
         "descriptive_range": "Descriptive range unavailable",
@@ -5085,15 +5690,6 @@ def _result_record(
         ),
         "geographic_identity_version": resolved_geography.crosswalk_version,
         "geographic_identity_factor": "1.00",
-        "provisional_benchmark_overlay_factor": (
-            f"{amounts.provisional_benchmark_overlay.factor:.8f}"
-        ),
-        "provisional_benchmark_overlay_status": (
-            amounts.provisional_benchmark_overlay.status
-        ),
-        "provisional_benchmark_overlay_version": (
-            amounts.provisional_benchmark_overlay.version
-        ),
         "learned_market_effect_status": amounts.learned_market_effect.status,
         "learned_market_effect_weight": (
             f"{amounts.learned_market_effect.learned_weight:.1f}"
@@ -5259,11 +5855,6 @@ def _result_pdf_bytes(record: Mapping[str, str]) -> bytes:
         f"Market / time coverage: {record['market_time_coverage']}",
         "Geographic identity factor: 1.00 (no price effect)",
         (
-            "Provisional benchmark overlay: "
-            f"{record['provisional_benchmark_overlay_factor']} | "
-            f"{record['provisional_benchmark_overlay_status']}"
-        ),
-        (
             "Learned market effect: "
             f"{record['learned_market_effect_status']} | weight "
             f"{record['learned_market_effect_weight']} | labor/nonlabor 1.00/1.00"
@@ -5327,9 +5918,7 @@ def _project_pdf_bytes(project: ProjectEstimate) -> bytes:
             + str(record["production_blockers"] or "None")
         )
         lines.append(
-            "  Provisional benchmark / learned market effect: "
-            f"{record['provisional_benchmark_overlay_factor'] or 'Unavailable'} "
-            f"({record['provisional_benchmark_overlay_status']}); "
+            "  Learned market effect: "
             f"{record['learned_market_effect_status']} weight "
             f"{record['learned_market_effect_weight']}"
         )
@@ -5510,12 +6099,12 @@ def _render_result(
     source_names = [
         _source_display_name(source) for source in response.evidence_sources_used
     ]
-    source_names.append("Cost To Renovate provisional state benchmark")
     state_name = STATE_NAMES[amounts.state_code]
     st.caption(
-        f"Includes a {amounts.contingency_rate:.0%} contingency and a provisional "
-        f"{state_name} benchmark overlay ({amounts.state_multiplier:.4f}×). The "
-        "overlay is a research comparison, not learned market truth; geographic "
+        f"Includes a {amounts.contingency_rate:.0%} contingency. A provisional "
+        f"{state_name} benchmark overlay ({amounts.state_multiplier:.4f}×) is "
+        "shown separately and is not applied. It is a research comparison, not "
+        "learned market truth; geographic "
         "identity has factor 1.00 and the learned market effect is NOT_READY with "
         "weight 0.0."
     )
@@ -5609,9 +6198,10 @@ def _render_result(
             f"{amounts.state_multiplier:.4f}"
         )
         st.caption(
-            "This undated state benchmark is applied after the base-price lookup as a "
-            "legacy research comparison. It is not observed outcome truth, is not a "
-            "learned factor, and cannot promote. ZIP identity creates no multiplier."
+            "This undated state benchmark is not applied to the base-price lookup or "
+            "any recommendation. It is a research comparison, not observed outcome "
+            "truth or a learned factor, and cannot promote. ZIP identity creates no "
+            "multiplier."
         )
         st.markdown(
             "**Learned market effect:** NOT_READY · weight 0.0 · labor 1.00 · "
@@ -5685,22 +6275,86 @@ def _show_setup_abstention(error: CalculatorSetupError) -> None:
         )
 
 
-def _priority_scope_ids() -> set[str]:
-    """Load generated emphasis metadata without affecting serving eligibility."""
+def _priority_scope_registry() -> pd.DataFrame:
+    """Load plain priority-scope presentation metadata from governed config."""
 
+    columns = ["scope_id", "display_label", "rank"]
     if not DEFAULT_PRIORITY_REGISTRY_PATH.is_file():
-        return set()
+        return pd.DataFrame(columns=columns)
     try:
         registry = pd.read_csv(
             DEFAULT_PRIORITY_REGISTRY_PATH,
             dtype=str,
-            usecols=["scope_id", "priority_tier"],
+            usecols=[
+                "scope_id",
+                "scope_name",
+                "category",
+                "rank",
+                "priority_tier",
+            ],
         )
     except (OSError, ValueError):
-        return set()
-    return set(
-        registry.loc[registry["priority_tier"].eq("priority"), "scope_id"].astype(str)
+        return pd.DataFrame(columns=columns)
+    registry = registry.loc[registry["priority_tier"].eq("priority")].copy()
+    registry["scope_id"] = registry["scope_id"].fillna("").str.strip()
+    registry["scope_name"] = registry["scope_name"].fillna("").str.strip()
+    registry["category"] = registry["category"].fillna("").str.strip()
+    registry["rank"] = pd.to_numeric(registry["rank"], errors="coerce")
+    if (
+        registry.empty
+        or registry["scope_id"].eq("").any()
+        or registry["scope_name"].eq("").any()
+        or registry["rank"].isna().any()
+        or registry["scope_id"].duplicated().any()
+    ):
+        return pd.DataFrame(columns=columns)
+    registry["display_label"] = registry.apply(
+        lambda row: (
+            f"Full {row['category']} Replacement"
+            if row["scope_name"].casefold() == "full replacement"
+            and row["category"]
+            else row["scope_name"]
+        ),
+        axis=1,
     )
+    return registry.loc[:, columns].sort_values(
+        ["rank", "scope_id"], kind="mergesort"
+    )
+
+
+def _priority_scope_ids() -> set[str]:
+    """Load governed emphasis IDs without affecting serving eligibility."""
+
+    return set(_priority_scope_registry()["scope_id"])
+
+
+def _homeowner_scope_names() -> dict[str, str]:
+    """Load concise homeowner labels from the governed rehab scope registry."""
+
+    if not DEFAULT_PRIORITY_REGISTRY_PATH.is_file():
+        return {}
+    try:
+        registry = pd.read_csv(
+            DEFAULT_PRIORITY_REGISTRY_PATH,
+            dtype=str,
+            usecols=["scope_id", "scope_name", "category"],
+        )
+    except (OSError, ValueError):
+        return {}
+    registry = registry.fillna("")
+    names = {
+        _text(row["scope_id"]): (
+            f"Full {_text(row['category'])} Replacement"
+            if _text(row["scope_name"]).casefold() == "full replacement"
+            and _text(row["category"])
+            else _text(row["scope_name"])
+        )
+        for _, row in registry.iterrows()
+        if _text(row["scope_id"]) and _text(row["scope_name"])
+    }
+    # Correct legacy display typos without altering governed scope identity.
+    names["exterior__ashphalt_drivway"] = "Asphalt Driveway"
+    return names
 
 
 def _remove_project_basket_item(controlled_scope_key: str) -> None:
@@ -5772,9 +6426,18 @@ def _render_project_mode(
 
     choices = build_presentation_choices(assets.choices)
     priority_ids = _priority_scope_ids()
+    homeowner_names = _homeowner_scope_names()
+    homeowner_display_choices = choices.copy()
+    mapped_names = homeowner_display_choices["scope_id"].map(homeowner_names)
+    named = mapped_names.notna() & mapped_names.astype("string").ne("")
+    homeowner_display_choices.loc[named, "work_label"] = mapped_names.loc[named]
+    if "base_work_label" in homeowner_display_choices.columns:
+        homeowner_display_choices.loc[named, "base_work_label"] = mapped_names.loc[
+            named
+        ]
     by_key = {
         _text(row["controlled_scope_key"]): row
-        for _, row in choices.iterrows()
+        for _, row in homeowner_display_choices.iterrows()
     }
     stored_basket = st.session_state.get(_PROJECT_BASKET_STATE_KEY, [])
     if not isinstance(stored_basket, list):
@@ -5804,45 +6467,71 @@ def _render_project_mode(
         "calculation; identity itself never changes price."
     )
 
-    st.subheader("2. Add a controlled scope")
-    categories_present = set(choices["presentation_category"])
-    categories = [name for name in CATEGORY_ORDER if name in categories_present]
-    category = st.selectbox(
-        "Project item category",
-        categories,
-        help="Category labels come from the governed presentation configuration.",
+    st.subheader("2. Choose a homeowner project")
+    homeowner_projects = available_homeowner_projects(choices)
+    project_lookup = {
+        project.project_id: project for project in homeowner_projects
+    }
+    project_id = st.selectbox(
+        "What project are you planning?",
+        list(project_lookup),
+        format_func=lambda value: project_lookup[value].label,
+        help=(
+            "Projects are small discovery baskets. They never change a scope's "
+            "governed price, action, or unit."
+        ),
     )
-    search = st.text_input(
-        "Search controlled scopes",
-        placeholder="Try wiring, shingles, cabinets…",
-    ).strip()
-    work_table = choices.loc[
-        choices["presentation_category"].eq(category),
-        ["work_key", "work_label"],
-    ].drop_duplicates()
-    if search:
-        terms = [term.casefold() for term in search.split() if term]
-        for term in terms:
-            work_table = work_table.loc[
-                work_table["work_label"]
-                .astype(str)
-                .str.casefold()
-                .str.contains(re.escape(term), regex=True)
-            ]
-    if work_table.empty:
-        st.info("No matching controlled scope was found. Try a broader search.")
-        selected_for_add = None
-    else:
-        work_table = work_table.sort_values("work_label", kind="mergesort")
+    selected_project = project_lookup[project_id]
+    project_choices = homeowner_project_choices(choices, selected_project)
+    st.caption(selected_project.description)
+
+    scope_table = project_choices.loc[
+        :, ["scope_id", "work_label"]
+    ].drop_duplicates("scope_id", keep="first")
+    scope_ids = scope_table["scope_id"].astype(str).tolist()
+    presentation_scope_labels = dict(
+        zip(scope_ids, scope_table["work_label"].astype(str), strict=True)
+    )
+    scope_labels = {
+        scope_id: homeowner_names.get(
+            scope_id, presentation_scope_labels[scope_id]
+        )
+        for scope_id in scope_ids
+    }
+    selected_scope_ids = st.multiselect(
+        "Work to include",
+        scope_ids,
+        default=[],
+        format_func=lambda value: scope_labels[value],
+        placeholder="Select all that apply",
+        help=(
+            "Nothing is preselected. Choose only work that is part of this property "
+            "project; overlap checks run before it reaches the basket."
+        ),
+        key=f"project_scope_basket_{project_id}",
+    )
+    if not selected_scope_ids:
+        st.info("Select one or more scopes from this project basket.")
+
+    additions: list[dict[str, object]] = []
+    for selected_scope_id in selected_scope_ids:
+        scoped = project_choices.loc[
+            project_choices["scope_id"].eq(selected_scope_id)
+        ].copy()
+        work_table = scoped.loc[:, ["work_key", "work_label"]].drop_duplicates()
         work_labels = dict(
             zip(work_table["work_key"], work_table["work_label"], strict=True)
         )
-        work_key = st.selectbox(
-            "Controlled scope",
-            work_table["work_key"].tolist(),
-            format_func=lambda key: work_labels[key],
-        )
-        filtered = choices.loc[choices["work_key"].eq(work_key)].copy()
+        if len(work_table) == 1:
+            selected_work_key = _text(work_table.iloc[0]["work_key"])
+        else:
+            selected_work_key = st.selectbox(
+                f"Work option — {scope_labels[selected_scope_id]}",
+                work_table["work_key"].tolist(),
+                format_func=lambda value, labels=work_labels: labels[value],
+                key=f"project_work_option_{project_id}_{selected_scope_id}",
+            )
+        filtered = scoped.loc[scoped["work_key"].eq(selected_work_key)].copy()
         variants = filtered.loc[
             :, ["controlled_scope_key", "variant_label"]
         ].drop_duplicates()
@@ -5853,53 +6542,197 @@ def _render_project_mode(
                 strict=True,
             )
         )
-        variant_key = st.selectbox(
-            "Variant",
-            variants["controlled_scope_key"].tolist(),
-            format_func=lambda key: variant_labels[key],
-            disabled=len(variants) == 1,
-        )
+        if len(variants) == 1:
+            variant_key = _text(variants.iloc[0]["controlled_scope_key"])
+        else:
+            variant_key = st.selectbox(
+                f"Scope detail — {scope_labels[selected_scope_id]}",
+                variants["controlled_scope_key"].tolist(),
+                format_func=lambda value, labels=variant_labels: labels[value],
+                help=(
+                    "Choose a size, material, finish, or other detail only when "
+                    "the governed price differs."
+                ),
+                key=f"project_scope_detail_{project_id}_{selected_scope_id}",
+            )
         selected_for_add = filtered.loc[
             filtered["controlled_scope_key"].eq(variant_key)
         ].iloc[0]
         add_quantity_column, add_unit_column = st.columns(2)
         add_quantity = add_quantity_column.number_input(
-            "Item quantity",
+            f"Quantity — {scope_labels[selected_scope_id]}",
             min_value=0.01,
             value=1.0,
             step=1.0,
+            key=(
+                "project_add_quantity_"
+                + hashlib.sha256(variant_key.encode("utf-8")).hexdigest()[:16]
+            ),
         )
         add_unit_column.text_input(
-            "Controlled unit",
+            f"Unit — {scope_labels[selected_scope_id]}",
             value=_human(selected_for_add["normalized_unit"]),
             disabled=True,
+            key=(
+                "project_add_unit_"
+                + hashlib.sha256(variant_key.encode("utf-8")).hexdigest()[:16]
+            ),
         )
+        additions.append(
+            {
+                "controlled_scope_key": variant_key,
+                "quantity": float(add_quantity),
+            }
+        )
+
+    if st.button(
+        "Add selected work",
+        type="secondary",
+        use_container_width=True,
+        disabled=not additions,
+    ):
+        error = project_basket_addition_error(basket, additions, by_key)
+        if error:
+            st.error(error)
+        else:
+            basket.extend(additions)
+            st.session_state[_PROJECT_BASKET_STATE_KEY] = basket
+            st.session_state.pop(_PROJECT_RESULT_STATE_KEY, None)
+            st.success(f"Added {len(additions)} scope(s) to the project basket.")
+
+    with st.expander("Advanced: add a technical costbook scope"):
         st.caption(
-            "Controlled action: "
-            + _human(selected_for_add.get("work_action"))
-            + (
-                " · Priority scope"
-                if _text(selected_for_add.get("scope_id")) in priority_ids
-                else ""
-            )
+            "Use this only when the homeowner project baskets do not describe the "
+            "work. Technical component scopes may overlap project-level scopes."
         )
-        if st.button("Add item", type="secondary", use_container_width=True):
-            key = _text(selected_for_add["controlled_scope_key"])
-            if any(_text(item.get("controlled_scope_key")) == key for item in basket):
-                st.error("That controlled scope and variant is already in the basket.")
+        show_full_catalog = st.checkbox(
+            "Enable full technical catalog",
+            value=False,
+            key="project_full_scope_catalog",
+        )
+        if show_full_catalog:
+            full_work_count = choices["work_key"].nunique()
+            st.warning(
+                f"Advanced catalog enabled: {full_work_count:,} technical scopes. "
+                "Confirm the unit and avoid duplicating work already in the basket."
+            )
+            categories_present = set(choices["presentation_category"])
+            categories = [
+                name for name in CATEGORY_ORDER if name in categories_present
+            ]
+            category = st.selectbox(
+                "Technical category",
+                categories,
+                help=(
+                    "Category labels come from the governed presentation "
+                    "configuration."
+                ),
+            )
+            search = st.text_input(
+                "Search technical scopes",
+                placeholder="Try wiring, shingles, cabinets…",
+            ).strip()
+            work_table = choices.loc[
+                choices["presentation_category"].eq(category),
+                ["work_key", "work_label"],
+            ].drop_duplicates()
+            if search:
+                terms = [term.casefold() for term in search.split() if term]
+                for term in terms:
+                    work_table = work_table.loc[
+                        work_table["work_label"]
+                        .astype(str)
+                        .str.casefold()
+                        .str.contains(re.escape(term), regex=True)
+                    ]
+            if work_table.empty:
+                st.info("No matching technical scope was found. Try a broader search.")
             else:
-                basket.append(
-                    {
-                        "controlled_scope_key": key,
-                        "quantity": float(add_quantity),
-                    }
+                work_table = work_table.sort_values("work_label", kind="mergesort")
+                technical_work_labels = dict(
+                    zip(
+                        work_table["work_key"],
+                        work_table["work_label"],
+                        strict=True,
+                    )
                 )
-                st.session_state[_PROJECT_BASKET_STATE_KEY] = basket
-                st.session_state.pop(_PROJECT_RESULT_STATE_KEY, None)
+                technical_work_key = st.selectbox(
+                    "Technical scope",
+                    work_table["work_key"].tolist(),
+                    format_func=lambda value: technical_work_labels[value],
+                )
+                filtered = choices.loc[
+                    choices["work_key"].eq(technical_work_key)
+                ].copy()
+                variants = filtered.loc[
+                    :, ["controlled_scope_key", "variant_label"]
+                ].drop_duplicates()
+                variant_labels = dict(
+                    zip(
+                        variants["controlled_scope_key"],
+                        variants["variant_label"],
+                        strict=True,
+                    )
+                )
+                if len(variants) == 1:
+                    technical_variant_key = _text(
+                        variants.iloc[0]["controlled_scope_key"]
+                    )
+                else:
+                    technical_variant_key = st.selectbox(
+                        "Technical scope detail",
+                        variants["controlled_scope_key"].tolist(),
+                        format_func=lambda value: variant_labels[value],
+                    )
+                technical_row = filtered.loc[
+                    filtered["controlled_scope_key"].eq(technical_variant_key)
+                ].iloc[0]
+                technical_quantity_column, technical_unit_column = st.columns(2)
+                technical_quantity = technical_quantity_column.number_input(
+                    "Technical scope quantity",
+                    min_value=0.01,
+                    value=1.0,
+                    step=1.0,
+                )
+                technical_unit_column.text_input(
+                    "Technical controlled unit",
+                    value=_human(technical_row["normalized_unit"]),
+                    disabled=True,
+                )
+                st.caption(
+                    "Controlled action: "
+                    + _human(technical_row.get("work_action"))
+                    + (
+                        " · Priority scope"
+                        if _text(technical_row.get("scope_id")) in priority_ids
+                        else ""
+                    )
+                )
+                if st.button(
+                    "Add technical scope",
+                    type="secondary",
+                    use_container_width=True,
+                ):
+                    technical_addition = [
+                        {
+                            "controlled_scope_key": technical_variant_key,
+                            "quantity": float(technical_quantity),
+                        }
+                    ]
+                    error = project_basket_addition_error(
+                        basket, technical_addition, by_key
+                    )
+                    if error:
+                        st.error(error)
+                    else:
+                        basket.extend(technical_addition)
+                        st.session_state[_PROJECT_BASKET_STATE_KEY] = basket
+                        st.session_state.pop(_PROJECT_RESULT_STATE_KEY, None)
+                        st.success("Added the technical scope to the project basket.")
 
     st.subheader("3. Project basket")
     if not basket:
-        st.info("Add at least one controlled scope to calculate a project.")
+        st.info("Add at least one project scope to calculate a project.")
         st.session_state.pop(_PROJECT_RESULT_STATE_KEY, None)
         return
 
@@ -6105,8 +6938,8 @@ def _render_project_mode(
     )
     st.caption(
         f"Provisional benchmark overlay: {project.state_code} × "
-        f"{project_overlay.factor:.4f}; research comparison only, not reviewed "
-        "outcome truth or a learned recommendation. Learned market effect: "
+        f"{project_overlay.factor:.4f}; unapplied research comparison only, "
+        "not reviewed outcome truth or a learned recommendation. Learned market effect: "
         "NOT_READY; weight 0.0; labor/nonlabor factors 1.00/1.00; not "
         "production promoted."
     )
@@ -6186,6 +7019,18 @@ def main() -> None:
         @media (max-width: 700px) {
           .block-container {padding: 1rem .75rem;}
           div[data-testid="column"] {min-width: 100% !important; flex: 1 1 100% !important;}
+          [data-baseweb="select"] [data-baseweb="tag"] {
+            height: auto !important;
+            max-width: 100% !important;
+            align-items: flex-start !important;
+          }
+          [data-baseweb="select"] [data-baseweb="tag"] > span[title] {
+            max-width: none !important;
+            white-space: normal !important;
+            overflow: visible !important;
+            text-overflow: clip !important;
+            overflow-wrap: anywhere !important;
+          }
         }
         </style>
         """,
@@ -6239,18 +7084,36 @@ def main() -> None:
         return
 
     st.header("Quick estimator")
+    common_choices = common_presentation_choices(choices)
+    show_full_catalog = st.checkbox(
+        "Browse full scope catalog",
+        value=False,
+        help=(
+            "The default list shows the governed priority rehab scopes. Turn this "
+            "on only when the estimate needs a less common scope or technical detail."
+        ),
+        key="quick_full_scope_catalog",
+    )
+    selection_choices = choices if show_full_catalog else common_choices
+    common_work_count = common_choices["work_key"].nunique()
+    full_work_count = choices["work_key"].nunique()
+    if full_work_count > common_work_count:
+        st.caption(
+            f"Showing {common_work_count:,} common project scopes. The full catalog "
+            f"contains {full_work_count:,} scopes."
+        )
     st.subheader("1. Choose a category")
-    categories_present = set(choices["presentation_category"])
+    categories_present = set(selection_choices["presentation_category"])
     categories = [name for name in CATEGORY_ORDER if name in categories_present]
     category = st.selectbox("Category", categories, label_visibility="collapsed")
 
     st.subheader("2. Choose the work")
     search = st.text_input(
-        "Search work",
+        "Search project scopes",
         placeholder="Try wiring, shingles, cabinets…",
     ).strip()
-    work_table = choices.loc[
-        choices["presentation_category"].eq(category),
+    work_table = selection_choices.loc[
+        selection_choices["presentation_category"].eq(category),
         ["work_key", "work_label"],
     ].drop_duplicates()
     if search:
@@ -6275,7 +7138,9 @@ def main() -> None:
         label_visibility="collapsed",
     )
     selected_work_label = work_labels[work_key]
-    filtered = choices.loc[choices["work_key"].eq(work_key)].copy()
+    filtered = selection_choices.loc[
+        selection_choices["work_key"].eq(work_key)
+    ].copy()
     variant_table = filtered.loc[
         :, ["controlled_scope_key", "variant_label"]
     ].drop_duplicates()
@@ -6288,7 +7153,7 @@ def main() -> None:
             )
         )
         variant_key = st.selectbox(
-            "Variant",
+            "Scope detail",
             variant_table["controlled_scope_key"].tolist(),
             format_func=lambda key: variant_labels[key],
             help="Choose a size, material, finish, or other detail only when pricing differs.",
@@ -6342,13 +7207,23 @@ def main() -> None:
         return
 
     selected = filtered.iloc[0]
-    signature = calculation_signature(
+    governed_signature = calculation_signature(
         assets,
         selected,
         quantity=float(quantity),
-        state_multiplier=selected_state_multiplier,
         postal_code=postal_code,
         serving_mode=serving_mode,
+    )
+    display_signature = state_benchmark_display_signature(
+        assets,
+        state_code=state_code,
+    )
+    ui_signature = _stable_sha256(
+        {
+            "signature_contract": "unified-pricing-quick-ui-state.v1",
+            "governed_calculation_fingerprint": governed_signature,
+            "display_only_state_benchmark_signature": display_signature,
+        }
     )
     calculate = st.button(
         "Calculate estimate", type="primary", use_container_width=True
@@ -6374,7 +7249,7 @@ def main() -> None:
             selected,
             quantity=float(quantity),
             serving_mode=serving_mode,
-            calculation_fingerprint=signature,
+            calculation_fingerprint=governed_signature,
         )
         breakdown = estimate_component_breakdown(
             assets,
@@ -6382,7 +7257,7 @@ def main() -> None:
             quantity=float(quantity),
             base_response=response,
             serving_mode=serving_mode,
-            calculation_fingerprint=signature,
+            calculation_fingerprint=governed_signature,
         )
         amounts = (
             calculate_allowance(
@@ -6394,13 +7269,13 @@ def main() -> None:
             else None
         )
         stored = {
-            "signature": signature,
+            "signature": ui_signature,
             "response": response,
             "amounts": amounts,
             "geography": geography,
         }
         st.session_state[_RESULT_STATE_KEY] = stored
-    elif isinstance(stored, Mapping) and stored.get("signature") != signature:
+    elif isinstance(stored, Mapping) and stored.get("signature") != ui_signature:
         st.session_state.pop(_RESULT_STATE_KEY, None)
         st.warning(
             "Inputs changed. The previous result is stale and has been hidden. "

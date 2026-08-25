@@ -1,5 +1,52 @@
 # RealBooks Regional Cost Model
 
+## What the calculator does
+
+The final internal internship deliverable is a multi-scope rehab planning
+calculator. Its default path starts with familiar homeowner projects, presents
+only the small relevant scope basket, requires explicit selections and
+quantities, and blocks common overlaps before calculation. It then calculates
+reconciled line and project totals with a 10% contingency and downloads CSV,
+PDF, and immutable project-note exports. Use **Internal research** pricing mode
+for the demonstration.
+
+## Launch
+
+The fail-closed launcher validates the required private-local v8 assets before
+opening the app:
+
+```bash
+REALBOOKS_PRICING_ASSET_MODE=private_local python scripts/run_unified_pricing_app.py -- --server.headless true
+```
+
+## Sample project
+
+Use Florida ZIP `34236` and build this project from the named homeowner
+projects; no technical IDs or advanced-catalog access are required:
+
+| Homeowner project | Scope to select | Quantity | Controlled unit |
+|---|---|---:|---|
+| Roof replacement | Roof (tear off) | 2,000 | Square Foot |
+| Flooring replacement or refinishing | Luxury Vinyl Plank | 1,200 | Square Foot |
+| Interior painting | Ceilings & Walls | 3,000 | Square Foot |
+| Full bathroom remodel | Full Bathroom Replacement | 1 | Job |
+| Heating, cooling, and water heater | Water Heater | 1 | Job |
+
+## Current limitations
+
+Amounts are clearly labeled planning estimates, not contractor quotes. The
+release truth below governs output availability: governed mode currently
+returns no monetary result, while Internal research is explicitly for planning
+and evaluation. The app requires the four authorized private-local assets.
+The public v2 bundle remains unavailable until a separate human-approved,
+versioned, hash-bound publication authorization exists.
+
+## Report problems
+
+Report launch or calculation problems to the project owner with the exact
+preflight error, ZIP, selected scope labels, and calculation fingerprint. Do
+not attach private source rows, property identifiers, or credentials.
+
 <!-- BEGIN GENERATED UNIFIED PRICING RELEASE TRUTH -->
 ## Unified pricing release truth (generated)
 
@@ -10,7 +57,7 @@
 - Population: 13,520 source records, 53,191 target-aware evidence records, 19,552 estimator-admitted, and 33,639 excluded.
 - Source populations (source/evidence): Insurance 11,649/51,208; Faster Freedom 56/168; K5 1,202/1,202; RealBooks 613/613.
 - Insurance scope mapping: 11,518 families; 3 rule-approved; 11,515 quarantined; 0 human-reviewed decisions; 0 human-reviewed approvals.
-- Calculator: `unified-pricing-calculator.v7`; allowance calculation `unified-pricing-allowance.v5`; contingency `0.10`; default trust mode `governed_recommendation`.
+- Calculator: `unified-pricing-calculator.v8`; allowance calculation `unified-pricing-allowance.v6`; contingency `0.10`; default trust mode `governed_recommendation`.
 - Public lookup disclosure: `public-pricing-lookup-disclosure.v1`; minimum 3 rows and 3 independent families; singleton cells `forbidden`; published levels `namespace_action_unit`; complementary suppression `single_non_overlapping_hierarchy_level_only`.
 - Public choice disclosure: `public-pricing-choice-disclosure.v1`; minimum 3 rows and 3 independent families on the exact sanitized projection; singleton projections `forbidden`; descriptions `omit_row_descriptions`; identifiers `sha256_of_sanitized_public_projection`.
 - Public value coarsening: `public-pricing-value-coarsening.v1`; monetary bucket `5.00`; labor-productivity bucket `0.25`; private-target reproduction `forbidden`.
@@ -56,8 +103,8 @@ first-party billing totals but zero direct unit-cost labels. Historical
 No geographic signal is invented inside the estimator. Insurance has unknown
 geography; Faster Freedom's St. Louis history identifies its CPI reference;
 RealBooks has no authorized geographic signal; and no geography field enters the
-unified model's prediction features. The calculator applies a separately
-governed 50-state benchmark after the base lookup. That provisional factor is
+unified model's prediction features. The calculator displays a separately
+governed 50-state benchmark after the base lookup without applying it. That provisional factor is
 rebased to Florida/Sarasota at 1.0000 and is not a learned local-market effect,
 contractor outcome, or county/ZIP precision claim. Administrative crosswalk consistency is not pricing validation.
 
@@ -79,19 +126,23 @@ The public deployment loads a manifest-bound derived serving bundle containing
 only governed lookup values and presentation choices; canonical rows,
 disposition rows, production identifiers, and property identities are not
 published. Private local validation verifies the exact model, canonical table,
-disposition ledger, and evaluation artifact hashes. The three-step UI selects a plain
-category, searches a human work label and relevant variant, then collects
-quantity, the automatically resolved unit, state, and ZIP before one Calculate
-action. Results put final allowance first, reconcile the itemized unit price,
-extended cost and 10% contingency, and show only sources that actually
+disposition ledger, and evaluation artifact hashes. Project mode selects a
+plain-language homeowner project, explicitly chooses one or more relevant
+scopes, and collects each quantity and governed unit before adding the work to
+the basket. The complete technical catalog is available only through the
+collapsed advanced control; Quick estimator remains the single-scope workflow.
+Results use the exact policy trust label (`Candidate estimate`,
+`Planning prior`, or, only with valid promotion, `Recommended allowance`),
+reconcile the itemized unit price, extended cost and 10% contingency, and show only sources that actually
 contributed. Any pricing-input change hides stale output and its CSV/PDF
 downloads until recalculation; detailed lineage is optional. The private-local
 release defaults to `data/manifests/unified_pricing_release.v2.json` and can be overridden with
 `REALBOOKS_UNIFIED_PRICING_RELEASE` only when an independently supplied expected
 hash is also set in `REALBOOKS_UNIFIED_PRICING_RELEASE_SHA256`. The state table
 may be overridden with `REALBOOKS_STATE_MULTIPLIERS`; its exact hash and version
-are also release-bound. Hash drift fails closed—there is no legacy or synthetic
-fallback, and no unapproved geography enters the estimator. The older property
+are also release-bound. The state benchmark is displayed separately as an
+unapplied research comparison. Hash drift fails closed—there is no legacy or
+synthetic fallback, and no unapproved geography enters the estimator. The older property
 estimator and positive-billing pilot remain frozen historical/reference
 surfaces while this candidate is evaluated; they are not competing source
 applications. See

@@ -7,11 +7,12 @@ flowchart TB
     C["Canonical source-aware<br/>pricing evidence"] --> G
     G["Role · grain · scope · unit<br/>eligibility and leakage gates"] --> E
     E["One governed estimator<br/>target-aware heads"] --> B
-    B["Geography-neutral<br/>base price lookup"] --> S
-    S["50-state benchmark multiplier<br/>Florida = 1.0000"] --> Q
+    B["Geography-neutral<br/>base price lookup"] --> Q
+    B -. "research comparison only" .-> S
+    S["Unapplied 50-state benchmark<br/>Florida = 1.0000"] -. "labeled metadata" .-> A
     Q["Quantity extension"] --> T
     T["10% contingency"] --> A
-    A["Streamlit final allowance<br/>with lineage + stale blocking"]
+    A["Policy-labeled result<br/>with lineage + stale blocking"]
 
     classDef source fill:#EDEDED,stroke:#B8BCC4,color:#000000
     classDef core fill:#D0EDFA,stroke:#3D8DFF,color:#000000

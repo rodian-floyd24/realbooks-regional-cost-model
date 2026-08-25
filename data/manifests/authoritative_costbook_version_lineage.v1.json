@@ -40,7 +40,7 @@
     "reporting_calculation_version": "insurance-costbook-reporting.v1",
     "reporting_rounding_policy_version": "usd-cent-half-up.v1",
     "split_policy_version": "cross-source-leakage-group-hash-split.v1",
-    "streamlit_application_version": "unified-pricing-calculator.v7",
+    "streamlit_application_version": "unified-pricing-calculator.v8",
     "training_dataset_version": "canonical-pricing-evidence.v1",
     "training_target_version": "target-aware-compatibility-heads.v1",
     "weighting_policy_version": "source-family-credibility-weighting.v1"
@@ -84,12 +84,12 @@
     },
     {
       "path": "data/contracts/training/unified_pricing_estimator.v1.json",
-      "sha256": "a885d27e9a00a8d277de714fb4e26545a18ea0119882014ed2232c3e25aa34db",
+      "sha256": "c16cf9ffa67038b4bf6939c9d96d4993410e05d53b9c3a20cbcdcd402fb6ce77",
       "version": "unified-pricing-estimator.v1"
     },
     {
       "path": "data/manifests/unified_pricing_release.v2.json",
-      "sha256": "2e4e22322008f67d9c70a46a1297094aed90d26eb3219bd4d04e521abe9371da",
+      "sha256": "2055860526b5138450d7f2befc6488a065e9d8b20becf9148252d221ddb88dfe",
       "version": "unified-pricing-release-manifest.v2"
     },
     {
@@ -219,7 +219,7 @@
     },
     {
       "path": "src/realbooks_cost_model/pricing/canonical_evidence.py",
-      "sha256": "4285a6b09fc04db97e2b80d421a152c7a8337a76fac34aab35b543387cbdf983",
+      "sha256": "24a5e32b3b196fe37835404b0c7e0384a0ad8b53128fceb2f4e6a9446a9255b7",
       "version": "canonical-pricing-evidence-builder.v1"
     },
     {
@@ -259,7 +259,7 @@
     },
     {
       "path": "data/manifests/scope_mapping_governance_state.v2.json",
-      "sha256": "fe7b411a51b64c33c66b76c620f23b32dce85a75f3522afe824f916e4126bb51",
+      "sha256": "295316cb7bda55f1c35cb7ce366a371e04ae41d51782ed5776ba9dfed7915d3f",
       "version": "scope-mapping-governance-state.v2"
     },
     {
@@ -269,7 +269,7 @@
     },
     {
       "path": "src/realbooks_cost_model/pricing/unified_serving.py",
-      "sha256": "e6db1da75e806647401ed9e45087082d11448e31969ec3bf62d5c774b140d536",
+      "sha256": "84cf5da0c9554c59547ee2780b4abea94713f00074e6957f4dfd0a4556b1e7fa",
       "version": "unified-pricing-serving-adapter.v2"
     },
     {
@@ -289,8 +289,8 @@
     },
     {
       "path": "app/unified_pricing_calculator.py",
-      "sha256": "f66313679ce393958873cb4b470af06d65e0ae017a3f9b6450de6980697b76f1",
-      "version": "unified-pricing-calculator.v7"
+      "sha256": "8031c104a7bb0097a8b7d1f96fa2ff0f6df2ba4df2a3e3b15a58c84c852672ec",
+      "version": "unified-pricing-calculator.v8"
     }
   ],
   "schema_version": "authoritative-costbook-version-lineage.v1",

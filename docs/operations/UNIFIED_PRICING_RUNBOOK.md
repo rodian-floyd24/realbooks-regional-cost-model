@@ -10,7 +10,7 @@
 - Population: 13,520 source records, 53,191 target-aware evidence records, 19,552 estimator-admitted, and 33,639 excluded.
 - Source populations (source/evidence): Insurance 11,649/51,208; Faster Freedom 56/168; K5 1,202/1,202; RealBooks 613/613.
 - Insurance scope mapping: 11,518 families; 3 rule-approved; 11,515 quarantined; 0 human-reviewed decisions; 0 human-reviewed approvals.
-- Calculator: `unified-pricing-calculator.v7`; allowance calculation `unified-pricing-allowance.v5`; contingency `0.10`; default trust mode `governed_recommendation`.
+- Calculator: `unified-pricing-calculator.v8`; allowance calculation `unified-pricing-allowance.v6`; contingency `0.10`; default trust mode `governed_recommendation`.
 - Public lookup disclosure: `public-pricing-lookup-disclosure.v1`; minimum 3 rows and 3 independent families; singleton cells `forbidden`; published levels `namespace_action_unit`; complementary suppression `single_non_overlapping_hierarchy_level_only`.
 - Public choice disclosure: `public-pricing-choice-disclosure.v1`; minimum 3 rows and 3 independent families on the exact sanitized projection; singleton projections `forbidden`; descriptions `omit_row_descriptions`; identifiers `sha256_of_sanitized_public_projection`.
 - Public value coarsening: `public-pricing-value-coarsening.v1`; monetary bucket `5.00`; labor-productivity bucket `0.25`; private-target reproduction `forbidden`.
@@ -109,13 +109,15 @@ Expected results reconcile source counts and hashes with
 deterministic admission/exclusion disposition. Missing required input, schema or
 hash drift, invalid as-of lineage, or synthetic substitution is a hard stop.
 
-The current canonical contract preserves effective-period and source lineage,
-but normalization v2 is not yet implemented. Faster Freedom uses its existing
-CPI catalog; Insurance Q2 2026 is current-costbook evidence; K5 remains nominal;
-RealBooks allowance snapshots are not price-effective dates. Original Prompt 3
-owns auditable effective-time, publication-vintage, component-compatible time
-and market normalization. Do not describe the current layer as normalization
-v2 or infer dates/factors to make a release pass.
+The current canonical contract preserves effective-period, publication-vintage,
+and source lineage, and the normalization-v2 evaluation contract is implemented.
+The current four-source population has zero rows eligible for an identical
+nominal/time-only/market-only/time-plus-market comparison, so the governed
+conclusion is `NOT_READY_NO_IDENTICAL_FOUR_ARM_ELIGIBLE_EVIDENCE`; no temporal
+or market factor is promoted or applied. Faster Freedom retains its governed
+CPI restatement, Insurance Q2 2026 is current-costbook evidence, K5 remains
+nominal, and RealBooks allowance snapshots are not price-effective dates. Never
+infer missing dates or factors to make the normalization report pass.
 
 ## 4. Review scope mapping without inventing approval
 
@@ -135,11 +137,19 @@ python scripts/compile_insurance_scope_decisions.py \
 ```
 
 The second check may correctly report that no accepted human-decision artifact
-exists. A reviewer must edit a distinct private copy of the generated template;
-automation must not fill reviewer identity, rationale, or approval. Original
-Prompt 5 owns the expanded reviewer workflow and configuration-driven taxonomy.
-Until then, unknown/unreviewed mappings fail closed and rule approvals are not
-human approvals.
+exists. The expanded v2 reviewer workflow and configuration-driven presentation
+taxonomy are implemented, but a reviewer must still edit a distinct private
+decision input; automation must not fill reviewer identity, rationale, or
+approval. Unknown or unreviewed mappings fail closed, and the three historical
+rule approvals are not human approvals.
+
+For the additive v2 append-only decision ledger, the operator must obtain the
+current decision-set SHA-256 from an independent authorized control and export
+it as `REALBOOKS_SCOPE_DECISION_SET_SHA256` before inspection, governance-state
+generation, canonical rebuild, or release validation. Do not derive this value
+from the ledger or its tracked aggregate state in the same run. When the
+variable is absent, the tools trust only the canonical empty decision set; a
+non-empty ledger, or a missing ledger for a trusted non-empty set, fails closed.
 
 ## 5. Build canonical evidence only in an authorized local lane
 

@@ -13,12 +13,21 @@ from enum import StrEnum
 import hashlib
 import io
 import json
+import os
 from pathlib import Path
 import re
 from typing import Any, Iterable, Literal, Mapping
 
 import pandas as pd
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    ValidationError,
+    ValidationInfo,
+    field_validator,
+    model_validator,
+)
 
 
 SCOPE_REVIEW_SCHEMA_VERSION = "scope-family-review-record.v2"
@@ -38,6 +47,8 @@ DEFAULT_SCOPE_DECISION_LEDGER_PATH = (
     Path(__file__).resolve().parents[3]
     / "data/private/insurance_costbook/scope_family_decisions.v2.jsonl"
 )
+SCOPE_DECISION_SET_SHA256_ENV = "REALBOOKS_SCOPE_DECISION_SET_SHA256"
+EMPTY_SCOPE_DECISION_SET_SHA256 = hashlib.sha256(b"").hexdigest()
 _SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
 _OPAQUE_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.:-]{0,159}$")
 _MAPPING_REQUIRED_COLUMNS = frozenset(
@@ -76,6 +87,49 @@ _MAPPING_REQUIRED_COLUMNS = frozenset(
 
 class ScopeGovernanceError(ValueError):
     """Raised when review, decision, compatibility, or lineage fails closed."""
+
+
+def trusted_scope_decision_set_sha256(
+    environ: Mapping[str, str] | None = None,
+) -> str:
+    """Resolve the independent current-ledger digest or the immutable empty set.
+
+    A non-empty private decision ledger therefore requires the expected digest
+    to arrive outside the ledger and tracked aggregate state.  The only safe
+    default is the canonical digest of an empty decision set.
+    """
+
+    values = os.environ if environ is None else environ
+    raw = values.get(
+        SCOPE_DECISION_SET_SHA256_ENV,
+        EMPTY_SCOPE_DECISION_SET_SHA256,
+    )
+    normalized = str(raw).strip().casefold()
+    if not _SHA256_RE.fullmatch(normalized):
+        raise ScopeGovernanceError(
+            "trusted current scope decision-set SHA-256 is invalid"
+        )
+    return normalized
+
+
+class _FrozenDict(dict):
+    """JSON-serializable dictionary that rejects every in-place mutation."""
+
+    @staticmethod
+    def _immutable(*_args: object, **_kwargs: object) -> None:
+        raise TypeError("scope compilation mappings are immutable")
+
+    __setitem__ = _immutable
+    __delitem__ = _immutable
+    clear = _immutable
+    pop = _immutable
+    popitem = _immutable
+    setdefault = _immutable
+    update = _immutable
+
+    def __ior__(self, _other: object) -> "_FrozenDict":
+        self._immutable()
+        return self  # pragma: no cover - _immutable always raises
 
 
 class ScopeDisposition(StrEnum):
@@ -353,6 +407,42 @@ class CompiledDecisionV2(BaseModel):
         "none",
     ]
     cross_source_pooling_eligible: bool
+    reviewed_decision: ScopeDecisionV2
+
+    @model_validator(mode="after")
+    def _matches_reviewed_decision(self) -> "CompiledDecisionV2":
+        try:
+            reviewed = validate_scope_decision_integrity(self.reviewed_decision)
+        except ScopeGovernanceError as exc:
+            raise ValueError("compiled reviewed decision hash is invalid") from exc
+        matching_fields = (
+            "decision_id",
+            "source_family_key",
+            "source_variant_key",
+            "queue_record_sha256",
+            "disposition",
+            "target_scope_id",
+            "effective_from",
+            "effective_to",
+            "source_costbook_version",
+            "source_artifact_sha256",
+            "source_adapter_sha256",
+            "target_catalog_version",
+            "target_catalog_sha256",
+            "supersedes_decision_id",
+            "rollback_of_decision_id",
+        )
+        mismatches = [
+            field
+            for field in matching_fields
+            if getattr(self, field) != getattr(reviewed, field)
+        ]
+        if mismatches:
+            raise ValueError(
+                "compiled decision contradicts reviewed decision: "
+                + ", ".join(mismatches)
+            )
+        return self
 
 
 class ActiveExactBindingV2(BaseModel):
@@ -361,6 +451,7 @@ class ActiveExactBindingV2(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     decision_id: str
+    decision_sha256: str
     compilation_queue_sha256: str
     source_family_key: str
     source_variant_key: str
@@ -386,14 +477,348 @@ class ScopeDecisionCompilationV2(BaseModel):
     as_of: datetime
     queue_sha256: str
     decision_set_sha256: str
+    previous_decision_set_sha256: str | None = None
+    dependency_graph_sha256: str
+    compilation_sha256: str
     decisions: tuple[CompiledDecisionV2, ...]
     active_exact_mappings: dict[str, str]
     active_exact_bindings: dict[str, ActiveExactBindingV2]
     component_relationships: dict[str, str]
     assembly_candidates: dict[str, str]
+    downstream_dependency_graph: dict[str, tuple[str, ...]]
     invalidated_downstream_artifacts: tuple[str, ...]
     automatic_rebuild_allowed: Literal[False] = False
     automatic_production_promotion_allowed: Literal[False] = False
+
+    @field_validator(
+        "queue_sha256",
+        "decision_set_sha256",
+        "previous_decision_set_sha256",
+        "dependency_graph_sha256",
+        "compilation_sha256",
+    )
+    @classmethod
+    def _compilation_hashes(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        normalized = value.strip().casefold()
+        if not _SHA256_RE.fullmatch(normalized):
+            raise ValueError("scope compilation requires lowercase SHA-256 digests")
+        return normalized
+
+    @field_validator("as_of")
+    @classmethod
+    def _aware_compilation_time(cls, value: datetime) -> datetime:
+        if value.tzinfo is None or value.utcoffset() is None:
+            raise ValueError("scope compilation as_of must be timezone-aware")
+        return value.astimezone(timezone.utc)
+
+    @model_validator(mode="after")
+    def _validate_compilation_integrity(
+        self, info: ValidationInfo
+    ) -> "ScopeDecisionCompilationV2":
+        context = info.context
+        if not isinstance(context, Mapping) or (
+            "trusted_previous_decision_set_sha256" not in context
+        ):
+            raise ValueError(
+                "scope compilation requires a trusted prior decision set"
+            )
+        if "trusted_decision_set_sha256" not in context:
+            raise ValueError(
+                "scope compilation requires a trusted current decision set"
+            )
+        trusted_previous = context["trusted_previous_decision_set_sha256"]
+        if trusted_previous is not None:
+            trusted_previous = str(trusted_previous).strip().casefold()
+            if not _SHA256_RE.fullmatch(trusted_previous):
+                raise ValueError(
+                    "scope compilation trusted prior decision set is invalid"
+                )
+        if trusted_previous != self.previous_decision_set_sha256:
+            raise ValueError(
+                "scope compilation contradicts the trusted prior decision set"
+            )
+        trusted_current = str(
+            context["trusted_decision_set_sha256"]
+        ).strip().casefold()
+        if not _SHA256_RE.fullmatch(trusted_current):
+            raise ValueError(
+                "scope compilation trusted current decision set is invalid"
+            )
+        if trusted_current != self.decision_set_sha256:
+            raise ValueError(
+                "scope compilation contradicts the trusted current decision set"
+            )
+        decision_by_id: dict[str, CompiledDecisionV2] = {}
+        for compiled in self.decisions:
+            if compiled.decision_id in decision_by_id:
+                raise ValueError("scope compilation contains duplicate decision IDs")
+            decision_by_id[compiled.decision_id] = compiled
+        expected_decision_set_sha256 = hashlib.sha256(
+            "\n".join(
+                sorted(
+                    item.reviewed_decision.decision_sha256
+                    for item in self.decisions
+                )
+            ).encode("utf-8")
+        ).hexdigest()
+        if self.decision_set_sha256 != expected_decision_set_sha256:
+            raise ValueError("scope compilation decision set hash is invalid")
+
+        ordered = sorted(
+            (item.reviewed_decision for item in self.decisions),
+            key=lambda item: (item.reviewed_at, item.decision_id),
+        )
+        expected_status: dict[str, str] = {}
+        expected_reasons: dict[str, tuple[str, ...]] = {}
+        for decision in ordered:
+            if decision.reviewed_at > self.as_of:
+                expected_status[decision.decision_id] = "future_reviewed"
+                expected_reasons[decision.decision_id] = (
+                    "future_reviewed_decision_inactive",
+                )
+            elif decision.effective_from > self.as_of.date():
+                expected_status[decision.decision_id] = "future_effective"
+                expected_reasons[decision.decision_id] = (
+                    "future_effective_decision_inactive",
+                )
+            elif decision.effective_to < self.as_of.date():
+                expected_status[decision.decision_id] = "expired"
+                expected_reasons[decision.decision_id] = (
+                    "expired_decision_inactive",
+                )
+            else:
+                expected_status[decision.decision_id] = "active"
+                expected_reasons[decision.decision_id] = ()
+
+        decisions_by_binding: dict[
+            tuple[str, str], list[ScopeDecisionV2]
+        ] = {}
+        prior_by_id: dict[str, ScopeDecisionV2] = {}
+        for decision in ordered:
+            decision_key = (
+                decision.source_family_key,
+                decision.source_variant_key,
+            )
+            prior_binding_decisions = decisions_by_binding.get(decision_key, [])
+            overlapping = [
+                item
+                for item in prior_binding_decisions
+                if not (
+                    item.effective_to < decision.effective_from
+                    or decision.effective_to < item.effective_from
+                )
+            ]
+            if overlapping and (
+                decision.supersedes_decision_id != overlapping[-1].decision_id
+            ):
+                raise ValueError(
+                    "scope compilation conflicting decision lacks supersession"
+                )
+            if decision.supersedes_decision_id is not None:
+                predecessor = prior_by_id.get(decision.supersedes_decision_id)
+                if predecessor is None or (
+                    predecessor.source_family_key,
+                    predecessor.source_variant_key,
+                ) != decision_key:
+                    raise ValueError(
+                        "scope compilation has invalid supersession lineage"
+                    )
+            decisions_by_binding.setdefault(decision_key, []).append(decision)
+            prior_by_id[decision.decision_id] = decision
+
+        for decision in ordered:
+            predecessor_id = decision.supersedes_decision_id
+            if predecessor_id is None:
+                continue
+            predecessor = decision_by_id.get(predecessor_id)
+            if predecessor is None or (
+                predecessor.source_family_key,
+                predecessor.source_variant_key,
+            ) != (
+                decision.source_family_key,
+                decision.source_variant_key,
+            ):
+                raise ValueError(
+                    "scope compilation has invalid supersession lineage"
+                )
+            if (
+                decision.reviewed_at > self.as_of
+                or decision.effective_from > self.as_of.date()
+            ):
+                continue
+            expected_status[predecessor_id] = (
+                "rolled_back"
+                if decision.rollback_of_decision_id == predecessor_id
+                else "superseded"
+            )
+            expected_reasons[predecessor_id] = (
+                "explicitly_rolled_back_by_successor"
+                if decision.rollback_of_decision_id == predecessor_id
+                else "explicitly_superseded_by_successor",
+            )
+        for binding_decisions in decisions_by_binding.values():
+            active_ids = [
+                item.decision_id
+                for item in binding_decisions
+                if expected_status[item.decision_id] == "active"
+            ]
+            if len(active_ids) > 1:
+                raise ValueError(
+                    "scope compilation has conflicting active decisions: "
+                    + ", ".join(active_ids)
+                )
+        expected_relationship = {
+            ScopeDisposition.APPROVE: "exact_mapping",
+            ScopeDisposition.COMPONENT_OF: "component_relationship",
+            ScopeDisposition.ASSEMBLY_CANDIDATE: "assembly_candidate",
+            ScopeDisposition.CREATE_NEW_CONTROLLED_SCOPE: "new_scope_candidate",
+        }
+        for compiled in self.decisions:
+            status = expected_status[compiled.decision_id]
+            relationship = expected_relationship.get(compiled.disposition, "none")
+            pooling = (
+                compiled.disposition is ScopeDisposition.APPROVE
+                and status == "active"
+            )
+            if (
+                compiled.derived_status != status
+                or compiled.reason_codes
+                != expected_reasons[compiled.decision_id]
+                or compiled.relationship_kind != relationship
+                or compiled.cross_source_pooling_eligible is not pooling
+            ):
+                raise ValueError(
+                    "scope compilation derived decision state is invalid"
+                )
+
+        expected_exact: dict[str, str] = {}
+        expected_components: dict[str, str] = {}
+        expected_assemblies: dict[str, str] = {}
+        active_queue_bindings: dict[str, str] = {}
+        for compiled in self.decisions:
+            if compiled.derived_status != "active":
+                continue
+            target = compiled.reviewed_decision.target_scope_id
+            binding_id = compiled.reviewed_decision.queue_record_sha256
+            previous_active = active_queue_bindings.get(binding_id)
+            if previous_active is not None:
+                raise ValueError(
+                    "scope compilation has conflicting active queue binding: "
+                    f"{previous_active}, {compiled.decision_id}"
+                )
+            active_queue_bindings[binding_id] = compiled.decision_id
+            if compiled.disposition is ScopeDisposition.APPROVE:
+                if not compiled.cross_source_pooling_eligible:
+                    raise ValueError("active exact decision must be pooling eligible")
+                if compiled.relationship_kind != "exact_mapping" or target is None:
+                    raise ValueError(
+                        "active exact decision has invalid derived semantics"
+                    )
+                expected_exact[binding_id] = target
+            elif compiled.disposition is ScopeDisposition.COMPONENT_OF:
+                if (
+                    compiled.relationship_kind != "component_relationship"
+                    or target is None
+                ):
+                    raise ValueError(
+                        "active component decision has invalid derived semantics"
+                    )
+                expected_components[binding_id] = target
+            elif compiled.disposition is ScopeDisposition.ASSEMBLY_CANDIDATE:
+                if (
+                    compiled.relationship_kind != "assembly_candidate"
+                    or target is None
+                ):
+                    raise ValueError(
+                        "active assembly decision has invalid derived semantics"
+                    )
+                expected_assemblies[binding_id] = target
+
+        if dict(self.active_exact_mappings) != expected_exact:
+            raise ValueError(
+                "scope compilation exact mappings contradict reviewed decisions"
+            )
+        if dict(self.component_relationships) != expected_components:
+            raise ValueError(
+                "scope compilation component mappings contradict reviewed decisions"
+            )
+        if dict(self.assembly_candidates) != expected_assemblies:
+            raise ValueError(
+                "scope compilation assembly mappings contradict reviewed decisions"
+            )
+        if set(self.active_exact_bindings) != set(expected_exact):
+            raise ValueError("scope compilation exact bindings are incomplete")
+        for binding_id, binding in self.active_exact_bindings.items():
+            compiled = decision_by_id.get(binding.decision_id)
+            if compiled is None:
+                raise ValueError("scope compilation binding has no reviewed decision")
+            reviewed = compiled.reviewed_decision
+            binding_pairs = (
+                (binding.decision_sha256, reviewed.decision_sha256),
+                (binding.compilation_queue_sha256, self.queue_sha256),
+                (binding.source_family_key, reviewed.source_family_key),
+                (binding.source_variant_key, reviewed.source_variant_key),
+                (binding.queue_record_sha256, reviewed.queue_record_sha256),
+                (binding.effective_from, reviewed.effective_from),
+                (binding.effective_to, reviewed.effective_to),
+                (binding.source_costbook_version, reviewed.source_costbook_version),
+                (binding.source_artifact_sha256, reviewed.source_artifact_sha256),
+                (binding.source_adapter_sha256, reviewed.source_adapter_sha256),
+                (binding.target_catalog_version, reviewed.target_catalog_version),
+                (binding.target_catalog_sha256, reviewed.target_catalog_sha256),
+                (binding.target_scope_id, reviewed.target_scope_id),
+                (binding.target_scope_id, expected_exact[binding_id]),
+            )
+            if any(actual != expected for actual, expected in binding_pairs):
+                raise ValueError(
+                    "scope compilation binding contradicts reviewed decision"
+                )
+
+        normalized_graph = _normalize_dependency_graph(
+            self.downstream_dependency_graph
+        )
+        governed_graph = _normalize_dependency_graph(
+            validate_scope_governance_contract()[
+                "downstream_dependency_graph"
+            ]
+        )
+        if normalized_graph != governed_graph:
+            raise ValueError(
+                "scope compilation contradicts the governed dependency graph"
+            )
+        if self.dependency_graph_sha256 != _dependency_graph_hash(
+            governed_graph
+        ):
+            raise ValueError("scope compilation dependency graph hash is invalid")
+        expected_invalidations: tuple[str, ...] = ()
+        if (
+            self.previous_decision_set_sha256 is not None
+            and self.previous_decision_set_sha256 != self.decision_set_sha256
+        ):
+            expected_invalidations = dependent_artifacts(
+                ("scope_decisions_v2",),
+                dependency_graph=normalized_graph,
+            )
+        if self.invalidated_downstream_artifacts != expected_invalidations:
+            raise ValueError(
+                "scope compilation downstream invalidation closure is invalid"
+            )
+
+        actual_compilation_sha256 = _scope_compilation_hash(self)
+        if self.compilation_sha256 != actual_compilation_sha256:
+            raise ValueError("scope compilation content hash is invalid")
+
+        for field in (
+            "active_exact_mappings",
+            "active_exact_bindings",
+            "component_relationships",
+            "assembly_candidates",
+            "downstream_dependency_graph",
+        ):
+            object.__setattr__(self, field, _FrozenDict(getattr(self, field)))
+        return self
 
 
 class FamilyResolutionV2(BaseModel):
@@ -495,6 +920,49 @@ def _canonical_hash(model: BaseModel, *, exclude: str) -> str:
         json.dumps(payload, allow_nan=False, separators=(",", ":"), sort_keys=True).encode(
             "utf-8"
         )
+    ).hexdigest()
+
+
+def _scope_compilation_hash(compilation: BaseModel) -> str:
+    payload = compilation.model_dump(mode="json", exclude={"compilation_sha256"})
+    return hashlib.sha256(
+        json.dumps(
+            payload,
+            allow_nan=False,
+            separators=(",", ":"),
+            sort_keys=True,
+        ).encode("utf-8")
+    ).hexdigest()
+
+
+def _normalize_dependency_graph(
+    graph: Mapping[str, Iterable[str]],
+) -> dict[str, tuple[str, ...]]:
+    """Return a closed, deterministic representation of invalidation edges."""
+
+    normalized: dict[str, tuple[str, ...]] = {}
+    for raw_parent, raw_children in graph.items():
+        parent = str(raw_parent).strip()
+        if not parent:
+            raise ValueError("scope dependency graph contains a blank parent")
+        if isinstance(raw_children, (str, bytes)):
+            raise ValueError("scope dependency graph children must be an iterable")
+        children = tuple(sorted({str(item).strip() for item in raw_children}))
+        if any(not item for item in children):
+            raise ValueError("scope dependency graph contains a blank child")
+        normalized[parent] = children
+    return dict(sorted(normalized.items()))
+
+
+def _dependency_graph_hash(graph: Mapping[str, Iterable[str]]) -> str:
+    normalized = _normalize_dependency_graph(graph)
+    return hashlib.sha256(
+        json.dumps(
+            normalized,
+            allow_nan=False,
+            separators=(",", ":"),
+            sort_keys=True,
+        ).encode("utf-8")
     ).hexdigest()
 
 
@@ -992,11 +1460,23 @@ def validate_scope_decision_integrity(
 
 def load_scope_decision_ledger_v2(
     path: str | Path = DEFAULT_SCOPE_DECISION_LEDGER_PATH,
+    *,
+    trusted_decision_set_sha256: str,
 ) -> tuple[ScopeDecisionV2, ...]:
-    """Load the complete private append-only ledger without changing it."""
+    """Load the private ledger only when its set matches external trust."""
 
+    trusted_current = str(trusted_decision_set_sha256).strip().casefold()
+    if not _SHA256_RE.fullmatch(trusted_current):
+        raise ScopeGovernanceError(
+            "trusted current scope decision-set SHA-256 is invalid"
+        )
     ledger_path = Path(path)
     if not ledger_path.is_file():
+        if trusted_current != EMPTY_SCOPE_DECISION_SET_SHA256:
+            raise ScopeGovernanceError(
+                "scope decision ledger is missing for the trusted current "
+                "decision set"
+            )
         return ()
     decisions: list[ScopeDecisionV2] = []
     for line_number, line in enumerate(
@@ -1018,6 +1498,10 @@ def load_scope_decision_ledger_v2(
         raise ScopeGovernanceError(
             "append-only v2 decision ledger repeats a decision ID"
         )
+    if _decision_set_hash(decisions) != trusted_current:
+        raise ScopeGovernanceError(
+            "scope decision ledger contradicts the trusted current decision set"
+        )
     return tuple(decisions)
 
 
@@ -1025,6 +1509,7 @@ def validate_scope_state_ledger_binding_v2(
     state: Mapping[str, Any],
     *,
     ledger_path: str | Path = DEFAULT_SCOPE_DECISION_LEDGER_PATH,
+    trusted_decision_set_sha256: str,
 ) -> tuple[ScopeDecisionV2, ...]:
     """Verify that aggregate tracked state exactly binds the private ledger."""
 
@@ -1033,7 +1518,10 @@ def validate_scope_state_ledger_binding_v2(
     if not isinstance(ledger_state, Mapping) or not isinstance(inputs, Mapping):
         raise ScopeGovernanceError("scope governance state lacks ledger binding")
     resolved_path = Path(ledger_path)
-    decisions = load_scope_decision_ledger_v2(resolved_path)
+    decisions = load_scope_decision_ledger_v2(
+        resolved_path,
+        trusted_decision_set_sha256=trusted_decision_set_sha256,
+    )
     raw = resolved_path.read_bytes() if resolved_path.is_file() else b""
     actual_sha256 = hashlib.sha256(raw).hexdigest() if raw else None
     actual_set_sha256 = _decision_set_hash(decisions)
@@ -1215,14 +1703,20 @@ def compile_scope_decisions_v2(
     decisions: Iterable[ScopeDecisionV2 | Mapping[str, Any]],
     *,
     as_of: datetime,
+    trusted_decision_set_sha256: str,
     previous_decision_set_sha256: str | None = None,
     previous_decisions: Iterable[ScopeDecisionV2 | Mapping[str, Any]] | None = None,
     dependency_graph: Mapping[str, Iterable[str]] | None = None,
 ) -> ScopeDecisionCompilationV2:
-    """Compile an append-only exact-bound ledger without rewriting artifacts."""
+    """Compile only the independently trusted append-only decision set."""
 
     if as_of.tzinfo is None or as_of.utcoffset() is None:
         raise ScopeGovernanceError("compilation as_of must be timezone-aware")
+    trusted_current = str(trusted_decision_set_sha256).strip().casefold()
+    if not _SHA256_RE.fullmatch(trusted_current):
+        raise ScopeGovernanceError(
+            "trusted current scope decision-set SHA-256 is invalid"
+        )
     timestamp = as_of.astimezone(timezone.utc)
     queue_records = tuple(validate_review_record_integrity(record) for record in queue)
     queue_by_key = {
@@ -1432,6 +1926,7 @@ def compile_scope_decisions_v2(
                 active_exact[binding_id] = decision.target_scope_id
                 active_bindings[binding_id] = ActiveExactBindingV2(
                     decision_id=decision.decision_id,
+                    decision_sha256=decision.decision_sha256,
                     compilation_queue_sha256=queue_hash,
                     source_family_key=decision.source_family_key,
                     source_variant_key=decision.source_variant_key,
@@ -1480,30 +1975,53 @@ def compile_scope_decisions_v2(
                 reason_codes=status_reasons[decision.decision_id],
                 relationship_kind=relationship,
                 cross_source_pooling_eligible=pooling,
+                reviewed_decision=decision,
             )
         )
 
     decision_set_hash = _decision_set_hash(ordered)
+    if decision_set_hash != trusted_current:
+        raise ScopeGovernanceError(
+            "scope compilation contradicts the trusted current decision set"
+        )
+    governed_graph = _normalize_dependency_graph(
+        validate_scope_governance_contract()["downstream_dependency_graph"]
+    )
+    if dependency_graph is not None and (
+        _normalize_dependency_graph(dependency_graph) != governed_graph
+    ):
+        raise ScopeGovernanceError(
+            "compilation requires the governed dependency graph"
+        )
+    graph = governed_graph
     invalidated: tuple[str, ...] = ()
     if prior_hash is not None and prior_hash != decision_set_hash:
-        graph = dependency_graph
-        if graph is None:
-            graph = validate_scope_governance_contract()[
-                "downstream_dependency_graph"
-            ]
         invalidated = dependent_artifacts(
             ("scope_decisions_v2",), dependency_graph=graph
         )
-    return ScopeDecisionCompilationV2(
+    provisional = ScopeDecisionCompilationV2.model_construct(
         as_of=timestamp,
         queue_sha256=queue_hash,
         decision_set_sha256=decision_set_hash,
+        previous_decision_set_sha256=prior_hash,
+        dependency_graph_sha256=_dependency_graph_hash(graph),
+        compilation_sha256="0" * 64,
         decisions=tuple(compiled),
         active_exact_mappings=dict(sorted(active_exact.items())),
         active_exact_bindings=dict(sorted(active_bindings.items())),
         component_relationships=dict(sorted(components.items())),
         assembly_candidates=dict(sorted(assemblies.items())),
+        downstream_dependency_graph=graph,
         invalidated_downstream_artifacts=invalidated,
+    )
+    payload = provisional.model_dump(mode="json")
+    payload["compilation_sha256"] = _scope_compilation_hash(provisional)
+    return ScopeDecisionCompilationV2.model_validate(
+        payload,
+        context={
+            "trusted_previous_decision_set_sha256": prior_hash,
+            "trusted_decision_set_sha256": trusted_current,
+        },
     )
 
 
@@ -1532,10 +2050,26 @@ def resolve_family_binding_v2(
     source_artifact_sha256: str,
     controlled_unit: str,
     work_action: str,
+    trusted_previous_decision_set_sha256: str | None,
+    trusted_decision_set_sha256: str,
 ) -> FamilyResolutionV2:
     """Resolve only an exact active binding; every drift dimension fails closed."""
 
     record = validate_review_record_integrity(record)
+    try:
+        compilation = ScopeDecisionCompilationV2.model_validate(
+            compilation.model_dump(mode="json"),
+            context={
+                "trusted_previous_decision_set_sha256": (
+                    trusted_previous_decision_set_sha256
+                ),
+                "trusted_decision_set_sha256": trusted_decision_set_sha256,
+            },
+        )
+    except (ValidationError, ValueError, TypeError) as exc:
+        raise ScopeGovernanceError(
+            "scope compilation integrity validation failed"
+        ) from exc
     reasons: list[str] = []
     if source_variant_key != record.source_variant_key:
         reasons.append("unseen_source_variant_requires_review")
@@ -1594,6 +2128,10 @@ def resolve_family_binding_v2(
         as_of_date = compilation.as_of.date()
         if not binding.effective_from <= as_of_date <= binding.effective_to:
             reasons.append("compiled_decision_effective_window_inactive")
+        if binding.target_scope_id not in record.competing_candidate_scope_ids:
+            reasons.append(
+                "compiled_target_outside_governed_candidates_requires_review"
+            )
     return FamilyResolutionV2(
         source_family_key=record.source_family_key,
         mapped_target_scope_id=target if not reasons else None,
@@ -1695,6 +2233,7 @@ __all__ = [
     "CompatibilityResultV2",
     "ActiveExactBindingV2",
     "DEFAULT_SCOPE_DECISION_LEDGER_PATH",
+    "EMPTY_SCOPE_DECISION_SET_SHA256",
     "EvidenceRelationshipKind",
     "FamilyResolutionV2",
     "PricingEvidenceQuorumPolicy",
@@ -1704,6 +2243,7 @@ __all__ = [
     "ScopeDisposition",
     "ScopeFamilyReviewRecordV2",
     "ScopeGovernanceError",
+    "SCOPE_DECISION_SET_SHA256_ENV",
     "assess_evidence_quorum",
     "audit_scope_decision_bindings_v2",
     "build_scope_review_queue_v2",
@@ -1715,6 +2255,7 @@ __all__ = [
     "resolve_family_binding_v2",
     "review_queue_jsonl_bytes",
     "scope_compilation_json_bytes",
+    "trusted_scope_decision_set_sha256",
     "validate_review_record_integrity",
     "validate_scope_decision_integrity",
     "validate_scope_governance_contract",

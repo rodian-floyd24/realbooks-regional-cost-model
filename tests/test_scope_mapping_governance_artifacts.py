@@ -5,6 +5,7 @@ from __future__ import annotations
 import importlib.util
 import hashlib
 import json
+from datetime import datetime, timezone
 from pathlib import Path
 import sys
 
@@ -15,7 +16,14 @@ from realbooks_cost_model.pricing.presentation_taxonomy import (
     load_presentation_taxonomy,
 )
 from realbooks_cost_model.pricing.scope_governance_v2 import (
+    CompatibilityResultV2,
+    EMPTY_SCOPE_DECISION_SET_SHA256,
+    SCOPE_DECISION_SET_SHA256_ENV,
+    ScopeDecisionV2,
     ScopeDisposition,
+    ScopeGovernanceError,
+    build_scope_review_queue_v2,
+    dependent_artifacts,
     finalize_scope_decision,
     load_quorum_policy,
     validate_scope_governance_contract,
@@ -103,8 +111,231 @@ def test_governance_reference_artifacts_are_closed_and_machine_readable() -> Non
     )
 
 
+def test_stale_ledger_report_is_a_non_authorizing_audit(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A stale complete ledger must remain reportable without subset trust."""
+
+    monkeypatch.setattr(
+        REPORT_BUILDER,
+        "review_queue_jsonl_bytes",
+        lambda records: b"synthetic-stale-queue\n",
+    )
+
+    def reject_compilation(*args: object, **kwargs: object) -> object:
+        pytest.fail("a stale ledger must not compile a filtered decision subset")
+
+    monkeypatch.setattr(
+        REPORT_BUILDER,
+        "compile_scope_decisions_v2",
+        reject_compilation,
+    )
+    summary = REPORT_BUILDER._report_compilation_summary(
+        [],
+        (),
+        binding_findings={
+            "decision_001": ("stale_queue_record_sha256_requires_review",)
+        },
+        timestamp=datetime(2026, 8, 24, tzinfo=timezone.utc),
+        trusted_decision_set_sha256="a" * 64,
+        previous_decision_set_sha256=EMPTY_SCOPE_DECISION_SET_SHA256,
+        previous_decisions=(),
+    )
+
+    assert summary["status_counts"] == {"stale_binding": 1}
+    assert summary["active_disposition_counts"] == {}
+    assert summary["compiled_candidate"] == {
+        "status": "audit_blocked_stale_decision_bindings_not_compiled",
+        "compilation_sha256": None,
+        "active_exact_mapping_count": 0,
+        "active_component_relationship_count": 0,
+        "active_assembly_candidate_count": 0,
+        "active_target_scope_ids": [],
+        "active_mapping_materialized": False,
+        "canonical_rebuild_allowed": False,
+        "automatic_rebuild_allowed": False,
+        "automatic_production_promotion_allowed": False,
+    }
+
+
+def test_stale_ledger_audit_preserves_expired_and_future_counts() -> None:
+    """Mixed stale ledgers must not erase temporal status or claim activity."""
+
+    expired = ScopeDecisionV2.model_construct(
+        reviewed_at=datetime(2026, 8, 1, tzinfo=timezone.utc),
+        effective_from=datetime(2026, 8, 1).date(),
+        effective_to=datetime(2026, 8, 20).date(),
+    )
+    future = ScopeDecisionV2.model_construct(
+        reviewed_at=datetime(2026, 8, 1, tzinfo=timezone.utc),
+        effective_from=datetime(2026, 9, 1).date(),
+        effective_to=datetime(2027, 9, 1).date(),
+    )
+    summary = REPORT_BUILDER._report_compilation_summary(
+        [],
+        (expired, future),
+        binding_findings={
+            "decision_stale": ("stale_queue_record_sha256_requires_review",)
+        },
+        timestamp=datetime(2026, 8, 24, tzinfo=timezone.utc),
+        trusted_decision_set_sha256="a" * 64,
+        previous_decision_set_sha256=EMPTY_SCOPE_DECISION_SET_SHA256,
+        previous_decisions=(),
+    )
+
+    assert summary["status_counts"] == {
+        "expired": 1,
+        "future_effective": 1,
+        "stale_binding": 1,
+    }
+    assert REPORT_BUILDER._priority_scope_effect_reason(
+        decision_count=3,
+        status_counts=summary["status_counts"],
+        compiled_status=summary["compiled_candidate"]["status"],
+    ) == "stale_decision_bindings_block_active_compilation"
+
+
+def test_first_current_decision_advances_unique_family_backlog() -> None:
+    """One active family cannot remain simultaneously pending or unreviewed."""
+
+    candidates = pd.DataFrame(
+        [
+            {
+                "duplicate_family_id": "family_pending",
+                "substantive_disposition": "reject_mapping",
+                "human_signoff_required": "true",
+            },
+            {
+                "duplicate_family_id": "family_unreviewed",
+                "substantive_disposition": "not_reviewed",
+                "human_signoff_required": "true",
+            },
+            {
+                "duplicate_family_id": "family_historical",
+                "substantive_disposition": "previously_approved_exact_mapping",
+                "human_signoff_required": "false",
+            },
+        ]
+    )
+
+    pending_reviewed = REPORT_BUILDER._review_progress_counts(
+        candidates,
+        current_reviewed_source_family_keys=["family_pending"],
+    )
+    unreviewed_reviewed = REPORT_BUILDER._review_progress_counts(
+        candidates,
+        current_reviewed_source_family_keys=["family_unreviewed"],
+    )
+
+    assert pending_reviewed == {
+        "current_reviewed_source_family_count": 1,
+        "current_reviewed_quarantined_family_count": 1,
+        "pending_human_signoff_family_count": 0,
+        "unreviewed_family_count": 1,
+    }
+    assert unreviewed_reviewed == {
+        "current_reviewed_source_family_count": 1,
+        "current_reviewed_quarantined_family_count": 1,
+        "pending_human_signoff_family_count": 1,
+        "unreviewed_family_count": 0,
+    }
+
+
+def test_report_compiler_carries_prior_ledger_into_invalidation_lineage() -> None:
+    """The aggregate orchestrator must preserve the exact dependency closure."""
+
+    row = _mapping_row()
+    row["bridge_kind"] = "direct_unit"
+    source_record_id = "record_family_001"
+    row["source_record_ids_sha256"] = hashlib.sha256(
+        json.dumps([source_record_id], separators=(",", ":")).encode("utf-8")
+    ).hexdigest()
+    source = pd.DataFrame(
+        [
+            {
+                "duplicate_family_id": "family_001",
+                "source_record_id": source_record_id,
+                "category_normalized": row["category_normalized"],
+                "description_normalized": row["description_normalized"],
+                "controlled_unit": row["controlled_unit"],
+                "work_action": row["work_action"],
+                "costbook_version": row["source_costbook_version"],
+                "source_artifact_sha256": row["source_workbook_sha256"],
+                "effective_period": "2026-Q2",
+                "material_cost_per_unit": "4.0",
+                "labor_cost_per_unit": "6.0",
+            }
+        ]
+    )
+    queue = build_scope_review_queue_v2(
+        pd.DataFrame([row]),
+        source_rows=source,
+        actual_source_rows_sha256="c" * 64,
+        actual_target_catalog_sha256="d" * 64,
+    )
+    record = queue[0]
+    decision = finalize_scope_decision(
+        {
+            "decision_id": "decision_001",
+            "source_family_key": record.source_family_key,
+            "source_variant_key": record.source_variant_key,
+            "queue_record_sha256": record.queue_record_sha256,
+            "disposition": ScopeDisposition.APPROVE,
+            "target_scope_id": "flooring__laminate",
+            "reviewer_id": "reviewer_private_001",
+            "reviewed_at": "2026-08-24T12:00:00Z",
+            "rationale": "Reviewed exact source and target semantics.",
+            "reason_codes": ["manual_semantic_review_complete"],
+            "compatibility": CompatibilityResultV2(
+                unit_compatible=True,
+                grain_compatible=True,
+                action_compatible=True,
+                component_compatible=True,
+                reason_codes=("reviewed_exact_compatibility",),
+            ),
+            "effective_from": "2026-08-19",
+            "effective_to": "2027-08-19",
+            "source_costbook_version": record.source_costbook_version,
+            "source_artifact_sha256": record.source_artifact_sha256,
+            "source_adapter_sha256": record.source_adapter_sha256,
+            "target_catalog_version": record.target_catalog_version,
+            "target_catalog_sha256": record.target_catalog_sha256,
+            "supersedes_decision_id": None,
+            "rollback_of_decision_id": None,
+            "status": "final",
+        }
+    )
+    trusted_current = hashlib.sha256(
+        decision.decision_sha256.encode("utf-8")
+    ).hexdigest()
+    summary = REPORT_BUILDER._report_compilation_summary(
+        queue,
+        (decision,),
+        binding_findings={},
+        timestamp=datetime(2026, 8, 24, 12, tzinfo=timezone.utc),
+        trusted_decision_set_sha256=trusted_current,
+        previous_decision_set_sha256=EMPTY_SCOPE_DECISION_SET_SHA256,
+        previous_decisions=(),
+    )
+    expected = dependent_artifacts(
+        ("scope_decisions_v2",),
+        dependency_graph=validate_scope_governance_contract()[
+            "downstream_dependency_graph"
+        ],
+    )
+
+    assert len(expected) == 14
+    assert summary["compiled_candidate"]["previous_decision_set_sha256"] == (
+        EMPTY_SCOPE_DECISION_SET_SHA256
+    )
+    assert summary["compiled_candidate"][
+        "invalidated_downstream_artifacts"
+    ] == list(expected)
+
+
 def test_local_reviewer_presents_one_family_and_only_prints_an_unfinalized_template(
     tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     mapping_path = tmp_path / "mapping.csv"
     source_path = tmp_path / "source.csv"
@@ -206,6 +437,22 @@ def test_local_reviewer_presents_one_family_and_only_prints_an_unfinalized_templ
     decision_ledger_path.write_text(
         decision.model_dump_json() + "\n", encoding="utf-8"
     )
+    with pytest.raises(
+        ScopeGovernanceError,
+        match="trusted current decision set",
+    ):
+        REVIEWER.build_review_payload(
+            family="family_001",
+            mapping_path=mapping_path,
+            source_path=source_path,
+            candidate_mapping_path=candidate_path,
+            target_catalog_path=target_catalog_path,
+            decision_ledger_path=decision_ledger_path,
+        )
+    monkeypatch.setenv(
+        SCOPE_DECISION_SET_SHA256_ENV,
+        hashlib.sha256(decision.decision_sha256.encode("utf-8")).hexdigest(),
+    )
     with_prior = REVIEWER.build_review_payload(
         family="family_001",
         mapping_path=mapping_path,
@@ -264,6 +511,7 @@ def test_current_aggregate_report_is_deterministic_and_privacy_safe() -> None:
         "historical_rule_approved_exact": 3,
         "human_reviewed_approved_exact": 0,
         "human_reviewed_decisions": 0,
+        "human_reviewed_current_families": 0,
         "pending_human_signoff": 110,
         "production_priority_scopes_changed": 0,
         "proposed_assembly_candidates": 8,

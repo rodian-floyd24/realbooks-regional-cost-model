@@ -46,7 +46,7 @@ def test_unified_release_is_one_estimator_with_source_firewalls() -> None:
         "scope_identity_compatibility_firewall_and_fallback"
     )
     assert architecture["geography_is_prediction_feature"] is False
-    assert architecture["state_adjustment_applied_after_model_lookup"] is True
+    assert architecture["state_adjustment_applied_after_model_lookup"] is False
     assert architecture["state_adjustment_accuracy_claim"] is False
     assert architecture["geography_identity_has_price_effect"] is False
     assert architecture["geography_market_contract_version"] == (
@@ -80,7 +80,7 @@ def test_unified_release_is_one_estimator_with_source_firewalls() -> None:
     assert architecture["account_personalization_applied_factor"] == 1.0
     assert architecture["account_personalization_preserves_baseline_bytes"] is True
     assert architecture["streamlit_calculator_version"] == (
-        "unified-pricing-calculator.v7"
+        "unified-pricing-calculator.v8"
     )
     assert architecture["streamlit_product_head_roles"] == [
         "all_in_unit_cost_predictive",
@@ -102,15 +102,14 @@ def test_unified_release_is_one_estimator_with_source_firewalls() -> None:
     assert architecture["streamlit_dispositions_path_environment_variable"] == (
         "REALBOOKS_UNIFIED_PRICING_DISPOSITIONS"
     )
-    assert "artifacts.dispositions.sha256" in architecture[
-        "streamlit_release_hash_binding"
-    ]
-    assert "artifacts.evaluation.sha256" in architecture[
-        "streamlit_release_hash_binding"
-    ]
-    assert "state_adjustment.sha256" in architecture[
-        "streamlit_release_hash_binding"
-    ]
+    assert architecture["streamlit_release_hash_binding"] == (
+        "full manifest and state-adjustment hashes validate loading only; "
+        "governed response and export lineage uses the display-filtered "
+        "governed release fingerprint"
+    )
+    assert architecture["streamlit_governed_release_fingerprint_version"] == (
+        "governed-pricing-release-fingerprint.v2"
+    )
     state_adjustment = payload["state_adjustment"]
     assert state_adjustment["row_count"] == 50
     assert state_adjustment["baseline_state"] == "FL"
@@ -257,7 +256,7 @@ def test_unified_release_pins_private_artifacts_without_row_values() -> None:
         }
     assert policies["base_unit_cost"]["artifact_hash_bindings"][
         "state_adjustment"
-    ]["requirement"] == "required"
+    ] == {"requirement": "not_applicable", "sha256": None}
     assert policies["historical_transaction_total"]["artifact_hash_bindings"][
         "state_adjustment"
     ] == {"requirement": "not_applicable", "sha256": None}

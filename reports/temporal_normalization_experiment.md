@@ -9,9 +9,10 @@ factor. The current governed serving release remains
 `unified-pricing-release.2026-08-19.v2` with no production heads
 promoted.
 
-The hash-bound unified-pricing operator runbook describes the accepted serving
-layer and therefore continues to say normalization v2 is not implemented in
-that layer. This research candidate does not rewrite that release-bound truth.
+The hash-bound unified-pricing operator runbook records that the normalization-v2
+evaluation contract is implemented. It remains `NOT_READY` because there is no
+identical four-arm eligible evidence, so no time or market factor is promoted
+into the accepted serving layer.
 
 ## Formula and precision
 

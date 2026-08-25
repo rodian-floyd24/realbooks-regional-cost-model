@@ -28,6 +28,7 @@ from realbooks_cost_model.pricing.scope_governance_v2 import (  # noqa: E402
     build_scope_review_queue_v2,
     dependent_artifacts,
     load_scope_decision_ledger_v2,
+    trusted_scope_decision_set_sha256,
     validate_scope_governance_contract,
 )
 
@@ -98,7 +99,10 @@ def build_review_payload(
         ("scope_decisions_v2",), dependency_graph=graph
     )
     prior_decisions: dict[str, list[str]] = {}
-    for decision in load_scope_decision_ledger_v2(decision_ledger_path):
+    for decision in load_scope_decision_ledger_v2(
+        decision_ledger_path,
+        trusted_decision_set_sha256=trusted_scope_decision_set_sha256(),
+    ):
         prior_decisions.setdefault(decision.source_family_key, []).append(
             decision.decision_id
         )

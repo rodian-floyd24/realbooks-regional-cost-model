@@ -22,6 +22,12 @@ DEFAULT_DOCUMENTS = (
     ROOT
     / "docs/adr/0021-one-source-aware-pricing-table-and-governed-estimator.md",
 )
+DEFAULT_TRUST_ONLY_DOCUMENTS = (
+    ROOT / "docs/architecture/unified_pricing_calculator_flow.mmd",
+    ROOT / "docs/architecture/property_estimator.md",
+    ROOT / "docs/calculator/priority_scope_project_calculator_v1.md",
+    ROOT / "docs/calculator/priority_scope_project_calculator_v2.md",
+)
 ARCHITECTURE_DOCUMENT = ROOT / "docs/architecture/unified_pricing_estimator.md"
 START = "<!-- BEGIN GENERATED UNIFIED PRICING RELEASE TRUTH -->"
 END = "<!-- END GENERATED UNIFIED PRICING RELEASE TRUTH -->"
@@ -320,6 +326,27 @@ def validate_unmarked_head_claims(
         raise DocumentationTruthError(
             f"{path.name} has controlled release facts outside the generated block"
         )
+    validate_controlled_versions(path, payload)
+
+
+def validate_controlled_versions(
+    path: Path,
+    payload: Mapping[str, Any],
+) -> None:
+    """Reject stale calculator/model/release versions in any active document."""
+
+    try:
+        document = path.read_text(encoding="utf-8")
+    except OSError as exc:
+        raise DocumentationTruthError(
+            f"required version-controlled document is missing: {path.name}"
+        ) from exc
+    if START in document and END in document:
+        before, remainder = document.split(START, 1)
+        _, after = remainder.split(END, 1)
+        prose = before + "\n" + after
+    else:
+        prose = document
     architecture = payload.get("architecture")
     model = payload.get("model")
     if not isinstance(architecture, Mapping):
@@ -343,6 +370,261 @@ def validate_unmarked_head_claims(
     ):
         raise DocumentationTruthError(
             f"{path.name} has a stale controlled version outside the generated block"
+        )
+    calculator_version = str(architecture.get("streamlit_calculator_version"))
+    calculator_suffix = calculator_version.rsplit(".", maxsplit=1)[-1]
+    shorthand_pattern = re.compile(
+        r"(?<!project\s)\b(?:unified\s+Streamlit\s+)?calculator\s+"
+        r"(v[0-9]+(?:\.[0-9]+)*)\b",
+        flags=re.IGNORECASE,
+    )
+    if any(
+        match.group(1).casefold() != calculator_suffix.casefold()
+        for match in shorthand_pattern.finditer(prose)
+    ):
+        raise DocumentationTruthError(
+            f"{path.name} has a stale controlled version outside the generated block"
+        )
+
+
+def validate_supported_trust_phrasing(path: Path) -> None:
+    """Reject product-result wording outside the centralized exact labels."""
+
+    try:
+        document = path.read_text(encoding="utf-8")
+    except OSError as exc:
+        raise DocumentationTruthError(
+            f"required trust-label document is missing: {path.name}"
+        ) from exc
+    if START in document and END in document:
+        before, remainder = document.split(START, 1)
+        _, after = remainder.split(END, 1)
+        document = before + "\n" + after
+    document = re.sub(r"```.*?```", "", document, flags=re.DOTALL)
+    document = re.sub(r"`[^`\n]+`", "", document)
+    # Markdown commonly wraps one prose sentence across physical lines. Treat
+    # those soft wraps as spaces while retaining tables, headings, list items,
+    # and blank-line paragraph bounds as independent clauses.
+    document = re.sub(r"\r\n?", "\n", document)
+    document = re.sub(
+        r"(?m)^\s*\|.*$",
+        lambda match: "\n\n" + match.group(0) + "\n\n",
+        document,
+    )
+    document = re.sub(
+        r"(?m)^(?=\s*(?:#{1,6}\s|[-*+]\s|\d+[.)]\s))",
+        "\n\n",
+        document,
+    )
+    document = re.sub(r"(?<!\n)\n(?!\n)", " ", document)
+    contraction_expansions = {
+        r"\bisn['’]t\b": "is not",
+        r"\baren['’]t\b": "are not",
+        r"\bwasn['’]t\b": "was not",
+        r"\bweren['’]t\b": "were not",
+        r"\bdoesn['’]t\b": "does not",
+        r"\bdon['’]t\b": "do not",
+        r"\bdidn['’]t\b": "did not",
+        r"\bcan['’]t\b": "can not",
+        r"\bcannot\b": "can not",
+        r"\bcouldn['’]t\b": "could not",
+        r"\bshouldn['’]t\b": "should not",
+        r"\bwouldn['’]t\b": "would not",
+        r"\bwon['’]t\b": "will not",
+        r"\bhasn['’]t\b": "has not",
+        r"\bhaven['’]t\b": "have not",
+        r"\bhadn['’]t\b": "had not",
+    }
+    for contracted, expanded in contraction_expansions.items():
+        document = re.sub(contracted, expanded, document, flags=re.IGNORECASE)
+    trust = (
+        r"(?:final|validated|promoted|authoritative|"
+        r"recommend(?:s|ed|ing)?|observed)"
+    )
+    result = r"(?:allowance|estimate|price|pricing|result)s?"
+    result_subject = r"(?:allowance|cost|estimate|price|pricing|result)s?"
+    trust_word = re.compile(rf"\b{trust}\b", flags=re.IGNORECASE)
+    result_word = re.compile(rf"\b{result_subject}\b", flags=re.IGNORECASE)
+    trust_before_result = re.compile(
+        rf"\b{trust}\b[^,:.!?]{{0,120}}\b{result}\b",
+        flags=re.IGNORECASE,
+    )
+    trust_prefixed_result = re.compile(
+        rf"\b{trust}\b\s*(?::|—|–|\s--\s)\s*"
+        rf"(?:this|that|the|these|those)?\s*\b{result_subject}\b",
+        flags=re.IGNORECASE,
+    )
+    result_copular_trust = re.compile(
+        rf"\b{result_subject}\b[^;:.!?]{{0,100}}"
+        rf"\b(?:is|are|was|were|be|became|becomes?|becoming|"
+        rf"remains?|remained|remaining|has\s+been|have\s+been|"
+        rf"had\s+been|has\b[^;:.!?]{{0,60}}\bbecome|"
+        rf"have\b[^;:.!?]{{0,60}}\bbecome|"
+        rf"had\b[^;:.!?]{{0,60}}\bbecome)\b"
+        rf"[^;:.!?]{{0,100}}\b{trust}\b",
+        flags=re.IGNORECASE,
+    )
+    result_predicate_trust = re.compile(
+        rf"\b{result_subject}\b[^;:.!?]{{0,100}}"
+        rf"\b(?:represent|represents|represented|representing|"
+        rf"constitute|constitutes|constituted|constituting|"
+        rf"reflect|reflects|reflected|reflecting|"
+        rf"come|comes|came|coming|"
+        rf"derive|derives|derived|deriving|"
+        rf"qualify|qualifies|qualified|qualifying|"
+        rf"match|matches|matched|matching|"
+        rf"reproduce|reproduces|reproduced|reproducing)\b"
+        rf"[^;:.!?]{{0,100}}\b{trust}\b",
+        flags=re.IGNORECASE,
+    )
+    pronoun_linked_trust = re.compile(
+        rf"(?:[:,;()—–]|\s--\s|\b(?:but|and|while|although|though|yet|"
+        rf"however|whereas|because|nevertheless|nonetheless)\b)\s*"
+        rf"\b(?:it|they|this|that|these|those)\b"
+        rf"[^:.!?]{{0,40}}\b(?:is|are|was|were|be|became|becomes?|"
+        rf"becoming|remains?|remained|remaining|"
+        rf"has\s+been|have\s+been|had\s+been)\b"
+        rf"[^:.!?]{{0,80}}\b{trust}\b",
+        flags=re.IGNORECASE,
+    )
+    meta_subject = re.compile(
+        r"\b(?:checker|check|gate|test|rule|linter|validator|regex|pattern)\b",
+        flags=re.IGNORECASE,
+    )
+    meta_action = re.compile(
+        r"\b(?:catches?|detects?|rejects?|flags?|forbids?|blocks?|scans?|"
+        r"recognizes?|allows?|permits?|asserts?|tests?)\b",
+        flags=re.IGNORECASE,
+    )
+    negation_modifier = (
+        r"(?:yet|currently|presently|now|actually|necessarily|fully|"
+        r"independently|sufficiently|truly|properly|formally|officially)"
+    )
+    directly_negated = re.compile(
+        rf"(?:"
+        rf"\b(?:not|never)\s+(?:(?:{negation_modifier})\s+){{0,3}}"
+        rf"\b{trust}\b"
+        rf"|\b(?:not|never)\s+(?:considered|deemed|classified|presented|"
+        rf"represented|treated|regarded|labeled|labelled|relabeled|relabelled)"
+        rf"(?:\s+as)?\s+"
+        rf"(?:(?:{negation_modifier})\s+){{0,3}}\b{trust}\b"
+        rf"|\b{result}\b\s+(?:is|are|was|were|be|become)\s+"
+        rf"(?:not|never)\s+(?:an?\s+)?(?:(?:{negation_modifier})\s+){{0,3}}"
+        rf"\b{trust}\b"
+        rf"|\b{result}\b[^;:.!?]{{0,40}}"
+        rf"\b(?:is|are|was|were|be|been)\s+(?:not|never)\s+"
+        rf"(?:scored|considered|deemed|classified|presented|represented|"
+        rf"treated|regarded|based|grounded|derived)"
+        rf"(?:\s+(?:as|on|in|from))?\b[^;:.!?]{{0,40}}\b{trust}\b"
+        rf"|\b(?:no|without|not)\s+(?:an?\s+|the\s+)?"
+        rf"(?:(?:{negation_modifier})\s+){{0,3}}"
+        rf"\b{trust}\b[^,;:.!?]{{0,80}}\b{result}\b"
+        rf"|\bno\b[^,;:.!?]{{0,80}}\b{result}\b"
+        rf"[^,;:.!?]{{0,80}}\b(?:is|are|was|were|be)\b"
+        rf"[^,;:.!?]{{0,40}}\b{trust}\b"
+        rf"|\b(?:does|do|did|will|would|can|could|should|may|might|must)\s+"
+        rf"(?:not|never)\s+"
+        rf"(?:return|produce|provide|represent|constitute|claim|establish|"
+        rf"support|render|make|recommend|qualify(?:\s+as)?)\b"
+        rf"[^;:.!?]{{0,100}}"
+        rf"(?:\b{trust}\b[^;:.!?]{{0,80}}\b{result}\b"
+        rf"|\b{result}\b[^;:.!?]{{0,80}}\b{trust}\b)"
+        rf"|\b{result}\b[^;:.!?]{{0,60}}"
+        rf"\b(?:does|do|did|will|would|can|could|should|may|might|must)\s+"
+        rf"(?:not|never)\s+"
+        rf"(?:represent|constitute|establish|support|claim|remain|become|"
+        rf"reflect|match|reproduce)\w*\b"
+        rf"[^;:.!?]{{0,80}}\b{trust}\b"
+        rf"|\bneither\b[^;:.!?]{{0,100}}\b{trust}\b"
+        rf"[^;:.!?]{{0,50}}\bnor\b[^;:.!?]{{0,50}}\b{trust}\b"
+        rf"|\bneither\b[^;:.!?]{{0,100}}\b{result}\b"
+        rf"[^;:.!?]{{0,50}}\bnor\b[^;:.!?]{{0,50}}\b{result}\b"
+        rf"[^;:.!?]{{0,100}}\b{trust}\b"
+        rf"|\bnot\b\s+(?:(?:{negation_modifier})\s+){{0,3}}"
+        rf"\b{trust}\b\s+(?:or|nor)\s+"
+        rf"(?:(?:{negation_modifier})\s+){{0,3}}\b{trust}\b"
+        rf"|\bnot\b[^;:.!?]{{0,80}}\bnever\b[^;:.!?]{{0,80}}"
+        rf"\b{trust}\b"
+        rf")",
+        flags=re.IGNORECASE,
+    )
+    coordinated_negation = re.compile(
+        rf"\bnot\b\s+(?:(?:{negation_modifier})\s+){{0,3}}"
+        rf"\b{trust}\b\s+(?:or|nor)\s+"
+        rf"(?:(?:{negation_modifier})\s+){{0,3}}\b{trust}\b",
+        flags=re.IGNORECASE,
+    )
+    for clause in re.split(r"[.!?]+|\n{2,}", document):
+        trust_matches = tuple(trust_word.finditer(clause))
+        if not trust_matches or not result_word.search(clause):
+            continue
+        positive_matches = tuple(
+            match
+            for pattern in (
+                trust_before_result,
+                trust_prefixed_result,
+                result_copular_trust,
+                result_predicate_trust,
+                pronoun_linked_trust,
+            )
+            for match in pattern.finditer(clause)
+        )
+        if not positive_matches:
+            continue
+        negated_matches = (
+            *directly_negated.finditer(clause),
+            *coordinated_negation.finditer(clause),
+        )
+        assertion_boundaries = tuple(
+            re.finditer(
+                r"[,;:()—–]|\s--\s|\b(?:but|and|while|although|though|yet|"
+                r"however|whereas|because|nevertheless|nonetheless)\b",
+                clause,
+                flags=re.IGNORECASE,
+            )
+        )
+
+        def is_meta_exempt(trust_match: re.Match[str]) -> bool:
+            assertion_start = max(
+                (
+                    boundary.end()
+                    for boundary in assertion_boundaries
+                    if boundary.end() <= trust_match.start()
+                ),
+                default=0,
+            )
+            assertion_end = min(
+                (
+                    boundary.start()
+                    for boundary in assertion_boundaries
+                    if boundary.start() >= trust_match.end()
+                ),
+                default=len(clause),
+            )
+            assertion = clause[assertion_start:assertion_end]
+            return bool(
+                meta_subject.search(assertion) and meta_action.search(assertion)
+            )
+
+        unsupported_trust_claim = any(
+            any(
+                positive.start() <= trust_match.start()
+                and trust_match.end() <= positive.end()
+                for positive in positive_matches
+            )
+            and not any(
+                negated.start() <= trust_match.start()
+                and trust_match.end() <= negated.end()
+                for negated in negated_matches
+            )
+            and not is_meta_exempt(trust_match)
+            for trust_match in trust_matches
+        )
+        if not unsupported_trust_claim:
+            continue
+        excerpt = " ".join(clause.split())[:160]
+        raise DocumentationTruthError(
+            f"{path.name} has an unsupported pricing trust phrase: {excerpt}"
         )
 
 
@@ -426,6 +708,11 @@ def main(argv: list[str] | None = None) -> int:
             for path in documents:
                 validate_document(path, block)
                 validate_unmarked_head_claims(path, payload)
+                validate_supported_trust_phrasing(path)
+            if not args.documents:
+                for path in DEFAULT_TRUST_ONLY_DOCUMENTS:
+                    validate_supported_trust_phrasing(path)
+                    validate_controlled_versions(path, payload)
             validate_architecture_document(args.architecture, payload)
             print(f"Validated release truth in {len(documents)} documents")
         return 0

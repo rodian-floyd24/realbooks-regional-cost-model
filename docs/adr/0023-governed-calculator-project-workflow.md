@@ -10,6 +10,16 @@ workflow. `Quick estimator` remains a thin single-scope view over the same
 serving adapter. Governed recommendation remains the default; research output
 requires an affirmative mode switch.
 
+Project discovery is organized around homeowner intent, not costbook
+structure. The primary selector offers small, ordered baskets for actual
+projects such as kitchen and bathroom remodels, paint, flooring, roofing,
+systems, windows and doors, exterior work, cleanout, and whole-home rehab.
+Nothing is preselected. Users choose all applicable scopes and enter a quantity
+for each before adding them. Known alternative or all-in/component pairs are
+blocked to reduce likely double counting. The complete technical costbook is a
+collapsed, explicitly enabled advanced path and remains searchable when the
+curated baskets do not cover the work.
+
 The project basket stores stable controlled IDs in insertion order. Display
 labels come from the accepted presentation taxonomy and cannot change pricing
 semantics. Model amounts are immutable. User overrides require a rationale and

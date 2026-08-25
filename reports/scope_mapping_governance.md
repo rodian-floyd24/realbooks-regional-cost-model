@@ -18,6 +18,7 @@ candidate families remain pending governed human sign-off. There are still
 | Quarantined | 11,515 |
 | Pending human sign-off | 110 |
 | Human decision records | 0 |
+| Current human-reviewed families | 0 |
 | Active human exact approvals | 0 |
 | Active human rejections | 0 |
 | Active human deferrals | 0 |
@@ -45,7 +46,12 @@ to inspect one local family. The CLI is read-only and prints immutable source,
 candidate, compatibility, normalization, lineage, and downstream-impact
 fields. Decisions live in a separate append-only private input and bind the
 exact family, variant, effective interval, source version/hashes, candidate,
-and compatibility result.
+and compatibility result. A non-empty ledger is accepted only when the operator
+independently supplies its current decision-set digest through
+`REALBOOKS_SCOPE_DECISION_SET_SHA256`; neither the ledger nor its tracked
+aggregate state can authorize its own current digest. An absent variable trusts
+only the canonical empty decision set and therefore fails closed for any
+non-empty or missing expected ledger.
 
 Any accepted decision-set change marks the configured mapping, canonical
 evidence, estimator/evaluation, release, public bundle, and deployment

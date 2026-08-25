@@ -30,6 +30,5 @@ scope, then Faster Freedom catalog. An unconfirmed geographic construction
 suggestion cannot select an exact construction node. ZIP does not activate a
 price multiplier. Approved broad-region factors must retain provenance.
 
-Property square footage is read only after the final allowance is calculated
+Property square footage is read only after the policy-labeled allowance is calculated
 and produces a diagnostic ratio. It never enters a scope price.
-

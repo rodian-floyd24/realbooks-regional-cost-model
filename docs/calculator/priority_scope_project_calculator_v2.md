@@ -1,13 +1,18 @@
 # Priority-scope project calculator v2
 
-The `unified-pricing-calculator.v7` opens on `Project`, its multi-line workflow.
+The `unified-pricing-calculator.v8` opens on `Project`, its multi-line workflow.
 `Quick estimator` remains available and uses the same governed adapter and
 policy. Governed recommendation is the default trust mode; internal research
 requires an affirmative switch. Neither workflow exposes a pricing-head
 selector.
 
-Project items are added through presentation-configured category, searchable
-controlled scope, variant/action, quantity, and controlled unit fields. Stable
+Project items are added by choosing one of 16 homeowner projects, selecting one
+or more common governed scopes from that project's compact basket, and entering
+positive quantities in automatically governed units. Nothing is preselected;
+duplicate scopes and known overlapping alternatives are rejected before they
+enter the basket. The long-tail catalog is available only through explicit
+Advanced category/search and full-catalog controls, with an overlap warning for
+technical component scopes. Stable
 controlled IDs—not labels—enter the request and fingerprint. The insertion-
 ordered basket supports quantity edits, removal, and an optional reasoned user
 override. The immutable model amount, override, and signed delta remain
@@ -37,8 +42,11 @@ ZIP stays a five-character string. The current governed weighted identity
 contract and exact crosswalk path/hash/version are release-bound startup
 assets. They surface cross-county/CBSA ambiguity and vintage, and a known
 ZIP/state conflict blocks calculation while preserving the basket. Identity
-does not change price; the separate provisional state benchmark remains the
-only geographic adjustment in this stage. Outputs are generated in memory and
+does not change price; the separate provisional state benchmark is an
+unapplied, UI-only research comparison and never becomes a geographic
+adjustment. Project response bytes, immutable notes, CSVs, and PDFs exclude
+the state-benchmark fields and prose.
+Outputs are generated in memory and
 the public/default workflow exposes no write action.
 
 Account spending personalization remains a separate, private research

@@ -14,24 +14,115 @@ from pydantic import ValidationError
 
 from realbooks_cost_model.pricing.scope_governance_v2 import (
     CompatibilityResultV2,
+    EMPTY_SCOPE_DECISION_SET_SHA256,
+    SCOPE_DECISION_SET_SHA256_ENV,
     ScopeDisposition,
+    ScopeDecisionCompilationV2,
     ScopeGovernanceError,
     assess_evidence_quorum,
     audit_scope_decision_bindings_v2,
     build_scope_review_queue_v2,
-    compile_scope_decisions_v2,
+    compile_scope_decisions_v2 as _compile_scope_decisions_v2,
     dependent_artifacts,
     finalize_scope_decision,
+    load_scope_decision_ledger_v2,
     load_quorum_policy,
     resolve_family_binding_v2,
     review_queue_jsonl_bytes,
     scope_compilation_json_bytes,
+    trusted_scope_decision_set_sha256,
     validate_review_record_integrity,
+    validate_scope_governance_contract,
     validate_scope_state_ledger_binding_v2,
 )
 
 
 AS_OF = datetime(2026, 8, 24, 12, tzinfo=timezone.utc)
+
+
+def _decision_set_sha256(
+    decisions: list[object] | tuple[object, ...],
+) -> str:
+    """Create a test authorization digest before invoking the compiler."""
+
+    hashes = sorted(
+        str(
+            getattr(decision, "decision_sha256", None)
+            or decision["decision_sha256"]  # type: ignore[index]
+        )
+        for decision in decisions
+    )
+    return hashlib.sha256("\n".join(hashes).encode("utf-8")).hexdigest()
+
+
+def compile_scope_decisions_v2(
+    queue: object,
+    decisions: object,
+    *,
+    trusted_decision_set_sha256: str | None = None,
+    **kwargs: object,
+) -> ScopeDecisionCompilationV2:
+    """Test helper that keeps authorization outside the production compiler."""
+
+    decision_tuple = tuple(decisions)  # type: ignore[arg-type]
+    trusted = trusted_decision_set_sha256 or _decision_set_sha256(decision_tuple)
+    return _compile_scope_decisions_v2(
+        queue,  # type: ignore[arg-type]
+        decision_tuple,
+        trusted_decision_set_sha256=trusted,
+        **kwargs,  # type: ignore[arg-type]
+    )
+
+
+def test_current_decision_set_trust_is_external_and_fails_closed(
+    tmp_path: Path,
+) -> None:
+    assert trusted_scope_decision_set_sha256({}) == (
+        EMPTY_SCOPE_DECISION_SET_SHA256
+    )
+    trusted_nonempty = "a" * 64
+    assert trusted_scope_decision_set_sha256(
+        {SCOPE_DECISION_SET_SHA256_ENV: trusted_nonempty.upper()}
+    ) == trusted_nonempty
+    with pytest.raises(ScopeGovernanceError, match="missing for the trusted"):
+        load_scope_decision_ledger_v2(
+            tmp_path / "missing.jsonl",
+            trusted_decision_set_sha256=trusted_nonempty,
+        )
+    with pytest.raises(ScopeGovernanceError, match="SHA-256 is invalid"):
+        trusted_scope_decision_set_sha256(
+            {SCOPE_DECISION_SET_SHA256_ENV: "not-a-digest"}
+        )
+
+
+def _rehash_compilation_payload(payload: dict[str, object]) -> None:
+    """Recompute the public compilation digest after a test-only mutation."""
+
+    canonical = deepcopy(payload)
+    canonical.pop("compilation_sha256", None)
+    payload["compilation_sha256"] = hashlib.sha256(
+        json.dumps(
+            canonical,
+            allow_nan=False,
+            separators=(",", ":"),
+            sort_keys=True,
+        ).encode("utf-8")
+    ).hexdigest()
+
+
+def _rehash_decision_payload(payload: dict[str, object]) -> None:
+    """Recompute one reviewed-decision digest after a test-only mutation."""
+
+    canonical = deepcopy(payload)
+    canonical.pop("decision_sha256", None)
+    payload["decision_sha256"] = hashlib.sha256(
+        json.dumps(
+            canonical,
+            allow_nan=False,
+            separators=(",", ":"),
+            sort_keys=True,
+        ).encode("utf-8")
+    ).hexdigest()
 
 
 def _mapping_row(
@@ -285,6 +376,8 @@ def test_exact_approval_changes_only_the_governed_family() -> None:
         source_artifact_sha256=queue[1].source_artifact_sha256,
         controlled_unit=queue[1].controlled_unit,
         work_action=queue[1].work_action,
+        trusted_previous_decision_set_sha256=None,
+        trusted_decision_set_sha256=_decision_set_sha256([decision]),
     )
     assert untouched.eligible is False
     assert untouched.reason_codes == ("no_active_exact_decision",)
@@ -324,6 +417,8 @@ def test_compiled_binding_cannot_resolve_a_separately_built_new_variant() -> Non
         source_artifact_sha256=new_record.source_artifact_sha256,
         controlled_unit=new_record.controlled_unit,
         work_action=new_record.work_action,
+        trusted_previous_decision_set_sha256=None,
+        trusted_decision_set_sha256=_decision_set_sha256([decision]),
     )
 
     assert result.eligible is False
@@ -352,6 +447,183 @@ def test_compiler_bytes_are_deterministic_without_discarding_decision_identity()
     assert AS_OF.isoformat().replace("+00:00", "Z") in serialized
 
 
+def test_serialized_compilation_cannot_redirect_a_reviewed_target() -> None:
+    record = _queue()[0]
+    decision = finalize_scope_decision(_decision_payload(record))
+    compiled = compile_scope_decisions_v2([record], [decision], as_of=AS_OF)
+    payload = json.loads(scope_compilation_json_bytes(compiled))
+    binding_id = record.queue_record_sha256
+
+    payload["active_exact_mappings"][binding_id] = "controlled:forged"
+    payload["active_exact_bindings"][binding_id]["target_scope_id"] = (
+        "controlled:forged"
+    )
+
+    with pytest.raises(ValidationError, match="compilation|reviewed decision"):
+        ScopeDecisionCompilationV2.model_validate(
+            payload,
+            context={
+                "trusted_previous_decision_set_sha256": None,
+                "trusted_decision_set_sha256": compiled.decision_set_sha256,
+            },
+        )
+
+
+def test_coherent_current_decision_rewrite_requires_external_trust_and_candidates() -> None:
+    record = _queue()[0]
+    decision = finalize_scope_decision(_decision_payload(record))
+    compiled = compile_scope_decisions_v2([record], [decision], as_of=AS_OF)
+    trusted_current = _decision_set_sha256([decision])
+    binding_id = record.queue_record_sha256
+    payload = json.loads(scope_compilation_json_bytes(compiled))
+    reviewed = payload["decisions"][0]["reviewed_decision"]
+
+    reviewed["target_scope_id"] = "flooring__engineered_wood"
+    _rehash_decision_payload(reviewed)
+    payload["decisions"][0]["target_scope_id"] = "flooring__engineered_wood"
+    payload["active_exact_mappings"][binding_id] = "flooring__engineered_wood"
+    payload["active_exact_bindings"][binding_id]["target_scope_id"] = (
+        "flooring__engineered_wood"
+    )
+    payload["active_exact_bindings"][binding_id]["decision_sha256"] = reviewed[
+        "decision_sha256"
+    ]
+    payload["decision_set_sha256"] = hashlib.sha256(
+        reviewed["decision_sha256"].encode("utf-8")
+    ).hexdigest()
+    _rehash_compilation_payload(payload)
+
+    with pytest.raises(ValidationError, match="trusted current decision set"):
+        ScopeDecisionCompilationV2.model_validate(
+            payload,
+            context={
+                "trusted_previous_decision_set_sha256": None,
+                "trusted_decision_set_sha256": trusted_current,
+            },
+        )
+
+    rewritten_decision = finalize_scope_decision(
+        _decision_payload(record, target="flooring__engineered_wood")
+    )
+    with pytest.raises(
+        ScopeGovernanceError,
+        match="trusted current decision set",
+    ):
+        _compile_scope_decisions_v2(
+            [record],
+            [rewritten_decision],
+            as_of=AS_OF,
+            trusted_decision_set_sha256=trusted_current,
+        )
+
+
+def test_compilation_maps_are_deeply_immutable_and_resolver_revalidates() -> None:
+    record = _queue()[0]
+    decision = finalize_scope_decision(_decision_payload(record))
+    compiled = compile_scope_decisions_v2([record], [decision], as_of=AS_OF)
+    binding_id = record.queue_record_sha256
+
+    with pytest.raises(TypeError, match="immutable"):
+        compiled.active_exact_mappings[binding_id] = "controlled:forged"
+
+    forged_binding = compiled.active_exact_bindings[binding_id].model_copy(
+        update={"target_scope_id": "controlled:forged"}
+    )
+    forged = compiled.model_copy(
+        update={
+            "active_exact_mappings": {binding_id: "controlled:forged"},
+            "active_exact_bindings": {binding_id: forged_binding},
+        }
+    )
+    with pytest.raises(ScopeGovernanceError, match="compilation integrity"):
+        resolve_family_binding_v2(
+            record,
+            forged,
+            source_variant_key=record.source_variant_key,
+            source_costbook_version=record.source_costbook_version,
+            source_artifact_sha256=record.source_artifact_sha256,
+            controlled_unit=record.controlled_unit,
+            work_action=record.work_action,
+            trusted_previous_decision_set_sha256=None,
+            trusted_decision_set_sha256=_decision_set_sha256([decision]),
+        )
+
+
+def test_compilation_revalidation_rejects_conflicting_active_decisions() -> None:
+    record = _queue()[0]
+    first = finalize_scope_decision(_decision_payload(record))
+    second = finalize_scope_decision(
+        _decision_payload(
+            record,
+            decision_id="decision_002",
+            target="flooring__engineered_wood",
+        )
+    )
+    trusted_current = _decision_set_sha256([first, second])
+    first_compilation = compile_scope_decisions_v2(
+        [record], [first], as_of=AS_OF
+    )
+    second_compilation = compile_scope_decisions_v2(
+        [record], [second], as_of=AS_OF
+    )
+    binding_id = record.queue_record_sha256
+    payload = json.loads(scope_compilation_json_bytes(first_compilation))
+    payload["decisions"] = [
+        first_compilation.decisions[0].model_dump(mode="json"),
+        second_compilation.decisions[0].model_dump(mode="json"),
+    ]
+    payload["decision_set_sha256"] = hashlib.sha256(
+        "\n".join(sorted((first.decision_sha256, second.decision_sha256))).encode(
+            "utf-8"
+        )
+    ).hexdigest()
+    payload["active_exact_mappings"] = {
+        binding_id: "flooring__engineered_wood"
+    }
+    payload["active_exact_bindings"] = {
+        binding_id: second_compilation.active_exact_bindings[
+            binding_id
+        ].model_dump(mode="json")
+    }
+    _rehash_compilation_payload(payload)
+
+    with pytest.raises(ValidationError, match="supersession|conflicting active"):
+        ScopeDecisionCompilationV2.model_validate(
+            payload,
+            context={
+                "trusted_previous_decision_set_sha256": None,
+                "trusted_decision_set_sha256": trusted_current,
+            },
+        )
+
+    forged = first_compilation.model_copy(
+        update={
+            "decisions": (
+                first_compilation.decisions[0],
+                second_compilation.decisions[0],
+            ),
+            "decision_set_sha256": payload["decision_set_sha256"],
+            "active_exact_mappings": payload["active_exact_mappings"],
+            "active_exact_bindings": {
+                binding_id: second_compilation.active_exact_bindings[binding_id]
+            },
+            "compilation_sha256": payload["compilation_sha256"],
+        }
+    )
+    with pytest.raises(ScopeGovernanceError, match="compilation integrity"):
+        resolve_family_binding_v2(
+            record,
+            forged,
+            source_variant_key=record.source_variant_key,
+            source_costbook_version=record.source_costbook_version,
+            source_artifact_sha256=record.source_artifact_sha256,
+            controlled_unit=record.controlled_unit,
+            work_action=record.work_action,
+            trusted_previous_decision_set_sha256=None,
+            trusted_decision_set_sha256=trusted_current,
+        )
+
+
 @pytest.mark.parametrize(
     ("field", "value", "reason"),
     [
@@ -377,7 +649,13 @@ def test_resolution_fails_closed_for_every_drift_dimension(
     }
     request[field] = value
 
-    result = resolve_family_binding_v2(record, compiled, **request)
+    result = resolve_family_binding_v2(
+        record,
+        compiled,
+        trusted_previous_decision_set_sha256=None,
+        trusted_decision_set_sha256=_decision_set_sha256([decision]),
+        **request,
+    )
 
     assert result.eligible is False
     assert result.mapped_target_scope_id is None
@@ -604,7 +882,11 @@ def test_tracked_state_must_exactly_bind_private_append_only_ledger(
     }
 
     assert validate_scope_state_ledger_binding_v2(
-        state, ledger_path=ledger
+        state,
+        ledger_path=ledger,
+        trusted_decision_set_sha256=state["decision_ledger"][
+            "decision_set_sha256"
+        ],
     ) == (first,)
 
     second = finalize_scope_decision(
@@ -621,8 +903,69 @@ def test_tracked_state_must_exactly_bind_private_append_only_ledger(
     ledger.write_bytes(
         first_bytes + (second.model_dump_json() + "\n").encode("utf-8")
     )
-    with pytest.raises(ScopeGovernanceError, match="stale relative"):
-        validate_scope_state_ledger_binding_v2(state, ledger_path=ledger)
+    with pytest.raises(
+        ScopeGovernanceError,
+        match="trusted current decision set",
+    ):
+        validate_scope_state_ledger_binding_v2(
+            state,
+            ledger_path=ledger,
+            trusted_decision_set_sha256=state["decision_ledger"][
+                "decision_set_sha256"
+            ],
+        )
+
+
+def test_coherent_ledger_and_state_rewrite_requires_external_current_digest(
+    tmp_path: Path,
+) -> None:
+    record = _queue()[0]
+    first = finalize_scope_decision(_decision_payload(record))
+    original_set_sha256 = hashlib.sha256(
+        first.decision_sha256.encode("utf-8")
+    ).hexdigest()
+    ledger = tmp_path / "decisions.jsonl"
+    ledger.write_text(first.model_dump_json() + "\n", encoding="utf-8")
+
+    rewritten_payload = first.model_dump(mode="json")
+    rewritten_payload["target_scope_id"] = "flooring__engineered_wood"
+    _rehash_decision_payload(rewritten_payload)
+    rewritten = finalize_scope_decision(
+        {
+            key: value
+            for key, value in rewritten_payload.items()
+            if key != "decision_sha256"
+        }
+    )
+    rewritten_bytes = (rewritten.model_dump_json() + "\n").encode("utf-8")
+    ledger.write_bytes(rewritten_bytes)
+    rewritten_set_sha256 = hashlib.sha256(
+        rewritten.decision_sha256.encode("utf-8")
+    ).hexdigest()
+    state = {
+        "input_artifacts": {
+            "decision_ledger_sha256": hashlib.sha256(
+                rewritten_bytes
+            ).hexdigest(),
+        },
+        "decision_ledger": {
+            "byte_count": len(rewritten_bytes),
+            "decision_count": 1,
+            "decision_set_sha256": rewritten_set_sha256,
+        },
+    }
+
+    with pytest.raises(ScopeGovernanceError, match="trusted current decision set"):
+        load_scope_decision_ledger_v2(
+            ledger,
+            trusted_decision_set_sha256=original_set_sha256,
+        )
+    with pytest.raises(ScopeGovernanceError, match="trusted current decision set"):
+        validate_scope_state_ledger_binding_v2(
+            state,
+            ledger_path=ledger,
+            trusted_decision_set_sha256=original_set_sha256,
+        )
 
 
 def test_expired_history_can_be_retained_with_current_explicit_supersession() -> None:
@@ -795,7 +1138,7 @@ def test_duplicate_ids_and_cross_family_supersession_fail_closed() -> None:
 def test_decision_set_change_invalidates_only_dependency_closure() -> None:
     record = _queue()[0]
     decision = finalize_scope_decision(_decision_payload(record))
-    graph = {
+    custom_graph = {
         "scope_decisions_v2": ["mapping", "report"],
         "mapping": ["canonical"],
         "canonical": ["evaluation", "model"],
@@ -804,13 +1147,15 @@ def test_decision_set_change_invalidates_only_dependency_closure() -> None:
         "release": ["public_bundle"],
         "unrelated": ["never"],
     }
+    graph = validate_scope_governance_contract()[
+        "downstream_dependency_graph"
+    ]
     changed = compile_scope_decisions_v2(
         [record],
         [decision],
         as_of=AS_OF,
         previous_decision_set_sha256=hashlib.sha256(b"").hexdigest(),
         previous_decisions=(),
-        dependency_graph=graph,
     )
     unchanged = compile_scope_decisions_v2(
         [record],
@@ -818,20 +1163,122 @@ def test_decision_set_change_invalidates_only_dependency_closure() -> None:
         as_of=AS_OF,
         previous_decision_set_sha256=changed.decision_set_sha256,
         previous_decisions=(decision,),
-        dependency_graph=graph,
     )
 
-    assert changed.invalidated_downstream_artifacts == (
-        "canonical",
-        "evaluation",
-        "mapping",
-        "model",
-        "public_bundle",
-        "release",
-        "report",
+    assert changed.invalidated_downstream_artifacts == dependent_artifacts(
+        ("scope_decisions_v2",), dependency_graph=graph
     )
     assert unchanged.invalidated_downstream_artifacts == ()
-    assert dependent_artifacts(("unrelated",), dependency_graph=graph) == ("never",)
+    assert dependent_artifacts(
+        ("unrelated",), dependency_graph=custom_graph
+    ) == ("never",)
+    with pytest.raises(ScopeGovernanceError, match="governed dependency graph"):
+        compile_scope_decisions_v2(
+            [record],
+            [decision],
+            as_of=AS_OF,
+            previous_decision_set_sha256=hashlib.sha256(b"").hexdigest(),
+            previous_decisions=(),
+            dependency_graph=custom_graph,
+        )
+
+
+@pytest.mark.parametrize(
+    "invalidations",
+    [(), ("fabricated_downstream_artifact",)],
+)
+def test_compilation_rederives_downstream_invalidations(
+    invalidations: tuple[str, ...],
+) -> None:
+    record = _queue()[0]
+    decision = finalize_scope_decision(_decision_payload(record))
+    trusted_current = _decision_set_sha256([decision])
+    changed = compile_scope_decisions_v2(
+        [record],
+        [decision],
+        as_of=AS_OF,
+        previous_decision_set_sha256=hashlib.sha256(b"").hexdigest(),
+        previous_decisions=(),
+    )
+    assert changed.invalidated_downstream_artifacts
+    payload = json.loads(scope_compilation_json_bytes(changed))
+    payload["invalidated_downstream_artifacts"] = list(invalidations)
+    _rehash_compilation_payload(payload)
+
+    with pytest.raises(ValidationError, match="downstream invalidation"):
+        ScopeDecisionCompilationV2.model_validate(
+            payload,
+            context={
+                "trusted_previous_decision_set_sha256": (
+                    changed.previous_decision_set_sha256
+                ),
+                "trusted_decision_set_sha256": trusted_current,
+            },
+        )
+
+
+def test_compilation_rejects_coherent_invalidation_identity_rewrite() -> None:
+    record = _queue()[0]
+    decision = finalize_scope_decision(_decision_payload(record))
+    trusted_current = _decision_set_sha256([decision])
+    changed = compile_scope_decisions_v2(
+        [record],
+        [decision],
+        as_of=AS_OF,
+        previous_decision_set_sha256=hashlib.sha256(b"").hexdigest(),
+        previous_decisions=(),
+    )
+    trusted_previous = changed.previous_decision_set_sha256
+    payload = json.loads(scope_compilation_json_bytes(changed))
+    rewritten_graph = {"scope_decisions_v2": []}
+    payload["previous_decision_set_sha256"] = payload["decision_set_sha256"]
+    payload["downstream_dependency_graph"] = rewritten_graph
+    payload["dependency_graph_sha256"] = hashlib.sha256(
+        json.dumps(
+            rewritten_graph,
+            allow_nan=False,
+            separators=(",", ":"),
+            sort_keys=True,
+        ).encode("utf-8")
+    ).hexdigest()
+    payload["invalidated_downstream_artifacts"] = []
+    _rehash_compilation_payload(payload)
+
+    with pytest.raises(
+        ValidationError,
+        match="trusted prior decision set|governed dependency graph",
+    ):
+        ScopeDecisionCompilationV2.model_validate(
+            payload,
+            context={
+                "trusted_previous_decision_set_sha256": trusted_previous,
+                "trusted_decision_set_sha256": trusted_current,
+            },
+        )
+
+    forged = changed.model_copy(
+        update={
+            "previous_decision_set_sha256": payload[
+                "previous_decision_set_sha256"
+            ],
+            "downstream_dependency_graph": {"scope_decisions_v2": ()},
+            "dependency_graph_sha256": payload["dependency_graph_sha256"],
+            "invalidated_downstream_artifacts": (),
+            "compilation_sha256": payload["compilation_sha256"],
+        }
+    )
+    with pytest.raises(ScopeGovernanceError, match="compilation integrity"):
+        resolve_family_binding_v2(
+            record,
+            forged,
+            source_variant_key=record.source_variant_key,
+            source_costbook_version=record.source_costbook_version,
+            source_artifact_sha256=record.source_artifact_sha256,
+            controlled_unit=record.controlled_unit,
+            work_action=record.work_action,
+            trusted_previous_decision_set_sha256=trusted_previous,
+            trusted_decision_set_sha256=trusted_current,
+        )
 
 
 def test_quorum_counts_independent_identifiers_not_rows_or_components() -> None:

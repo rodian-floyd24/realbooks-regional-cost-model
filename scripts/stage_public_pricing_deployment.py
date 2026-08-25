@@ -19,6 +19,9 @@ for entry in (str(ROOT), str(SRC)):
 
 from app.unified_pricing_calculator import (
     CalculatorSetupError,
+    DEFAULT_IDENTITY_CROSSWALK_PATH,
+    DEFAULT_PROPERTY_PRICING_CONTRACT_PATH,
+    DEFAULT_RELEASE_PATH,
     DEFAULT_GOVERNANCE_POLICY_PATH,
     DEFAULT_STATE_MULTIPLIERS_PATH,
     PublicCalculatorPaths,
@@ -66,6 +69,9 @@ def stage_public_assets(
     destination_dir: Path,
     state_multipliers: Path = DEFAULT_STATE_MULTIPLIERS_PATH,
     governance_policy: Path = DEFAULT_GOVERNANCE_POLICY_PATH,
+    geography_release: Path = DEFAULT_RELEASE_PATH,
+    geography_contract: Path = DEFAULT_PROPERTY_PRICING_CONTRACT_PATH,
+    geography_crosswalk: Path = DEFAULT_IDENTITY_CROSSWALK_PATH,
     overwrite: bool = False,
 ) -> dict[str, str]:
     """Copy exact source bytes, validate them, then install with pair rollback."""
@@ -104,6 +110,9 @@ def stage_public_assets(
                 manifest=temporary_manifest,
                 state_multipliers=state_multipliers,
                 governance_policy=governance_policy,
+                geography_release=geography_release,
+                geography_contract=geography_contract,
+                geography_crosswalk=geography_crosswalk,
                 expected_manifest_sha256=expected_manifest_sha256,
             )
         )
@@ -181,6 +190,21 @@ def main(argv: list[str] | None = None) -> int:
         type=Path,
         default=DEFAULT_GOVERNANCE_POLICY_PATH,
     )
+    parser.add_argument(
+        "--geography-release",
+        type=Path,
+        default=DEFAULT_RELEASE_PATH,
+    )
+    parser.add_argument(
+        "--geography-contract",
+        type=Path,
+        default=DEFAULT_PROPERTY_PRICING_CONTRACT_PATH,
+    )
+    parser.add_argument(
+        "--geography-crosswalk",
+        type=Path,
+        default=DEFAULT_IDENTITY_CROSSWALK_PATH,
+    )
     parser.add_argument("--overwrite", action="store_true")
     args = parser.parse_args(argv)
     try:
@@ -191,6 +215,9 @@ def main(argv: list[str] | None = None) -> int:
             destination_dir=args.destination_dir,
             state_multipliers=args.state_multipliers,
             governance_policy=args.governance_policy,
+            geography_release=args.geography_release,
+            geography_contract=args.geography_contract,
+            geography_crosswalk=args.geography_crosswalk,
             overwrite=args.overwrite,
         )
     except DeploymentStagingError as exc:

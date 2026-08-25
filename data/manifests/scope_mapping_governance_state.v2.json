@@ -2,6 +2,12 @@
   "as_of": "2026-08-24T00:00:00Z",
   "as_of_basis": "explicit_cli_or_existing_governance_state",
   "builder_version": "scope-mapping-governance-report-builder.v2",
+  "compilation_basis": {
+    "previous_decision_count": 0,
+    "previous_decision_set_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "previous_ledger_byte_count": 0,
+    "previous_ledger_sha256": null
+  },
   "compiled_candidate": {
     "active_assembly_candidate_count": 0,
     "active_component_relationship_count": 0,
@@ -11,7 +17,9 @@
     "automatic_production_promotion_allowed": false,
     "automatic_rebuild_allowed": false,
     "canonical_rebuild_allowed": true,
-    "compilation_sha256": "a7b9d88e52d3c22aad27671448e498c7d14b8ee4488b5996a717d0ba950fcd99",
+    "compilation_sha256": "e38d9091833a7c8297e3e432d99913d01343b32bae31e6f8eeb19325c855251c",
+    "invalidated_downstream_artifacts": [],
+    "previous_decision_set_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
     "status": "compiled_candidate_not_materialized"
   },
   "decision_ledger": {
@@ -45,6 +53,12 @@
     "record_count": 11518,
     "source_family_count": 11518,
     "unseen_or_stale_binding_count": 0
+  },
+  "review_progress": {
+    "current_reviewed_quarantined_family_count": 0,
+    "current_reviewed_source_family_count": 0,
+    "pending_human_signoff_family_count": 110,
+    "unreviewed_family_count": 11405
   },
   "schema_version": "scope-mapping-governance-state.v2"
 }

@@ -48,6 +48,7 @@ from realbooks_cost_model.integration.realbooks_reviewed_sidecar import (
 from realbooks_cost_model.pricing.scope_governance_v2 import (
     DEFAULT_SCOPE_DECISION_LEDGER_PATH,
     ScopeGovernanceError,
+    trusted_scope_decision_set_sha256,
     validate_scope_state_ledger_binding_v2,
 )
 
@@ -2233,6 +2234,9 @@ def build_canonical_pricing_evidence_from_paths(
         validate_scope_state_ledger_binding_v2(
             scope_state,
             ledger_path=scope_decision_ledger_path,
+            trusted_decision_set_sha256=(
+                trusted_scope_decision_set_sha256()
+            ),
         )
     except ScopeGovernanceError as exc:
         raise CanonicalEvidenceError(str(exc)) from exc

@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 from copy import deepcopy
-from dataclasses import replace
+from dataclasses import asdict, replace
+from datetime import datetime
 from decimal import Decimal
 import io
 import hashlib
@@ -314,6 +315,18 @@ def _assets(
                         "procedural_rules_only_current_release_facts_remain_in_this_manifest"
                     ),
                 },
+                "input_fingerprint": [
+                    {
+                        "path": CALCULATOR.DEFAULT_STATE_MULTIPLIERS_RELEASE_PATH,
+                        "sha256": CALCULATOR.sha256_file(state_path),
+                        "version": CALCULATOR.STATE_MULTIPLIER_VERSION,
+                    },
+                    {
+                        "path": CALCULATOR.CALCULATOR_RELEASE_PATH,
+                        "sha256": CALCULATOR.sha256_file(APP),
+                        "version": CALCULATOR.CALCULATOR_VERSION,
+                    },
+                ],
                 "architecture": {
                     "application_count": 1,
                     "estimator_artifact_count": 1,
@@ -506,14 +519,18 @@ def _assets(
                         CALCULATOR.PRODUCT_HEAD_ROLES
                     ),
                     "streamlit_release_hash_binding": (
-                        "artifacts.model.sha256, artifacts.evaluation.sha256, "
-                        "artifacts.canonical_evidence.sha256, "
-                        "artifacts.dispositions.sha256, and state_adjustment.sha256"
+                        "full manifest and state-adjustment hashes validate loading "
+                        "only; governed response and export lineage uses the "
+                        "display-filtered governed release fingerprint"
+                    ),
+                    "streamlit_governed_release_fingerprint_version": (
+                        CALCULATOR.GOVERNED_RELEASE_FINGERPRINT_VERSION
                     ),
                     "component_breakdown_is_non_additive": True,
                     "component_breakdown_reconciles_to_all_in_base": True,
                 },
                 "state_adjustment": {
+                    "path": CALCULATOR.DEFAULT_STATE_MULTIPLIERS_RELEASE_PATH,
                     "version": CALCULATOR.STATE_MULTIPLIER_VERSION,
                     "sha256": CALCULATOR.sha256_file(state_path),
                     "row_count": 50,
@@ -523,7 +540,7 @@ def _assets(
                     "validation_status": "provisional_benchmark_adjustment",
                     "cost_role": "benchmark_prior",
                     "eligible_for_training_truth": False,
-                    "applied_after_model_lookup": True,
+                    "applied_after_model_lookup": False,
                     "model_prediction_feature": False,
                 },
                 "population": {
@@ -711,6 +728,17 @@ def _button_index(app: AppTest, label: str) -> int:
     return next(index for index, button in enumerate(app.button) if button.label == label)
 
 
+def _add_first_homeowner_scope(app: AppTest) -> AppTest:
+    """Select and add the first explicitly offered homeowner-project scope."""
+
+    assert app.multiselect[0].label == "Work to include"
+    first_option = app.multiselect[0].options[0]
+    app = app.multiselect[0].select(first_option).run(timeout=15)
+    return app.button[_button_index(app, "Add selected work")].click().run(
+        timeout=15
+    )
+
+
 def _repin_model(paths: object) -> object:
     release = json.loads(paths.release.read_text(encoding="utf-8"))
     model_sha256 = CALCULATOR.sha256_file(paths.model)
@@ -810,6 +838,14 @@ def _publication_authorization(
             "canonical_evidence": assets.evidence_sha256,
             "dispositions": assets.dispositions_sha256,
             "release_manifest": assets.release_manifest_sha256,
+            "governed_release": assets.governed_release_sha256,
+            "geography_release": assets.release_manifest_sha256,
+            "geography_contract": (
+                assets.geography_identity_binding.contract_sha256
+            ),
+            "geography_crosswalk": (
+                assets.geography_identity_binding.crosswalk_sha256
+            ),
             "state_adjustment": assets.state_multipliers_sha256,
         },
     }
@@ -981,6 +1017,7 @@ def test_public_deployment_smoke_and_headless_app_use_staged_exact_bundle(
         expected_manifest_sha256=manifest_sha256,
         destination_dir=deployment,
         state_multipliers=private_paths.state_multipliers,
+        geography_release=private_paths.release,
     )
 
     environment = dict(os.environ)
@@ -1004,6 +1041,7 @@ def test_public_deployment_smoke_and_headless_app_use_staged_exact_bundle(
             CALCULATOR.STATE_MULTIPLIERS_PATH_ENV: str(
                 private_paths.state_multipliers
             ),
+            CALCULATOR.GEOGRAPHY_RELEASE_PATH_ENV: str(private_paths.release),
         }
     )
     result = subprocess.run(
@@ -1124,6 +1162,7 @@ def test_public_staging_restores_pair_when_manifest_install_fails(
         expected_manifest_sha256=first_manifest_hash,
         destination_dir=destination,
         state_multipliers=first_paths.state_multipliers,
+        geography_release=first_paths.release,
     )
     installed_bundle = destination / STAGING.BUNDLE_NAME
     installed_manifest = destination / STAGING.MANIFEST_NAME
@@ -1150,6 +1189,7 @@ def test_public_staging_restores_pair_when_manifest_install_fails(
             expected_manifest_sha256=second_manifest_hash,
             destination_dir=destination,
             state_multipliers=second_paths.state_multipliers,
+            geography_release=second_paths.release,
             overwrite=True,
         )
 
@@ -1161,6 +1201,7 @@ def test_public_staging_restores_pair_when_manifest_install_fails(
             bundle=installed_bundle,
             manifest=installed_manifest,
             state_multipliers=first_paths.state_multipliers,
+            geography_release=first_paths.release,
             expected_manifest_sha256=first_manifest_hash,
         )
     )
@@ -1485,6 +1526,7 @@ def test_public_bundle_loader_always_requires_deployment_trust_anchor(
                 bundle=bundle_path,
                 manifest=manifest_path,
                 state_multipliers=private_paths.state_multipliers,
+                geography_release=private_paths.release,
             )
         )
 
@@ -1513,6 +1555,7 @@ def test_public_bundle_authorization_must_match_trusted_manifest(
                 bundle=bundle_path,
                 manifest=manifest_path,
                 state_multipliers=private_paths.state_multipliers,
+                geography_release=private_paths.release,
                 expected_manifest_sha256=CALCULATOR.sha256_file(manifest_path),
             )
         )
@@ -1563,6 +1606,7 @@ def test_public_bundle_duplicates_must_match_trusted_manifest(
                 bundle=local_bundle_path,
                 manifest=manifest_path,
                 state_multipliers=private_paths.state_multipliers,
+                geography_release=private_paths.release,
                 expected_manifest_sha256=PUBLIC_BUILDER._sha256_bytes(
                     serialized_manifest
                 ),
@@ -1596,6 +1640,7 @@ def test_public_bundle_loader_enforces_closed_schema_after_rebinding(
                 bundle=bundle_path,
                 manifest=manifest_path,
                 state_multipliers=private_paths.state_multipliers,
+                geography_release=private_paths.release,
                 expected_manifest_sha256=CALCULATOR.sha256_file(manifest_path),
             )
         )
@@ -1644,6 +1689,7 @@ def test_public_loader_parses_the_exact_bundle_bytes_it_hashes(
             bundle=bundle_path,
             manifest=manifest_path,
             state_multipliers=private_paths.state_multipliers,
+            geography_release=private_paths.release,
             expected_manifest_sha256=CALCULATOR.sha256_file(manifest_path),
         )
     )
@@ -1680,6 +1726,7 @@ def test_public_bundle_loader_rejects_undeclared_manifest_fields(
                 bundle=bundle_path,
                 manifest=manifest_path,
                 state_multipliers=private_paths.state_multipliers,
+                geography_release=private_paths.release,
                 expected_manifest_sha256=CALCULATOR.sha256_file(manifest_path),
             )
         )
@@ -1734,6 +1781,7 @@ def test_public_bundle_loader_cross_binds_every_manifest_control(
                 bundle=bundle_path,
                 manifest=manifest_path,
                 state_multipliers=private_paths.state_multipliers,
+                geography_release=private_paths.release,
                 expected_manifest_sha256=CALCULATOR.sha256_file(manifest_path),
             )
         )
@@ -1847,11 +1895,22 @@ def test_public_bundle_serves_without_private_row_tables(tmp_path: Path) -> None
         bundle=bundle_path,
         manifest=manifest_path,
         state_multipliers=private_paths.state_multipliers,
+        geography_release=private_paths.release,
         expected_manifest_sha256=CALCULATOR.sha256_file(manifest_path),
     )
 
     assets = CALCULATOR.load_public_calculator_assets(public_paths)
 
+    assert assets.governed_release_sha256 == private_assets.governed_release_sha256
+    assert assets.geography_identity_binding.release_sha256 == (
+        private_assets.governed_release_sha256
+    )
+    assert bundle["lineage"]["governed_release_sha256"] == (
+        private_assets.governed_release_sha256
+    )
+    assert manifest["bundle"]["geography_release_sha256"] == (
+        private_assets.release_manifest_sha256
+    )
     assert len(assets.choices) == 1
     assert not CALCULATOR.FORBIDDEN_PUBLIC_CHOICE_COLUMNS.intersection(
         assets.choices.columns
@@ -1862,6 +1921,72 @@ def test_public_bundle_serves_without_private_row_tables(tmp_path: Path) -> None
     )
     assert response.status == "estimated"
     assert response.extended_estimate == pytest.approx(37.5)
+
+
+def test_public_bundle_rejects_every_unbound_geography_input_override(
+    tmp_path: Path,
+) -> None:
+    private_paths, _, _ = _assets(tmp_path)
+    private_assets = CALCULATOR.load_calculator_assets(private_paths)
+    bundle, manifest = _authorized_public_payloads(private_assets)
+    bundle_path = tmp_path / "public-bundle.json"
+    manifest_path = tmp_path / "public-bundle.manifest.json"
+    bundle_path.write_bytes(PUBLIC_BUILDER._stable_json_bytes(bundle))
+    manifest_path.write_bytes(PUBLIC_BUILDER._stable_json_bytes(manifest))
+    manifest_sha256 = CALCULATOR.sha256_file(manifest_path)
+
+    tampered_release = tmp_path / "tampered-release.json"
+    release_payload = json.loads(private_paths.release.read_text(encoding="utf-8"))
+    release_payload["unbound_marker"] = "must-not-create-another-release"
+    tampered_release.write_text(json.dumps(release_payload), encoding="utf-8")
+    assert CALCULATOR.governed_release_fingerprint(release_payload) == (
+        private_assets.governed_release_sha256
+    )
+    tampered_contract = tmp_path / "tampered-contract.json"
+    tampered_contract.write_bytes(
+        private_paths.geography_contract.read_bytes() + b"\n"
+    )
+    tampered_crosswalk = tmp_path / "tampered-crosswalk.csv"
+    tampered_crosswalk.write_bytes(
+        private_paths.geography_crosswalk.read_bytes() + b"\n"
+    )
+
+    cases = (
+        (
+            "release",
+            tampered_release,
+            private_paths.geography_contract,
+            private_paths.geography_crosswalk,
+        ),
+        (
+            "contract",
+            private_paths.release,
+            tampered_contract,
+            private_paths.geography_crosswalk,
+        ),
+        (
+            "crosswalk",
+            private_paths.release,
+            private_paths.geography_contract,
+            tampered_crosswalk,
+        ),
+    )
+    for label, release_path, contract_path, crosswalk_path in cases:
+        with pytest.raises(
+            CALCULATOR.CalculatorSetupError,
+            match=rf"invalid geography_{label}_sha256 control",
+        ):
+            CALCULATOR.load_public_calculator_assets(
+                CALCULATOR.PublicCalculatorPaths(
+                    bundle=bundle_path,
+                    manifest=manifest_path,
+                    state_multipliers=private_paths.state_multipliers,
+                    geography_release=release_path,
+                    geography_contract=contract_path,
+                    geography_crosswalk=crosswalk_path,
+                    expected_manifest_sha256=manifest_sha256,
+                )
+            )
 
 
 def test_public_bundle_rejects_private_identity_column(tmp_path: Path) -> None:
@@ -1883,6 +2008,7 @@ def test_public_bundle_rejects_private_identity_column(tmp_path: Path) -> None:
                 bundle=bundle_path,
                 manifest=manifest_path,
                 state_multipliers=private_paths.state_multipliers,
+                geography_release=private_paths.release,
                 expected_manifest_sha256=CALCULATOR.sha256_file(manifest_path),
             )
         )
@@ -2253,6 +2379,7 @@ def test_public_loader_rejects_reintroduced_singleton_lookup_cell(
                 bundle=bundle_path,
                 manifest=manifest_path,
                 state_multipliers=private_paths.state_multipliers,
+                geography_release=private_paths.release,
                 expected_manifest_sha256=CALCULATOR.sha256_file(manifest_path),
             )
         )
@@ -2285,6 +2412,7 @@ def test_public_loader_rejects_rehashed_uncoarsened_lookup_value(
                 bundle=bundle_path,
                 manifest=manifest_path,
                 state_multipliers=private_paths.state_multipliers,
+                geography_release=private_paths.release,
                 expected_manifest_sha256=CALCULATOR.sha256_file(manifest_path),
             )
         )
@@ -2316,6 +2444,7 @@ def test_public_loader_rejects_choice_without_disclosed_fallback(
                 bundle=bundle_path,
                 manifest=manifest_path,
                 state_multipliers=private_paths.state_multipliers,
+                geography_release=private_paths.release,
                 expected_manifest_sha256=CALCULATOR.sha256_file(manifest_path),
             )
         )
@@ -2337,6 +2466,9 @@ def test_v1_public_manifest_is_rejected_under_v2_trust_semantics() -> None:
             public_bundle_contract_sha256=CALCULATOR.sha256_file(
                 CALCULATOR.DEFAULT_PUBLIC_BUNDLE_CONTRACT_PATH
             ),
+            geography_release_sha256="c" * 64,
+            geography_contract_sha256="d" * 64,
+            geography_crosswalk_sha256="e" * 64,
         )
 
 
@@ -2419,6 +2551,7 @@ def test_public_bundle_rejects_non_allowlisted_lineage_field(tmp_path: Path) -> 
                 bundle=bundle_path,
                 manifest=manifest_path,
                 state_multipliers=private_paths.state_multipliers,
+                geography_release=private_paths.release,
                 expected_manifest_sha256=CALCULATOR.sha256_file(manifest_path),
             )
         )
@@ -2448,6 +2581,7 @@ def test_public_bundle_rejects_policy_hash_inconsistent_with_lineage(
                 bundle=bundle_path,
                 manifest=manifest_path,
                 state_multipliers=private_paths.state_multipliers,
+                geography_release=private_paths.release,
                 expected_manifest_sha256=CALCULATOR.sha256_file(manifest_path),
             )
         )
@@ -2472,6 +2606,7 @@ def test_public_bundle_rejects_non_product_head_choice(tmp_path: Path) -> None:
                 bundle=bundle_path,
                 manifest=manifest_path,
                 state_multipliers=private_paths.state_multipliers,
+                geography_release=private_paths.release,
                 expected_manifest_sha256=CALCULATOR.sha256_file(manifest_path),
             )
         )
@@ -2498,7 +2633,6 @@ def test_choice_estimate_extends_quantity_and_returns_lineage(tmp_path: Path) ->
         assets,
         selected,
         quantity=3,
-        state_multiplier=assets.state_multipliers["FL"],
         postal_code="33101",
     )
     response = CALCULATOR.estimate_choice(
@@ -2548,7 +2682,6 @@ def test_component_heads_are_reconciled_inside_the_all_in_price(
         assets,
         selected,
         quantity=3,
-        state_multiplier=assets.state_multipliers["CA"],
         postal_code="90210",
     )
     response = CALCULATOR.estimate_choice(
@@ -2579,7 +2712,7 @@ def test_component_heads_are_reconciled_inside_the_all_in_price(
     assert amounts.component_unit_total == amounts.unit_price
     assert amounts.component_extended_total == amounts.extended_price
     assert amounts.final_allowance == amounts.extended_price + amounts.contingency
-    assert amounts.final_allowance == Decimal("46.63")
+    assert amounts.final_allowance == Decimal("33.00")
     record = CALCULATOR._result_record(
         work_label="Replace interior paint",
         variant_label="Standard",
@@ -2590,11 +2723,216 @@ def test_component_heads_are_reconciled_inside_the_all_in_price(
         amounts=amounts,
         response=response,
     )
-    assert record["labor_cost"] == "16.96"
+    assert record["labor_cost"] == "12.00"
     assert record["labor_support_count"] == "2"
     assert record["labor_evidence_sources_used"] == "Insurance Q2 costbook"
     assert record["labor_family_count"] == "2"
     assert record["component_breakdown_availability"] == "complete"
+
+
+def test_provisional_state_benchmark_never_changes_governed_amounts_or_exports(
+    tmp_path: Path,
+) -> None:
+    paths, _, _ = _assets(tmp_path, extra_rows=_component_rows())
+    assets = CALCULATOR.load_calculator_assets(paths)
+    selected = assets.choices.iloc[0]
+    signature = CALCULATOR.calculation_signature(
+        assets,
+        selected,
+        quantity=3,
+        postal_code="90210",
+    )
+    response = CALCULATOR.estimate_choice(
+        assets,
+        selected,
+        quantity=3,
+        calculation_fingerprint=signature,
+    )
+    breakdown = CALCULATOR.estimate_component_breakdown(
+        assets,
+        selected,
+        quantity=3,
+        base_response=response,
+    )
+    assert breakdown is not None
+    assert assets.state_multipliers["CA"].multiplier != 1
+
+    amounts = CALCULATOR.calculate_allowance(
+        response,
+        assets.state_multipliers["CA"],
+        breakdown,
+    )
+
+    assert amounts.unit_price == Decimal(str(response.unit_estimate))
+    assert amounts.extended_price == Decimal(str(response.extended_estimate))
+    assert amounts.component_extended_total == amounts.extended_price
+    assert amounts.labor.extended_price == breakdown.labor.extended_estimate
+    assert amounts.material.extended_price == breakdown.material.extended_estimate
+    assert amounts.equipment.extended_price == breakdown.equipment.extended_estimate
+    assert amounts.provisional_benchmark_overlay.factor != Decimal("1")
+    assert amounts.component_state_adjustment_method == (
+        "provisional_benchmark_not_applied"
+    )
+
+    project = CALCULATOR.calculate_project_estimate(
+        assets,
+        [(selected, 3)],
+        state_code="CA",
+        postal_code="90210",
+    )
+    assert project.scope_subtotal == Decimal(str(response.extended_estimate))
+    assert project.final_planning_total == (
+        project.scope_subtotal + project.contingency
+    )
+    record = CALCULATOR.project_estimate_records(project)[0]
+    assert record["immutable_model_amount"] == f"{response.extended_estimate:.2f}"
+    response_payload = json.loads(CALCULATOR.project_response_bytes(project))
+    assert response_payload["totals"]["scope_subtotal"] == (
+        f"{response.extended_estimate:.2f}"
+    )
+    assert "provisional_benchmark_overlay" not in json.dumps(response_payload)
+    assert "state_adjustment" not in json.dumps(response_payload)
+    assert not any("benchmark" in key for key in record)
+    project_csv = CALCULATOR._project_csv_bytes(project)
+    assert b"benchmark" not in project_csv.lower()
+    assert b"state_adjustment" not in project_csv
+    assert b"benchmark" not in CALCULATOR._project_note_bytes(project).lower()
+    assert b"benchmark" not in CALCULATOR._project_pdf_bytes(project).lower()
+
+
+def test_governed_responses_and_exports_are_byte_independent_of_state_benchmark(
+    tmp_path: Path,
+) -> None:
+    paths, _, _ = _assets(tmp_path, extra_rows=_component_rows())
+    assets = CALCULATOR.load_calculator_assets(paths)
+    selected = assets.choices.iloc[0]
+    state_frame = pd.read_csv(
+        paths.state_multipliers,
+        dtype="string",
+        keep_default_na=False,
+    )
+    state_frame.loc[state_frame["state"].eq("CA"), "source_index"] = "1.4"
+    state_frame.loc[state_frame["state"].eq("CA"), "multiplier"] = "1.52173913"
+    state_frame.loc[state_frame["state"].eq("CA"), "notes"] = (
+        "Distinct valid display-only benchmark fixture."
+    )
+    state_frame.to_csv(paths.state_multipliers, index=False, lineterminator="\n")
+    changed_state_sha256 = CALCULATOR.sha256_file(paths.state_multipliers)
+    changed_release = json.loads(paths.release.read_text(encoding="utf-8"))
+    changed_release["state_adjustment"]["sha256"] = changed_state_sha256
+    for item in changed_release.get("input_fingerprint", []):
+        if item.get("path") == changed_release["state_adjustment"].get("path"):
+            item["sha256"] = changed_state_sha256
+    paths.release.write_text(json.dumps(changed_release), encoding="utf-8")
+    changed_assets = CALCULATOR.load_calculator_assets(
+        replace(
+            paths,
+            expected_release_sha256=CALCULATOR.sha256_file(paths.release),
+        )
+    )
+    assert changed_assets.release_manifest_sha256 != assets.release_manifest_sha256
+    assert changed_assets.governed_release_sha256 == assets.governed_release_sha256
+
+    original_signature = CALCULATOR.calculation_signature(
+        assets,
+        selected,
+        quantity=3,
+        postal_code="90210",
+    )
+    changed_signature = CALCULATOR.calculation_signature(
+        changed_assets,
+        selected,
+        quantity=3,
+        postal_code="90210",
+    )
+    assert changed_signature == original_signature
+    assert CALCULATOR.state_benchmark_display_signature(
+        changed_assets, state_code="CA"
+    ) != CALCULATOR.state_benchmark_display_signature(
+        assets, state_code="CA"
+    )
+
+    def quick_outputs(current_assets: object) -> tuple[bytes, bytes, bytes]:
+        response = CALCULATOR.estimate_choice(
+            current_assets,
+            selected,
+            quantity=3,
+            calculation_fingerprint=original_signature,
+        )
+        assert response.policy_eligibility is not None
+        assert response.policy_eligibility.release_manifest_sha256 == (
+            current_assets.governed_release_sha256
+        )
+        artifact_hashes = response.lineage["artifact_hashes"]
+        assert artifact_hashes["governed_release"] == (
+            current_assets.governed_release_sha256
+        )
+        assert "release_manifest" not in artifact_hashes
+        breakdown = CALCULATOR.estimate_component_breakdown(
+            current_assets,
+            selected,
+            quantity=3,
+            base_response=response,
+        )
+        amounts = CALCULATOR.calculate_allowance(
+            response,
+            current_assets.state_multipliers["CA"],
+            breakdown,
+        )
+        record = CALCULATOR._result_record(
+            work_label="Replace interior paint",
+            variant_label="Standard",
+            quantity=3,
+            unit="square_foot",
+            state_code="CA",
+            postal_code="90210",
+            amounts=amounts,
+            response=response,
+        )
+        response_bytes = json.dumps(
+            asdict(response),
+            default=str,
+            sort_keys=True,
+            separators=(",", ":"),
+        ).encode("utf-8")
+        return (
+            response_bytes,
+            CALCULATOR._result_csv_bytes(record),
+            CALCULATOR._result_pdf_bytes(record),
+        )
+
+    assert quick_outputs(changed_assets) == quick_outputs(assets)
+
+    original_project = CALCULATOR.calculate_project_estimate(
+        assets,
+        [(selected, 3)],
+        state_code="CA",
+        postal_code="90210",
+    )
+    changed_project = CALCULATOR.calculate_project_estimate(
+        changed_assets,
+        [(selected, 3)],
+        state_code="CA",
+        postal_code="90210",
+    )
+    assert changed_project.fingerprint == original_project.fingerprint
+    assert changed_project.output_fingerprint == original_project.output_fingerprint
+    assert (
+        CALCULATOR.project_response_bytes(changed_project)
+        == CALCULATOR.project_response_bytes(original_project)
+    )
+    assert (
+        CALCULATOR._project_csv_bytes(changed_project)
+        == CALCULATOR._project_csv_bytes(original_project)
+    )
+    assert (
+        CALCULATOR._project_note_bytes(changed_project)
+        == CALCULATOR._project_note_bytes(original_project)
+    )
+    assert (
+        CALCULATOR._project_pdf_bytes(changed_project)
+        == CALCULATOR._project_pdf_bytes(original_project)
+    )
 
 
 def test_governed_components_exclude_rejected_predictions_from_arithmetic(
@@ -2611,7 +2949,6 @@ def test_governed_components_exclude_rejected_predictions_from_arithmetic(
         assets,
         selected,
         quantity=3,
-        state_multiplier=assets.state_multipliers["FL"],
         postal_code="33101",
     )
     response = CALCULATOR.estimate_choice(
@@ -2684,7 +3021,6 @@ def test_allowance_rejects_cross_context_component_breakdown(tmp_path: Path) -> 
         assets,
         selected,
         quantity=3,
-        state_multiplier=assets.state_multipliers["FL"],
         postal_code="33101",
     )
     response = CALCULATOR.estimate_choice(
@@ -2992,7 +3328,11 @@ def test_streamlit_calculator_serves_fixture_with_default_florida_state(
     assert any(
         "Evidence actually used:" in item.value
         and "Insurance Q2 costbook" in item.value
-        and "Cost To Renovate provisional state benchmark" in item.value
+        and "Cost To Renovate provisional state benchmark" not in item.value
+        for item in app.markdown
+    )
+    assert any(
+        "Provisional benchmark overlay:" in item.value
         for item in app.markdown
     )
     assert not any("K5 historical billing" in item.value for item in app.markdown)
@@ -3038,7 +3378,7 @@ def test_streamlit_component_breakdown_keeps_recommended_allowance_all_in(
     )
 
 
-def test_state_multiplier_is_post_model_and_state_change_blocks_stale_result(
+def test_state_benchmark_is_unapplied_and_state_change_blocks_stale_result(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -3052,11 +3392,13 @@ def test_state_multiplier_is_post_model_and_state_change_blocks_stale_result(
     app = app.button[0].click().run(timeout=15)
 
     assert not app.exception
-    assert app.metric[0].value == "$15.54"
-    assert app.table[0].value.iloc[0]["Unit price"] == "$14.13"
-    assert app.table[0].value.iloc[0]["Contingency"] == "$1.41"
+    assert app.metric[0].value == "$11.00"
+    assert app.table[0].value.iloc[0]["Unit price"] == "$10.00"
+    assert app.table[0].value.iloc[0]["Contingency"] == "$1.00"
     assert any(
-        "California benchmark overlay" in item.value for item in app.caption
+        "California benchmark overlay" in item.value
+        and "not applied" in item.value
+        for item in app.caption
     )
 
     fl_index = app.selectbox[2].options.index("Florida (FL)")
@@ -3091,6 +3433,204 @@ def test_presentation_choices_group_variants_and_exclude_unpromoted_heads(
     ).any()
 
 
+def test_common_presentation_choices_hide_long_tail_without_deleting_it() -> None:
+    full = pd.DataFrame(
+        [
+            {
+                "scope_id": "paint__ceilings_walls",
+                "work_key": "common-paint",
+                "controlled_scope_key": "common-variant",
+                "work_label": "Maintain paint",
+                "base_work_label": "Maintain paint",
+                "normalized_unit": "square_foot",
+                "variant_label": "Ceilings & walls · Paint",
+            },
+            {
+                "scope_id": "long_tail_fixture_scope",
+                "work_key": "long-tail",
+                "controlled_scope_key": "long-tail-variant",
+                "work_label": "Long-tail fixture",
+                "base_work_label": "Long-tail fixture",
+                "normalized_unit": "each",
+                "variant_label": "Long-tail fixture",
+            },
+        ]
+    )
+
+    common = CALCULATOR.common_presentation_choices(full)
+
+    assert common["scope_id"].tolist() == ["paint__ceilings_walls"]
+    assert common["work_label"].tolist() == ["Ceilings & Walls"]
+    assert common["base_work_label"].tolist() == ["Ceilings & Walls"]
+    assert common["work_key"].tolist() != ["common-paint"]
+    assert full["work_key"].tolist() == ["common-paint", "long-tail"]
+    fallback = CALCULATOR.common_presentation_choices(full.iloc[[1]])
+    assert fallback["work_key"].tolist() == ["long-tail"]
+
+
+def test_common_priority_scopes_use_plain_searchable_business_labels() -> None:
+    scope_rows = [
+        ("exterior__roof_tear_off", "Replace exterior", "square_foot"),
+        ("flooring__luxury_vinyl_plank", "Install flooring", "square_foot"),
+        ("paint__ceilings_walls", "Maintain paint", "square_foot"),
+        ("bathroom__full_replacement", "Replace bathroom", "job"),
+        ("mechanical__water_heater", "Install mechanical", "job"),
+    ]
+    full = pd.DataFrame(
+        [
+            {
+                "scope_id": scope_id,
+                "work_key": f"generic-{index}",
+                "controlled_scope_key": f"controlled-{index}",
+                "work_label": generic_label,
+                "base_work_label": generic_label,
+                "normalized_unit": unit,
+                "variant_label": generic_label,
+            }
+            for index, (scope_id, generic_label, unit) in enumerate(scope_rows)
+        ]
+    )
+
+    common = CALCULATOR.common_presentation_choices(full)
+
+    assert common["work_label"].tolist() == [
+        "Roof (tear off)",
+        "Luxury Vinyl Plank",
+        "Ceilings & Walls",
+        "Full Bathroom Replacement",
+        "Water Heater",
+    ]
+    assert common["work_key"].nunique() == len(scope_rows)
+    assert common["controlled_scope_key"].tolist() == [
+        f"controlled-{index}" for index in range(len(scope_rows))
+    ]
+
+
+def test_homeowner_projects_are_small_real_world_baskets_not_catalog_mirrors() -> None:
+    registry = pd.read_csv(CALCULATOR.DEFAULT_PRIORITY_REGISTRY_PATH)
+    registered_scope_ids = set(registry["scope_id"].astype(str))
+    projects = CALCULATOR.HOMEOWNER_PROJECTS
+
+    assert len(projects) >= 12
+    assert len({project.project_id for project in projects}) == len(projects)
+    assert len({project.label for project in projects}) == len(projects)
+    assert all(1 <= len(project.scope_ids) <= 12 for project in projects)
+    assert all(
+        len(set(project.scope_ids)) == len(project.scope_ids)
+        for project in projects
+    )
+    assert all(
+        set(project.scope_ids).issubset(registered_scope_ids)
+        for project in projects
+    )
+    assert "miscellaneous__pro_pictures" not in {
+        scope_id for project in projects for scope_id in project.scope_ids
+    }
+    assert {
+        "Full kitchen remodel",
+        "Kitchen refresh",
+        "Full bathroom remodel",
+        "Bathroom refresh",
+        "Interior painting",
+        "Flooring replacement or refinishing",
+        "Roof replacement",
+        "Heating, cooling, and water heater",
+        "Electrical updates",
+        "Plumbing stack replacement",
+        "Windows and doors",
+        "Exterior and curb appeal",
+        "Garage door replacement",
+        "Basement and foundation",
+        "Cleanout and move-in preparation",
+        "Whole-home rehab starter",
+    }.issubset({project.label for project in projects})
+
+
+def test_homeowner_project_choices_keep_project_order_and_hide_long_tail() -> None:
+    choices = pd.DataFrame(
+        [
+            {
+                "scope_id": "technical_long_tail",
+                "work_key": "technical",
+                "work_label": "Technical component",
+                "variant_label": "Standard",
+                "controlled_scope_key": "technical-key",
+            },
+            {
+                "scope_id": "kitchen__appliance_package",
+                "work_key": "appliances",
+                "work_label": "Appliance Package",
+                "variant_label": "Standard",
+                "controlled_scope_key": "appliance-key",
+            },
+            {
+                "scope_id": "kitchen__paint_cabinets",
+                "work_key": "cabinets",
+                "work_label": "Paint Cabinets",
+                "variant_label": "Standard",
+                "controlled_scope_key": "cabinet-key",
+            },
+        ]
+    )
+    project = next(
+        item
+        for item in CALCULATOR.HOMEOWNER_PROJECTS
+        if item.project_id == "kitchen_refresh"
+    )
+
+    presented = CALCULATOR.homeowner_project_choices(choices, project)
+
+    assert presented["scope_id"].tolist() == [
+        "kitchen__paint_cabinets",
+        "kitchen__appliance_package",
+    ]
+    assert "technical_long_tail" not in set(presented["scope_id"])
+
+
+def test_project_basket_blocks_duplicates_and_every_governed_overlap_pair() -> None:
+    scope_ids = sorted(
+        {
+            scope_id
+            for pair in CALCULATOR._HOMEOWNER_SCOPE_CONFLICT_PAIRS
+            for scope_id in pair
+        }
+    )
+    by_key = {
+        scope_id: pd.Series(
+            {
+                "scope_id": scope_id,
+                "controlled_scope_key": scope_id,
+            }
+        )
+        for scope_id in scope_ids
+    }
+
+    duplicate = CALCULATOR.project_basket_addition_error(
+        [{"controlled_scope_key": scope_ids[0]}],
+        [{"controlled_scope_key": scope_ids[0]}],
+        by_key,
+    )
+    assert duplicate is not None and "already in the basket" in duplicate
+
+    for pair in CALCULATOR._HOMEOWNER_SCOPE_CONFLICT_PAIRS:
+        left, right = sorted(pair)
+        conflict = CALCULATOR.project_basket_addition_error(
+            [{"controlled_scope_key": left}],
+            [{"controlled_scope_key": right}],
+            by_key,
+        )
+        assert conflict is not None and "double-count" in conflict
+
+    assert (
+        CALCULATOR.project_basket_addition_error(
+            [{"controlled_scope_key": "kitchen__paint_cabinets"}],
+            [{"controlled_scope_key": "kitchen__appliance_package"}],
+            by_key,
+        )
+        is None
+    )
+
+
 def test_category_search_variant_and_required_unit_flow(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -3105,7 +3645,7 @@ def test_category_search_variant_and_required_unit_flow(
     app = app.text_input[0].set_value("wiring").run(timeout=15)
 
     assert app.selectbox[1].options == ["Install electrical wiring"]
-    assert app.selectbox[2].label == "Variant"
+    assert app.selectbox[2].label == "Scope detail"
     assert len(app.selectbox[2].options) == 2
     assert all("Insurance" not in value for value in app.selectbox[2].options)
     assert app.text_input[1].label == "Unit"
@@ -3127,17 +3667,23 @@ def test_project_is_default_and_uses_accessible_configuration_driven_add_flow(
     assert app.radio[1].label == "Workflow"
     assert app.radio[1].value == "Project"
     assert app.radio[1].options == ["Project", "Quick estimator"]
-    assert not app.multiselect
+    assert app.multiselect[0].label == "Work to include"
+    assert app.multiselect[0].value == []
     assert app.selectbox[0].label == "Project state"
-    assert app.selectbox[1].label == "Project item category"
+    assert app.selectbox[1].label == "What project are you planning?"
     assert app.text_input[0].label == "Project ZIP code"
-    assert app.text_input[1].label == "Search controlled scopes"
-    assert app.selectbox[2].label == "Controlled scope"
-    assert app.selectbox[3].label == "Variant"
-    assert app.number_input[0].label == "Item quantity"
-    assert any(button.label == "Add item" for button in app.button)
+    assert any(
+        item.label == "Enable full technical catalog" and item.value is False
+        for item in app.checkbox
+    )
+    assert any(
+        expander.label == "Advanced: add a technical costbook scope"
+        for expander in app.expander
+    )
+    assert not app.number_input
+    assert any(button.label == "Add selected work" for button in app.button)
 
-    app = app.button[_button_index(app, "Add item")].click().run(timeout=15)
+    app = _add_first_homeowner_scope(app)
     assert not app.exception
     assert any(
         item.label == "Quantity for line 1" for item in app.number_input
@@ -3157,8 +3703,115 @@ def test_project_is_default_and_uses_accessible_configuration_driven_add_flow(
         item.label.startswith("Quantity for line") for item in app.number_input
     )
     assert any(
-        "Add at least one controlled scope" in item.value for item in app.info
+        "Add at least one project scope" in item.value for item in app.info
     )
+
+
+def test_project_mode_adds_multiple_explicit_scopes_with_governed_units(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    project_rows = [
+        _row(
+            20,
+            scope_id="kitchen__paint_cabinets",
+            source_scope_key=(
+                "insurance_controlled_taxonomy:insurance-costbook-taxonomy.v1:"
+                "kitchen__paint_cabinets"
+            ),
+            category_normalized="paint cabinets",
+            description_normalized="Paint cabinets",
+            work_action="painting",
+            normalized_unit="job",
+            raw_unit="job",
+            target_value=1200,
+        ),
+        _row(
+            21,
+            scope_id="kitchen__appliance_package",
+            source_scope_key=(
+                "insurance_controlled_taxonomy:insurance-costbook-taxonomy.v1:"
+                "kitchen__appliance_package"
+            ),
+            category_normalized="appliance package",
+            description_normalized="Appliance package",
+            work_action="replacement",
+            normalized_unit="job",
+            raw_unit="job",
+            target_value=2400,
+        ),
+    ]
+    paths, _, _ = _assets(tmp_path, extra_rows=project_rows)
+    _configure_app(paths, monkeypatch)
+
+    app = AppTest.from_file(str(APP)).run(timeout=15)
+
+    assert app.selectbox[1].label == "What project are you planning?"
+    assert app.multiselect[0].value == []
+    options = app.multiselect[0].options
+    assert len(options) == 2
+    app = app.multiselect[0].select(options[0]).select(options[1]).run(timeout=15)
+
+    add_quantities = [
+        item for item in app.number_input if item.label.startswith("Quantity — ")
+    ]
+    add_units = [
+        item for item in app.text_input if item.label.startswith("Unit — ")
+    ]
+    assert len(add_quantities) == 2
+    assert all(float(item.value) > 0 for item in add_quantities)
+    assert len(add_units) == 2
+    assert {item.value for item in add_units} == {"Job"}
+
+    app = app.button[_button_index(app, "Add selected work")].click().run(
+        timeout=15
+    )
+
+    assert not app.exception
+    assert len(
+        [
+            item
+            for item in app.number_input
+            if item.label.startswith("Quantity for line ")
+        ]
+    ) == 2
+    assert {button.label for button in app.button} >= {
+        "Remove line 1",
+        "Remove line 2",
+        "Calculate project estimate",
+    }
+
+
+def test_homeowner_display_wording_cannot_change_equivalent_pricing_request(
+    tmp_path: Path,
+) -> None:
+    paths, _, _ = _assets(tmp_path)
+    assets = CALCULATOR.load_calculator_assets(paths)
+    selected = CALCULATOR.build_presentation_choices(assets.choices).iloc[0]
+    homeowner_wording = selected.copy()
+    homeowner_wording["work_label"] = "Plain homeowner label"
+    homeowner_wording["base_work_label"] = "Plain homeowner label"
+
+    baseline = CALCULATOR.calculate_project_estimate(
+        assets,
+        [(selected, 2.0)],
+        state_code="FL",
+        postal_code="33101",
+        serving_mode=CALCULATOR.GOVERNED_RECOMMENDATION,
+    )
+    relabeled = CALCULATOR.calculate_project_estimate(
+        assets,
+        [(homeowner_wording, 2.0)],
+        state_code="FL",
+        postal_code="33101",
+        serving_mode=CALCULATOR.GOVERNED_RECOMMENDATION,
+    )
+
+    assert relabeled.scope_subtotal == baseline.scope_subtotal
+    assert relabeled.contingency == baseline.contingency
+    assert relabeled.final_planning_total == baseline.final_planning_total
+    assert relabeled.fingerprint == baseline.fingerprint
+    assert relabeled.output_fingerprint == baseline.output_fingerprint
 
 
 def test_project_edit_invalidates_note_total_and_exports(
@@ -3169,7 +3822,7 @@ def test_project_edit_invalidates_note_total_and_exports(
     _configure_app(paths, monkeypatch)
     app = AppTest.from_file(str(APP)).run(timeout=15)
     app = app.text_input[0].set_value("33101").run(timeout=15)
-    app = app.button[_button_index(app, "Add item")].click().run(timeout=15)
+    app = _add_first_homeowner_scope(app)
     app = app.button[
         _button_index(app, "Calculate project estimate")
     ].click().run(timeout=15)
@@ -3198,7 +3851,7 @@ def test_project_result_survives_rerun_and_presentation_only_search(
     _configure_app(paths, monkeypatch)
     app = AppTest.from_file(str(APP)).run(timeout=15)
     app = app.text_input[0].set_value("33101").run(timeout=15)
-    app = app.button[_button_index(app, "Add item")].click().run(timeout=15)
+    app = _add_first_homeowner_scope(app)
     app = app.button[
         _button_index(app, "Calculate project estimate")
     ].click().run(timeout=15)
@@ -3212,8 +3865,14 @@ def test_project_result_survives_rerun_and_presentation_only_search(
     assert app.metric[0].label == "Recommended allowance"
     assert any(expander.label == "Immutable project note" for expander in app.expander)
 
+    technical_catalog = next(
+        item
+        for item in app.checkbox
+        if item.label == "Enable full technical catalog"
+    )
+    app = technical_catalog.check().run(timeout=15)
     search = next(
-        item for item in app.text_input if item.label == "Search controlled scopes"
+        item for item in app.text_input if item.label == "Search technical scopes"
     )
     app = search.set_value("no matching presentation label").run(timeout=15)
     assert not app.exception
@@ -3264,21 +3923,49 @@ def test_recorded_mobile_and_zoom_browser_smoke_is_current() -> None:
         "unified-pricing-calculator-responsive-smoke.v1"
     )
     assert report["app_sha256"] == hashlib.sha256(APP.read_bytes()).hexdigest()
+    assert "scenario_provenance" not in report
     scenarios = {item["name"]: item for item in report["scenarios"]}
     assert scenarios.keys() == {
         "mobile_project_with_override_and_exports",
         "two_hundred_percent_zoom_equivalent_reflow",
     }
+    for scenario in scenarios.values():
+        assert scenario["app_sha256"] == report["app_sha256"]
+        tested_at = datetime.fromisoformat(
+            scenario["tested_at"].replace("Z", "+00:00")
+        )
+        assert tested_at.utcoffset() is not None
+        assert scenario["page_scroll_width"] <= scenario["viewport"]["width"]
+        assert scenario["main_scroll_width"] <= scenario["viewport"]["width"]
+        assert scenario["text_overflow_offender_count"] == 0
+        assert scenario["accessibility_app_sha256"] == report["app_sha256"]
+        accessibility_tested_at = datetime.fromisoformat(
+            scenario["accessibility_tested_at"].replace("Z", "+00:00")
+        )
+        assert accessibility_tested_at.utcoffset() is not None
+        assert scenario["accessible_names_verified"]
+        assert "Remove line 1" in scenario["accessible_names_verified"]
+        assert all(scenario["keyboard_reachable_actions"].values())
+        assert scenario["focusable_control_count"] > 0
+        focus_order = scenario["critical_focus_order"]
+        assert focus_order
+        assert [item["dom_index"] for item in focus_order] == sorted(
+            item["dom_index"] for item in focus_order
+        )
+        assert all(item["tab_index"] == 0 for item in focus_order)
+        assert scenario["rendered_visible_error_summaries"]
+        assert scenario["accessibility_measurement_method"]
     mobile = scenarios["mobile_project_with_override_and_exports"]
     assert mobile["viewport"] == {"height": 844, "width": 390}
     assert mobile["page_scroll_width"] <= mobile["viewport"]["width"]
     assert all(mobile["assertions"].values())
     zoom = scenarios["two_hundred_percent_zoom_equivalent_reflow"]
     assert zoom["viewport"] == {"height": 720, "width": 640}
+    assert zoom["page_scroll_width"] <= zoom["viewport"]["width"]
     assert all(zoom["assertions"].values())
-    assert all(report["workflow"]["keyboard_reachable_actions"].values())
-    assert "Remove line 1" in report["workflow"]["accessible_names_verified"]
-    assert report["workflow"]["rendered_visible_error_summaries"]
+    assert "accessible_names_verified" not in report["workflow"]
+    assert "keyboard_reachable_actions" not in report["workflow"]
+    assert "rendered_visible_error_summaries" not in report["workflow"]
 
 def test_project_mode_switch_and_zip_state_conflict_preserve_basket(
     tmp_path: Path,
@@ -3290,7 +3977,7 @@ def test_project_mode_switch_and_zip_state_conflict_preserve_basket(
     california = app.selectbox[0].options.index("California (CA)")
     app = app.selectbox[0].select_index(california).run(timeout=15)
     app = app.text_input[0].set_value("34224").run(timeout=15)
-    app = app.button[_button_index(app, "Add item")].click().run(timeout=15)
+    app = _add_first_homeowner_scope(app)
     app = app.button[
         _button_index(app, "Calculate project estimate")
     ].click().run(timeout=15)
@@ -3461,9 +4148,7 @@ def test_calculator_geography_blocks_conflicts_preserves_zip_and_has_no_price_ef
     assert response_payload["geography_identity"]["identity_price_factor"] == "1.0"
     assert len(response_payload["geography_identity"]["memberships"]) == 2
     amounts_payload = response_payload["lines"][0]["amounts"]
-    assert amounts_payload["provisional_benchmark_overlay"]["status"] == (
-        "research_comparison_only"
-    )
+    assert "provisional_benchmark_overlay" not in amounts_payload
     assert amounts_payload["learned_market_effect"] == {
         "layer": "learned_market_effect",
         "version": "learned-market-effect.v1",
@@ -3559,7 +4244,7 @@ def test_missing_identity_crosswalk_clears_ui_output_without_path_disclosure(
         )
     else:
         app = app.text_input[0].set_value("33101").run(timeout=15)
-        app = app.button[_button_index(app, "Add item")].click().run(timeout=15)
+        app = _add_first_homeowner_scope(app)
         app = app.button[
             _button_index(app, "Calculate project estimate")
         ].click().run(timeout=15)
@@ -3638,13 +4323,11 @@ def test_project_output_signature_binds_overrides_but_display_labels_do_not(
         rebound_assets,
         selected,
         quantity=1,
-        state_multiplier=assets.state_multipliers["FL"],
         postal_code="03101",
     ) != CALCULATOR.calculation_signature(
         assets,
         selected,
         quantity=1,
-        state_multiplier=assets.state_multipliers["FL"],
         postal_code="03101",
     )
 
@@ -3694,7 +4377,6 @@ def test_research_component_exports_use_candidate_allocation_label(
         assets,
         selected,
         quantity=1,
-        state_multiplier=assets.state_multipliers["FL"],
         postal_code="33101",
         serving_mode=CALCULATOR.INTERNAL_RESEARCH,
     )
@@ -3804,7 +4486,6 @@ def test_result_exports_are_explicit_in_memory_and_reconcile(
         assets,
         selected,
         quantity=3,
-        state_multiplier=assets.state_multipliers["FL"],
         postal_code="33101",
     )
     response = CALCULATOR.estimate_choice(
@@ -3839,9 +4520,8 @@ def test_result_exports_are_explicit_in_memory_and_reconcile(
     assert record["independent_evidence_families"] == "3"
     assert record["independent_projects"] == "unavailable"
     assert record["geographic_identity_factor"] == "1.00"
-    assert record["provisional_benchmark_overlay_status"] == (
-        "research_comparison_only"
-    )
+    assert not any("benchmark" in key for key in record)
+    assert "state_adjustment" not in json.loads(record["artifact_hashes"])
     assert record["learned_market_effect_status"] == "NOT_READY"
     assert record["learned_market_effect_weight"] == "0.0"
     assert record["learned_market_effect_labor_factor"] == "1.00"
@@ -3858,6 +4538,9 @@ def test_result_exports_are_explicit_in_memory_and_reconcile(
     assert b"Other/unallocated: $30.00" in pdf_bytes
     assert b"Predictive interval unavailable" in pdf_bytes
     assert b"Raw eligible records: 3" in pdf_bytes
+    assert b"benchmark" not in csv_bytes.lower()
+    assert b"state_adjustment" not in csv_bytes
+    assert b"benchmark" not in pdf_bytes.lower()
     assert pdf_bytes.startswith(b"%PDF-1.4")
     assert pdf_bytes.endswith(b"%%EOF\n")
 
@@ -3945,14 +4628,14 @@ def test_project_estimate_reconciles_lines_and_has_reproducible_fingerprint(
     ) != project.fingerprint
     from dataclasses import replace
 
-    repinned = replace(assets, release_manifest_sha256="0" * 64)
+    container_rehashed = replace(assets, release_manifest_sha256="0" * 64)
     assert CALCULATOR.project_calculation_fingerprint(
-        repinned,
+        container_rehashed,
         [(selected, 2)],
         state_code="FL",
         postal_code="03101",
         serving_mode=CALCULATOR.GOVERNED_RECOMMENDATION,
-    ) != project.fingerprint
+    ) == project.fingerprint
 
     with pytest.raises(ValueError, match="unique"):
         CALCULATOR.calculate_project_estimate(
@@ -3995,15 +4678,25 @@ def test_project_fingerprint_binds_policy_artifacts_versions_and_adjustments(
     ] = "future-promotion-decision-002"
     assert fingerprint(replace(assets, head_policies=policies)) != baseline
 
-    assert fingerprint(
-        replace(assets, state_multipliers_sha256="0" * 64)
-    ) != baseline
+    benchmark_rehashed = replace(assets, state_multipliers_sha256="0" * 64)
+    assert fingerprint(benchmark_rehashed) == baseline
+    assert CALCULATOR.state_benchmark_display_signature(
+        benchmark_rehashed, state_code="FL"
+    ) != CALCULATOR.state_benchmark_display_signature(
+        assets, state_code="FL"
+    )
 
     multipliers = dict(assets.state_multipliers)
     multipliers["FL"] = multipliers["FL"].model_copy(
         update={"notes": f"{multipliers['FL'].notes} fingerprint change"}
     )
-    assert fingerprint(replace(assets, state_multipliers=multipliers)) != baseline
+    changed_benchmark = replace(assets, state_multipliers=multipliers)
+    assert fingerprint(changed_benchmark) == baseline
+    assert CALCULATOR.state_benchmark_display_signature(
+        changed_benchmark, state_code="FL"
+    ) != CALCULATOR.state_benchmark_display_signature(
+        assets, state_code="FL"
+    )
 
     other_head = selected.copy()
     other_head["compatibility_partition"] = "scope_job_cost"
@@ -4105,3 +4798,68 @@ def test_state_multiplier_hash_must_match_release(tmp_path: Path) -> None:
         match="invalid state-adjustment sha256",
     ):
         CALCULATOR.load_calculator_assets(paths)
+
+
+def test_state_multiplier_release_path_is_canonical_and_cannot_hide_app_lineage(
+    tmp_path: Path,
+) -> None:
+    paths, _, _ = _assets(tmp_path)
+    release = json.loads(paths.release.read_text(encoding="utf-8"))
+    application_path = "app/unified_pricing_calculator.py"
+    release["state_adjustment"]["path"] = application_path
+    paths.release.write_text(json.dumps(release), encoding="utf-8")
+    tampered_paths = replace(
+        paths,
+        expected_release_sha256=CALCULATOR.sha256_file(paths.release),
+    )
+
+    with pytest.raises(
+        CALCULATOR.CalculatorSetupError,
+        match="invalid state-adjustment path",
+    ):
+        CALCULATOR.load_calculator_assets(tampered_paths)
+
+    real_release = json.loads(
+        CALCULATOR.DEFAULT_RELEASE_PATH.read_text(encoding="utf-8")
+    )
+    tampered_release = deepcopy(real_release)
+    tampered_release["state_adjustment"]["path"] = application_path
+    before = CALCULATOR.governed_release_fingerprint(tampered_release)
+    application_record = next(
+        item
+        for item in tampered_release["input_fingerprint"]
+        if item.get("path") == application_path
+    )
+    application_record["sha256"] = "0" * 64
+
+    assert CALCULATOR.governed_release_fingerprint(tampered_release) != before
+
+
+@pytest.mark.parametrize("tamper", ["duplicate_state_path", "stale_app_hash"])
+def test_release_input_fingerprint_cross_binds_executing_calculator(
+    tmp_path: Path,
+    tamper: str,
+) -> None:
+    paths, _, _ = _assets(tmp_path)
+    release = json.loads(paths.release.read_text(encoding="utf-8"))
+    application_record = next(
+        item
+        for item in release["input_fingerprint"]
+        if item.get("path") == CALCULATOR.CALCULATOR_RELEASE_PATH
+    )
+    if tamper == "duplicate_state_path":
+        application_record["path"] = (
+            CALCULATOR.DEFAULT_STATE_MULTIPLIERS_RELEASE_PATH
+        )
+        expected_error = "must contain exactly one tracked input fingerprint"
+    else:
+        application_record["sha256"] = "0" * 64
+        expected_error = "invalid tracked input sha256"
+    paths.release.write_text(json.dumps(release), encoding="utf-8")
+    tampered_paths = replace(
+        paths,
+        expected_release_sha256=CALCULATOR.sha256_file(paths.release),
+    )
+
+    with pytest.raises(CALCULATOR.CalculatorSetupError, match=expected_error):
+        CALCULATOR.load_calculator_assets(tampered_paths)

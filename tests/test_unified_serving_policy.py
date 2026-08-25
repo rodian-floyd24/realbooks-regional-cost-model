@@ -34,6 +34,9 @@ _HASHES = {
     "dispositions": "d" * 64,
     "state_adjustment": "e" * 64,
 }
+_GOVERNED_HASHES = {
+    name: digest for name, digest in _HASHES.items() if name != "state_adjustment"
+}
 
 
 def _row(index: int, *, partition: str = "base_unit_cost") -> dict[str, object]:
@@ -281,7 +284,8 @@ def test_valid_reviewer_approved_hash_bound_fixture_can_be_recommended() -> None
     assert response.status == "estimated"
     assert response.trust_label == "Recommended allowance"
     assert response.lineage["promotion_decision"] == "production_promoted"
-    assert response.lineage["artifact_hashes"] == _HASHES
+    assert response.lineage["artifact_hashes"] == _GOVERNED_HASHES
+    assert "state_adjustment" not in response.lineage["artifact_hashes"]
 
 
 def test_missing_malformed_stale_and_hash_tampered_promotions_fail_closed() -> None:
@@ -348,12 +352,12 @@ def test_hash_requirements_distinguish_required_optional_and_not_applicable() ->
 
     inconsistent = deepcopy(policy)
     inconsistent["artifact_hash_bindings"]["state_adjustment"] = {
-        "requirement": "not_applicable",
-        "sha256": None,
+        "requirement": "required",
+        "sha256": _HASHES["state_adjustment"],
     }
-    inconsistent["production_promotion"]["artifact_hashes"].pop(
+    inconsistent["production_promotion"]["artifact_hashes"][
         "state_adjustment"
-    )
+    ] = _HASHES["state_adjustment"]
     response = _adapter(
         inconsistent, mode=GOVERNED_RECOMMENDATION
     ).estimate(_request())

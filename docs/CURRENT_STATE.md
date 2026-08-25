@@ -10,7 +10,7 @@
 - Population: 13,520 source records, 53,191 target-aware evidence records, 19,552 estimator-admitted, and 33,639 excluded.
 - Source populations (source/evidence): Insurance 11,649/51,208; Faster Freedom 56/168; K5 1,202/1,202; RealBooks 613/613.
 - Insurance scope mapping: 11,518 families; 3 rule-approved; 11,515 quarantined; 0 human-reviewed decisions; 0 human-reviewed approvals.
-- Calculator: `unified-pricing-calculator.v7`; allowance calculation `unified-pricing-allowance.v5`; contingency `0.10`; default trust mode `governed_recommendation`.
+- Calculator: `unified-pricing-calculator.v8`; allowance calculation `unified-pricing-allowance.v6`; contingency `0.10`; default trust mode `governed_recommendation`.
 - Public lookup disclosure: `public-pricing-lookup-disclosure.v1`; minimum 3 rows and 3 independent families; singleton cells `forbidden`; published levels `namespace_action_unit`; complementary suppression `single_non_overlapping_hierarchy_level_only`.
 - Public choice disclosure: `public-pricing-choice-disclosure.v1`; minimum 3 rows and 3 independent families on the exact sanitized projection; singleton projections `forbidden`; descriptions `omit_row_descriptions`; identifiers `sha256_of_sanitized_public_projection`.
 - Public value coarsening: `public-pricing-value-coarsening.v1`; monetary bucket `5.00`; labor-productivity bucket `0.25`; private-target reproduction `forbidden`.
@@ -27,7 +27,7 @@
 | Insurance-only costbook pricing/reporting | **READY WITH LIMITATIONS** | Authorized deterministic costbook methodology; not observed/final-paid truth and no geography |
 | Unified source-aware training dataset | **READY WITH LIMITATIONS** | Complete four-source canonical table with release-governed source dispositions |
 | Unified trained pricing estimator | **READY WITH LIMITATIONS** | One local nine-head candidate artifact; head-specific promotion decisions and no production-accuracy claim |
-| Streamlit unified pricing calculator | **READY WITH LIMITATIONS** | Explicit private-local or public-deployment asset lane, release/hash-bound, 50-state post-model benchmark, no legacy fallback |
+| Streamlit unified pricing calculator | **READY WITH LIMITATIONS** | Explicit private-local or public-deployment asset lane, release/hash-bound, unapplied 50-state research benchmark, no legacy fallback |
 | Intended calculator for internal testing | **READY WITH LIMITATIONS** | May be exercised internally with human review; not customer/production promoted |
 | Production database writes | **NOT READY** | Outside the implementation and authorization boundary |
 | Geographic calibration | **NOT READY** | No authorized geographic model signal in the unified estimator |
@@ -59,23 +59,27 @@
   non-crew head remain unchanged. Units and target grains cannot fall back
   across heads; prior anchors and allowances are not evaluation truth;
   synthetic rows have zero admissions.
-- The unified Streamlit calculator v7 is implemented at
+- The unified Streamlit calculator v8 is implemented at
   `app/unified_pricing_calculator.py`. Explicit `private_local` mode requires the
   exact fingerprinted local model, evidence table, precomputed disposition
   ledger, evaluation artifact, governance policy, state table, and tracked
   release manifest. Public
   deployment cannot fall back to those inputs; it requires
   the authorized derived serving bundle, which excludes private row tables and
-  identifiers. The simple flow is category, searchable human work, optional
-  variant, quantity, automatic unit, state/ZIP, and one Calculate action; a
+  identifiers. The simple Project flow starts with a homeowner project, no
+  preselected scope, and a compact multi-scope basket with quantity and
+  automatic governed unit fields. Category/search access to the complete
+  technical catalog is available only through the explicit Advanced controls.
+  State/ZIP and one Calculate action complete the flow; a
   changed pricing input blocks the stale result and its in-memory CSV/PDF
-  exports. It reports final allowance first, an itemized reconciliation, actual
-  lookup-cell sources, hierarchy, version, fallback, and applied state factor
+  exports. It reports the exact policy trust label, an itemized reconciliation,
+  actual lookup-cell sources, hierarchy, version, fallback, and an unapplied state benchmark
   with one optional plain-language lineage expander. The rejected base-unit head
   and prior-only scope head abstain in governed mode; internal research labels
   them `Candidate estimate` and `Planning prior`. The 50-state
-  factor is a separately governed provisional benchmark applied after the
-  geography-neutral lookup; it is not a learned local-market effect. The app
+  factor is a separately governed provisional benchmark shown after the
+  geography-neutral lookup but never applied to its arithmetic; it is not a
+  learned local-market effect. The app
   has no legacy/synthetic fallback and fails closed on drift or unsupported requests. It is a public demo candidate,
   not production-promoted and not a production-accuracy claim.
 - The exact Insurance 2026 Q2 workbook remains hash-pinned and authorized for

@@ -402,10 +402,10 @@
     "time_normalized_value": "raw_nominal_value * temporal_factor"
   },
   "input_artifacts": {
-    "data/contracts/serving/public_pricing_calculator_bundle.v2.json": "c4c7ee6fdcb499d764bd70487e557408340986f3f210fde2274272b6e54955f3",
+    "data/contracts/serving/public_pricing_calculator_bundle.v2.json": "19dbbab39cd3f5dc5b3f23f3f9deff9cb29d02a9216746e92f2fbc71ad04751e",
     "data/contracts/training/canonical_pricing_evidence.v1.json": "f3959e2b7507ecd2378e79fadbd897d5f54aafd7177bcf7e4f18b576c3eda99d",
     "data/contracts/training/pricing_normalization.v2.json": "bc1c513f10d54f3c4492ef879f5776e36388697dd3cc200f3194f0edc66c29a7",
-    "data/manifests/unified_pricing_release.v2.json": "2e4e22322008f67d9c70a46a1297094aed90d26eb3219bd4d04e521abe9371da",
+    "data/manifests/unified_pricing_release.v2.json": "2055860526b5138450d7f2befc6488a065e9d8b20becf9148252d221ddb88dfe",
     "data/manifests/unified_pricing_source_inputs.v1.json": "ce07fee90d5f535a480ecc9dee50ad07edd6d5d9fddb8c582c45d8bafbe551da"
   },
   "privacy": {
@@ -423,7 +423,7 @@
       "status": "no_production_heads_promoted"
     },
     "production_serving_changed": false,
-    "release_manifest_sha256": "2e4e22322008f67d9c70a46a1297094aed90d26eb3219bd4d04e521abe9371da",
+    "release_manifest_sha256": "2055860526b5138450d7f2befc6488a065e9d8b20becf9148252d221ddb88dfe",
     "release_version": "unified-pricing-release.2026-08-19.v2"
   },
   "source_dispositions": {

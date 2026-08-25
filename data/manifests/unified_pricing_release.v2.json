@@ -2,14 +2,14 @@
   "architecture": {
     "account_personalization_applied_factor": 1.0,
     "account_personalization_contract_path": "data/contracts/governance/account_personalization_research.v1.json",
-    "account_personalization_contract_sha256": "09053e14fcb3dca8edf7e3cd63a003dfb96a05896ee68ace4cdd0e432bc8edcb",
+    "account_personalization_contract_sha256": "bc0d59a76088b6b6a29649be813fe0bc13c39ec9a4b72f49baaff20af90765a7",
     "account_personalization_contract_version": "account-personalization-governance.v1",
     "account_personalization_current_eligible_outcomes": 0,
     "account_personalization_enabled_by_default": false,
     "account_personalization_preserves_baseline_bytes": true,
     "account_personalization_production_enabled": false,
     "account_personalization_report_path": "reports/account_personalization_research.v1.json",
-    "account_personalization_report_sha256": "6af4406db62429c0be48ea0a029681a2e6ea4131c0418a4e41c6f23b0f454bcc",
+    "account_personalization_report_sha256": "3a1a79b0694e6ac46c4cfdaa03bcd01acaf6032c896d41896faa39a0e1cab348",
     "account_personalization_report_version": "account-personalization-research-report.v1",
     "account_personalization_status": "NOT_READY",
     "accuracy_claim": false,
@@ -79,10 +79,10 @@
       "realbooks"
     ],
     "state_adjustment_accuracy_claim": false,
-    "state_adjustment_applied_after_model_lookup": true,
+    "state_adjustment_applied_after_model_lookup": false,
     "state_adjustment_validation_status": "provisional_benchmark_adjustment",
     "state_adjustment_version": "florida-rebased-state-multipliers.v1",
-    "streamlit_allowance_calculation_version": "unified-pricing-allowance.v5",
+    "streamlit_allowance_calculation_version": "unified-pricing-allowance.v6",
     "streamlit_asset_mode_environment_variable": "REALBOOKS_PRICING_ASSET_MODE",
     "streamlit_available_serving_modes": [
       "governed_recommendation",
@@ -92,7 +92,7 @@
       "Project",
       "Quick estimator"
     ],
-    "streamlit_calculator_version": "unified-pricing-calculator.v7",
+    "streamlit_calculator_version": "unified-pricing-calculator.v8",
     "streamlit_contingency_rate": "0.10",
     "streamlit_default_asset_mode": "public_deployment",
     "streamlit_default_dispositions_path": "data/processed/pricing/unified_pricing_dispositions.v1.csv",
@@ -109,7 +109,8 @@
     "streamlit_entrypoint": "app/unified_pricing_calculator.py",
     "streamlit_evaluation_path_environment_variable": "REALBOOKS_UNIFIED_PRICING_EVALUATION",
     "streamlit_evidence_path_environment_variable": "REALBOOKS_CANONICAL_PRICING_EVIDENCE",
-    "streamlit_flow": "default Project basket; configured category and searchable controlled scope; variant/action, quantity, unit, edit/remove/override; state and ZIP identity; calculate; policy-labeled result or explicit abstention; immutable note and reconciled CSV/PDF exports; Quick estimator on the same adapter",
+    "streamlit_flow": "default Project basket; governed priority-scope default with explicit full-catalog search; technical detail only when price differs; quantity, unit, edit/remove/override; state and ZIP identity; calculate; policy-labeled result or explicit abstention; immutable note and reconciled CSV/PDF exports; Quick estimator on the same adapter",
+    "streamlit_governed_release_fingerprint_version": "governed-pricing-release-fingerprint.v2",
     "streamlit_launcher_preflight_attestation_version": "unified-pricing-launcher-preflight-attestation.v1",
     "streamlit_model_path_environment_variable": "REALBOOKS_UNIFIED_PRICING_MODEL",
     "streamlit_multi_scope_project_enabled": true,
@@ -118,10 +119,10 @@
       "all_in_unit_cost_predictive",
       "job_scope_planning_prior"
     ],
-    "streamlit_project_calculation_version": "unified-pricing-project-calculation.v2",
+    "streamlit_project_calculation_version": "unified-pricing-project-calculation.v3",
     "streamlit_project_note_version": "unified-pricing-project-note.v1",
     "streamlit_project_output_fingerprint_version": "unified-pricing-project-output-fingerprint.v1",
-    "streamlit_release_hash_binding": "artifacts.model.sha256, artifacts.evaluation.sha256, artifacts.canonical_evidence.sha256, artifacts.dispositions.sha256, and state_adjustment.sha256",
+    "streamlit_release_hash_binding": "full manifest and state-adjustment hashes validate loading only; governed response and export lineage uses the display-filtered governed release fingerprint",
     "streamlit_release_override_policy": "an overridden release path requires an independently supplied matching SHA-256",
     "streamlit_release_path_environment_variable": "REALBOOKS_UNIFIED_PRICING_RELEASE",
     "streamlit_release_sha256_environment_variable": "REALBOOKS_UNIFIED_PRICING_RELEASE_SHA256",
@@ -210,7 +211,7 @@
     "authority": "procedural_rules_only_current_release_facts_remain_in_this_manifest",
     "path": "data/policies/unified_pricing_governance.v1.json",
     "schema_version": "unified-pricing-governance-policy.v1",
-    "sha256": "7b786ad90a03157b1b88bce0b4aa7934f45f322be27679d82bbd2be0f3559626",
+    "sha256": "31188a910d5f347e76d4c8634164567dc6c1d414518c125a1778f627e9c308ae",
     "version": "unified-pricing-governance.2026-08-23.v2"
   },
   "head_serving_policies": {
@@ -274,8 +275,8 @@
           "sha256": "a2a5179b159ee5ac59509831c0a9e1a5eb4299888356179821b5cb2dc1880c4e"
         },
         "state_adjustment": {
-          "requirement": "required",
-          "sha256": "4fde521ab5d5839ef24a4d8d211da4d293d5880651ae5c7275b9959a52b33ad2"
+          "requirement": "not_applicable",
+          "sha256": null
         }
       },
       "classification": "rejected",
@@ -408,8 +409,8 @@
           "sha256": "a2a5179b159ee5ac59509831c0a9e1a5eb4299888356179821b5cb2dc1880c4e"
         },
         "state_adjustment": {
-          "requirement": "required",
-          "sha256": "4fde521ab5d5839ef24a4d8d211da4d293d5880651ae5c7275b9959a52b33ad2"
+          "requirement": "not_applicable",
+          "sha256": null
         }
       },
       "classification": "rejected",
@@ -541,8 +542,8 @@
           "sha256": "a2a5179b159ee5ac59509831c0a9e1a5eb4299888356179821b5cb2dc1880c4e"
         },
         "state_adjustment": {
-          "requirement": "required",
-          "sha256": "4fde521ab5d5839ef24a4d8d211da4d293d5880651ae5c7275b9959a52b33ad2"
+          "requirement": "not_applicable",
+          "sha256": null
         }
       },
       "classification": "rejected",
@@ -587,8 +588,8 @@
           "sha256": "a2a5179b159ee5ac59509831c0a9e1a5eb4299888356179821b5cb2dc1880c4e"
         },
         "state_adjustment": {
-          "requirement": "required",
-          "sha256": "4fde521ab5d5839ef24a4d8d211da4d293d5880651ae5c7275b9959a52b33ad2"
+          "requirement": "not_applicable",
+          "sha256": null
         }
       },
       "classification": "rejected",
@@ -633,8 +634,8 @@
           "sha256": "a2a5179b159ee5ac59509831c0a9e1a5eb4299888356179821b5cb2dc1880c4e"
         },
         "state_adjustment": {
-          "requirement": "required",
-          "sha256": "4fde521ab5d5839ef24a4d8d211da4d293d5880651ae5c7275b9959a52b33ad2"
+          "requirement": "not_applicable",
+          "sha256": null
         }
       },
       "classification": "prior_only",
@@ -701,17 +702,17 @@
   "input_fingerprint": [
     {
       "path": "data/policies/unified_pricing_governance.v1.json",
-      "sha256": "7b786ad90a03157b1b88bce0b4aa7934f45f322be27679d82bbd2be0f3559626",
+      "sha256": "31188a910d5f347e76d4c8634164567dc6c1d414518c125a1778f627e9c308ae",
       "version": "unified-pricing-governance.2026-08-23.v2"
     },
     {
       "path": "src/realbooks_cost_model/pricing/release_governance.py",
-      "sha256": "00dd2e1f9367e6dcaca06014d907810181af6767806caf97cb7dce9ba08da158",
+      "sha256": "3ac93f05dfe2c028dc1d52d88f59723e295efb0d90b43145afa58bb5f742e75c",
       "version": "unified-pricing-governance-policy.v1"
     },
     {
       "path": "docs/operations/UNIFIED_PRICING_RUNBOOK.md",
-      "sha256": "1101c80defeff476fa4fcc76ffdf666d8f3ecce8304aafb5106826f0fb9fe4c6",
+      "sha256": "830464d4b18adc35f32bd0caf756ebd3af99d4360d778dc764cb8f1974bc15f0",
       "version": "unified-pricing-operator-runbook.v1"
     },
     {
@@ -721,7 +722,7 @@
     },
     {
       "path": "scripts/stage_public_pricing_deployment.py",
-      "sha256": "332a4d2cf53f3fa676ea8b7427f3b80d404ab3939c1c22c9201110f6326cc758",
+      "sha256": "e44fe7425f90a228dde43300310cf49be676d75e58927a095b5bf88047528c6e",
       "version": "public-pricing-deployment-stager.v1"
     },
     {
@@ -731,7 +732,7 @@
     },
     {
       "path": "scripts/check_unified_pricing_documentation.py",
-      "sha256": "ee93b1883e67b217ce9ab2a02c844a9f7199296e6875c0bac524558d19131d7f",
+      "sha256": "4ffe6486f1e88a2afb2712206d05dedf0f9314193cd804312c80a525c9e45b1c",
       "version": "unified-pricing-documentation-truth.v1"
     },
     {
@@ -766,12 +767,12 @@
     },
     {
       "path": "data/contracts/training/unified_pricing_estimator.v1.json",
-      "sha256": "a885d27e9a00a8d277de714fb4e26545a18ea0119882014ed2232c3e25aa34db",
+      "sha256": "c16cf9ffa67038b4bf6939c9d96d4993410e05d53b9c3a20cbcdcd402fb6ce77",
       "version": "unified-pricing-estimator.v1"
     },
     {
       "path": "data/contracts/serving/public_pricing_calculator_bundle.v2.json",
-      "sha256": "c4c7ee6fdcb499d764bd70487e557408340986f3f210fde2274272b6e54955f3",
+      "sha256": "19dbbab39cd3f5dc5b3f23f3f9deff9cb29d02a9216746e92f2fbc71ad04751e",
       "version": "public-pricing-calculator-bundle.v2"
     },
     {
@@ -821,7 +822,7 @@
     },
     {
       "path": "data/manifests/scope_mapping_governance_state.v2.json",
-      "sha256": "fe7b411a51b64c33c66b76c620f23b32dce85a75f3522afe824f916e4126bb51",
+      "sha256": "295316cb7bda55f1c35cb7ce366a371e04ae41d51782ed5776ba9dfed7915d3f",
       "version": "scope-mapping-governance-state.v2"
     },
     {
@@ -856,12 +857,12 @@
     },
     {
       "path": "data/contracts/governance/account_personalization_research.v1.json",
-      "sha256": "09053e14fcb3dca8edf7e3cd63a003dfb96a05896ee68ace4cdd0e432bc8edcb",
+      "sha256": "bc0d59a76088b6b6a29649be813fe0bc13c39ec9a4b72f49baaff20af90765a7",
       "version": "account-personalization-governance.v1"
     },
     {
       "path": "reports/account_personalization_research.v1.json",
-      "sha256": "6af4406db62429c0be48ea0a029681a2e6ea4131c0418a4e41c6f23b0f454bcc",
+      "sha256": "3a1a79b0694e6ac46c4cfdaa03bcd01acaf6032c896d41896faa39a0e1cab348",
       "version": "account-personalization-research-report.v1"
     },
     {
@@ -891,7 +892,7 @@
     },
     {
       "path": "src/realbooks_cost_model/pricing/canonical_evidence.py",
-      "sha256": "4285a6b09fc04db97e2b80d421a152c7a8337a76fac34aab35b543387cbdf983",
+      "sha256": "24a5e32b3b196fe37835404b0c7e0384a0ad8b53128fceb2f4e6a9446a9255b7",
       "version": "canonical-pricing-evidence-builder.v1"
     },
     {
@@ -921,12 +922,12 @@
     },
     {
       "path": "src/realbooks_cost_model/pricing/unified_serving.py",
-      "sha256": "e6db1da75e806647401ed9e45087082d11448e31969ec3bf62d5c774b140d536",
+      "sha256": "84cf5da0c9554c59547ee2780b4abea94713f00074e6957f4dfd0a4556b1e7fa",
       "version": "unified-pricing-serving-adapter.v2"
     },
     {
       "path": "scripts/build_canonical_pricing_evidence.py",
-      "sha256": "d4dce2ac21417f785fe3138ff91f4b0c52cecbe4b5ee5059e8aed986b2519d61",
+      "sha256": "4c557661ac93a4eb2c1b5ec315929c20d1e5a2c13de7910752bdca66be49afce",
       "version": "canonical-pricing-evidence-cli.v1"
     },
     {
@@ -941,18 +942,18 @@
     },
     {
       "path": "scripts/build_unified_pricing_release.py",
-      "sha256": "d845e7d71765b94594598394c232f6051d12d22d5535bf4ea9f5ad00b59d4f93",
+      "sha256": "13c5c59fea6d7db30c0e3094e541f86295cdc41f48237a29ca66b6e876f8ffba",
       "version": "unified-pricing-release-builder.v2"
     },
     {
       "path": "scripts/build_public_pricing_calculator_bundle.py",
-      "sha256": "76b9f142bee866f2761ee039555e08150c350efd91523bd0236d07768b8774d0",
+      "sha256": "ab539c25eda79943707727c7f977a8970af058e74eee2b9ca68bb9fe0d318a9d",
       "version": "public-pricing-calculator-bundle-builder.v2"
     },
     {
       "path": "app/unified_pricing_calculator.py",
-      "sha256": "f66313679ce393958873cb4b470af06d65e0ae017a3f9b6450de6980697b76f1",
-      "version": "unified-pricing-calculator.v7"
+      "sha256": "8031c104a7bb0097a8b7d1f96fa2ff0f6df2ba4df2a3e3b15a58c84c852672ec",
+      "version": "unified-pricing-calculator.v8"
     },
     {
       "path": "data/reference/property_pricing_contract.v1.json",
@@ -1917,7 +1918,7 @@
   },
   "state_adjustment": {
     "accuracy_claim": false,
-    "applied_after_model_lookup": true,
+    "applied_after_model_lookup": false,
     "baseline_geography": "Sarasota County, Florida",
     "baseline_multiplier": "1.00000000",
     "baseline_state": "FL",

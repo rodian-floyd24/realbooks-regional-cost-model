@@ -152,34 +152,35 @@ def _dependencies(
 
 # This is the single authoritative registry used by release construction,
 # validation, local loading, public loading, and serving tests.  Product and
-# component amounts use the post-model state adjustment; diagnostic heads do
-# not.  Diagnostic canonical/disposition lineage is retained when present but
-# is not a runtime dependency of the research-only prediction.
+# all monetary heads remain geography neutral; the state benchmark is a
+# separately displayed UI research overlay, never a governed head dependency.
+# Diagnostic canonical/disposition lineage is retained when present but is not
+# a runtime dependency of the research-only prediction.
 HEAD_ARTIFACT_DEPENDENCIES: Mapping[str, Mapping[str, str]] = {
     "base_unit_cost": _dependencies(
         canonical_evidence="required",
         dispositions="required",
-        state_adjustment="required",
+        state_adjustment="not_applicable",
     ),
     "scope_job_cost": _dependencies(
         canonical_evidence="required",
         dispositions="required",
-        state_adjustment="required",
+        state_adjustment="not_applicable",
     ),
     "labor_unit_cost": _dependencies(
         canonical_evidence="required",
         dispositions="required",
-        state_adjustment="required",
+        state_adjustment="not_applicable",
     ),
     "material_unit_cost": _dependencies(
         canonical_evidence="required",
         dispositions="required",
-        state_adjustment="required",
+        state_adjustment="not_applicable",
     ),
     "equipment_unit_cost": _dependencies(
         canonical_evidence="required",
         dispositions="required",
-        state_adjustment="required",
+        state_adjustment="not_applicable",
     ),
     **{
         partition: _dependencies(

@@ -10,7 +10,7 @@
 - Population: 13,520 source records, 53,191 target-aware evidence records, 19,552 estimator-admitted, and 33,639 excluded.
 - Source populations (source/evidence): Insurance 11,649/51,208; Faster Freedom 56/168; K5 1,202/1,202; RealBooks 613/613.
 - Insurance scope mapping: 11,518 families; 3 rule-approved; 11,515 quarantined; 0 human-reviewed decisions; 0 human-reviewed approvals.
-- Calculator: `unified-pricing-calculator.v7`; allowance calculation `unified-pricing-allowance.v5`; contingency `0.10`; default trust mode `governed_recommendation`.
+- Calculator: `unified-pricing-calculator.v8`; allowance calculation `unified-pricing-allowance.v6`; contingency `0.10`; default trust mode `governed_recommendation`.
 - Public lookup disclosure: `public-pricing-lookup-disclosure.v1`; minimum 3 rows and 3 independent families; singleton cells `forbidden`; published levels `namespace_action_unit`; complementary suppression `single_non_overlapping_hierarchy_level_only`.
 - Public choice disclosure: `public-pricing-choice-disclosure.v1`; minimum 3 rows and 3 independent families on the exact sanitized projection; singleton projections `forbidden`; descriptions `omit_row_descriptions`; identifiers `sha256_of_sanitized_public_projection`.
 - Public value coarsening: `public-pricing-value-coarsening.v1`; monetary bucket `5.00`; labor-productivity bucket `0.25`; private-target reproduction `forbidden`.
@@ -148,13 +148,18 @@ hashes. Override the ledger with `REALBOOKS_UNIFIED_PRICING_DISPOSITIONS` and
 the evaluation artifact with `REALBOOKS_UNIFIED_PRICING_EVALUATION`. An
 overridden release path fails closed unless
 `REALBOOKS_UNIFIED_PRICING_RELEASE_SHA256` independently pins the exact manifest.
+The exact manifest and state-table hashes stop invalid loading and drive UI
+staleness only. Governed response/export lineage uses a canonical
+`governed-pricing-release-fingerprint.v2` path-free view that omits the display-only
+state benchmark.
 The serving lookup cell records the source systems actually used. The current
-allowance policy named in the generated block first applies the selected row
-from `florida-rebased-state-multipliers.v1` to the geography-neutral unit and
-extended values, then applies the governed contingency with cent-level
-`ROUND_HALF_UP`. The state table is a provisional benchmark prior rebased to
-Florida/Sarasota, not a learned geographic effect. Any scope, state, unit,
-quantity, or artifact change invalidates the displayed result.
+allowance policy named in the generated block keeps unit and extended values
+geography-neutral, then applies the governed contingency with cent-level
+`ROUND_HALF_UP`. The separately displayed state table is an unapplied
+provisional benchmark prior rebased to Florida/Sarasota, not a governed
+dependency, fingerprint input, or learned geographic effect. Any scope,
+state, unit, quantity, governed artifact, or display-benchmark change
+invalidates the displayed result through separate signatures.
 All four pinned sources are required for a canonical write. The only partial
 mode is an explicit `--allow-partial --check` diagnostic; it cannot write a
 partial canonical table or silently redefine the release population.

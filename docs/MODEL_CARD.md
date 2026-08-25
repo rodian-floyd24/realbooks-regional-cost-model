@@ -10,7 +10,7 @@
 - Population: 13,520 source records, 53,191 target-aware evidence records, 19,552 estimator-admitted, and 33,639 excluded.
 - Source populations (source/evidence): Insurance 11,649/51,208; Faster Freedom 56/168; K5 1,202/1,202; RealBooks 613/613.
 - Insurance scope mapping: 11,518 families; 3 rule-approved; 11,515 quarantined; 0 human-reviewed decisions; 0 human-reviewed approvals.
-- Calculator: `unified-pricing-calculator.v7`; allowance calculation `unified-pricing-allowance.v5`; contingency `0.10`; default trust mode `governed_recommendation`.
+- Calculator: `unified-pricing-calculator.v8`; allowance calculation `unified-pricing-allowance.v6`; contingency `0.10`; default trust mode `governed_recommendation`.
 - Public lookup disclosure: `public-pricing-lookup-disclosure.v1`; minimum 3 rows and 3 independent families; singleton cells `forbidden`; published levels `namespace_action_unit`; complementary suppression `single_non_overlapping_hierarchy_level_only`.
 - Public choice disclosure: `public-pricing-choice-disclosure.v1`; minimum 3 rows and 3 independent families on the exact sanitized projection; singleton projections `forbidden`; descriptions `omit_row_descriptions`; identifiers `sha256_of_sanitized_public_projection`.
 - Public value coarsening: `public-pricing-value-coarsening.v1`; monetary bucket `5.00`; labor-productivity bucket `0.25`; private-target reproduction `forbidden`.
@@ -43,9 +43,10 @@ normalized unit, finish tier, and material class. `governed_namespace_key`
 acts as a compatibility firewall so an unbridged namespace cannot borrow
 another namespace's fallback; it is not a learned raw-source price effect.
 Every fallback retains the same compatibility partition and normalized unit.
-The estimator has no geographic predictor. The calculator applies the governed
-`florida-rebased-state-multipliers.v1` table only after the base-price lookup;
-this post-model layer is a provisional benchmark prior, not learned local truth.
+The estimator has no geographic predictor. The calculator displays the
+`florida-rebased-state-multipliers.v1` table separately after the base-price
+lookup; this UI-only layer is an unapplied provisional benchmark prior, not a
+governed head dependency, output fingerprint input, or learned local truth.
 Preserved Insurance `crew_code` and
 `crew_trade` fields condition only the `crew_hourly_rate` head's most-specific
 lookup; they are absent from every other head, and broader crew-rate fallbacks
@@ -86,12 +87,19 @@ tax, or production-accuracy claim, and
 performs no database write. Aggregate model results and hashes are generated in
 `reports/unified_pricing_release.md`.
 
-The calculator exposes a plain category, searchable human work label, optional
-variant, quantity, automatically resolved unit, and one state/ZIP pair before a
-single Calculate action. It uses the release-governed allowance calculation to
-apply the selected state factor after base-price lookup and a fixed 10%
-contingency after extension. It displays final allowance first, itemized
-reconciliation, exact lookup-cell sources, state benchmark and matching
+The exact release-manifest and state-table hashes are loader/UI integrity
+controls. Governed response lineage and exports instead use
+`governed-pricing-release-fingerprint.v2`, whose canonical path-free view excludes the
+display-only state benchmark.
+
+The calculator's default Project workflow starts with a homeowner project, no
+preselected scope, and a compact multi-scope basket with quantity and
+automatically resolved governed unit fields. Category/search access to the
+complete technical catalog is available only through explicit Advanced controls.
+One state/ZIP pair and a single Calculate action complete the request. It uses the release-governed allowance calculation to
+keep the selected head geography neutral and apply a fixed 10% contingency
+after extension. It displays the exact policy trust label, itemized
+reconciliation, exact lookup-cell sources, the separate unapplied state benchmark, and matching
 hierarchy, and hides prior
 output and exports whenever any pricing input becomes stale. Demo requests are
 never written to training or prospective evaluation.
@@ -193,10 +201,11 @@ warnings, and a full fallback trace. (The flat `w = n/(n+25)` prior
 belongs to the `models/` K5 baseline estimator and the evaluation
 protocol, not this resolver.)
 
-**It is not** a production pricing engine, a source of contractor quotes, or
-a validated regional pricing model. Estimates are directional planning
-figures. The governed offline estimator added on 2026-07-14 is a fitted median
-plus split-conformal calibration artifact, not a black-box production model.
+It is not a validated regional pricing model. It is also not a production
+pricing engine or a source of contractor quotes. Estimates are directional
+planning figures. The governed offline estimator added on 2026-07-14 is a
+fitted median plus split-conformal calibration artifact, not a black-box
+production model.
 
 ## Training/evaluation data
 

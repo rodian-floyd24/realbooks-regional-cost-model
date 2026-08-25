@@ -54,6 +54,7 @@ from realbooks_cost_model.pricing.release_governance import (  # noqa: E402
 from realbooks_cost_model.pricing.scope_governance_v2 import (  # noqa: E402
     DEFAULT_SCOPE_DECISION_LEDGER_PATH,
     ScopeGovernanceError,
+    trusted_scope_decision_set_sha256,
     validate_scope_state_ledger_binding_v2,
 )
 from realbooks_cost_model.training.unified_pricing import (  # noqa: E402
@@ -65,13 +66,14 @@ REPORT_PATH = ROOT / "reports/unified_pricing_release.md"
 GENERATOR_VERSION = "unified-pricing-release-builder.v2"
 EFFECTIVE_AT = "2026-08-19"
 RELEASE_VERSION = "unified-pricing-release.2026-08-19.v2"
-CALCULATOR_VERSION = "unified-pricing-calculator.v7"
-ALLOWANCE_CALCULATION_VERSION = "unified-pricing-allowance.v5"
-PROJECT_CALCULATION_VERSION = "unified-pricing-project-calculation.v2"
+CALCULATOR_VERSION = "unified-pricing-calculator.v8"
+ALLOWANCE_CALCULATION_VERSION = "unified-pricing-allowance.v6"
+PROJECT_CALCULATION_VERSION = "unified-pricing-project-calculation.v3"
 PROJECT_NOTE_VERSION = "unified-pricing-project-note.v1"
 PROJECT_OUTPUT_FINGERPRINT_VERSION = (
     "unified-pricing-project-output-fingerprint.v1"
 )
+GOVERNED_RELEASE_FINGERPRINT_VERSION = "governed-pricing-release-fingerprint.v2"
 PROPERTY_PRICING_CONTRACT_VERSION = "property-pricing-contract-manifest.v1"
 IDENTITY_CROSSWALK_VERSION = "prototype_static_subset"
 CONTINGENCY_RATE = "0.10"
@@ -473,6 +475,9 @@ def _validate_scope_governance_state() -> None:
         validate_scope_state_ledger_binding_v2(
             state,
             ledger_path=DEFAULT_SCOPE_DECISION_LEDGER_PATH,
+            trusted_decision_set_sha256=(
+                trusted_scope_decision_set_sha256()
+            ),
         )
     except ScopeGovernanceError as exc:
         raise UnifiedPricingReleaseError(str(exc)) from exc
@@ -611,7 +616,7 @@ def _state_adjustment_record() -> dict[str, Any]:
         "validation_status": "provisional_benchmark_adjustment",
         "cost_role": "benchmark_prior",
         "eligible_for_training_truth": False,
-        "applied_after_model_lookup": True,
+        "applied_after_model_lookup": False,
         "model_prediction_feature": False,
         "county_or_zip_precision_claimed": False,
         "accuracy_claim": False,
@@ -1233,7 +1238,7 @@ def build_payload() -> dict[str, Any]:
                 "scope_identity_compatibility_firewall_and_fallback"
             ),
             "geography_is_prediction_feature": False,
-            "state_adjustment_applied_after_model_lookup": True,
+            "state_adjustment_applied_after_model_lookup": False,
             "state_adjustment_version": STATE_MULTIPLIER_VERSION,
             "state_adjustment_validation_status": (
                 "provisional_benchmark_adjustment"
@@ -1334,9 +1339,12 @@ def build_payload() -> dict[str, Any]:
             "streamlit_default_asset_mode": DEFAULT_SERVING_ASSET_MODE,
             "streamlit_private_local_mode_requires_explicit_selection": True,
             "streamlit_release_hash_binding": (
-                "artifacts.model.sha256, artifacts.evaluation.sha256, "
-                "artifacts.canonical_evidence.sha256, artifacts.dispositions.sha256, "
-                "and state_adjustment.sha256"
+                "full manifest and state-adjustment hashes validate loading only; "
+                "governed response and export lineage uses the display-filtered "
+                "governed release fingerprint"
+            ),
+            "streamlit_governed_release_fingerprint_version": (
+                GOVERNED_RELEASE_FINGERPRINT_VERSION
             ),
             "streamlit_calculator_version": CALCULATOR_VERSION,
             "streamlit_allowance_calculation_version": (
@@ -1429,8 +1437,9 @@ def build_payload() -> dict[str, Any]:
             "head_serving_policy_version": HEAD_SERVING_POLICY_VERSION,
             "release_governance_policy_version": GOVERNANCE_POLICY_VERSION,
             "streamlit_flow": (
-                "default Project basket; configured category and searchable controlled "
-                "scope; variant/action, quantity, unit, edit/remove/override; state and "
+                "default Project basket; governed priority-scope default with explicit "
+                "full-catalog search; technical detail only when price differs; quantity, "
+                "unit, edit/remove/override; state and "
                 "ZIP identity; calculate; policy-labeled result or explicit abstention; "
                 "immutable note and reconciled CSV/PDF exports; Quick estimator on the "
                 "same adapter"
@@ -1742,10 +1751,11 @@ def render_report(payload: Mapping[str, Any]) -> str:
             "```",
             "",
             "The calculator exposes controlled-scope and state selectors, governed "
-            "unit and quantity inputs, and a single Calculate action. It applies "
-            "the provisional state benchmark after the geography-neutral model "
-            "lookup, then applies the versioned 10% contingency, "
-            "shows the lookup-cell and state-benchmark sources plus matching hierarchy, and "
+            "unit and quantity inputs, and a single Calculate action. It displays "
+            "the provisional state benchmark separately after the geography-neutral "
+            "model lookup without applying it, applies the versioned 10% contingency "
+            "to the governed geography-neutral amount, shows only contributing "
+            "lookup-cell sources plus matching hierarchy, and "
             "hides a result immediately when any input becomes stale.",
             "The 50-state table is version `florida-rebased-state-multipliers.v1`, "
             "rebased to Florida/Sarasota at 1.0000. It is a Cost To Renovate "
@@ -1773,7 +1783,7 @@ def render_report(payload: Mapping[str, Any]) -> str:
             "`data/reference/florida_rebased_state_multipliers.v1.csv` and may be "
             "overridden with `REALBOOKS_STATE_MULTIPLIERS`; "
             "unapproved geography still cannot enter model prediction features, "
-            "and the state adjustment remains a post-model policy layer.",
+            "and the state benchmark remains an unapplied post-model metadata layer.",
             "The local serialized model is private-derived. Singleton-support "
             "lookup cells may reproduce exact source values, so the model remains "
             "ignored and is not a privacy-safe artifact to publish. The authorized "
@@ -1887,7 +1897,7 @@ def validate_tracked_release(payload: Mapping[str, Any]) -> None:
             "job_scope_planning_prior",
         ],
         "lookup_cell_source_lineage_required": True,
-        "state_adjustment_applied_after_model_lookup": True,
+        "state_adjustment_applied_after_model_lookup": False,
         "state_adjustment_version": STATE_MULTIPLIER_VERSION,
         "state_adjustment_validation_status": (
             "provisional_benchmark_adjustment"
