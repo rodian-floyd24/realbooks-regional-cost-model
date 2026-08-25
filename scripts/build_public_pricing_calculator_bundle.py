@@ -73,7 +73,6 @@ from app.unified_pricing_calculator import (  # noqa: E402
     load_calculator_assets,
     revalidate_calculator_assets_for_publication,
     request_from_choice,
-    sha256_file,
 )
 from realbooks_cost_model.pricing.unified_serving import (  # noqa: E402
     HEAD_SERVING_POLICY_VERSION,

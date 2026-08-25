@@ -6,7 +6,6 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
-import pytest
 
 from realbooks_cost_model.evaluation import grouped_validation as gv
 from realbooks_cost_model.evaluation import stage4_lightgbm_primary as s4

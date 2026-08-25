@@ -16,11 +16,11 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 
-PRESENTATION_TAXONOMY_SCHEMA_VERSION = "calculator-presentation-taxonomy.v1"
-PRESENTATION_TAXONOMY_VERSION = "realbooks-calculator-presentation.2026-08.v1"
+PRESENTATION_TAXONOMY_SCHEMA_VERSION = "calculator-presentation-taxonomy.v2"
+PRESENTATION_TAXONOMY_VERSION = "realbooks-calculator-presentation.2026-08.v2"
 DEFAULT_PRESENTATION_TAXONOMY_PATH = (
     Path(__file__).resolve().parents[3]
-    / "data/reference/calculator_presentation_taxonomy.v1.json"
+    / "data/reference/calculator_presentation_taxonomy.v2.json"
 )
 SAFE_METADATA_FIELD_ALLOWLIST = frozenset(
     {"finish_tier", "material_class", "crew_trade"}
@@ -49,6 +49,7 @@ CONTROLLED_ACTIONS = frozenset(
 )
 CONTROLLED_HEADS = frozenset({"base_unit_cost", "scope_job_cost"})
 _SAFE_ID = re.compile(r"^[a-z][a-z0-9_]{0,79}$")
+_SAFE_SCOPE_ID = re.compile(r"^[a-z][a-z0-9_]{0,79}(?::[a-z0-9_]{1,80})?$")
 
 
 class PresentationTaxonomyError(ValueError):
@@ -187,13 +188,71 @@ class VariantPresentation(BaseModel):
         return self
 
 
+class HomeownerProject(BaseModel):
+    """A small display-only scope basket organized around homeowner intent."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    project_id: str
+    label: str
+    description: str
+    scope_ids: tuple[str, ...]
+
+    @field_validator("project_id")
+    @classmethod
+    def _project_identifier(cls, value: str) -> str:
+        if not _SAFE_ID.fullmatch(value):
+            raise ValueError("homeowner project IDs must be stable lowercase IDs")
+        return value
+
+    @field_validator("label")
+    @classmethod
+    def _project_label(cls, value: str) -> str:
+        return _safe_label(value, "homeowner project label")
+
+    @field_validator("description")
+    @classmethod
+    def _project_description(cls, value: str) -> str:
+        normalized = re.sub(r"\s+", " ", value).strip()
+        if (
+            not normalized
+            or len(normalized) > 240
+            or any(character in normalized for character in "<>`{}")
+            or any(ord(character) < 32 for character in normalized)
+        ):
+            raise ValueError("homeowner project description is not display-safe")
+        return normalized
+
+    @field_validator("scope_ids")
+    @classmethod
+    def _project_scopes(cls, value: tuple[str, ...]) -> tuple[str, ...]:
+        if not 1 <= len(value) <= 12 or len(value) != len(set(value)):
+            raise ValueError("homeowner projects require 1-12 unique scopes")
+        if any(not _SAFE_SCOPE_ID.fullmatch(scope_id) for scope_id in value):
+            raise ValueError("homeowner project scopes must use stable lowercase IDs")
+        if "miscellaneous__pro_pictures" in value:
+            raise ValueError("professional pictures are not a rehab scope")
+        return value
+
+
+class KnownOverlapPolicy(BaseModel):
+    """Truthful coverage statement for project-basket overlap protection."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    policy_version: Literal["known-homeowner-scope-overlap.v1"]
+    coverage: Literal["duplicates_and_enumerated_pairs_only"]
+    catalog_complete: Literal[False]
+    advanced_catalog_warning_required: Literal[True]
+
+
 class CalculatorPresentationTaxonomy(BaseModel):
     """Complete display-only taxonomy contract used by the calculator."""
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
-    schema_version: Literal["calculator-presentation-taxonomy.v1"]
-    config_version: Literal["realbooks-calculator-presentation.2026-08.v1"]
+    schema_version: Literal["calculator-presentation-taxonomy.v2"]
+    config_version: Literal["realbooks-calculator-presentation.2026-08.v2"]
     role: Literal["display_only_no_pricing_semantics"]
     pricing_semantics_mutable: Literal[False]
     quorum_policy_version: Literal["pricing-evidence-quorum-policy.2026-08.v1"]
@@ -204,6 +263,9 @@ class CalculatorPresentationTaxonomy(BaseModel):
     action_display_labels: dict[str, str]
     safe_metadata_fields: tuple[SafeMetadataField, ...]
     variant_presentation: VariantPresentation
+    homeowner_projects: tuple[HomeownerProject, ...]
+    known_overlap_policy: KnownOverlapPolicy
+    known_scope_conflict_pairs: tuple[tuple[str, str], ...]
 
     @model_validator(mode="after")
     def _closed_taxonomy(self) -> "CalculatorPresentationTaxonomy":
@@ -272,6 +334,32 @@ class CalculatorPresentationTaxonomy(BaseModel):
                 "variant fields must cover core descriptors and every public safe "
                 "metadata field exactly"
             )
+
+        project_ids = [project.project_id for project in self.homeowner_projects]
+        project_labels = [project.label for project in self.homeowner_projects]
+        if not project_ids or len(project_ids) != len(set(project_ids)):
+            raise ValueError("homeowner project IDs must be populated and unique")
+        if len(project_labels) != len(set(project_labels)):
+            raise ValueError("homeowner project labels must be unique")
+        configured_scopes = {
+            scope_id
+            for project in self.homeowner_projects
+            for scope_id in project.scope_ids
+        }
+        normalized_pairs: set[frozenset[str]] = set()
+        for pair in self.known_scope_conflict_pairs:
+            if len(pair) != 2 or pair[0] == pair[1]:
+                raise ValueError("known scope conflicts require two distinct scopes")
+            if any(not _SAFE_SCOPE_ID.fullmatch(scope_id) for scope_id in pair):
+                raise ValueError("known scope conflicts require stable scope IDs")
+            if not set(pair).issubset(configured_scopes):
+                raise ValueError(
+                    "known scope conflicts must reference configured homeowner scopes"
+                )
+            normalized = frozenset(pair)
+            if normalized in normalized_pairs:
+                raise ValueError("known scope conflict pairs must be unique")
+            normalized_pairs.add(normalized)
         return self
 
     @property
@@ -287,6 +375,12 @@ class CalculatorPresentationTaxonomy(BaseModel):
             for item in sorted(self.safe_metadata_fields, key=lambda item: item.order)
             if item.public
         )
+
+    @property
+    def known_scope_conflicts(self) -> frozenset[frozenset[str]]:
+        """Return the enumerated known conflicts as order-independent pairs."""
+
+        return frozenset(frozenset(pair) for pair in self.known_scope_conflict_pairs)
 
     def category_label_for_scope(self, scope_id: object) -> str:
         normalized = str(scope_id or "").strip().casefold()
@@ -338,6 +432,8 @@ def presentation_taxonomy_sha256(
 
 __all__ = [
     "CalculatorPresentationTaxonomy",
+    "HomeownerProject",
+    "KnownOverlapPolicy",
     "DEFAULT_PRESENTATION_TAXONOMY_PATH",
     "PRESENTATION_TAXONOMY_SCHEMA_VERSION",
     "PRESENTATION_TAXONOMY_VERSION",

@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import numpy as np
 import pandas as pd
-import pytest
 
 from realbooks_cost_model.analysis import category_refinement as cr
 from realbooks_cost_model.evaluation import statistical_validation as sv
@@ -126,7 +125,7 @@ def test_reports_generated_and_no_private_columns(tmp_path):
     config = sv.ValidationConfig(n_splits=6, test_size=0.25, seed=42, n_bootstrap=80)
     result = cr.compare_original_vs_refined_baseline(df, config)
 
-    csv_paths = cr.write_category_refinement_csvs(result, tmp_path)
+    cr.write_category_refinement_csvs(result, tmp_path)
     cr.write_job_scope_feature_dictionary(cr.infer_scope_features(df), tmp_path)
     gap = cr.zip_support_gap_table(cr.attach_refined_category(df))
     cr.write_zip_support_gap_reports(gap, tmp_path)

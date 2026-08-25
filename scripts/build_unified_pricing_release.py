@@ -239,8 +239,8 @@ TRACKED_INPUTS: tuple[tuple[str, str], ...] = (
         STATE_MULTIPLIER_VERSION,
     ),
     (
-        "data/reference/calculator_presentation_taxonomy.v1.json",
-        "realbooks-calculator-presentation.2026-08.v1",
+        "data/reference/calculator_presentation_taxonomy.v2.json",
+        "realbooks-calculator-presentation.2026-08.v2",
     ),
     (
         "data/reference/pricing_evidence_quorum_policy.v1.json",
@@ -324,7 +324,7 @@ TRACKED_INPUTS: tuple[tuple[str, str], ...] = (
     ),
     (
         "src/realbooks_cost_model/pricing/presentation_taxonomy.py",
-        "calculator-presentation-taxonomy.v1",
+        "calculator-presentation-taxonomy.v2",
     ),
     (
         "src/realbooks_cost_model/training/unified_pricing.py",

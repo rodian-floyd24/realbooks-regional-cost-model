@@ -1,5 +1,10 @@
 # Completion Report — Next-Steps Execution Loop
 
+> **Archived 2026-08-25.** This report describes the July 10–11 execution
+> loop. It is retained for audit history and is not current release status.
+> See `docs/CURRENT_STATE.md` and `reports/unified_pricing_release.md` for the
+> governed August calculator state.
+
 - **Spec:** `docs/prompts/next_steps_execution_loop.md` (now marked executed)
 - **Branch:** `loop/next-steps-2026-07-10` · base `main@98de3a9`
 - **Run date:** 2026-07-10 → 2026-07-11 · merge SHA recorded in the merge commit itself

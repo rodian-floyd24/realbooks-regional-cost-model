@@ -176,15 +176,15 @@ DECLARATIONS: Final[tuple[DatasetDeclaration, ...]] = (
         inspect_tracked=True,
     ),
     DatasetDeclaration(
-        dataset_id="calculator_presentation_taxonomy_v1",
+        dataset_id="calculator_presentation_taxonomy_v2",
         dataset_path=(
-            "data/reference/calculator_presentation_taxonomy.v1.json"
+            "data/reference/calculator_presentation_taxonomy.v2.json"
         ),
         availability="tracked_and_immediately_available",
         privacy_classification="approved_governance_reference",
         source_role="display_only_calculator_taxonomy",
         authority="RealBooks_governed_multi_source_pipeline",
-        schema_version="calculator-presentation-taxonomy.v1",
+        schema_version="calculator-presentation-taxonomy.v2",
         eligible_for_training=False,
         eligible_for_evaluation=False,
         eligible_for_reporting=False,
@@ -194,8 +194,9 @@ DECLARATIONS: Final[tuple[DatasetDeclaration, ...]] = (
         required_private_input=False,
         generator_command=None,
         notes=(
-            "Validated labels, ordering, stable-scope presentation rules, and "
-            "allowlisted display metadata; never pricing semantics."
+            "Validated labels, ordering, homeowner baskets, known overlap pairs, "
+            "stable-scope presentation rules, and allowlisted display metadata; "
+            "never pricing semantics."
         ),
         inspect_tracked=True,
     ),

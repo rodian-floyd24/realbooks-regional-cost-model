@@ -10,8 +10,6 @@ import pandas as pd
 
 from realbooks_cost_model.data.loaders import load_historical_transactions_xlsx
 from realbooks_cost_model.data.validators import (
-    SUPPORTED_COST_UNITS,
-    SUPPORTED_SOURCE_TYPES,
     normalize_required_zip_code,
     normalize_state_abbreviation,
     validate_cost_unit,

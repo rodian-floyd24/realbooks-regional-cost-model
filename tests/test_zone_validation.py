@@ -6,7 +6,6 @@ from realbooks_cost_model.geo.validated_zones import ValidatedZoneAssignment, as
 from realbooks_cost_model.geo.zone_validation import (
     LIMITATION_LANGUAGE,
     build_zone_recommendations,
-    render_geographic_validation_report,
     run_k5_geographic_zone_validation,
     validate_k5_zips,
     validate_provisional_zones,

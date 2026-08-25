@@ -23,7 +23,6 @@ from pypdf import PdfReader
 from streamlit.testing.v1 import AppTest
 
 from realbooks_cost_model.training.unified_pricing import (
-    UnifiedPricingEstimator,
     artifact_json,
     govern_canonical_evidence,
     train_and_evaluate_unified_estimator,

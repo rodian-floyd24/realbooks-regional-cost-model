@@ -6,7 +6,6 @@ import json
 from datetime import date
 from typing import Any
 
-import numpy as np
 import pandas as pd
 
 from realbooks_cost_model.evaluation.prospective_pilot import (

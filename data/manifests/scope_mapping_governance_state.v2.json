@@ -42,7 +42,7 @@
     "base_mapping_sha256": "295d6ae672db31ae99a0eb418deb2491e654879743c54eaa02d78e1ac8b48f67",
     "decision_ledger_sha256": null,
     "governance_contract_sha256": "a5214241032b63f3bbc61b894294a26767771fe8ac5f114967c159dcd241da3d",
-    "presentation_taxonomy_sha256": "5fc84e9c868705c8c6d53b4900c5d1309af309dde7749e7c9ac771fb1018457d",
+    "presentation_taxonomy_sha256": "4c6b34e084f8a3b10a78ae26eaf813847f4323ca615269a3e1a35aec8e53bc3f",
     "quorum_policy_sha256": "fb3c278ff2ca3f34017bd04e40136f96052a157d50abdc043eadef8c49da3ac5",
     "source_manifest_sha256": "ce07fee90d5f535a480ecc9dee50ad07edd6d5d9fddb8c582c45d8bafbe551da",
     "source_rows_sha256": "9e9d2a8bfb098f4d1109ac40ef2ff197217310fabc0aca780d68c54a168be989",

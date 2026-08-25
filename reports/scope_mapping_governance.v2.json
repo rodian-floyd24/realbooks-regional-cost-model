@@ -51,13 +51,13 @@
   },
   "input_artifacts": {
     "data/contracts/governance/scope_mapping_governance.v2.json": "a5214241032b63f3bbc61b894294a26767771fe8ac5f114967c159dcd241da3d",
-    "data/manifests/authoritative_costbook_version_lineage.v1.json": "4e5b13da4f2c6c129e3fddfdc8d452060bed143af832300fb73e001b3af602ec",
-    "data/manifests/scope_mapping_governance_state.v2.json": "295316cb7bda55f1c35cb7ce366a371e04ae41d51782ed5776ba9dfed7915d3f",
-    "data/manifests/unified_pricing_release.v2.json": "2055860526b5138450d7f2befc6488a065e9d8b20becf9148252d221ddb88dfe",
+    "data/manifests/authoritative_costbook_version_lineage.v1.json": "35b7ef8031f69bd8b122948b7f9854b03ac10321ed9799f4afdc09d38048038e",
+    "data/manifests/scope_mapping_governance_state.v2.json": "2620fd01c26aef4d28fe32968cdb31fc2697a86e869cee41cb62f75b93194508",
+    "data/manifests/unified_pricing_release.v2.json": "a12ba637afc32dd33314ff5a85625ae6a84e864f7217f343c4e49f80f835d53d",
     "data/manifests/unified_pricing_source_inputs.v1.json": "ce07fee90d5f535a480ecc9dee50ad07edd6d5d9fddb8c582c45d8bafbe551da",
     "data/processed/insurance_costbook/insurance_2026_q2_job_scope_mapping.v1.csv": "295d6ae672db31ae99a0eb418deb2491e654879743c54eaa02d78e1ac8b48f67",
     "data/processed/insurance_costbook/insurance_scope_decision_compilation.v1/candidate_mapping.v1.csv": "389273d56ce4cb836859658f16af103d99b4cffae74c2f892010eb000450fb01",
-    "data/reference/calculator_presentation_taxonomy.v1.json": "5fc84e9c868705c8c6d53b4900c5d1309af309dde7749e7c9ac771fb1018457d",
+    "data/reference/calculator_presentation_taxonomy.v2.json": "4c6b34e084f8a3b10a78ae26eaf813847f4323ca615269a3e1a35aec8e53bc3f",
     "data/reference/pricing_evidence_quorum_policy.v1.json": "fb3c278ff2ca3f34017bd04e40136f96052a157d50abdc043eadef8c49da3ac5",
     "data/reference/rehab_priority_scope_registry.v1.csv": "568c6340466568f00abb1d6717564e35b5563af3803a328721dd1e94dd5c140e"
   },
@@ -121,7 +121,7 @@
   "versions": {
     "base_crosswalk": "insurance-job-scope-crosswalk.v1",
     "candidate_mapping": "insurance-job-scope-candidate-mapping.v1",
-    "presentation_taxonomy": "realbooks-calculator-presentation.2026-08.v1",
+    "presentation_taxonomy": "realbooks-calculator-presentation.2026-08.v2",
     "quorum_policy": "pricing-evidence-quorum-policy.2026-08.v1",
     "scope_governance_contract": "scope-mapping-governance-contract.v2"
   }

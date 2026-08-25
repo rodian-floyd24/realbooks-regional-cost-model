@@ -47,18 +47,15 @@ from realbooks_cost_model.pricing.unified_serving import (  # noqa: E402
     INTERNAL_RESEARCH,
     PUBLIC_SOURCE_DISPLAY_NAMES,
     SERVING_RESPONSE_VERSION,
-    SERVING_MODES,
     UnifiedPricingRequest,
     UnifiedPricingResponse,
     UnifiedPricingServingAdapter,
-    ValidatedPolicyEligibility,
     validate_head_serving_policies,
     validate_release_promotion_summary,
 )
 from realbooks_cost_model.pricing.component_breakdown import (  # noqa: E402
     COMPONENT_BREAKDOWN_VERSION,
     ComponentBreakdown,
-    ReconciledComponent,
     build_component_breakdown,
 )
 from realbooks_cost_model.pricing.regional_adjustment import (  # noqa: E402
@@ -78,6 +75,7 @@ from realbooks_cost_model.geo.identity import (  # noqa: E402
 )
 from realbooks_cost_model.pricing.presentation_taxonomy import (  # noqa: E402
     CalculatorPresentationTaxonomy,
+    HomeownerProject,
     load_presentation_taxonomy,
 )
 from realbooks_cost_model.pricing.release_governance import (  # noqa: E402
@@ -292,235 +290,14 @@ _ACTION_VERBS: Mapping[str, str] = dict(
 )
 
 
-@dataclass(frozen=True)
-class HomeownerProject:
-    """A small, display-only scope basket organized around homeowner intent."""
-
-    project_id: str
-    label: str
-    description: str
-    scope_ids: tuple[str, ...]
-
-
-# These baskets only control discovery. They do not change the governed scope,
-# unit, action, price, evidence, or calculation attached to any selected row.
+# These presentation-taxonomy records only control discovery and known-overlap
+# warnings. They cannot change governed scope, unit, action, price, evidence, or
+# calculation semantics.
 HOMEOWNER_PROJECTS: tuple[HomeownerProject, ...] = (
-    HomeownerProject(
-        "full_kitchen_remodel",
-        "Full kitchen remodel",
-        "Use the governed all-in kitchen replacement scope; do not add the "
-        "component refresh scopes on top of it.",
-        ("kitchen__full_replacement",),
-    ),
-    HomeownerProject(
-        "kitchen_refresh",
-        "Kitchen refresh",
-        "Choose only the upgrades you plan to complete, such as cabinet paint, "
-        "one countertop finish, or an appliance package.",
-        (
-            "kitchen__paint_cabinets",
-            "kitchen__countertops_sprayed",
-            "kitchen__countertops_laminate",
-            "kitchen__countertops_granite",
-            "kitchen__appliance_package",
-        ),
-    ),
-    HomeownerProject(
-        "full_bathroom_remodel",
-        "Full bathroom remodel",
-        "Use the governed all-in bathroom replacement scope; do not add the "
-        "component refresh scopes on top of it.",
-        ("bathroom__full_replacement",),
-    ),
-    HomeownerProject(
-        "bathroom_refresh",
-        "Bathroom refresh",
-        "Choose the fixtures and finishes you are actually updating.",
-        (
-            "bathroom__vanity_toilet_mirror_light",
-            "bathroom__flooring",
-            "bathroom__spray_tub",
-        ),
-    ),
-    HomeownerProject(
-        "interior_painting",
-        "Interior painting",
-        "Choose walls and ceilings, or the broader walls, ceilings, doors, and "
-        "trim package—not both.",
-        (
-            "paint__ceilings_walls",
-            "paint__ceilings_walls_doors_trim",
-        ),
-    ),
-    HomeownerProject(
-        "flooring",
-        "Flooring replacement or refinishing",
-        "Select each flooring type used in the home and enter its measured area.",
-        (
-            "flooring__luxury_vinyl_plank",
-            "flooring__laminate",
-            "flooring__carpet",
-            "flooring__refinish_hardwood",
-            "flooring__sheet_vinyl",
-        ),
-    ),
-    HomeownerProject(
-        "roofing",
-        "Roof replacement",
-        "Choose either a tear-off replacement or an overlay for the measured roof "
-        "area.",
-        ("exterior__roof_tear_off", "exterior__roof_overlay"),
-    ),
-    HomeownerProject(
-        "heating_cooling_water",
-        "Heating, cooling, and water heater",
-        "Choose the equipment being replaced or serviced; avoid combining an "
-        "all-in furnace-and-AC package with its component replacements.",
-        (
-            "mechanical__furnace_and_ac",
-            "mechanical__ac_and_ac_coil",
-            "mechanical__furnace",
-            "mechanical__service_hvac",
-            "mechanical__water_heater",
-        ),
-    ),
-    HomeownerProject(
-        "electrical_updates",
-        "Electrical updates",
-        "Select the service, panel, outlets, switches, or fixtures included in the "
-        "project.",
-        (
-            "electrical__panel",
-            "electrical__panel_service_cable",
-            "electrical__panel_service_cable_and_mast",
-            "electrical__outlets_and_switches",
-            "electrical__light_fixtures",
-        ),
-    ),
-    HomeownerProject(
-        "plumbing_stack",
-        "Plumbing stack replacement",
-        "Use this project for a full plumbing stack replacement.",
-        ("plumbing__stack_replacement",),
-    ),
-    HomeownerProject(
-        "windows_doors",
-        "Windows and doors",
-        "Select the openings and related hardware being replaced.",
-        (
-            "exterior__windows",
-            "millwork_and_trim__doors",
-            "millwork_and_trim__door_hardware",
-            "exterior__door_handles",
-        ),
-    ),
-    HomeownerProject(
-        "exterior_curb_appeal",
-        "Exterior and curb appeal",
-        "Choose the exterior surfaces, drainage, hardscape, or finish work included.",
-        (
-            "exterior__vinyl_siding",
-            "exterior__gutters",
-            "exterior__soffits",
-            "exterior__deck_replacement",
-            "exterior__concrete_driveway",
-            "exterior__concrete_porch_patio",
-            "exterior__ashphalt_drivway",
-            "exterior__light_landscaping",
-            "exterior__misc_exterior_paint",
-            "exterior__seal_driveway",
-            "exterior__powerwash",
-            "exterior__light_fixtures",
-        ),
-    ),
-    HomeownerProject(
-        "garage_door",
-        "Garage door replacement",
-        "Choose the door size and add an opener only when it is part of the work.",
-        ("garage__1_car_door", "garage__2_car_door", "garage__opener"),
-    ),
-    HomeownerProject(
-        "basement_foundation",
-        "Basement and foundation",
-        "Select the repair, drainage, or finished-space work being completed.",
-        (
-            "basement_foundation__crack_injection",
-            "basement_foundation__drain_tile_and_sump_pump",
-            "basement_foundation__rec_room",
-        ),
-    ),
-    HomeownerProject(
-        "cleanout_turnover",
-        "Cleanout and move-in preparation",
-        "Use this small basket for debris removal and final cleaning.",
-        ("miscellaneous__junk_removal_demo", "miscellaneous__cleaning"),
-    ),
-    HomeownerProject(
-        "whole_home_rehab",
-        "Whole-home rehab starter",
-        "Start with common high-level projects, then select only the work this home "
-        "actually needs. Quantities are entered before anything is added.",
-        (
-            "kitchen__full_replacement",
-            "bathroom__full_replacement",
-            "paint__ceilings_walls",
-            "flooring__luxury_vinyl_plank",
-            "exterior__roof_tear_off",
-            "exterior__windows",
-            "mechanical__furnace_and_ac",
-            "mechanical__water_heater",
-            "electrical__panel",
-            "electrical__outlets_and_switches",
-            "miscellaneous__junk_removal_demo",
-            "miscellaneous__cleaning",
-        ),
-    ),
+    PRESENTATION_TAXONOMY.homeowner_projects
 )
-
-_HOMEOWNER_SCOPE_CONFLICT_PAIRS: frozenset[frozenset[str]] = frozenset(
-    {
-        frozenset(pair)
-        for pair in (
-            *((
-                "kitchen__full_replacement",
-                scope_id,
-            ) for scope_id in (
-                "kitchen__paint_cabinets",
-                "kitchen__countertops_sprayed",
-                "kitchen__countertops_laminate",
-                "kitchen__countertops_granite",
-                "kitchen__appliance_package",
-            )),
-            (
-                "kitchen__countertops_sprayed",
-                "kitchen__countertops_laminate",
-            ),
-            ("kitchen__countertops_sprayed", "kitchen__countertops_granite"),
-            ("kitchen__countertops_laminate", "kitchen__countertops_granite"),
-            *((
-                "bathroom__full_replacement",
-                scope_id,
-            ) for scope_id in (
-                "bathroom__vanity_toilet_mirror_light",
-                "bathroom__flooring",
-                "bathroom__spray_tub",
-            )),
-            ("paint__ceilings_walls", "paint__ceilings_walls_doors_trim"),
-            ("exterior__roof_tear_off", "exterior__roof_overlay"),
-            ("mechanical__furnace_and_ac", "mechanical__ac_and_ac_coil"),
-            ("mechanical__furnace_and_ac", "mechanical__furnace"),
-            ("electrical__panel", "electrical__panel_service_cable"),
-            (
-                "electrical__panel",
-                "electrical__panel_service_cable_and_mast",
-            ),
-            (
-                "electrical__panel_service_cable",
-                "electrical__panel_service_cable_and_mast",
-            ),
-            ("garage__1_car_door", "garage__2_car_door"),
-        )
-    }
+_HOMEOWNER_SCOPE_CONFLICT_PAIRS: frozenset[frozenset[str]] = (
+    PRESENTATION_TAXONOMY.known_scope_conflicts
 )
 
 _SOURCE_PRIORITY: Mapping[str, int] = {
@@ -5133,11 +4910,13 @@ def available_homeowner_projects(
     )
     return (
         HomeownerProject(
-            "available_fixture_work",
-            "Available project work",
-            "This serving fixture does not contain the governed homeowner basket "
-            "registry; choose from its available project scopes.",
-            fallback_ids,
+            project_id="available_fixture_work",
+            label="Available project work",
+            description=(
+                "This serving fixture does not contain the governed homeowner basket "
+                "registry; choose from its available project scopes."
+            ),
+            scope_ids=fallback_ids,
         ),
     )
 
@@ -5179,7 +4958,11 @@ def project_basket_addition_error(
     additions: Sequence[Mapping[str, object]],
     by_key: Mapping[str, pd.Series],
 ) -> str | None:
-    """Explain duplicate or likely double-counted lines before mutating a basket."""
+    """Block duplicates and configured known conflicts before mutating a basket.
+
+    The versioned presentation taxonomy enumerates known homeowner conflicts.
+    It is not a catalog-complete component/assembly relationship graph.
+    """
 
     existing_keys = {
         _text(item.get("controlled_scope_key")) for item in basket
@@ -5210,8 +4993,8 @@ def project_basket_addition_error(
             if frozenset({left, right}) in _HOMEOWNER_SCOPE_CONFLICT_PAIRS:
                 return (
                     f"{_scope_id_label(left)} and {_scope_id_label(right)} are "
-                    "overlapping alternatives and could double-count the project. "
-                    "Choose one."
+                    "configured as known overlapping alternatives and could "
+                    "double-count the project. Choose one."
                 )
     return None
 
@@ -6506,7 +6289,8 @@ def _render_project_mode(
         placeholder="Select all that apply",
         help=(
             "Nothing is preselected. Choose only work that is part of this property "
-            "project; overlap checks run before it reaches the basket."
+            "project. Duplicate and configured known-overlap checks run before it "
+            "reaches the basket."
         ),
         key=f"project_scope_basket_{project_id}",
     )
@@ -6603,7 +6387,9 @@ def _render_project_mode(
     with st.expander("Advanced: add a technical costbook scope"):
         st.caption(
             "Use this only when the homeowner project baskets do not describe the "
-            "work. Technical component scopes may overlap project-level scopes."
+            "work. Protection covers duplicates and the configured known conflict "
+            f"pairs ({len(_HOMEOWNER_SCOPE_CONFLICT_PAIRS):,}); it is not a "
+            "catalog-wide component/assembly overlap guarantee."
         )
         show_full_catalog = st.checkbox(
             "Enable full technical catalog",
@@ -6614,7 +6400,8 @@ def _render_project_mode(
             full_work_count = choices["work_key"].nunique()
             st.warning(
                 f"Advanced catalog enabled: {full_work_count:,} technical scopes. "
-                "Confirm the unit and avoid duplicating work already in the basket."
+                "Confirm the unit and manually check for component/assembly overlap "
+                "outside the configured known pairs."
             )
             categories_present = set(choices["presentation_category"])
             categories = [

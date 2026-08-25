@@ -6,7 +6,6 @@ import json
 from pathlib import Path
 
 import numpy as np
-import pandas as pd
 import pytest
 
 from realbooks_cost_model.governance.pilot_baseline import PILOT_BASELINE_ID

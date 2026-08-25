@@ -12,7 +12,6 @@ import pytest
 
 from realbooks_cost_model.personalization.account_spending import (
     AccountPersonalizationResult,
-    DEFAULT_PERSONALIZATION_POLICY,
     DEFAULT_PERSONALIZATION_POLICY_SHA256,
     PersonalizationCohortEnumeration,
     PersonalizationCohortMember,

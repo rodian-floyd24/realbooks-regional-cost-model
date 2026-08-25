@@ -84,7 +84,7 @@ def version_differences(
     """Return explicit version mismatches before a comparison is interpreted."""
 
     return {
-        name: (str(left_value), str(right_value))
+        name: (str(left_value), str(getattr(right, name)))
         for name, left_value in left.model_dump().items()
         if str(left_value) != str(getattr(right, name))
     }

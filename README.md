@@ -5,7 +5,8 @@
 The final internal internship deliverable is a multi-scope rehab planning
 calculator. Its default path starts with familiar homeowner projects, presents
 only the small relevant scope basket, requires explicit selections and
-quantities, and blocks common overlaps before calculation. It then calculates
+quantities, and blocks duplicates plus 19 known overlap pairs from the
+versioned presentation taxonomy before calculation. It then calculates
 reconciled line and project totals with a 10% contingency and downloads CSV,
 PDF, and immutable project-note exports. Use **Internal research** pricing mode
 for the demonstration.
@@ -40,6 +41,12 @@ returns no monetary result, while Internal research is explicitly for planning
 and evaluation. The app requires the four authorized private-local assets.
 The public v2 bundle remains unavailable until a separate human-approved,
 versioned, hash-bound publication authorization exists.
+Known-overlap protection is deliberately qualified: it is not a systematic
+component/assembly relationship graph for all 1,558 advanced technical scopes.
+Advanced-catalog users must still review possible overlap outside the 19
+configured pairs.
+Current maintenance debt and intentionally deferred module splits are tracked in
+`docs/architecture/maintenance_debt.md`.
 
 ## Report problems
 
@@ -56,7 +63,7 @@ not attach private source rows, property identifiers, or credentials.
 - Private-local required assets: model `artifacts/unified_pricing_estimator.v1.json` via `REALBOOKS_UNIFIED_PRICING_MODEL`; evidence `data/processed/pricing/canonical_pricing_evidence.v1.csv` via `REALBOOKS_CANONICAL_PRICING_EVIDENCE`; dispositions `data/processed/pricing/unified_pricing_dispositions.v1.csv` via `REALBOOKS_UNIFIED_PRICING_DISPOSITIONS`; evaluation `data/processed/pricing/unified_pricing_evaluation.v1.json` via `REALBOOKS_UNIFIED_PRICING_EVALUATION`; release `data/manifests/unified_pricing_release.v2.json` via `REALBOOKS_UNIFIED_PRICING_RELEASE` with digest `REALBOOKS_UNIFIED_PRICING_RELEASE_SHA256`; state multipliers `data/reference/florida_rebased_state_multipliers.v1.csv` via `REALBOOKS_STATE_MULTIPLIERS`; governance policy `data/policies/unified_pricing_governance.v1.json`.
 - Population: 13,520 source records, 53,191 target-aware evidence records, 19,552 estimator-admitted, and 33,639 excluded.
 - Source populations (source/evidence): Insurance 11,649/51,208; Faster Freedom 56/168; K5 1,202/1,202; RealBooks 613/613.
-- Insurance scope mapping: 11,518 families; 3 rule-approved; 11,515 quarantined; 0 human-reviewed decisions; 0 human-reviewed approvals.
+- Insurance mapping status: All Insurance families were deterministically reconciled and governed; three are currently approved for pricing and the remaining 11,515 are safely quarantined pending review. Current review evidence records 0 human-reviewed decisions; 0 human-reviewed approvals.
 - Calculator: `unified-pricing-calculator.v8`; allowance calculation `unified-pricing-allowance.v6`; contingency `0.10`; default trust mode `governed_recommendation`.
 - Public lookup disclosure: `public-pricing-lookup-disclosure.v1`; minimum 3 rows and 3 independent families; singleton cells `forbidden`; published levels `namespace_action_unit`; complementary suppression `single_non_overlapping_hierarchy_level_only`.
 - Public choice disclosure: `public-pricing-choice-disclosure.v1`; minimum 3 rows and 3 independent families on the exact sanitized projection; singleton projections `forbidden`; descriptions `omit_row_descriptions`; identifiers `sha256_of_sanitized_public_projection`.

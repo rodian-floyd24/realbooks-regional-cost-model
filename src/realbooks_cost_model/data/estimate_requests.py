@@ -25,7 +25,6 @@ from tempfile import NamedTemporaryFile
 from typing import Any, Optional
 
 import pandas as pd
-import pandera.pandas as pa
 from pandera.pandas import Check, Column, DataFrameSchema
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 

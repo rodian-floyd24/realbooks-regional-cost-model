@@ -14,7 +14,6 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
-from realbooks_cost_model.evaluation import external_low_capacity as external
 from realbooks_cost_model.evaluation import small_sample_reliability as ss
 from realbooks_cost_model.pricing import positive_billing_estimator as pb
 from realbooks_cost_model.pricing.geographic_pricing_resolution import (

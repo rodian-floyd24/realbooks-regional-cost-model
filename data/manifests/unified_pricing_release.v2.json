@@ -712,7 +712,7 @@
     },
     {
       "path": "docs/operations/UNIFIED_PRICING_RUNBOOK.md",
-      "sha256": "830464d4b18adc35f32bd0caf756ebd3af99d4360d778dc764cb8f1974bc15f0",
+      "sha256": "14ac65c070d3f41b99dcd628f22a1aca9b3139ebaf23ba11851b26938131904d",
       "version": "unified-pricing-operator-runbook.v1"
     },
     {
@@ -732,7 +732,7 @@
     },
     {
       "path": "scripts/check_unified_pricing_documentation.py",
-      "sha256": "4ffe6486f1e88a2afb2712206d05dedf0f9314193cd804312c80a525c9e45b1c",
+      "sha256": "7fa5f2b398bfda4de228ce4f7e6e74a7ef4e1d62243fbdfeb472468be13ebfc1",
       "version": "unified-pricing-documentation-truth.v1"
     },
     {
@@ -742,17 +742,17 @@
     },
     {
       "path": ".github/workflows/ci.yml",
-      "sha256": "5fa5cdad888a53c9f81bd8f5c49dfea85429b5220ec14da55ca87531e054a7d8",
+      "sha256": "60beb56c9f14447c68a9f87882e2573dd90e38698425e0c77a750ec12064aabf",
       "version": "ordinary-ci.v1"
     },
     {
       "path": "pyproject.toml",
-      "sha256": "f0165ff722f0279de9e950ea507d17d3b86f2bf1b0f7bb5f07f70884ec6e0ca9",
+      "sha256": "f97377af9f281aa4e488e36de3332f3931df34b14f695f50b9ed2c58497dade4",
       "version": "python-project-dependencies.v1"
     },
     {
       "path": "requirements.txt",
-      "sha256": "2653a249decd0774fd4ac53f41a394db95afc0fdf4fc34af66081209cc35482e",
+      "sha256": "48f5259dd6c73aae411010c15389dd316ea47671f4d2a16d235d533d1ceca78b",
       "version": "generated-python-requirements.v1"
     },
     {
@@ -806,9 +806,9 @@
       "version": "florida-rebased-state-multipliers.v1"
     },
     {
-      "path": "data/reference/calculator_presentation_taxonomy.v1.json",
-      "sha256": "5fc84e9c868705c8c6d53b4900c5d1309af309dde7749e7c9ac771fb1018457d",
-      "version": "realbooks-calculator-presentation.2026-08.v1"
+      "path": "data/reference/calculator_presentation_taxonomy.v2.json",
+      "sha256": "4c6b34e084f8a3b10a78ae26eaf813847f4323ca615269a3e1a35aec8e53bc3f",
+      "version": "realbooks-calculator-presentation.2026-08.v2"
     },
     {
       "path": "data/reference/pricing_evidence_quorum_policy.v1.json",
@@ -822,7 +822,7 @@
     },
     {
       "path": "data/manifests/scope_mapping_governance_state.v2.json",
-      "sha256": "295316cb7bda55f1c35cb7ce366a371e04ae41d51782ed5776ba9dfed7915d3f",
+      "sha256": "2620fd01c26aef4d28fe32968cdb31fc2697a86e869cee41cb62f75b93194508",
       "version": "scope-mapping-governance-state.v2"
     },
     {
@@ -842,7 +842,7 @@
     },
     {
       "path": "src/realbooks_cost_model/evaluation/geography_market_challenger.py",
-      "sha256": "7c1a977547a49bd4ad1d9873225c831d4a372734bedb758cf177210b77948efc",
+      "sha256": "7311bae16ee4e2340bd6cd7f2ff496c8bbcfaa780a16a609645dd4b539667cc3",
       "version": "geography-market-challenger.v1"
     },
     {
@@ -887,7 +887,7 @@
     },
     {
       "path": "src/realbooks_cost_model/pricing/property_estimator.py",
-      "sha256": "472bd4a1e3250b53738f6aa9fcb21dcec6ec86ed31510b28cffad206c01a6ca8",
+      "sha256": "1ce742ee73db04f031585fd60265d2797a4775a8fd8dd8555ee71b4f261ca624",
       "version": "property-estimate.v4"
     },
     {
@@ -912,12 +912,12 @@
     },
     {
       "path": "src/realbooks_cost_model/pricing/presentation_taxonomy.py",
-      "sha256": "4f8d394c441bccf2d39905d9cc49b6920c4f456324b6042bc0153f31db736b1c",
-      "version": "calculator-presentation-taxonomy.v1"
+      "sha256": "80cdbc94fbc1a6df065a78bc17fbc39c045d5f512250ce534408f3c6066450d2",
+      "version": "calculator-presentation-taxonomy.v2"
     },
     {
       "path": "src/realbooks_cost_model/training/unified_pricing.py",
-      "sha256": "4a1d69ca87be5d066b76051ba5c199b66f8d74cef485b7eb8e66bbef9252d188",
+      "sha256": "25b4031d222e4f78ff5baa9ef358498dcde29c2af47144bca50ad0c5a1a8a58d",
       "version": "unified-source-aware-pricing-hierarchy.v2"
     },
     {
@@ -942,17 +942,17 @@
     },
     {
       "path": "scripts/build_unified_pricing_release.py",
-      "sha256": "13c5c59fea6d7db30c0e3094e541f86295cdc41f48237a29ca66b6e876f8ffba",
+      "sha256": "7eb5e912c69d93d7c7ed6e8ed168cefce577f6a49d570be0f252d0c05ec91c81",
       "version": "unified-pricing-release-builder.v2"
     },
     {
       "path": "scripts/build_public_pricing_calculator_bundle.py",
-      "sha256": "ab539c25eda79943707727c7f977a8970af058e74eee2b9ca68bb9fe0d318a9d",
+      "sha256": "d396df7c9ad60b0c10cdc1ebea10985f1083bab9b4638446a50b4b5e72af22e7",
       "version": "public-pricing-calculator-bundle-builder.v2"
     },
     {
       "path": "app/unified_pricing_calculator.py",
-      "sha256": "8031c104a7bb0097a8b7d1f96fa2ff0f6df2ba4df2a3e3b15a58c84c852672ec",
+      "sha256": "67dfeba12b21dae20a9eec4f8d3b75f9cc7a723d8a931617d07b9bfe2bbb0c85",
       "version": "unified-pricing-calculator.v8"
     },
     {

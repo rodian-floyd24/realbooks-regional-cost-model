@@ -10,7 +10,9 @@ Project items are added by choosing one of 16 homeowner projects, selecting one
 or more common governed scopes from that project's compact basket, and entering
 positive quantities in automatically governed units. Nothing is preselected;
 duplicate scopes and known overlapping alternatives are rejected before they
-enter the basket. The long-tail catalog is available only through explicit
+enter the basket. This is known-overlap protection: it covers duplicates and
+19 pairs enumerated in the versioned presentation taxonomy, not every possible
+component/assembly relationship in the advanced catalog. The long-tail catalog is available only through explicit
 Advanced category/search and full-catalog controls, with an overlap warning for
 technical component scopes. Stable
 controlled IDs—not labels—enter the request and fingerprint. The insertion-

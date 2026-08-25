@@ -1,15 +1,15 @@
 {
   "app_path": "app/unified_pricing_calculator.py",
-  "app_sha256": "8031c104a7bb0097a8b7d1f96fa2ff0f6df2ba4df2a3e3b15a58c84c852672ec",
+  "app_sha256": "67dfeba12b21dae20a9eec4f8d3b75f9cc7a723d8a931617d07b9bfe2bbb0c85",
   "browser_surface": "Codex in-app browser",
-  "generated_at": "2026-08-25T12:33:58.000Z",
+  "generated_at": "2026-08-25T14:11:19.000Z",
   "method": "fresh current-app private-local run after launcher preflight; exact in-app browser viewport override plus per-scenario DOM geometry and accessibility inspection",
   "report_version": "unified-pricing-calculator-responsive-smoke.v1",
   "scenarios": [
     {
-      "accessibility_app_sha256": "8031c104a7bb0097a8b7d1f96fa2ff0f6df2ba4df2a3e3b15a58c84c852672ec",
+      "accessibility_app_sha256": "67dfeba12b21dae20a9eec4f8d3b75f9cc7a723d8a931617d07b9bfe2bbb0c85",
       "accessibility_measurement_method": "read-only DOM inspection at the recorded 390x844 viewport after project-first multi-scope selection, multi-add, removal, override, calculation, warning, and export workflow rendered",
-      "accessibility_tested_at": "2026-08-25T12:33:48.190Z",
+      "accessibility_tested_at": "2026-08-25T14:09:51.444Z",
       "accessible_names_verified": [
         "Project ZIP code",
         "What project are you planning?",
@@ -24,7 +24,7 @@
         "Download project PDF",
         "Download project note"
       ],
-      "app_sha256": "8031c104a7bb0097a8b7d1f96fa2ff0f6df2ba4df2a3e3b15a58c84c852672ec",
+      "app_sha256": "67dfeba12b21dae20a9eec4f8d3b75f9cc7a723d8a931617d07b9bfe2bbb0c85",
       "assertions": {
         "basket_controls_stacked": true,
         "critical_controls_within_viewport": true,
@@ -38,18 +38,18 @@
         {"dom_index": 353, "name": "Project ZIP code", "tab_index": 0},
         {"dom_index": 387, "name": "What project are you planning?", "tab_index": 0},
         {"dom_index": 428, "name": "Selected Full Kitchen Replacement, Water Heater. Work to include", "tab_index": 0},
-        {"dom_index": 561, "name": "Quantity for line 1", "tab_index": 0},
-        {"dom_index": 584, "name": "Remove line 1", "tab_index": 0},
-        {"dom_index": 593, "name": "Add user override for line 1", "tab_index": 0},
-        {"dom_index": 620, "name": "User override amount for line 1", "tab_index": 0},
-        {"dom_index": 638, "name": "Override reason for line 1", "tab_index": 0},
-        {"dom_index": 641, "name": "Calculate project estimate", "tab_index": 0},
-        {"dom_index": 893, "name": "Download project CSV", "tab_index": 0},
-        {"dom_index": 902, "name": "Download project PDF", "tab_index": 0},
-        {"dom_index": 911, "name": "Download project note", "tab_index": 0}
+        {"dom_index": 672, "name": "Quantity for line 1", "tab_index": 0},
+        {"dom_index": 695, "name": "Remove line 1", "tab_index": 0},
+        {"dom_index": 704, "name": "Add user override for line 1", "tab_index": 0},
+        {"dom_index": 731, "name": "User override amount for line 1", "tab_index": 0},
+        {"dom_index": 749, "name": "Override reason for line 1", "tab_index": 0},
+        {"dom_index": 752, "name": "Calculate project estimate", "tab_index": 0},
+        {"dom_index": 1004, "name": "Download project CSV", "tab_index": 0},
+        {"dom_index": 1013, "name": "Download project PDF", "tab_index": 0},
+        {"dom_index": 1022, "name": "Download project note", "tab_index": 0}
       ],
-      "device_pixel_ratio": 2,
-      "focusable_control_count": 54,
+      "device_pixel_ratio": 1,
+      "focusable_control_count": 68,
       "keyboard_reachable_actions": {
         "add_selected_work": true,
         "calculate_project_estimate": true,
@@ -67,7 +67,7 @@
         "Internal research mode may show candidate estimates and planning priors. They are not production recommendations.",
         "Geography warning: ZIP not found in the governed crosswalk snapshot."
       ],
-      "tested_at": "2026-08-25T12:33:48.190Z",
+      "tested_at": "2026-08-25T14:09:51.444Z",
       "text_overflow_offender_count": 0,
       "viewport": {
         "height": 844,
@@ -75,9 +75,9 @@
       }
     },
     {
-      "accessibility_app_sha256": "8031c104a7bb0097a8b7d1f96fa2ff0f6df2ba4df2a3e3b15a58c84c852672ec",
+      "accessibility_app_sha256": "67dfeba12b21dae20a9eec4f8d3b75f9cc7a723d8a931617d07b9bfe2bbb0c85",
       "accessibility_measurement_method": "read-only DOM inspection at the recorded 640x720 zoom-equivalent viewport after project-first multi-scope selection, multi-add, removal, override, calculation, warning, and export workflow rendered",
-      "accessibility_tested_at": "2026-08-25T12:33:53.248Z",
+      "accessibility_tested_at": "2026-08-25T14:10:55.733Z",
       "accessible_names_verified": [
         "Project ZIP code",
         "What project are you planning?",
@@ -92,7 +92,7 @@
         "Download project PDF",
         "Download project note"
       ],
-      "app_sha256": "8031c104a7bb0097a8b7d1f96fa2ff0f6df2ba4df2a3e3b15a58c84c852672ec",
+      "app_sha256": "67dfeba12b21dae20a9eec4f8d3b75f9cc7a723d8a931617d07b9bfe2bbb0c85",
       "assertions": {
         "basket_controls_stacked": true,
         "critical_controls_within_viewport": true,
@@ -106,18 +106,18 @@
         {"dom_index": 353, "name": "Project ZIP code", "tab_index": 0},
         {"dom_index": 387, "name": "What project are you planning?", "tab_index": 0},
         {"dom_index": 428, "name": "Selected Full Kitchen Replacement, Water Heater. Work to include", "tab_index": 0},
-        {"dom_index": 561, "name": "Quantity for line 1", "tab_index": 0},
-        {"dom_index": 584, "name": "Remove line 1", "tab_index": 0},
-        {"dom_index": 593, "name": "Add user override for line 1", "tab_index": 0},
-        {"dom_index": 620, "name": "User override amount for line 1", "tab_index": 0},
-        {"dom_index": 638, "name": "Override reason for line 1", "tab_index": 0},
-        {"dom_index": 641, "name": "Calculate project estimate", "tab_index": 0},
-        {"dom_index": 895, "name": "Download project CSV", "tab_index": 0},
-        {"dom_index": 904, "name": "Download project PDF", "tab_index": 0},
-        {"dom_index": 913, "name": "Download project note", "tab_index": 0}
+        {"dom_index": 672, "name": "Quantity for line 1", "tab_index": 0},
+        {"dom_index": 695, "name": "Remove line 1", "tab_index": 0},
+        {"dom_index": 704, "name": "Add user override for line 1", "tab_index": 0},
+        {"dom_index": 731, "name": "User override amount for line 1", "tab_index": 0},
+        {"dom_index": 749, "name": "Override reason for line 1", "tab_index": 0},
+        {"dom_index": 752, "name": "Calculate project estimate", "tab_index": 0},
+        {"dom_index": 1006, "name": "Download project CSV", "tab_index": 0},
+        {"dom_index": 1015, "name": "Download project PDF", "tab_index": 0},
+        {"dom_index": 1024, "name": "Download project note", "tab_index": 0}
       ],
       "device_pixel_ratio": 1,
-      "focusable_control_count": 57,
+      "focusable_control_count": 68,
       "keyboard_reachable_actions": {
         "add_selected_work": true,
         "calculate_project_estimate": true,
@@ -135,7 +135,7 @@
         "Internal research mode may show candidate estimates and planning priors. They are not production recommendations.",
         "Geography warning: ZIP not found in the governed crosswalk snapshot."
       ],
-      "tested_at": "2026-08-25T12:33:53.248Z",
+      "tested_at": "2026-08-25T14:10:55.733Z",
       "text_overflow_offender_count": 0,
       "viewport": {
         "height": 720,

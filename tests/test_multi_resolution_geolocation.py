@@ -16,7 +16,6 @@ from realbooks_cost_model.geo.distance_features import (
     nearest_transaction_zip,
 )
 from realbooks_cost_model.geo.geographic_resolution import resolve_geography_stack
-from realbooks_cost_model.geo.official_geography import resolve_official_geography
 from realbooks_cost_model.geo.taxonomy import GeoPricingRole, GeoValidationStatus
 from realbooks_cost_model.pricing.geographic_pricing_resolution import resolve_price_for_location
 

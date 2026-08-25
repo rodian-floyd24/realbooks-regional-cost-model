@@ -89,7 +89,7 @@
     },
     {
       "path": "data/manifests/unified_pricing_release.v2.json",
-      "sha256": "2055860526b5138450d7f2befc6488a065e9d8b20becf9148252d221ddb88dfe",
+      "sha256": "a12ba637afc32dd33314ff5a85625ae6a84e864f7217f343c4e49f80f835d53d",
       "version": "unified-pricing-release-manifest.v2"
     },
     {
@@ -179,7 +179,7 @@
     },
     {
       "path": "src/realbooks_cost_model/reporting/insurance_costbook.py",
-      "sha256": "5b12b6572bd2400ab405ccbc349436c2b5dbf4a072f6e51cd6940236fa4ced37",
+      "sha256": "9631e335b4c9feb7f5a9d50e9af6f9d253abcae229b7c32adb247358e67a9f6d",
       "version": "insurance-costbook-reporting.v1"
     },
     {
@@ -238,14 +238,14 @@
       "version": "pricing-component-breakdown.v2"
     },
     {
-      "path": "data/reference/calculator_presentation_taxonomy.v1.json",
-      "sha256": "5fc84e9c868705c8c6d53b4900c5d1309af309dde7749e7c9ac771fb1018457d",
-      "version": "realbooks-calculator-presentation.2026-08.v1"
+      "path": "data/reference/calculator_presentation_taxonomy.v2.json",
+      "sha256": "4c6b34e084f8a3b10a78ae26eaf813847f4323ca615269a3e1a35aec8e53bc3f",
+      "version": "realbooks-calculator-presentation.2026-08.v2"
     },
     {
       "path": "src/realbooks_cost_model/pricing/presentation_taxonomy.py",
-      "sha256": "4f8d394c441bccf2d39905d9cc49b6920c4f456324b6042bc0153f31db736b1c",
-      "version": "calculator-presentation-taxonomy.v1"
+      "sha256": "80cdbc94fbc1a6df065a78bc17fbc39c045d5f512250ce534408f3c6066450d2",
+      "version": "calculator-presentation-taxonomy.v2"
     },
     {
       "path": "data/reference/pricing_evidence_quorum_policy.v1.json",
@@ -259,12 +259,12 @@
     },
     {
       "path": "data/manifests/scope_mapping_governance_state.v2.json",
-      "sha256": "295316cb7bda55f1c35cb7ce366a371e04ae41d51782ed5776ba9dfed7915d3f",
+      "sha256": "2620fd01c26aef4d28fe32968cdb31fc2697a86e869cee41cb62f75b93194508",
       "version": "scope-mapping-governance-state.v2"
     },
     {
       "path": "src/realbooks_cost_model/training/unified_pricing.py",
-      "sha256": "4a1d69ca87be5d066b76051ba5c199b66f8d74cef485b7eb8e66bbef9252d188",
+      "sha256": "25b4031d222e4f78ff5baa9ef358498dcde29c2af47144bca50ad0c5a1a8a58d",
       "version": "unified-source-aware-pricing-hierarchy.v2"
     },
     {
@@ -289,7 +289,7 @@
     },
     {
       "path": "app/unified_pricing_calculator.py",
-      "sha256": "8031c104a7bb0097a8b7d1f96fa2ff0f6df2ba4df2a3e3b15a58c84c852672ec",
+      "sha256": "67dfeba12b21dae20a9eec4f8d3b75f9cc7a723d8a931617d07b9bfe2bbb0c85",
       "version": "unified-pricing-calculator.v8"
     }
   ],

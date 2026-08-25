@@ -13,6 +13,7 @@ import pytest
 
 from realbooks_cost_model.pricing.presentation_taxonomy import (
     DEFAULT_PRESENTATION_TAXONOMY_PATH,
+    HomeownerProject,
     PRESENTATION_TAXONOMY_SCHEMA_VERSION,
     PRESENTATION_TAXONOMY_VERSION,
     PresentationTaxonomyError,
@@ -52,6 +53,80 @@ def test_default_taxonomy_is_versioned_display_only_and_matches_calculator() -> 
     assert taxonomy.category_label_for_scope("mechanical__heat_pump") == "HVAC"
     assert taxonomy.category_label_for_scope("roofing") == "Roofing"
     assert len(presentation_taxonomy_sha256()) == 64
+
+
+def test_homeowner_projects_and_known_conflicts_are_configuration_driven() -> None:
+    taxonomy = load_presentation_taxonomy()
+
+    assert len(taxonomy.homeowner_projects) == 16
+    assert taxonomy.homeowner_projects == CALCULATOR.HOMEOWNER_PROJECTS
+    assert taxonomy.known_overlap_policy.catalog_complete is False
+    assert taxonomy.known_overlap_policy.coverage == (
+        "duplicates_and_enumerated_pairs_only"
+    )
+    assert len(taxonomy.known_scope_conflicts) == 19
+    assert taxonomy.known_scope_conflicts == (
+        CALCULATOR._HOMEOWNER_SCOPE_CONFLICT_PAIRS
+    )
+
+
+def test_homeowner_project_changes_do_not_require_calculator_source_edits(
+    tmp_path: Path,
+) -> None:
+    payload = _payload()
+    projects = payload["homeowner_projects"]
+    assert isinstance(projects, list)
+    projects.append(
+        {
+            "project_id": "small_accessibility_update",
+            "label": "Small accessibility update",
+            "description": "Select a configured governed scope for this update.",
+            "scope_ids": ["bathroom__flooring"],
+        }
+    )
+
+    taxonomy = load_presentation_taxonomy(_write(tmp_path, payload))
+
+    assert taxonomy.homeowner_projects[-1].project_id == (
+        "small_accessibility_update"
+    )
+
+
+def test_homeowner_project_accepts_stable_namespaced_public_scope_ids() -> None:
+    project = HomeownerProject(
+        project_id="available_fixture_work",
+        label="Available project work",
+        description="A public deployment fixture with an opaque stable scope.",
+        scope_ids=("public_scope:ac36e36b22f37ccb92f4543800d1d8e",),
+    )
+
+    assert project.scope_ids == (
+        "public_scope:ac36e36b22f37ccb92f4543800d1d8e",
+    )
+
+
+@pytest.mark.parametrize(
+    "mutation",
+    [
+        lambda payload: payload["homeowner_projects"].append(
+            deepcopy(payload["homeowner_projects"][0])
+        ),
+        lambda payload: payload["known_scope_conflict_pairs"].append(
+            ["missing__scope", "kitchen__full_replacement"]
+        ),
+        lambda payload: payload["known_overlap_policy"].update(
+            {"catalog_complete": True}
+        ),
+    ],
+)
+def test_invalid_homeowner_configuration_fails_closed(
+    tmp_path: Path, mutation
+) -> None:
+    payload = deepcopy(_payload())
+    mutation(payload)
+
+    with pytest.raises(PresentationTaxonomyError):
+        load_presentation_taxonomy(_write(tmp_path, payload))
 
 
 def test_new_category_and_safe_metadata_appear_without_calculator_source_edit(

@@ -37,7 +37,7 @@ def main() -> None:
     args.outdir.mkdir(parents=True, exist_ok=True)
 
     txn_frame = pd.DataFrame([t.model_dump() for t in txns])
-    line_frame = pd.DataFrame([l.model_dump() for l in lines])
+    line_frame = pd.DataFrame([line.model_dump() for line in lines])
     txn_frame.to_csv(args.outdir / "synthetic_transactions_v2.csv", index=False)
     line_frame.to_csv(args.outdir / "synthetic_receipt_lines_v2.csv", index=False)
     (args.outdir / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")

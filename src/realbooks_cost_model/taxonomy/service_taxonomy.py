@@ -25,7 +25,7 @@ same inputs always produce the same proposal.
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import Iterable, Mapping
 
 import pandas as pd

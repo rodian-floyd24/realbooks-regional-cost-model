@@ -1,5 +1,9 @@
 # Next-Steps Execution Plan
 
+> **Archived 2026-08-25.** This July plan is complete or superseded and is
+> preserved only as process history. Current work and limitations are recorded
+> in `docs/CURRENT_STATE.md` and `docs/operations/UNIFIED_PRICING_RUNBOOK.md`.
+
 Date: 2026-07-10. Successor to the original `project_brief.md` task list and
 the archived `Next_Steps_Execution_Plan.pdf`; grounded in the binding
 policies of `docs/MODEL_CARD.md` (data acquisition outranks modeling; no

@@ -1,0 +1,283 @@
+{
+  "schema_version": "calculator-presentation-taxonomy.v2",
+  "config_version": "realbooks-calculator-presentation.2026-08.v2",
+  "role": "display_only_no_pricing_semantics",
+  "pricing_semantics_mutable": false,
+  "quorum_policy_version": "pricing-evidence-quorum-policy.2026-08.v1",
+  "default_category_id": "other",
+  "categories": [
+    {"category_id": "kitchen", "label": "Kitchen", "order": 10, "parent_id": null},
+    {"category_id": "bathroom", "label": "Bathroom", "order": 20, "parent_id": null},
+    {"category_id": "painting", "label": "Painting", "order": 30, "parent_id": null},
+    {"category_id": "flooring", "label": "Flooring", "order": 40, "parent_id": null},
+    {"category_id": "roofing", "label": "Roofing", "order": 50, "parent_id": null},
+    {"category_id": "electrical", "label": "Electrical", "order": 60, "parent_id": null},
+    {"category_id": "plumbing", "label": "Plumbing", "order": 70, "parent_id": null},
+    {"category_id": "hvac", "label": "HVAC", "order": 80, "parent_id": null},
+    {"category_id": "windows_doors", "label": "Windows and Doors", "order": 90, "parent_id": null},
+    {"category_id": "exterior", "label": "Exterior", "order": 100, "parent_id": null},
+    {"category_id": "other", "label": "Other", "order": 110, "parent_id": null}
+  ],
+  "scope_rules": [
+    {"rule_id": "exact_kitchen", "match_kind": "exact", "match_value": "kitchen", "category_id": "kitchen"},
+    {"rule_id": "exact_cabinets", "match_kind": "exact", "match_value": "cabinets_countertops", "category_id": "kitchen"},
+    {"rule_id": "exact_appliances", "match_kind": "exact", "match_value": "appliances_fixtures", "category_id": "kitchen"},
+    {"rule_id": "exact_bathroom", "match_kind": "exact", "match_value": "bathroom", "category_id": "bathroom"},
+    {"rule_id": "exact_painting", "match_kind": "exact", "match_value": "painting", "category_id": "painting"},
+    {"rule_id": "exact_drywall", "match_kind": "exact", "match_value": "drywall_plaster", "category_id": "painting"},
+    {"rule_id": "exact_flooring", "match_kind": "exact", "match_value": "flooring", "category_id": "flooring"},
+    {"rule_id": "exact_roofing", "match_kind": "exact", "match_value": "roofing", "category_id": "roofing"},
+    {"rule_id": "exact_gutters", "match_kind": "exact", "match_value": "gutters_drainage", "category_id": "roofing"},
+    {"rule_id": "exact_electrical", "match_kind": "exact", "match_value": "electrical", "category_id": "electrical"},
+    {"rule_id": "exact_safety", "match_kind": "exact", "match_value": "safety_security", "category_id": "electrical"},
+    {"rule_id": "exact_plumbing", "match_kind": "exact", "match_value": "plumbing", "category_id": "plumbing"},
+    {"rule_id": "exact_water_heater", "match_kind": "exact", "match_value": "water_heater", "category_id": "plumbing"},
+    {"rule_id": "exact_septic", "match_kind": "exact", "match_value": "septic_sewer", "category_id": "plumbing"},
+    {"rule_id": "exact_hvac", "match_kind": "exact", "match_value": "hvac", "category_id": "hvac"},
+    {"rule_id": "exact_windows", "match_kind": "exact", "match_value": "windows_doors", "category_id": "windows_doors"},
+    {"rule_id": "exact_trim", "match_kind": "exact", "match_value": "trim_doors_finish_carpentry", "category_id": "windows_doors"},
+    {"rule_id": "exact_siding", "match_kind": "exact", "match_value": "siding_exterior", "category_id": "exterior"},
+    {"rule_id": "exact_fencing", "match_kind": "exact", "match_value": "fencing_deck_patio", "category_id": "exterior"},
+    {"rule_id": "exact_driveway", "match_kind": "exact", "match_value": "driveway_concrete_pavers", "category_id": "exterior"},
+    {"rule_id": "exact_garage", "match_kind": "exact", "match_value": "garage_carport", "category_id": "exterior"},
+    {"rule_id": "exact_outdoor", "match_kind": "exact", "match_value": "outdoor_living", "category_id": "exterior"},
+    {"rule_id": "exact_pool", "match_kind": "exact", "match_value": "pool_spa", "category_id": "exterior"},
+    {"rule_id": "prefix_kitchen", "match_kind": "prefix", "match_value": "kitchen", "category_id": "kitchen"},
+    {"rule_id": "prefix_bathroom", "match_kind": "prefix", "match_value": "bathroom", "category_id": "bathroom"},
+    {"rule_id": "prefix_paint", "match_kind": "prefix", "match_value": "paint", "category_id": "painting"},
+    {"rule_id": "prefix_flooring", "match_kind": "prefix", "match_value": "flooring", "category_id": "flooring"},
+    {"rule_id": "prefix_electrical", "match_kind": "prefix", "match_value": "electrical", "category_id": "electrical"},
+    {"rule_id": "prefix_mechanical", "match_kind": "prefix", "match_value": "mechanical", "category_id": "hvac"},
+    {"rule_id": "prefix_exterior", "match_kind": "prefix", "match_value": "exterior", "category_id": "exterior"},
+    {"rule_id": "prefix_garage", "match_kind": "prefix", "match_value": "garage", "category_id": "exterior"},
+    {"rule_id": "prefix_millwork", "match_kind": "prefix", "match_value": "millwork_and_trim", "category_id": "windows_doors"}
+  ],
+  "homeowner_projects": [
+    {
+      "project_id": "full_kitchen_remodel",
+      "label": "Full kitchen remodel",
+      "description": "Use the governed all-in kitchen replacement scope; do not add the component refresh scopes on top of it.",
+      "scope_ids": ["kitchen__full_replacement"]
+    },
+    {
+      "project_id": "kitchen_refresh",
+      "label": "Kitchen refresh",
+      "description": "Choose only the upgrades you plan to complete, such as cabinet paint, one countertop finish, or an appliance package.",
+      "scope_ids": [
+        "kitchen__paint_cabinets",
+        "kitchen__countertops_sprayed",
+        "kitchen__countertops_laminate",
+        "kitchen__countertops_granite",
+        "kitchen__appliance_package"
+      ]
+    },
+    {
+      "project_id": "full_bathroom_remodel",
+      "label": "Full bathroom remodel",
+      "description": "Use the governed all-in bathroom replacement scope; do not add the component refresh scopes on top of it.",
+      "scope_ids": ["bathroom__full_replacement"]
+    },
+    {
+      "project_id": "bathroom_refresh",
+      "label": "Bathroom refresh",
+      "description": "Choose the fixtures and finishes you are actually updating.",
+      "scope_ids": [
+        "bathroom__vanity_toilet_mirror_light",
+        "bathroom__flooring",
+        "bathroom__spray_tub"
+      ]
+    },
+    {
+      "project_id": "interior_painting",
+      "label": "Interior painting",
+      "description": "Choose walls and ceilings, or the broader walls, ceilings, doors, and trim package—not both.",
+      "scope_ids": [
+        "paint__ceilings_walls",
+        "paint__ceilings_walls_doors_trim"
+      ]
+    },
+    {
+      "project_id": "flooring",
+      "label": "Flooring replacement or refinishing",
+      "description": "Select each flooring type used in the home and enter its measured area.",
+      "scope_ids": [
+        "flooring__luxury_vinyl_plank",
+        "flooring__laminate",
+        "flooring__carpet",
+        "flooring__refinish_hardwood",
+        "flooring__sheet_vinyl"
+      ]
+    },
+    {
+      "project_id": "roofing",
+      "label": "Roof replacement",
+      "description": "Choose either a tear-off replacement or an overlay for the measured roof area.",
+      "scope_ids": ["exterior__roof_tear_off", "exterior__roof_overlay"]
+    },
+    {
+      "project_id": "heating_cooling_water",
+      "label": "Heating, cooling, and water heater",
+      "description": "Choose the equipment being replaced or serviced; avoid combining an all-in furnace-and-AC package with its component replacements.",
+      "scope_ids": [
+        "mechanical__furnace_and_ac",
+        "mechanical__ac_and_ac_coil",
+        "mechanical__furnace",
+        "mechanical__service_hvac",
+        "mechanical__water_heater"
+      ]
+    },
+    {
+      "project_id": "electrical_updates",
+      "label": "Electrical updates",
+      "description": "Select the service, panel, outlets, switches, or fixtures included in the project.",
+      "scope_ids": [
+        "electrical__panel",
+        "electrical__panel_service_cable",
+        "electrical__panel_service_cable_and_mast",
+        "electrical__outlets_and_switches",
+        "electrical__light_fixtures"
+      ]
+    },
+    {
+      "project_id": "plumbing_stack",
+      "label": "Plumbing stack replacement",
+      "description": "Use this project for a full plumbing stack replacement.",
+      "scope_ids": ["plumbing__stack_replacement"]
+    },
+    {
+      "project_id": "windows_doors",
+      "label": "Windows and doors",
+      "description": "Select the openings and related hardware being replaced.",
+      "scope_ids": [
+        "exterior__windows",
+        "millwork_and_trim__doors",
+        "millwork_and_trim__door_hardware",
+        "exterior__door_handles"
+      ]
+    },
+    {
+      "project_id": "exterior_curb_appeal",
+      "label": "Exterior and curb appeal",
+      "description": "Choose the exterior surfaces, drainage, hardscape, or finish work included.",
+      "scope_ids": [
+        "exterior__vinyl_siding",
+        "exterior__gutters",
+        "exterior__soffits",
+        "exterior__deck_replacement",
+        "exterior__concrete_driveway",
+        "exterior__concrete_porch_patio",
+        "exterior__ashphalt_drivway",
+        "exterior__light_landscaping",
+        "exterior__misc_exterior_paint",
+        "exterior__seal_driveway",
+        "exterior__powerwash",
+        "exterior__light_fixtures"
+      ]
+    },
+    {
+      "project_id": "garage_door",
+      "label": "Garage door replacement",
+      "description": "Choose the door size and add an opener only when it is part of the work.",
+      "scope_ids": ["garage__1_car_door", "garage__2_car_door", "garage__opener"]
+    },
+    {
+      "project_id": "basement_foundation",
+      "label": "Basement and foundation",
+      "description": "Select the repair, drainage, or finished-space work being completed.",
+      "scope_ids": [
+        "basement_foundation__crack_injection",
+        "basement_foundation__drain_tile_and_sump_pump",
+        "basement_foundation__rec_room"
+      ]
+    },
+    {
+      "project_id": "cleanout_turnover",
+      "label": "Cleanout and move-in preparation",
+      "description": "Use this small basket for debris removal and final cleaning.",
+      "scope_ids": ["miscellaneous__junk_removal_demo", "miscellaneous__cleaning"]
+    },
+    {
+      "project_id": "whole_home_rehab",
+      "label": "Whole-home rehab starter",
+      "description": "Start with common high-level projects, then select only the work this home actually needs. Quantities are entered before anything is added.",
+      "scope_ids": [
+        "kitchen__full_replacement",
+        "bathroom__full_replacement",
+        "paint__ceilings_walls",
+        "flooring__luxury_vinyl_plank",
+        "exterior__roof_tear_off",
+        "exterior__windows",
+        "mechanical__furnace_and_ac",
+        "mechanical__water_heater",
+        "electrical__panel",
+        "electrical__outlets_and_switches",
+        "miscellaneous__junk_removal_demo",
+        "miscellaneous__cleaning"
+      ]
+    }
+  ],
+  "known_overlap_policy": {
+    "policy_version": "known-homeowner-scope-overlap.v1",
+    "coverage": "duplicates_and_enumerated_pairs_only",
+    "catalog_complete": false,
+    "advanced_catalog_warning_required": true
+  },
+  "known_scope_conflict_pairs": [
+    ["kitchen__full_replacement", "kitchen__paint_cabinets"],
+    ["kitchen__full_replacement", "kitchen__countertops_sprayed"],
+    ["kitchen__full_replacement", "kitchen__countertops_laminate"],
+    ["kitchen__full_replacement", "kitchen__countertops_granite"],
+    ["kitchen__full_replacement", "kitchen__appliance_package"],
+    ["kitchen__countertops_sprayed", "kitchen__countertops_laminate"],
+    ["kitchen__countertops_sprayed", "kitchen__countertops_granite"],
+    ["kitchen__countertops_laminate", "kitchen__countertops_granite"],
+    ["bathroom__full_replacement", "bathroom__vanity_toilet_mirror_light"],
+    ["bathroom__full_replacement", "bathroom__flooring"],
+    ["bathroom__full_replacement", "bathroom__spray_tub"],
+    ["paint__ceilings_walls", "paint__ceilings_walls_doors_trim"],
+    ["exterior__roof_tear_off", "exterior__roof_overlay"],
+    ["mechanical__furnace_and_ac", "mechanical__ac_and_ac_coil"],
+    ["mechanical__furnace_and_ac", "mechanical__furnace"],
+    ["electrical__panel", "electrical__panel_service_cable"],
+    ["electrical__panel", "electrical__panel_service_cable_and_mast"],
+    ["electrical__panel_service_cable", "electrical__panel_service_cable_and_mast"],
+    ["garage__1_car_door", "garage__2_car_door"]
+  ],
+  "head_display_labels": {
+    "base_unit_cost": "Unit cost",
+    "scope_job_cost": "Job cost (planning prior)"
+  },
+  "action_display_labels": {
+    "installation": "Install",
+    "new_installation": "Install",
+    "replacement": "Replace",
+    "full_replacement": "Replace",
+    "partial_replacement": "Partially replace",
+    "removal_plus_replacement": "Remove and replace",
+    "remove_then_reinstall": "Remove and reinstall",
+    "removal_or_demolition": "Remove",
+    "repair": "Repair",
+    "cleaning": "Clean",
+    "maintenance": "Maintain",
+    "refinishing": "Refinish",
+    "add_or_upgrade": "Upgrade",
+    "minimum_charge": "Minimum charge for",
+    "not_applicable": ""
+  },
+  "safe_metadata_fields": [
+    {"field_id": "material_class", "label": "Material", "order": 10, "public": true},
+    {"field_id": "finish_tier", "label": "Finish tier", "order": 20, "public": true}
+  ],
+  "variant_presentation": {
+    "default_label": "Standard",
+    "separator": " · ",
+    "maximum_items": 3,
+    "maximum_label_length": 110,
+    "fields": [
+      {"field_id": "description_normalized", "label": "Description", "order": 10, "include_field_label": false, "compare_to_work_subject": true, "suppressed_values": []},
+      {"field_id": "category_normalized", "label": "Category", "order": 20, "include_field_label": false, "compare_to_work_subject": true, "suppressed_values": []},
+      {"field_id": "material_class", "label": "Material", "order": 30, "include_field_label": false, "compare_to_work_subject": false, "suppressed_values": ["none", "unknown", "unspecified"]},
+      {"field_id": "finish_tier", "label": "Finish tier", "order": 40, "include_field_label": false, "compare_to_work_subject": false, "suppressed_values": ["none", "unknown", "unspecified"]}
+    ]
+  }
+}

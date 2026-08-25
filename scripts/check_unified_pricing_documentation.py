@@ -98,6 +98,15 @@ def render_release_truth(payload: Mapping[str, Any]) -> str:
         for value in (source_counts, evidence_counts, insurance)
     ):
         raise DocumentationTruthError("release lacks source documentation truth")
+    approved_family_count = int(
+        insurance["scope_mapping_rule_approved_family_count"]
+    )
+    approved_family_text = (
+        "three" if approved_family_count == 3 else f"{approved_family_count:,}"
+    )
+    quarantined_family_count = int(
+        insurance["scope_mapping_quarantined_family_count"]
+    )
     return "\n".join(
         [
             START,
@@ -153,12 +162,11 @@ def render_release_truth(payload: Mapping[str, Any]) -> str:
                 f"{int(evidence_counts['realbooks']):,}."
             ),
             (
-                "- Insurance scope mapping: "
-                f"{int(insurance['scope_mapping_family_count']):,} families; "
-                f"{int(insurance['scope_mapping_rule_approved_family_count']):,} "
-                "rule-approved; "
-                f"{int(insurance['scope_mapping_quarantined_family_count']):,} "
-                "quarantined; "
+                "- Insurance mapping status: All Insurance families were "
+                "deterministically reconciled and governed; "
+                f"{approved_family_text} are currently approved for pricing and "
+                f"the remaining {quarantined_family_count:,} are safely "
+                "quarantined pending review. Current review evidence records "
                 f"{int(insurance['scope_mapping_human_reviewed_decision_family_count']):,} "
                 "human-reviewed decisions; "
                 f"{int(insurance['scope_mapping_human_reviewed_approved_family_count']):,} "

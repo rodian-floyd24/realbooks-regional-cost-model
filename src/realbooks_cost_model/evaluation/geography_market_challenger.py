@@ -319,7 +319,9 @@ def qualify_market_outcomes(
         for index in result.index[mask.fillna(False)]:
             reason_sets[int(index)].add(reason)
 
-    text = lambda column: result[column].fillna("").astype(str).str.strip()
+    def text(column: str) -> pd.Series:
+        return result[column].fillna("").astype(str).str.strip()
+
     mark(~text("truth_stage").eq("final_paid"), "not_final_paid")
     mark(~text("outcome_status").eq("completed"), "not_completed")
     mark(~text("review_disposition").eq("verified"), "not_verified")

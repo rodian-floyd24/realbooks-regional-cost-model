@@ -24,7 +24,6 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import pytest
 
 from realbooks_cost_model.seed.external_ingestion.base import ExternalSeedAdapter
 from realbooks_cost_model.seed.external_ingestion.property_blueprint import (

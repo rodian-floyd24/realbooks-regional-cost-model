@@ -6,7 +6,6 @@ Run:  PYTHONPATH=src python scripts/run_stage1_baseline.py
 from __future__ import annotations
 
 import argparse
-from pathlib import Path
 
 import pandas as pd
 

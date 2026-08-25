@@ -6,9 +6,7 @@ data, never change existing zone mappings, and never promote a zone.
 
 from __future__ import annotations
 
-import numpy as np
 import pandas as pd
-import pytest
 
 from realbooks_cost_model.evaluation import statistical_validation as sv
 from realbooks_cost_model.geo import zone_design as zd

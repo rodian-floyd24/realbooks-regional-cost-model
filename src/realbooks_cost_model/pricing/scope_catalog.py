@@ -33,7 +33,6 @@ from realbooks_cost_model.pricing.construction_taxonomy import (
     construction_family_for,
     construction_subcategory_for,
     geography_construction_rule,
-    job_type_for,
     select_median_price,
 )
 from realbooks_cost_model.governance.median_artifact import VerifiedMedianArtifact

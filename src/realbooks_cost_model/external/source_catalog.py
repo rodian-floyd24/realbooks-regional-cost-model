@@ -16,7 +16,7 @@ context is secondary; geography is a trim-level adjustment.
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 
 from collections.abc import Iterable, Mapping
 from typing import Any

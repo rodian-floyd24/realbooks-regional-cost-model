@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass
 from hashlib import sha256
 import json
 from pathlib import Path
@@ -738,7 +738,6 @@ def _evaluate_model(
         if column.startswith("probability_")
     ]
     probability = predicted[[f"probability_{label}" for label in classes]].to_numpy()
-    class_array = np.asarray(classes)
     predicted_class = predicted["predicted_class"].astype(str)
     actual_text = actual_class.astype(str)
     row["balanced_accuracy"] = balanced_accuracy_score(

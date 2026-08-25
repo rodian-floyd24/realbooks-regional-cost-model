@@ -29,7 +29,6 @@ from realbooks_cost_model.pricing.construction_taxonomy import (
     construction_family_for,
     construction_subcategory_for,
     geography_construction_rule,
-    job_type_for,
     select_median_price,
 )
 from realbooks_cost_model.pricing.scope_catalog import ScopeCatalog
@@ -42,7 +41,6 @@ from realbooks_cost_model.pricing.regional_adjustment import (
 )
 from realbooks_cost_model.pricing.market_benchmarks import (
     MARKET_BENCHMARK_VERSION,
-    MARKET_COMPARISON_POLICY_VERSION,
     MarketBenchmarkCatalog,
     MarketBenchmarkComparison,
     MarketReferenceSummary,

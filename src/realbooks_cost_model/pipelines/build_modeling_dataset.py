@@ -4,7 +4,6 @@ from realbooks_cost_model.features.normalization import clean_amount, normalize_
 from realbooks_cost_model.data.schema import CanonicalTransaction
 from pydantic import ValidationError
 from realbooks_cost_model.data.validators import normalize_optional_zip_code
-from realbooks_cost_model.geo.zipcodes import inherit_zone_from_nearest_zip
 
 def build_dataset(input_csv: str | Path, output_csv: str | Path):
     input_path = Path(input_csv)

@@ -10,7 +10,6 @@ import pytest
 from pydantic import ValidationError
 
 from realbooks_cost_model.data.estimate_requests import (
-    DecisionStatus,
     EstimateOutcomeUpdate,
     EstimateRequestRecord,
     EstimateRequestStore,

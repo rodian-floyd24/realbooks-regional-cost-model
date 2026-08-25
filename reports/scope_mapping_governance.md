@@ -62,7 +62,7 @@ loader, but no model, head, mapping decision, or production promotion changed.
 
 The calculator's category order, display labels, stable-scope presentation
 rules, and allowlisted display metadata now load from
-`calculator_presentation_taxonomy.v1.json`. Pricing identities and serving
+`calculator_presentation_taxonomy.v2.json`. Pricing identities and serving
 semantics remain stable scope IDs.
 
 Quorum counts independent families, properties, projects, and markets—not

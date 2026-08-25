@@ -24,7 +24,6 @@ from realbooks_cost_model.reconciliation.expense_reconciliation import (
     STATUS_NEW,
     STATUS_PROBABLE,
     _date_diff_days,
-    normalize_vendor,
     to_cents,
 )
 

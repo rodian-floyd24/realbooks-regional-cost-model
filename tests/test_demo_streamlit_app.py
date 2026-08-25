@@ -12,7 +12,6 @@ GroupedMedianEstimator entry points — which Stage 3 removed by mandate.)
 from __future__ import annotations
 
 from importlib.util import module_from_spec, spec_from_file_location
-import json
 import os
 from pathlib import Path
 from types import SimpleNamespace

@@ -5,7 +5,6 @@ import pytest
 
 from realbooks_cost_model.external.florida_multi_metro.cross_metro_diagnostics import (
     assert_no_banned_language,
-    cross_metro_ratios,
     ppi_deflator,
     qualifying_permits,
     run_diagnostics,

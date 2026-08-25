@@ -9,7 +9,7 @@
     "data/manifests/operational_feedback_authority.v1.json",
     "data/manifests/scope_mapping_governance_state.v2.json",
     "data/policies/unified_pricing_governance.v1.json",
-    "data/reference/calculator_presentation_taxonomy.v1.json",
+    "data/reference/calculator_presentation_taxonomy.v2.json",
     "data/reference/pricing_evidence_quorum_policy.v1.json",
     "docs/adr/0022-governed-operational-feedback-interface.md",
     "docs/adr/0023-governed-calculator-project-workflow.md",

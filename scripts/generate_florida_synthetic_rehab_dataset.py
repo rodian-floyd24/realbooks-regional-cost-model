@@ -42,7 +42,7 @@ def main() -> None:
     pd.DataFrame([t.model_dump() for t in txns]).to_csv(
         args.outdir / "florida_synthetic_rehab_v3.csv", index=False
     )
-    pd.DataFrame([l.model_dump() for l in lines]).to_csv(
+    pd.DataFrame([line.model_dump() for line in lines]).to_csv(
         args.outdir / "florida_synthetic_receipt_lines_v3.csv", index=False
     )
     (args.outdir / "manifest_florida_v3.json").write_text(

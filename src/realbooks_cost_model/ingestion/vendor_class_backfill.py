@@ -86,8 +86,11 @@ def _assert_adr_accepted(adr_path: Path = ADR_PATH) -> None:
     """ADR 0011 condition 5, enforced at runtime: no acceptance, no ETL."""
     if not adr_path.exists():
         raise PermissionError(f"ADR 0011 not found at {adr_path}; backfill is not authorized.")
-    status_lines = [l for l in adr_path.read_text(encoding="utf-8").splitlines()
-                    if l.strip().startswith("- **Status:**")]
+    status_lines = [
+        line
+        for line in adr_path.read_text(encoding="utf-8").splitlines()
+        if line.strip().startswith("- **Status:**")
+    ]
     if not status_lines or "Accepted" not in status_lines[0]:
         raise PermissionError(
             "ADR 0011 status is not Accepted; vendor-class backfill is not authorized."

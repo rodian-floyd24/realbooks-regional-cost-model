@@ -17,7 +17,6 @@ from realbooks_cost_model.geo.geographic_resolution import resolve_geography_sta
 from realbooks_cost_model.geo.zipcodes import normalize_zip_code
 from realbooks_cost_model.geo.zone_promotion_policy import ZoneValidationStatus
 from realbooks_cost_model.pricing.credibility import (
-    blend_local_with_baseline,
     compute_credibility_breakdown,
     compute_credibility_weight,
 )

@@ -112,6 +112,36 @@ def test_pdf_assertion_dependency_is_declared_in_supported_test_environment() ->
     assert "pypdf" in requirements.casefold()
 
 
+def test_ci_uses_pinned_constraints_and_ruff_gate() -> None:
+    project = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))[
+        "project"
+    ]
+    dev = project["optional-dependencies"]["dev"]
+    assert any(requirement.casefold().startswith("ruff") for requirement in dev)
+
+    constraints = (ROOT / "constraints/python-3.12.txt").read_text(
+        encoding="utf-8"
+    )
+    for package in ("numpy", "pandas", "pytest", "ruff", "streamlit"):
+        assert f"{package}==" in constraints.casefold()
+
+    workflow = (ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
+    assert "pip install -c constraints/python-3.12.txt -e \".[dev]\"" in workflow
+    assert "run: ruff check ." in workflow
+
+
+def test_stale_july_status_documents_are_archived() -> None:
+    assert not (ROOT / "COMPLETION_REPORT.md").exists()
+    assert not (ROOT / "docs/NEXT_STEPS_PLAN.md").exists()
+    for relative in (
+        "docs/archive/reliability_loop/COMPLETION_REPORT_NEXT_STEPS_2026-07-11.md",
+        "docs/archive/reliability_loop/NEXT_STEPS_PLAN_2026-07-10.md",
+    ):
+        document = (ROOT / relative).read_text(encoding="utf-8")
+        assert "Archived 2026-08-25" in document
+        assert "not current release status" in document or "process history" in document
+
+
 def test_release_has_versioned_machine_readable_governance_policy() -> None:
     release = json.loads(RELEASE.read_text(encoding="utf-8"))
     policy_record = release["governance_policy"]
@@ -854,7 +884,10 @@ def test_documentation_semantics_rejects_contradictory_architecture_source_row(
             "monetary bucket `5.00`; labor-productivity bucket `0.25`",
             "monetary bucket `999.00`; labor-productivity bucket `0.25`",
         ),
-        ("11,515 quarantined", "9,999 quarantined"),
+        (
+            "remaining 11,515 are safely quarantined",
+            "remaining 9,999 are safely quarantined",
+        ),
     ],
 )
 def test_documentation_semantics_rejects_runbook_generated_control_drift(

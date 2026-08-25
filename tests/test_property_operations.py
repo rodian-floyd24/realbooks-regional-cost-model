@@ -193,6 +193,10 @@ def test_frozen_contract_is_carried_by_estimate_and_operational_record() -> None
     assert versions.geographic_policy_version == "geographic-precedence.v1"
     assert versions.market_benchmark_version == "rehab-scope-market-benchmarks.v1"
     assert not version_differences(versions, versions.model_copy())
+    changed = versions.model_copy(update={"catalog_version": "changed-catalog"})
+    assert version_differences(versions, changed) == {
+        "catalog_version": (versions.catalog_version, "changed-catalog")
+    }
     record = ProspectiveEstimateRecord.from_estimate(estimate)
     assert record.scope_lines[0].construction_subcategory is None
     assert record.scope_lines[0].fallback_used == "static_catalog_prior"

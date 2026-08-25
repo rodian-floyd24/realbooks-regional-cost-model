@@ -104,7 +104,7 @@ def test_covers_five_metros_and_reconciles(generated):
     assert (frame["state"] == "FL").all()
     # Lines reconcile to the cent per transaction (validated at generation;
     # re-checked here so the property is pinned by a test, not only a call).
-    line_frame = pd.DataFrame([l.model_dump() for l in lines])
+    line_frame = pd.DataFrame([line.model_dump() for line in lines])
     sums = line_frame.groupby("canonical_transaction_id")["amount"].sum().round(2)
     amounts = frame.set_index("canonical_transaction_id")["amount"]
     assert (sums == amounts.loc[sums.index]).all()

@@ -1,4 +1,3 @@
-import re
 from datetime import datetime
 
 def clean_amount(val) -> float | None:

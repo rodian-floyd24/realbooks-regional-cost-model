@@ -108,8 +108,11 @@ def test_producer_allowance_requires_accepted_adr() -> None:
     Accepted. If the ADR is reverted or removed, this test fails and the
     exemption must be deleted in the same change."""
     assert ADR_0011.exists(), "ADR 0011 missing but its producer allowance is live"
-    status = [l for l in ADR_0011.read_text(encoding="utf-8").splitlines()
-              if l.strip().startswith("- **Status:**")][0]
+    status = [
+        line
+        for line in ADR_0011.read_text(encoding="utf-8").splitlines()
+        if line.strip().startswith("- **Status:**")
+    ][0]
     assert "Accepted" in status, (
         "ADR 0011 is not Accepted; remove the ALLOWED_PRODUCER exemption and "
         "the ETL module, or restore the accepted status via a reviewed change."

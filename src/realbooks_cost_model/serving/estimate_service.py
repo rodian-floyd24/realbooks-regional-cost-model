@@ -26,7 +26,6 @@ if TYPE_CHECKING:
     from realbooks_cost_model.data.estimate_requests import EstimateRequestStore
 
 import pandas as pd
-import pandera.pandas as pa
 from pandera.pandas import Check, Column, DataFrameSchema
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 

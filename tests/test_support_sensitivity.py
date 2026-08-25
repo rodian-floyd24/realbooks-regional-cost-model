@@ -7,7 +7,6 @@ import pandas as pd
 import pytest
 
 from realbooks_cost_model.evaluation import support_sensitivity as ss
-from realbooks_cost_model.evaluation import statistical_validation as sv
 
 
 def _synthetic_transactions(seed=11) -> pd.DataFrame:

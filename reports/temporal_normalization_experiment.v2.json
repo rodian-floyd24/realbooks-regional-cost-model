@@ -405,7 +405,7 @@
     "data/contracts/serving/public_pricing_calculator_bundle.v2.json": "19dbbab39cd3f5dc5b3f23f3f9deff9cb29d02a9216746e92f2fbc71ad04751e",
     "data/contracts/training/canonical_pricing_evidence.v1.json": "f3959e2b7507ecd2378e79fadbd897d5f54aafd7177bcf7e4f18b576c3eda99d",
     "data/contracts/training/pricing_normalization.v2.json": "bc1c513f10d54f3c4492ef879f5776e36388697dd3cc200f3194f0edc66c29a7",
-    "data/manifests/unified_pricing_release.v2.json": "2055860526b5138450d7f2befc6488a065e9d8b20becf9148252d221ddb88dfe",
+    "data/manifests/unified_pricing_release.v2.json": "a12ba637afc32dd33314ff5a85625ae6a84e864f7217f343c4e49f80f835d53d",
     "data/manifests/unified_pricing_source_inputs.v1.json": "ce07fee90d5f535a480ecc9dee50ad07edd6d5d9fddb8c582c45d8bafbe551da"
   },
   "privacy": {
@@ -423,7 +423,7 @@
       "status": "no_production_heads_promoted"
     },
     "production_serving_changed": false,
-    "release_manifest_sha256": "2055860526b5138450d7f2befc6488a065e9d8b20becf9148252d221ddb88dfe",
+    "release_manifest_sha256": "a12ba637afc32dd33314ff5a85625ae6a84e864f7217f343c4e49f80f835d53d",
     "release_version": "unified-pricing-release.2026-08-19.v2"
   },
   "source_dispositions": {
