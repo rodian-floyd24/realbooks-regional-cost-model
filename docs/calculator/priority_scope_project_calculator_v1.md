@@ -5,7 +5,7 @@ Status: historical design record, superseded by
 
 This v1 design introduced a multi-line Project workflow beside the original
 single-scope flow and exposed the then-controlled 56-scope set. The current
-`unified-pricing-calculator.v8` interface instead starts from 16 compact
+`unified-pricing-calculator.v9` interface instead starts from 16 compact
 homeowner-project baskets and places
 the complete 1,558-scope technical catalog behind explicit Advanced opt-in.
 Both designs require positive quantities in governed units and use the same

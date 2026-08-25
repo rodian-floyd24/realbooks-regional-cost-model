@@ -80,7 +80,7 @@ def test_unified_release_is_one_estimator_with_source_firewalls() -> None:
     assert architecture["account_personalization_applied_factor"] == 1.0
     assert architecture["account_personalization_preserves_baseline_bytes"] is True
     assert architecture["streamlit_calculator_version"] == (
-        "unified-pricing-calculator.v8"
+        "unified-pricing-calculator.v9"
     )
     assert architecture["streamlit_product_head_roles"] == [
         "all_in_unit_cost_predictive",

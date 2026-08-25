@@ -631,7 +631,8 @@ def test_trust_only_calculator_docs_use_current_controlled_version() -> None:
         "docs/calculator/priority_scope_project_calculator_v2.md",
     ):
         document = (ROOT / relative).read_text(encoding="utf-8")
-        assert "unified-pricing-calculator.v8" in document
+        assert "unified-pricing-calculator.v9" in document
+        assert "unified-pricing-calculator.v8" not in document
         assert "unified-pricing-calculator.v7" not in document
         assert "unified-pricing-calculator.v5" not in document
 

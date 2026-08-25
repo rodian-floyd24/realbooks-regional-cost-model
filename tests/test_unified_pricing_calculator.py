@@ -3630,6 +3630,32 @@ def test_project_basket_blocks_duplicates_and_every_governed_overlap_pair() -> N
     )
 
 
+def test_project_calculation_boundary_blocks_every_governed_overlap_pair(
+    tmp_path: Path,
+) -> None:
+    paths, _, _ = _assets(tmp_path)
+    assets = CALCULATOR.load_calculator_assets(paths)
+    selected = assets.choices.iloc[0]
+
+    assert len(CALCULATOR._HOMEOWNER_SCOPE_CONFLICT_PAIRS) == 19
+    for pair in CALCULATOR._HOMEOWNER_SCOPE_CONFLICT_PAIRS:
+        left_scope_id, right_scope_id = sorted(pair)
+        left = selected.copy()
+        left["scope_id"] = left_scope_id
+        left["controlled_scope_key"] = f"controlled:{left_scope_id}"
+        right = selected.copy()
+        right["scope_id"] = right_scope_id
+        right["controlled_scope_key"] = f"controlled:{right_scope_id}"
+
+        with pytest.raises(ValueError, match="known overlapping.*double-count"):
+            CALCULATOR.calculate_project_estimate(
+                assets,
+                [(left, 1), (right, 1)],
+                state_code="FL",
+                postal_code="03101",
+            )
+
+
 def test_category_search_variant_and_required_unit_flow(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -4762,6 +4788,56 @@ def test_planning_prior_warning_uses_structured_policy_after_display_conversion(
     assert "prior_not_observed_outcome_truth" in warning_codes
     assert any("planning prior" in warning.casefold() for warning in warnings)
     assert "faster_freedom" not in str((warnings, warning_codes))
+
+
+def test_project_outputs_relabel_faster_freedom_only_candidate_as_planning_prior(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from dataclasses import replace
+
+    paths, _, _ = _assets(tmp_path, promoted_heads=frozenset())
+    assets = CALCULATOR.load_calculator_assets(paths)
+    selected = assets.choices.iloc[0]
+    estimate_choice = CALCULATOR.estimate_choice
+
+    def faster_freedom_only(*args: object, **kwargs: object) -> object:
+        response = estimate_choice(*args, **kwargs)
+        assert response.trust_label == "Candidate estimate"
+        return replace(
+            response,
+            evidence_sources_used=("Faster Freedom CPI prior",),
+        )
+
+    monkeypatch.setattr(CALCULATOR, "estimate_choice", faster_freedom_only)
+    project = CALCULATOR.calculate_project_estimate(
+        assets,
+        [(selected, 1)],
+        state_code="FL",
+        postal_code="03101",
+        serving_mode=CALCULATOR.INTERNAL_RESEARCH,
+    )
+
+    line = project.lines[0]
+    assert line.response.trust_label == "Candidate estimate"
+    assert line.evidence_status == "planning_prior"
+    assert CALCULATOR.FASTER_FREEDOM_PRIOR_WARNING in line.warnings
+    assert (
+        "faster_freedom_prior_not_observed_contractor_outcome"
+        in line.warning_codes
+    )
+    assert CALCULATOR.project_estimate_records(project)[0]["trust_label"] == (
+        "Planning prior"
+    )
+    project_warning = CALCULATOR._project_faster_freedom_prior_warning(
+        project.lines
+    )
+    assert project_warning is not None
+    assert "1 line" in project_warning
+    assert "not observed contractor outcomes" in project_warning
+    response_payload = json.loads(CALCULATOR.project_response_bytes(project))
+    assert response_payload["lines"][0]["trust_label"] == "Planning prior"
+    assert b"status Planning prior" in CALCULATOR._project_note_bytes(project)
 
 
 def test_demo_calculation_does_not_modify_training_or_dispositions(

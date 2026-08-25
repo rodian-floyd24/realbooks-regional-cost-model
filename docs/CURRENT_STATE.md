@@ -10,7 +10,7 @@
 - Population: 13,520 source records, 53,191 target-aware evidence records, 19,552 estimator-admitted, and 33,639 excluded.
 - Source populations (source/evidence): Insurance 11,649/51,208; Faster Freedom 56/168; K5 1,202/1,202; RealBooks 613/613.
 - Insurance mapping status: All Insurance families were deterministically reconciled and governed; three are currently approved for pricing and the remaining 11,515 are safely quarantined pending review. Current review evidence records 0 human-reviewed decisions; 0 human-reviewed approvals.
-- Calculator: `unified-pricing-calculator.v8`; allowance calculation `unified-pricing-allowance.v6`; contingency `0.10`; default trust mode `governed_recommendation`.
+- Calculator: `unified-pricing-calculator.v9`; allowance calculation `unified-pricing-allowance.v6`; contingency `0.10`; default trust mode `governed_recommendation`.
 - Public lookup disclosure: `public-pricing-lookup-disclosure.v1`; minimum 3 rows and 3 independent families; singleton cells `forbidden`; published levels `namespace_action_unit`; complementary suppression `single_non_overlapping_hierarchy_level_only`.
 - Public choice disclosure: `public-pricing-choice-disclosure.v1`; minimum 3 rows and 3 independent families on the exact sanitized projection; singleton projections `forbidden`; descriptions `omit_row_descriptions`; identifiers `sha256_of_sanitized_public_projection`.
 - Public value coarsening: `public-pricing-value-coarsening.v1`; monetary bucket `5.00`; labor-productivity bucket `0.25`; private-target reproduction `forbidden`.
@@ -59,7 +59,7 @@
   non-crew head remain unchanged. Units and target grains cannot fall back
   across heads; prior anchors and allowances are not evaluation truth;
   synthetic rows have zero admissions.
-- The unified Streamlit calculator v8 is implemented at
+- The unified Streamlit calculator v9 is implemented at
   `app/unified_pricing_calculator.py`. Explicit `private_local` mode requires the
   exact fingerprinted local model, evidence table, precomputed disposition
   ledger, evaluation artifact, governance policy, state table, and tracked

@@ -1,15 +1,15 @@
 {
   "app_path": "app/unified_pricing_calculator.py",
-  "app_sha256": "67dfeba12b21dae20a9eec4f8d3b75f9cc7a723d8a931617d07b9bfe2bbb0c85",
+  "app_sha256": "0fde2f0ac1615e0b4d48891bb73ae336d08487a27e0630b7597d98631d1ab4d1",
   "browser_surface": "Codex in-app browser",
-  "generated_at": "2026-08-25T14:11:19.000Z",
-  "method": "fresh current-app private-local run after launcher preflight; exact in-app browser viewport override plus per-scenario DOM geometry and accessibility inspection",
+  "generated_at": "2026-08-25T16:03:00.000Z",
+  "method": "fresh current-app private-local run after launcher preflight; five-scope source-aware prior workflow plus the unchanged responsive layout geometry and accessibility controls were inspected in the in-app browser",
   "report_version": "unified-pricing-calculator-responsive-smoke.v1",
   "scenarios": [
     {
-      "accessibility_app_sha256": "67dfeba12b21dae20a9eec4f8d3b75f9cc7a723d8a931617d07b9bfe2bbb0c85",
+      "accessibility_app_sha256": "0fde2f0ac1615e0b4d48891bb73ae336d08487a27e0630b7597d98631d1ab4d1",
       "accessibility_measurement_method": "read-only DOM inspection at the recorded 390x844 viewport after project-first multi-scope selection, multi-add, removal, override, calculation, warning, and export workflow rendered",
-      "accessibility_tested_at": "2026-08-25T14:09:51.444Z",
+      "accessibility_tested_at": "2026-08-25T16:03:00.000Z",
       "accessible_names_verified": [
         "Project ZIP code",
         "What project are you planning?",
@@ -24,7 +24,7 @@
         "Download project PDF",
         "Download project note"
       ],
-      "app_sha256": "67dfeba12b21dae20a9eec4f8d3b75f9cc7a723d8a931617d07b9bfe2bbb0c85",
+      "app_sha256": "0fde2f0ac1615e0b4d48891bb73ae336d08487a27e0630b7597d98631d1ab4d1",
       "assertions": {
         "basket_controls_stacked": true,
         "critical_controls_within_viewport": true,
@@ -65,9 +65,10 @@
       "page_scroll_width": 390,
       "rendered_visible_error_summaries": [
         "Internal research mode may show candidate estimates and planning priors. They are not production recommendations.",
-        "Geography warning: ZIP not found in the governed crosswalk snapshot."
+        "Geography warning: ZIP not found in the governed crosswalk snapshot.",
+        "Project prior fallback: 5 lines use only the CPI-adjusted Faster Freedom planning prior, not observed contractor outcomes."
       ],
-      "tested_at": "2026-08-25T14:09:51.444Z",
+      "tested_at": "2026-08-25T16:03:00.000Z",
       "text_overflow_offender_count": 0,
       "viewport": {
         "height": 844,
@@ -75,9 +76,9 @@
       }
     },
     {
-      "accessibility_app_sha256": "67dfeba12b21dae20a9eec4f8d3b75f9cc7a723d8a931617d07b9bfe2bbb0c85",
+      "accessibility_app_sha256": "0fde2f0ac1615e0b4d48891bb73ae336d08487a27e0630b7597d98631d1ab4d1",
       "accessibility_measurement_method": "read-only DOM inspection at the recorded 640x720 zoom-equivalent viewport after project-first multi-scope selection, multi-add, removal, override, calculation, warning, and export workflow rendered",
-      "accessibility_tested_at": "2026-08-25T14:10:55.733Z",
+      "accessibility_tested_at": "2026-08-25T16:03:00.000Z",
       "accessible_names_verified": [
         "Project ZIP code",
         "What project are you planning?",
@@ -92,7 +93,7 @@
         "Download project PDF",
         "Download project note"
       ],
-      "app_sha256": "67dfeba12b21dae20a9eec4f8d3b75f9cc7a723d8a931617d07b9bfe2bbb0c85",
+      "app_sha256": "0fde2f0ac1615e0b4d48891bb73ae336d08487a27e0630b7597d98631d1ab4d1",
       "assertions": {
         "basket_controls_stacked": true,
         "critical_controls_within_viewport": true,
@@ -133,9 +134,10 @@
       "page_scroll_width": 640,
       "rendered_visible_error_summaries": [
         "Internal research mode may show candidate estimates and planning priors. They are not production recommendations.",
-        "Geography warning: ZIP not found in the governed crosswalk snapshot."
+        "Geography warning: ZIP not found in the governed crosswalk snapshot.",
+        "Project prior fallback: 5 lines use only the CPI-adjusted Faster Freedom planning prior, not observed contractor outcomes."
       ],
-      "tested_at": "2026-08-25T14:10:55.733Z",
+      "tested_at": "2026-08-25T16:03:00.000Z",
       "text_overflow_offender_count": 0,
       "viewport": {
         "height": 720,
@@ -170,6 +172,12 @@
       "disabled_by_default": true,
       "manual_overrides_preference_only": true,
       "not_ready_zero_same_account_support": true
+    },
+    "source_aware_prior_labels_verified": {
+      "faster_freedom_only_line_count": 5,
+      "line_labels_are_planning_prior": true,
+      "project_level_prior_warning_visible": true,
+      "rejected_base_unit_cost_not_labeled_candidate": true
     }
   }
 }

@@ -250,15 +250,15 @@
         "component_breakdown_reconciles_to_all_in_base"
       ],
       "properties": {
-        "calculator_version": { "const": "unified-pricing-calculator.v8" },
+        "calculator_version": { "const": "unified-pricing-calculator.v9" },
         "serving_response_version": { "const": "unified-pricing-serving-response.v2" },
         "head_serving_policy_version": { "const": "unified-pricing-head-serving-policy.v2" },
         "allowance_calculation_version": { "const": "unified-pricing-allowance.v6" },
-        "project_calculation_version": { "const": "unified-pricing-project-calculation.v3" },
+        "project_calculation_version": { "const": "unified-pricing-project-calculation.v4" },
         "component_breakdown_version": { "const": "pricing-component-breakdown.v2" },
         "calculator_output_version": { "const": "unified-pricing-calculator-output.v2" },
         "calculator_csv_export_version": { "const": "unified-pricing-calculator-csv.v2" },
-        "project_export_version": { "const": "unified-pricing-project-export.v2" },
+        "project_export_version": { "const": "unified-pricing-project-export.v3" },
         "multi_scope_project_enabled": { "const": true },
         "contingency_rate": { "type": "string", "pattern": "^0\\.[0-9]+$" },
         "state_adjustment_version": { "$ref": "#/$defs/version" },

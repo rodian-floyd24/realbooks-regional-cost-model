@@ -194,17 +194,17 @@ PUBLICATION_AUTHORIZATION_VERSION = (
 PUBLICATION_AUTHORIZATION_SEMANTIC = (
     "independent_versioned_hash_bound_record"
 )
-CALCULATOR_VERSION = "unified-pricing-calculator.v8"
+CALCULATOR_VERSION = "unified-pricing-calculator.v9"
 ALLOWANCE_CALCULATION_VERSION = "unified-pricing-allowance.v6"
 CONTINGENCY_RATE = Decimal("0.10")
 _CENT = Decimal("0.01")
 _RESULT_STATE_KEY = "unified_pricing_current_result_v4"
 _PROJECT_RESULT_STATE_KEY = "unified_pricing_project_result_v3"
 _PROJECT_BASKET_STATE_KEY = "unified_pricing_project_basket_v1"
-PROJECT_CALCULATION_VERSION = "unified-pricing-project-calculation.v3"
+PROJECT_CALCULATION_VERSION = "unified-pricing-project-calculation.v4"
 CALCULATOR_OUTPUT_VERSION = "unified-pricing-calculator-output.v2"
 CALCULATOR_CSV_EXPORT_VERSION = "unified-pricing-calculator-csv.v2"
-PROJECT_EXPORT_VERSION = "unified-pricing-project-export.v2"
+PROJECT_EXPORT_VERSION = "unified-pricing-project-export.v3"
 DEFAULT_PRIORITY_REGISTRY_PATH = (
     PROJECT_ROOT / "data/reference/rehab_priority_scope_registry.v1.csv"
 )
@@ -219,9 +219,16 @@ IDENTITY_CROSSWALK_VERSION = "prototype_static_subset"
 IDENTITY_CROSSWALK_DISPLAY_NAME = "Governed ZIP crosswalk"
 IDENTITY_CBSA_DELINEATION_VINTAGE = "OMB-23-01 (2023-07-21)"
 IDENTITY_STATE_ALLOCATION_THRESHOLD = 0.01
-PROJECT_NOTE_VERSION = "unified-pricing-project-note.v1"
+PROJECT_NOTE_VERSION = "unified-pricing-project-note.v2"
 PROJECT_OUTPUT_FINGERPRINT_VERSION = "unified-pricing-project-output-fingerprint.v1"
 PREDICTIVE_INTERVAL_UNAVAILABLE = "Predictive interval unavailable"
+FASTER_FREEDOM_PRIOR_WARNING = (
+    "Prior fallback: this price uses the CPI-adjusted Faster Freedom planning "
+    "prior, not an observed contractor outcome."
+)
+_FASTER_FREEDOM_SOURCE_IDENTITIES = frozenset(
+    {"faster_freedom", "faster freedom cpi prior"}
+)
 STATE_NAMES: Mapping[str, str] = {
     "AL": "Alabama",
     "AK": "Alaska",
@@ -736,6 +743,44 @@ class ProjectEstimate:
     output_fingerprint: str
 
 
+def _uses_only_faster_freedom(response: UnifiedPricingResponse) -> bool:
+    """Return whether the exact lookup cell is supported only by the prior."""
+
+    sources = {
+        _text(source).casefold() for source in response.evidence_sources_used
+    }
+    return len(sources) == 1 and sources.issubset(
+        _FASTER_FREEDOM_SOURCE_IDENTITIES
+    )
+
+
+def _project_line_trust_label(response: UnifiedPricingResponse) -> str:
+    """Return the source-aware label used by every project representation."""
+
+    policy = response.policy_eligibility
+    if _uses_only_faster_freedom(response) or (
+        policy is not None and policy.head_class == "prior_only"
+    ):
+        return "Planning prior"
+    return response.trust_label
+
+
+def _project_faster_freedom_prior_warning(
+    lines: Sequence[ProjectEstimateLine],
+) -> str | None:
+    """Return the project-level source warning when any line uses only the prior."""
+
+    count = sum(_uses_only_faster_freedom(line.response) for line in lines)
+    if count == 0:
+        return None
+    line_word = "line" if count == 1 else "lines"
+    return (
+        f"Project prior fallback: {count} {line_word} use only the CPI-adjusted "
+        "Faster Freedom planning prior, not observed contractor outcomes. "
+        "Affected lines are labeled Planning prior."
+    )
+
+
 def _project_line_status(response: UnifiedPricingResponse) -> str:
     if response.status != "estimated":
         return "abstained"
@@ -744,7 +789,7 @@ def _project_line_status(response: UnifiedPricingResponse) -> str:
         return "invalid_policy"
     if policy.production_promoted:
         return "recommended_allowance"
-    if policy.head_class == "prior_only":
+    if _uses_only_faster_freedom(response) or policy.head_class == "prior_only":
         return "planning_prior"
     if policy.head_class == "diagnostic":
         return "descriptive_benchmark"
@@ -759,7 +804,12 @@ def _project_line_warnings(
     warnings = [PREDICTIVE_INTERVAL_UNAVAILABLE + "."]
     warning_codes = ["planning_interval_unavailable"]
     policy = response.policy_eligibility
-    if policy is not None and policy.head_class == "prior_only":
+    if _uses_only_faster_freedom(response):
+        warnings.append(FASTER_FREEDOM_PRIOR_WARNING)
+        warning_codes.append(
+            "faster_freedom_prior_not_observed_contractor_outcome"
+        )
+    elif policy is not None and policy.head_class == "prior_only":
         warnings.append(
             "Price is a planning prior, not observed outcome truth."
         )
@@ -1059,7 +1109,7 @@ def _project_output_payload_values(
                 "quantity": str(line.quantity),
                 "unit": line.unit,
                 "status": line.response.status,
-                "trust_label": line.response.trust_label,
+                "trust_label": _project_line_trust_label(line.response),
                 "serving_response_contract": line.response.contract_version,
                 "serving_calculation_fingerprint": (
                     line.response.calculation_fingerprint
@@ -1291,6 +1341,25 @@ def calculate_project_estimate(
     )
     normalized_overrides = _normalize_project_overrides(overrides)
     seen: set[str] = set()
+    validated_requests: list[tuple[pd.Series, Decimal, str]] = []
+    scope_ids: list[str] = []
+    for selected, raw_quantity in requests:
+        key = _text(selected.get("controlled_scope_key"))
+        if not key or key in seen:
+            raise ValueError("project scope selections must be populated and unique")
+        seen.add(key)
+        quantity = Decimal(str(raw_quantity))
+        if not quantity.is_finite() or quantity <= 0:
+            raise ValueError("project quantities must be finite and positive")
+        scope_id = _text(selected.get("scope_id"))
+        if scope_id:
+            scope_ids.append(scope_id)
+        validated_requests.append((selected, quantity, key))
+
+    conflict = _known_project_scope_conflict(scope_ids)
+    if conflict is not None:
+        raise ValueError(_known_project_scope_conflict_message(*conflict))
+
     lines: list[ProjectEstimateLine] = []
     multiplier = assets.state_multipliers[state_code]
     fingerprint = project_calculation_fingerprint(
@@ -1300,14 +1369,7 @@ def calculate_project_estimate(
         postal_code=postal_code,
         serving_mode=serving_mode,
     )
-    for selected, raw_quantity in requests:
-        key = _text(selected.get("controlled_scope_key"))
-        if not key or key in seen:
-            raise ValueError("project scope selections must be populated and unique")
-        seen.add(key)
-        quantity = Decimal(str(raw_quantity))
-        if not quantity.is_finite() or quantity <= 0:
-            raise ValueError("project quantities must be finite and positive")
+    for selected, quantity, key in validated_requests:
         response = estimate_choice(
             assets,
             selected,
@@ -1510,7 +1572,7 @@ def project_estimate_records(project: ProjectEstimate) -> list[dict[str, object]
                 "predictive_interval": PREDICTIVE_INTERVAL_UNAVAILABLE,
                 "descriptive_range": "Descriptive range unavailable",
                 "evidence_tier": line.evidence_status,
-                "trust_label": line.response.trust_label,
+                "trust_label": _project_line_trust_label(line.response),
                 "raw_eligible_records": line.response.support_count,
                 "independent_evidence_families": line.response.family_count,
                 "independent_properties": "unavailable",
@@ -1730,7 +1792,7 @@ def project_note_payload(project: ProjectEstimate) -> dict[str, object]:
     for line in project.lines:
         sentence = (
             f"{line.scope_name}: {line.quantity} {_human(line.unit)}; "
-            f"status {line.response.trust_label}."
+            f"status {_project_line_trust_label(line.response)}."
         )
         if line.model_amount is not None:
             sentence += f" Immutable model amount ${line.model_amount:.2f}."
@@ -4953,6 +5015,28 @@ def _scope_id_label(scope_id: str) -> str:
     return names.get(scope_id, _human(scope_id.split("__", 1)[-1]))
 
 
+def _known_project_scope_conflict(
+    scope_ids: Sequence[str],
+) -> tuple[str, str] | None:
+    """Return the first configured conflict in project order, if any."""
+
+    for index, left in enumerate(scope_ids):
+        for right in scope_ids[index + 1 :]:
+            if frozenset({left, right}) in _HOMEOWNER_SCOPE_CONFLICT_PAIRS:
+                return left, right
+    return None
+
+
+def _known_project_scope_conflict_message(left: str, right: str) -> str:
+    """Return the shared user- and API-facing known-overlap message."""
+
+    return (
+        f"{_scope_id_label(left)} and {_scope_id_label(right)} are configured "
+        "as known overlapping alternatives and could double-count the project. "
+        "Choose one."
+    )
+
+
 def project_basket_addition_error(
     basket: Sequence[Mapping[str, object]],
     additions: Sequence[Mapping[str, object]],
@@ -4988,14 +5072,9 @@ def project_basket_addition_error(
             *addition_keys,
         )
     ]
-    for index, left in enumerate(all_scope_ids):
-        for right in all_scope_ids[index + 1 :]:
-            if frozenset({left, right}) in _HOMEOWNER_SCOPE_CONFLICT_PAIRS:
-                return (
-                    f"{_scope_id_label(left)} and {_scope_id_label(right)} are "
-                    "configured as known overlapping alternatives and could "
-                    "double-count the project. Choose one."
-                )
+    conflict = _known_project_scope_conflict(all_scope_ids)
+    if conflict is not None:
+        return _known_project_scope_conflict_message(*conflict)
     return None
 
 
@@ -5966,12 +6045,9 @@ def _render_result(
             if artifact_version:
                 detail += f" · {artifact_version}"
             st.markdown(f"**{label}:** {detail}")
-        prior_only = set(response.evidence_sources_used) == {"faster_freedom"}
+        prior_only = _uses_only_faster_freedom(response)
         if prior_only:
-            st.warning(
-                "Prior fallback: this price uses the CPI-adjusted Faster Freedom "
-                "planning prior, not an observed contractor outcome."
-            )
+            st.warning(FASTER_FREEDOM_PRIOR_WARNING)
         else:
             st.caption(
                 "No source is listed unless its evidence contributed to this exact lookup cell."
@@ -6648,13 +6724,20 @@ def _render_project_mode(
             "project total is available."
         )
     else:
-        line_labels = {line.response.trust_label for line in project.lines}
+        line_labels = {
+            _project_line_trust_label(line.response) for line in project.lines
+        }
         total_label = (
             next(iter(line_labels))
             if len(line_labels) == 1
             else "Candidate estimate"
         )
         st.metric(total_label, _money(float(project.final_planning_total), "USD"))
+        project_prior_warning = _project_faster_freedom_prior_warning(
+            project.lines
+        )
+        if project_prior_warning:
+            st.warning(project_prior_warning)
     if any(line.user_override_amount is not None for line in project.lines):
         st.metric(
             "User-adjusted planning total",

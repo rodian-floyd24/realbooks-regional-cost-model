@@ -92,7 +92,7 @@
       "Project",
       "Quick estimator"
     ],
-    "streamlit_calculator_version": "unified-pricing-calculator.v8",
+    "streamlit_calculator_version": "unified-pricing-calculator.v9",
     "streamlit_contingency_rate": "0.10",
     "streamlit_default_asset_mode": "public_deployment",
     "streamlit_default_dispositions_path": "data/processed/pricing/unified_pricing_dispositions.v1.csv",
@@ -119,8 +119,8 @@
       "all_in_unit_cost_predictive",
       "job_scope_planning_prior"
     ],
-    "streamlit_project_calculation_version": "unified-pricing-project-calculation.v3",
-    "streamlit_project_note_version": "unified-pricing-project-note.v1",
+    "streamlit_project_calculation_version": "unified-pricing-project-calculation.v4",
+    "streamlit_project_note_version": "unified-pricing-project-note.v2",
     "streamlit_project_output_fingerprint_version": "unified-pricing-project-output-fingerprint.v1",
     "streamlit_release_hash_binding": "full manifest and state-adjustment hashes validate loading only; governed response and export lineage uses the display-filtered governed release fingerprint",
     "streamlit_release_override_policy": "an overridden release path requires an independently supplied matching SHA-256",
@@ -712,7 +712,7 @@
     },
     {
       "path": "docs/operations/UNIFIED_PRICING_RUNBOOK.md",
-      "sha256": "14ac65c070d3f41b99dcd628f22a1aca9b3139ebaf23ba11851b26938131904d",
+      "sha256": "190304e06327dd96ac5e59b21501793c37a091503f27850deb77db23cf592211",
       "version": "unified-pricing-operator-runbook.v1"
     },
     {
@@ -772,7 +772,7 @@
     },
     {
       "path": "data/contracts/serving/public_pricing_calculator_bundle.v2.json",
-      "sha256": "19dbbab39cd3f5dc5b3f23f3f9deff9cb29d02a9216746e92f2fbc71ad04751e",
+      "sha256": "3c1ec0c93d1356761c64e9888d7f8abfa72db961d5766cf664d2697386fe1967",
       "version": "public-pricing-calculator-bundle.v2"
     },
     {
@@ -942,7 +942,7 @@
     },
     {
       "path": "scripts/build_unified_pricing_release.py",
-      "sha256": "7eb5e912c69d93d7c7ed6e8ed168cefce577f6a49d570be0f252d0c05ec91c81",
+      "sha256": "7045ba9c001e94295e33c0057bcd87bea0c6bea454e9b7283bca4d1ef2329904",
       "version": "unified-pricing-release-builder.v2"
     },
     {
@@ -952,8 +952,8 @@
     },
     {
       "path": "app/unified_pricing_calculator.py",
-      "sha256": "67dfeba12b21dae20a9eec4f8d3b75f9cc7a723d8a931617d07b9bfe2bbb0c85",
-      "version": "unified-pricing-calculator.v8"
+      "sha256": "0fde2f0ac1615e0b4d48891bb73ae336d08487a27e0630b7597d98631d1ab4d1",
+      "version": "unified-pricing-calculator.v9"
     },
     {
       "path": "data/reference/property_pricing_contract.v1.json",

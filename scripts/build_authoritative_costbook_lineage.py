@@ -159,7 +159,7 @@ def build_payload() -> dict[str, Any]:
             "evaluation_policy_version": "unified-pricing-evidence-holdout.v1",
             "weighting_policy_version": "source-family-credibility-weighting.v1",
             "split_policy_version": "cross-source-leakage-group-hash-split.v1",
-            "streamlit_application_version": "unified-pricing-calculator.v8",
+            "streamlit_application_version": "unified-pricing-calculator.v9",
             "production_promotion_summary": {
                 "status": "no_production_heads_promoted",
                 "production_promoted_heads": [],
@@ -340,7 +340,7 @@ def build_payload() -> dict[str, Any]:
             ),
             tracked_input(
                 "app/unified_pricing_calculator.py",
-                "unified-pricing-calculator.v8",
+                "unified-pricing-calculator.v9",
             ),
         ],
         "governance": {

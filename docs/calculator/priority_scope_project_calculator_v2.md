@@ -1,6 +1,6 @@
 # Priority-scope project calculator v2
 
-The `unified-pricing-calculator.v8` opens on `Project`, its multi-line workflow.
+The `unified-pricing-calculator.v9` opens on `Project`, its multi-line workflow.
 `Quick estimator` remains available and uses the same governed adapter and
 policy. Governed recommendation is the default trust mode; internal research
 requires an affirmative switch. Neither workflow exposes a pricing-head

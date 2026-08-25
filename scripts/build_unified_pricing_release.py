@@ -66,10 +66,10 @@ REPORT_PATH = ROOT / "reports/unified_pricing_release.md"
 GENERATOR_VERSION = "unified-pricing-release-builder.v2"
 EFFECTIVE_AT = "2026-08-19"
 RELEASE_VERSION = "unified-pricing-release.2026-08-19.v2"
-CALCULATOR_VERSION = "unified-pricing-calculator.v8"
+CALCULATOR_VERSION = "unified-pricing-calculator.v9"
 ALLOWANCE_CALCULATION_VERSION = "unified-pricing-allowance.v6"
-PROJECT_CALCULATION_VERSION = "unified-pricing-project-calculation.v3"
-PROJECT_NOTE_VERSION = "unified-pricing-project-note.v1"
+PROJECT_CALCULATION_VERSION = "unified-pricing-project-calculation.v4"
+PROJECT_NOTE_VERSION = "unified-pricing-project-note.v2"
 PROJECT_OUTPUT_FINGERPRINT_VERSION = (
     "unified-pricing-project-output-fingerprint.v1"
 )

@@ -64,7 +64,7 @@ not attach private source rows, property identifiers, or credentials.
 - Population: 13,520 source records, 53,191 target-aware evidence records, 19,552 estimator-admitted, and 33,639 excluded.
 - Source populations (source/evidence): Insurance 11,649/51,208; Faster Freedom 56/168; K5 1,202/1,202; RealBooks 613/613.
 - Insurance mapping status: All Insurance families were deterministically reconciled and governed; three are currently approved for pricing and the remaining 11,515 are safely quarantined pending review. Current review evidence records 0 human-reviewed decisions; 0 human-reviewed approvals.
-- Calculator: `unified-pricing-calculator.v8`; allowance calculation `unified-pricing-allowance.v6`; contingency `0.10`; default trust mode `governed_recommendation`.
+- Calculator: `unified-pricing-calculator.v9`; allowance calculation `unified-pricing-allowance.v6`; contingency `0.10`; default trust mode `governed_recommendation`.
 - Public lookup disclosure: `public-pricing-lookup-disclosure.v1`; minimum 3 rows and 3 independent families; singleton cells `forbidden`; published levels `namespace_action_unit`; complementary suppression `single_non_overlapping_hierarchy_level_only`.
 - Public choice disclosure: `public-pricing-choice-disclosure.v1`; minimum 3 rows and 3 independent families on the exact sanitized projection; singleton projections `forbidden`; descriptions `omit_row_descriptions`; identifiers `sha256_of_sanitized_public_projection`.
 - Public value coarsening: `public-pricing-value-coarsening.v1`; monetary bucket `5.00`; labor-productivity bucket `0.25`; private-target reproduction `forbidden`.
@@ -196,110 +196,26 @@ The governing decisions for the current pilot are:
 
 ## Quickstart
 
-Python 3.11 or newer is required.
+Python 3.11 or newer and the four authorized private-local artifacts are
+required. Install the repository with the checked-in constraints, run the
+fail-closed smoke preflight, and use the launcher:
 
 ```bash
-python3 -m venv .venv
+python3.12 -m venv .venv
 source .venv/bin/activate
-pip install -r requirements.txt
-pip install -e .
+python -m pip install -c constraints/python-3.12.txt -e '.[dev]'
+REALBOOKS_PRICING_ASSET_MODE=private_local \
+  python scripts/preflight_unified_pricing_deployment.py --smoke
+REALBOOKS_PRICING_ASSET_MODE=private_local \
+  python scripts/run_unified_pricing_app.py -- --server.headless true
 ```
 
-Validate the frozen artifact without retraining:
-
-```bash
-PYTHONPATH=src python scripts/validate_positive_billing_pilot_baseline.py
-```
-
-Inspect or estimate the predefined scope catalog:
-
-```bash
-python scripts/estimate_scope_catalog.py --list
-python scripts/estimate_scope_catalog.py \
-  --scope-id kitchen__full_replacement \
-  --quantity 1
-```
-
-When the authorized local workbook changes, regenerate and verify the curated
-reference:
-
-```bash
-python scripts/build_faster_freedom_scope_catalog.py
-python scripts/build_faster_freedom_scope_catalog.py --check
-python scripts/build_scope_evidence_products.py
-python scripts/build_scope_evidence_products.py --check
-PYTHONPATH=src python scripts/build_construction_price_medians.py \
-  --artifact-version construction-price-medians.v2 \
-  --promotion-record outputs/property_operations/approved_median_promotion.json
-```
-
-Run the Streamlit demo with an isolated request store so demonstrations do not
-enter the genuine prospective lane:
-
-```bash
-REALBOOKS_ESTIMATE_REQUEST_STORE=/tmp/realbooks_demo_requests.csv \
-REALBOOKS_PROPERTY_ESTIMATE_STORE=/tmp/realbooks_property_estimates.sqlite \
-REALBOOKS_OPERATIONAL_LEARNING_STORE=/tmp/realbooks_demo_property_operations.sqlite \
-  streamlit run app/demo_streamlit_app.py
-```
-
-The default scope-catalog mode works from the tracked reference file and does
-not require private transaction data. The observed-billing pilot loads the
-first available transaction file from:
-
-1. `outputs/canonical_expenses/transactions.csv`
-2. `data/processed/k5_2023_with_purchase_channel.csv`
-3. `data/processed/k5_2023_historical_transactions_cleaned.csv`
-
-Those files are private or generated and are intentionally not supplied by the
-GitHub repository. To rebuild the cleaned K5 fallback locally, place the
-authorized private workbook under `data/raw/` and run:
-
-```bash
-python scripts/prepare_k5_historical_transactions.py \
-  --input data/raw/K5_Investments_2023_historical_transactions.xlsx \
-  --output data/processed/k5_2023_historical_transactions_cleaned.csv \
-  --report reports/k5_2023_data_quality_summary.md
-```
-
-Never commit the source workbook or generated private transaction files.
-
-Validate the tracked inventory without either private source:
-
-```bash
-python scripts/build_data_snapshot.py --check
-python scripts/build_unified_pricing_release.py --check
-```
-
-With the authorized Insurance workbook available locally, build private
-canonical and quarantine tables using the exact CLI documented by
-`python scripts/build_insurance_costbook_training.py --help`. For RealBooks,
-install `pip install -e '.[realbooks-database]'`, connect to the authorized
-private network, and verify transaction-enforced read-only access with
-`python scripts/check_database_connection.py`. Then use
-`python scripts/export_realbooks_rehab.py --help`,
-`python scripts/build_realbooks_uid_crosswalk_candidates.py --help`, and
-`python scripts/reconcile_realbooks_rehab_export.py --help`. These commands
-fail closed on missing or mismatched private inputs; row-level exports,
-candidate queues, and reconciliations remain ignored and owner-readable only.
-
-With all authorized local inputs available, build the source-aware table, train
-the one governed estimator, verify the aggregate release, and start the
-candidate calculator:
-
-```bash
-python scripts/build_canonical_pricing_evidence.py --help
-python scripts/train_unified_pricing_estimator.py --help
-python scripts/build_unified_pricing_release.py --local-preflight
-export REALBOOKS_PRICING_ASSET_MODE=private_local
-python scripts/run_unified_pricing_app.py -- --server.headless true
-```
-
-The row-level evidence, dispositions, and private source exports remain ignored.
-The serialized model also remains ignored and private-derived: singleton-
-support lookup cells may reproduce exact source values. It is not a safe model
-artifact to publish. The tracked unified release manifest contains hashes,
-versions, aggregate counts, controls, and aggregate holdout metrics only.
+Do not launch the current demo with `streamlit run` or the legacy
+`app/demo_streamlit_app.py`. See the
+[`unified demo guide`](docs/MVP_DEMO_GUIDE.md) for secure artifact placement,
+the five-scope Internal research walkthrough, and the required acceptance
+boundary. Rebuild and release commands remain in the
+[`operations runbook`](docs/operations/UNIFIED_PRICING_RUNBOOK.md).
 
 ## Operational feedback lane
 

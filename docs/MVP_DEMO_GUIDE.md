@@ -1,140 +1,142 @@
-# MVP Demo Guide
+# Unified Pricing Calculator Demo Guide
 
-## Current demo semantics (2026-07-27)
+Current as of 2026-08-25. This is the single supported walkthrough for the
+RealBooks rehab-planning demo. The legacy `app/demo_streamlit_app.py`
+positive-billing pilot is a frozen historical reference and is not part of
+this demonstration.
 
-The app opens on **Predefined scope catalog**, the July 27 meeting direction.
-Choose a component/action from the Faster Freedom catalog, enter its declared
-quantity, and calculate an internal allowance. The screen explains:
+## Product boundary to state before the demo
 
-- the component, work action, labor trade, material class, and physical scope;
-- whether square footage is an actual scope unit or intentionally unused;
-- the static-catalog and observed-outcome weights;
-- finalized, quote, and manual evidence precedence;
-- pending anomaly-review records;
-- zero nearby-geography influence; and
-- the immutable request ID for later outcome linkage.
+- Use **Internal research** mode. No pricing head is production-promoted, so
+  **Governed recommendation** correctly abstains and exposes no monetary result.
+- The 12 priority homeowner scopes currently use CPI-adjusted Faster Freedom
+  planning priors, not observed contractor outcomes or validated local prices.
+- State multipliers are an unapplied research comparison. ZIP resolution does
+  not create a local price adjustment.
+- The result is a planning estimate, not a bid, quote, or production-accuracy
+  claim. A calibrated predictive interval is unavailable.
+- The learning loop is `NOT_READY`: there are no eligible outcomes and its
+  applied weight is `0.0`.
+- Known-overlap protection rejects duplicate selections and 19 governed
+  conflict pairs at both basket-addition and calculation boundaries. It is not
+  a complete relationship graph for all 1,558 advanced technical scopes.
+- All Insurance families were deterministically reconciled and governed; three
+  are currently approved for pricing and the remaining 11,515 are safely
+  quarantined pending review. Today’s review is limited to the 12 priority
+  homeowner scopes, not the full quarantine.
 
-The catalog is a static planning prior, not a customer quote. With no eligible
-finalized outcomes its observed weight is 0%. As real outcomes accumulate,
-the weight becomes `n_eff/(n_eff+25)`.
+## Secure private-asset handoff
 
-Switch to **Observed billing pilot** for the frozen category/subcategory
-demonstration described below.
+The private model and row-level evidence must be supplied through an approved,
+access-controlled artifact location outside Git. Do not email them, attach
+them to an issue, add them to a release, or commit them. The required files are:
 
-The result screen shows, in order: interpreted scope; product status and,
-when available, point and calibrated predictive interval; support/fallback
-evidence; validation findings; zero-
-weight geography diagnostics; a separately labeled historical P10–P90 range;
-decision guidance; and outcome recording. Say plainly: “This estimates the
-amount of a positive billing event for the interpreted scope. It does not
-predict whether work occurs or a full project total.” Project and recurring
-choices show descriptive history and require manual review.
+| Private asset | Default local path |
+|---|---|
+| Model | `artifacts/unified_pricing_estimator.v1.json` |
+| Canonical evidence | `data/processed/pricing/canonical_pricing_evidence.v1.csv` |
+| Dispositions | `data/processed/pricing/unified_pricing_dispositions.v1.csv` |
+| Evaluation | `data/processed/pricing/unified_pricing_evaluation.v1.json` |
 
-The strongest current production tier is a supported subcategory. A sparse
-recognized child is visibly `LOW_CONFIDENCE_PLANNING_ESTIMATE`; an unknown
-child under a known category is a `CATEGORY_LEVEL_PLANNING_ESTIMATE`. An
-unknown parent is `ABSTAIN_INSUFFICIENT_EVIDENCE`: the app renders “Estimate
-unavailable,” no normal estimate card, and no validated number or interval.
-Any global historical median appears only as
-`DESCRIPTIVE_REFERENCE_NOT_A_VALIDATED_ESTIMATE`.
+The tracked release manifest binds the expected hashes. The sender records the
+secure location, authorized recipient, access-expiration date, and verification
+result outside this repository. Delivery is not complete until Aaron retrieves
+the files and preflight verifies them on his machine.
 
-The evidence section names the artifact-derived evidence tier, exact fallback
-reason, pooling weight, support, and `NORMAL`/`BROAD`/`VERY_BROAD` interval
-severity. Broad intervals are common. Optional scope fields are collected for
-interpretation and future learning and may not change the current estimate,
-which uses only category and subcategory. The outcome section can locate a
-saved request, review its immutable original prediction/version, record
-decision and censoring status, and attach documented later evidence atomically.
+## Clean-machine setup and preflight
 
-The pilot is frozen as `positive-billing-pilot-caab2afe37f66d59.v1`.
-Prospective status is currently `NO_PROSPECTIVE_OUTCOMES_AVAILABLE` because
-the genuine live store has zero requests and zero finalized actuals after
-app-test traffic was quarantined. ADR 0014 governs these serving and
-prospective-pilot semantics.
-
-Plain-language walkthrough for Aaron, Michael, and Olga. ~10 minutes.
-
-## What the demo shows
-
-A user enters a **location** (ZIP or plain city) and a **repair/remodel item**
-(service category). RealBooks returns a **planning estimate when the governed
-evidence policy allows one**, otherwise it abstains. Every response includes
-honesty diagnostics: support, confidence, interval severity, and exact
-fallback reason. All estimate numbers come from the frozen K5/receipt-promoted
-billing artifact; nothing is scraped or invented at request time.
-
-## 1. Setup (once)
+Use a clean checkout of the approved `main` commit and Python 3.11 or newer:
 
 ```bash
-python3.12 -m venv .venv && source .venv/bin/activate
-pip install -r requirements.txt
-# place the private K5 workbook in data/raw/ (never committed), then:
-python scripts/prepare_k5_historical_transactions.py \
-  --input data/raw/K5_Investments_2023_historical_transactions.xlsx \
-  --output data/processed/k5_2023_historical_transactions_cleaned.csv \
-  --report reports/k5_2023_data_quality_summary.md
+git clone https://github.com/RealBooks-Inc/realbooks-regional-cost-model.git
+cd realbooks-regional-cost-model
+python3.12 -m venv .venv
+source .venv/bin/activate
+python -m pip install -c constraints/python-3.12.txt -e '.[dev]'
 ```
 
-## 2. The core estimate (no internet needed)
+Place the four private files at the default paths above, with owner-only file
+permissions. If a secure tool mounts them elsewhere, set these variables:
 
 ```bash
-REALBOOKS_ESTIMATE_REQUEST_STORE=/tmp/realbooks_demo_requests.csv \
-  streamlit run app/demo_streamlit_app.py
+export REALBOOKS_UNIFIED_PRICING_MODEL=/secure/model.json
+export REALBOOKS_CANONICAL_PRICING_EVIDENCE=/secure/evidence.csv
+export REALBOOKS_UNIFIED_PRICING_DISPOSITIONS=/secure/dispositions.csv
+export REALBOOKS_UNIFIED_PRICING_EVALUATION=/secure/evaluation.json
 ```
 
-Use an isolated request store for demonstrations so app testing never enters
-the genuine prospective lane.
-
-Read the result with them:
-
-- **product status** — supported, low-confidence partial pool, category-level
-  fallback, or abstention;
-- **predictive interval** — the calibrated range, distinct from historical
-  P10–P90;
-- **support and pooling** — artifact-fitted evidence behind the category and
-  subcategory;
-- **interval severity** — `NORMAL`, `BROAD`, or `VERY_BROAD`;
-- **fallback trace** — the exact category/subcategory routing reason;
-- **geography diagnostic** — visible context with production weight `0.0`.
-
-The General Contractor scenario is a supported-subcategory planning estimate
-near $1,594 with a $154–$9,098 interval and `VERY_BROAD` severity. Handyman is
-a low-confidence partial pool. Neither is a quote. An unrecognized parent
-category abstains and shows no validated number.
-
-## 3. Location enrichment (new — live APIs, optional)
+Then run the same fail-closed validation used by the launcher:
 
 ```bash
-python scripts/enrich_location.py --address "1660 Ringling Blvd, Sarasota, FL 34236"
+REALBOOKS_PRICING_ASSET_MODE=private_local \
+  python scripts/preflight_unified_pricing_deployment.py --smoke
 ```
 
-This calls free public services live (Census geocoder, Sarasota/Manatee
-county GIS, FEMA flood maps, OpenStreetMap suppliers) and prints: canonical
-address, county/census identity, the parcel (year built, size, zoning), the
-FEMA flood zone, and how far the nearest Home Depot/Lowe's is.
+Proceed only when it returns `"preflight": "ready"`, an estimated Internal
+research smoke result, a governed abstention with no monetary output, and
+`"stale_result_invalidation": true`. Any missing file or hash mismatch blocks
+the launch.
 
-**The honest part to say out loud:** these facts are *context about the
-property*, not prices. When enrichment is attached to an estimate, the
-estimate does not change — the context rides along with explicit warnings
-("available but not validated for pricing") until our own evaluation proves
-any of it improves accuracy. That evaluation bar is in
-`docs/EVALUATION_PROTOCOL.md`.
+## One supported launch command
 
-## 4. What we tell stakeholders about geography
+```bash
+REALBOOKS_PRICING_ASSET_MODE=private_local \
+  python scripts/run_unified_pricing_app.py -- --server.headless true
+```
 
-Our out-of-sample testing keeps showing that **broad service-category
-medians beat premature geographic zones** on today's data volume. The current
-positive-billing estimator is therefore invariant across ZIPs and reports
-geography only as a zero-weight diagnostic. The older walking geographic
-fallback resolver remains available for research and compatibility, but it is
-not the Streamlit estimator. County/parcel/flood/supplier context remains
-research-only, and *no geographic zone is claimed validated*. When data volume
-grows, the governed harness can re-test named mechanisms—promotion requires
-evidence, not enthusiasm.
+The launcher reruns preflight before it starts Streamlit. Do not bypass it with
+`streamlit run`.
 
-## 5. If something fails
+## Five-scope Internal research walkthrough
 
-- Missing cleaned dataset → run step 1's prepare script (needs the private
-  workbook locally).
-- Enrichment timeouts → fine; every provider degrades to a warning and the
-  estimate still works. The demo never depends on an external API.
+1. Confirm **Project** is selected, set pricing mode to **Internal research**,
+   choose Florida, and enter ZIP `34236`.
+2. Add these five explicit scopes and quantities:
+
+| Homeowner project | Scope | Quantity | Controlled unit |
+|---|---|---:|---|
+| Roof replacement | Roof (tear off) | 2,000 | Square Foot |
+| Flooring replacement or refinishing | Luxury Vinyl Plank | 1,200 | Square Foot |
+| Interior painting | Ceilings & Walls | 3,000 | Square Foot |
+| Full bathroom remodel | Full Bathroom Replacement | 1 | Job |
+| Heating, cooling, and water heater | Water Heater | 1 | Job |
+
+3. Review the basket, calculate once, and confirm all five rows remain visible.
+4. Confirm Faster Freedom-only rows are labeled **Planning prior**, each has the
+   source-aware warning, and the project result has a project-level prior
+   warning. Do not describe these rows as candidate estimates or outcomes.
+5. Open evidence details. Point out that the state benchmark is not applied,
+   the learned market effect is `NOT_READY` with weight `0.0`, and the
+   predictive interval is unavailable.
+6. Download CSV, PDF, and the immutable project note. Confirm totals reconcile
+   to line amounts plus the governed 10% contingency and that each export keeps
+   the same prior labels, warnings, lineage, and output fingerprint.
+7. Change one quantity and confirm the previous result and downloads disappear
+   until recalculation.
+
+## Aaron acceptance record
+
+Approval is an explicit human action. Record Aaron’s name, timestamp, reviewed
+commit, and artifact-manifest digest in the authorized project system—not in a
+fabricated repository entry. Aaron must affirm all four statements:
+
+- [ ] The displayed prices are Faster Freedom planning priors, not observed
+  contractor outcomes.
+- [ ] No validated state, county, or ZIP price adjustment is applied.
+- [ ] The calculator makes no production-accuracy or contractor-quote claim.
+- [ ] The learning loop is not functioning yet because eligible outcome support
+  is zero and the applied weight is `0.0`.
+
+Until all four are accepted, describe the build as demo-ready for internal
+research—not product-approved or production-ready.
+
+## If the demo blocks
+
+- Preflight path or hash error: stop and obtain the exact authorized private
+  artifact; never substitute, regenerate, or weaken the check during a demo.
+- Governed mode shows no price: expected for the current unpromoted release;
+  switch to Internal research only after explaining the boundary.
+- ZIP/state conflict: correct the state or ZIP. Identity resolution never
+  changes the price.
+- A basket conflict is rejected: choose one of the named overlapping
+  alternatives. Do not bypass the boundary through a direct calculation call.
