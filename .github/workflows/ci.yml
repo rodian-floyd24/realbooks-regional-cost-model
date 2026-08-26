@@ -10,6 +10,11 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          # Snapshot validation proves that its recorded repository base is an
+          # ancestor of the checked commit, which requires more than the
+          # default single-commit checkout.
+          fetch-depth: 0
 
       - name: Set up Python
         uses: actions/setup-python@v5

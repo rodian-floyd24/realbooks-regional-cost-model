@@ -1,6 +1,6 @@
 # Data Snapshot Manifest
 
-Generated from `data/manifests/data_snapshot.v2.json` by `scripts/build_data_snapshot.py` (`data-snapshot-builder.v2`) at `2026-08-25T16:05:25Z` from tracked workspace content based on commit `79a51b420f0815ea3808623144a30c01e0744928` and bound by SHA-256 `6beadf7fff5a5e1e87e379d4563923d86bf22b733ce002211aa589af0aafbfbc`. This is base-plus-worktree provenance, not a claim that the base commit contains the generated artifacts. Do not hand-edit this file.
+Generated from `data/manifests/data_snapshot.v2.json` by `scripts/build_data_snapshot.py` (`data-snapshot-builder.v2`) at `2026-08-26T11:35:10Z` from tracked workspace content based on commit `a66560c4f8cc862617758d541f0988a1cfd02215` and bound by SHA-256 `63147a5ad97ef35facc160cba4c1fa4da2b0facc5e7519371d0e0c99d8dd9624`. This is base-plus-worktree provenance, not a claim that the base commit contains the generated artifacts. Do not hand-edit this file.
 
 ## Availability semantics
 

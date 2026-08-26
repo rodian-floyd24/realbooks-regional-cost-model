@@ -742,7 +742,7 @@
     },
     {
       "path": ".github/workflows/ci.yml",
-      "sha256": "60beb56c9f14447c68a9f87882e2573dd90e38698425e0c77a750ec12064aabf",
+      "sha256": "b67db09841a1e208b7b8e429bd5963625e89514766232dcb61b814aeffa92a4c",
       "version": "ordinary-ci.v1"
     },
     {
