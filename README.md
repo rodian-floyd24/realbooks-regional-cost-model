@@ -167,13 +167,13 @@ and the generated
 | Operate, evaluate, or prepare a release | [`docs/operations/UNIFIED_PRICING_RUNBOOK.md`](docs/operations/UNIFIED_PRICING_RUNBOOK.md) |
 | Understand model behavior and limitations | [`docs/MODEL_CARD.md`](docs/MODEL_CARD.md) |
 | Demo the interface | [`docs/MVP_DEMO_GUIDE.md`](docs/MVP_DEMO_GUIDE.md) |
-| Learn the codebase | [`docs/REPO_LEARNING_GUIDE.md`](docs/REPO_LEARNING_GUIDE.md) |
+| Add a pricing category and check its data quorum | [`docs/guides/ADDING_CATEGORIES.md`](docs/guides/ADDING_CATEGORIES.md) |
+| Tune the model or change governed weights | [`docs/guides/MODEL_TUNING_AND_WEIGHTS.md`](docs/guides/MODEL_TUNING_AND_WEIGHTS.md) |
 | See the serving boundary | [`docs/architecture/estimator_surface.md`](docs/architecture/estimator_surface.md) |
 | Understand outcome collection | [`docs/OPERATIONAL_FEEDBACK_AND_RESEARCH_READINESS.md`](docs/OPERATIONAL_FEEDBACK_AND_RESEARCH_READINESS.md) |
 | Understand the scope catalog and stack | [`docs/architecture/scope_catalog_feedback_architecture.md`](docs/architecture/scope_catalog_feedback_architecture.md) |
 | Generate large synthetic research data | [`docs/methodology/empirical_synthetic_training_data.md`](docs/methodology/empirical_synthetic_training_data.md) |
 | Train the future-state synthetic research suite | [`docs/methodology/synthetic_research_estimator_suite.md`](docs/methodology/synthetic_research_estimator_suite.md) |
-| Review the July 27 research update | [`docs/presentations/RealBooks_Progress_Update_2026-07-27.pptx`](docs/presentations/RealBooks_Progress_Update_2026-07-27.pptx) |
 | Review evaluation and promotion rules | [`docs/EVALUATION_PROTOCOL.md`](docs/EVALUATION_PROTOCOL.md) |
 | Review binding decisions | [`docs/adr/`](docs/adr/) |
 | Rebuild the authorized costbook tables | [`docs/methodology/insurance_costbook_training.md`](docs/methodology/insurance_costbook_training.md) |
@@ -290,7 +290,6 @@ Review gates permit investigation; they never authorize automatic retraining:
 | `scripts/` | Reproducible CLIs for validation, reports, audits, and research |
 | `tests/` | Deterministic behavior and governance checks |
 | `docs/adr/` | Accepted and proposed architecture decisions |
-| `docs/presentations/` | Dated internal meeting decks with simulation and governance boundaries |
 | `reports/` | Aggregate decision evidence; never raw private request details |
 | `data/reference/` | Stable, nonprivate reference files and offline fixtures |
 | `data/raw/`, `data/processed/`, `outputs/` | Private or generated local lanes; ignored by Git |

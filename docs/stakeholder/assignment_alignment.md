@@ -65,7 +65,8 @@ and states current limitations honestly.
 - **Where:** `docs/stakeholder/executive_proposal.md`,
   `docs/archive/problem_strategy.md` (+ presentation outline),
   `docs/adr/` decision records, `docs/stakeholder/decision_register.md`,
-  `reports/demo_readiness/expert_demo_briefing.md`.
+  `docs/MVP_DEMO_GUIDE.md`, and
+  `docs/operations/UNIFIED_PRICING_RUNBOOK.md`.
 - **Status:** in place; ADRs and the decision register give reviewers a
   sign-off trail.
 
@@ -86,7 +87,8 @@ and states current limitations honestly.
   `docs/archive/demo_briefing_for_ray.md`,
   `docs/archive/stakeholder_input_request_plan.md`.
 - **Status:** the daily-summary habit and a current-state report exist;
-  regenerate the demo briefing via `scripts/generate_expert_demo_briefing.py`.
+  use `docs/CURRENT_STATE.md` and `docs/MVP_DEMO_GUIDE.md` for the current
+  handoff rather than regenerating the retired legacy briefing.
 
 ## 10. Current limitations and next technical path
 

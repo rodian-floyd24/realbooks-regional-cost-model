@@ -2,8 +2,8 @@
 
 Date: 2026-06-11
 Scope: defines which artifacts are canonical, which are generated, which are
-private, and how to regenerate, archive, and name them. Companion to
-`docs/repo_cleanup_plan.md` and the `.gitignore` policy.
+private, and how to regenerate, archive, and name them. The `.gitignore`
+policy and `scripts/check_artifact_governance.py` enforce these boundaries.
 
 ---
 
@@ -16,7 +16,7 @@ private, and how to regenerate, archive, and name them. Companion to
 | Templates | Blank collection/ingestion templates | `data/templates/`, `outputs/tables/*_template.csv` | Yes |
 | Derived data | Cleaned/processed datasets built from raw data | `data/processed/`, `data/interim/` | No — regenerate |
 | Diagnostics | Generated CSV/JSON/PNG evidence tables and figures | `reports/**` (non-md), `outputs/**` | No — regenerate |
-| Decision reports | Generated markdown summaries that explain findings and decisions | `reports/*.md`, `reports/demo_readiness/*.md` | Yes (evidence trail) |
+| Decision reports | Generated markdown summaries that explain findings and decisions | `reports/*.md` | Yes (evidence trail) |
 | Narrative docs | Hand-written methodology, architecture, stakeholder docs | `docs/**` (markdown only) | Yes |
 | Rendered docs | HTML/PDF renders of markdown sources | `archive/` (or regenerate on demand) | No |
 
@@ -45,8 +45,7 @@ These markdown reports are the decision-process evidence and are tracked:
   `reports/experimental_candidate_zones_summary.md` (ADR 0003 null result),
   `reports/scope_residual_geography_summary.md` (ADR 0004 no-op statement)
 - **Taxonomy:** `reports/service_taxonomy_inventory.md`
-- **Demo readiness:** `reports/demo_readiness/expert_demo_briefing.md`,
-  `reports/job_scope_feature_dictionary.md`
+- **Operational schema:** `reports/job_scope_feature_dictionary.md`
 
 ## 3. Canonical CSVs / reference files
 
@@ -132,9 +131,12 @@ python scripts/evaluate_scope_residual_geography.py
 python scripts/inspect_seed_workbook.py
 python scripts/extract_seed_pricing.py
 
-# Stakeholder-facing
-python scripts/generate_expert_demo_briefing.py             # demo_readiness briefing
-python scripts/generate_code_documentation.py               # readable-code PDF (pandoc)
+# Current demo and release validation
+python scripts/check_source_archive.py
+python scripts/check_unified_pricing_documentation.py
+
+# Plain-language operator guides (PDFs remain local under output/pdf/)
+python scripts/build_plain_language_pdf_guides.py --check
 ```
 
 Scripts that need private inputs fail cleanly when the workbook is absent;
@@ -159,8 +161,9 @@ When a report is superseded:
   (e.g. `resolver_hardening_2026-06-09.md`). Undated names imply "current".
 - Generated tables mirror their report name:
   `<subject>_metrics.csv`, `<subject>_by_category.csv`, etc.
-- Stakeholder deliverables live under `docs/stakeholder/` (hand-written) or
-  `reports/demo_readiness/` (generated).
+- Stakeholder deliverables live under `docs/stakeholder/`; current demo and
+  release instructions live in `docs/MVP_DEMO_GUIDE.md` and
+  `docs/operations/UNIFIED_PRICING_RUNBOOK.md`.
 
 ## 9. Distinguishing the data tiers
 
@@ -168,5 +171,5 @@ When a report is superseded:
 - **Reference data** — small public lookups the code depends on (`data/reference/`).
 - **Derived data** — anything a pipeline produced (`data/processed/`, `data/interim/`).
 - **Diagnostics** — evidence tables/figures for engineers (`reports/**` non-md, `outputs/`).
-- **Stakeholder deliverables** — markdown/briefings written for Aaron, Michael,
-  and Olga (`docs/stakeholder/`, `reports/demo_readiness/*.md`).
+- **Stakeholder deliverables** — markdown records written for Aaron, Michael,
+  and Olga (`docs/stakeholder/`).
